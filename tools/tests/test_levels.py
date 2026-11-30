@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 # test_levels.py — P2（2026-10-13）：游戏模式关卡表 + 战役地图 + 星级/解锁/存档 v2
-#   L0 #play → 战役地图：13 关卡片；新档仅 1-1 可进，制作中关（4-3）显示「制作中」
+#   旧战役链（90-campaign CAMPAIGN_LEVELS 6 关）保持不动，与 LEVELS 双轨并存，见 test_campaign.py
+#   L0 #play → 战役地图：卡片数 == LEVELS 全量；新档仅 1-1 可进，wip 关为 0
 #   L1 点 2-1 → 简报带关卡名/目标/附加；S._mission.levelId=2-1、variant=standard；地图关闭
 #   L2 注入全歼（50% 命中）→ 结算：星级行 + 附加目标；progress 记档；2-2 解锁；面板出现「下一关 2-2」
 #   L3 「下一关」→ 2-2（timed_rescue，黄昏）；重试保持 levelId
@@ -32,11 +33,11 @@ def run(pg):
     # L0
     load(pg, '#play')
     st = pg.evaluate("""[document.body.className, document.getElementById('levelmap').classList.contains('show'),
-        document.querySelectorAll('#levelmap .lm-lv').length,
+        document.querySelectorAll('#levelmap .lm-lv').length, window.__dbg.HOST.levels.list.length,
         [...document.querySelectorAll('#levelmap .lm-lv:not(.locked)')].map(b => b.dataset.level),
         document.querySelectorAll('#levelmap .lm-lv.wip').length, !!__dbg.S._mission]""")
-    assert 'app-play' in st[0] and st[1] and st[2] == 13, st
-    assert st[3] == ['1-1'] and st[4] == 0 and st[5] is False, st
+    assert 'app-play' in st[0] and st[1] and st[2] == st[3], st
+    assert st[4] == ['1-1'] and st[5] == 0 and st[6] is False, st
     print('L0 ok', st)
 
     # L1（先给 1-1 记 1 星——2-1 unlockAfter 1-1）

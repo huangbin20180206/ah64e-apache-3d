@@ -698,6 +698,7 @@ class NarrativeFX {
 
   // SEAD 门：雷达存活性（70-app 查此断防空 env——雷达毁则 samwar siteN=0 转 idle）
   radarAlive() {
+    if (this.backupRadar) return true;
     const r = this.strikes.find(s => s.key === 'radar');
     return !!(r && r.alive);
   }

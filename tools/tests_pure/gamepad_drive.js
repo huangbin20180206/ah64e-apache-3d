@@ -1,0 +1,256 @@
+// ============================================================
+// gamepad_drive.js — 95-gamepad.js 纯逻辑测试驱动器（node 桩，无浏览器）
+// ============================================================
+// 加载 src/app/95-gamepad.js 源码（纯逻辑：不碰 navigator/window/DOM/THREE），
+// 按用例喂标准映射快照，把结果 JSON 打到 stdout 供 pytest 断言。
+// 用法：node gamepad_drive.js <case>
+// 快照格式：{ connected, axes:[lx,ly,rx,ry], buttons:[b0..b15] }
+//   buttons 每项可为数字/布尔/{pressed,value}（驱动器与被测同样归一化）。
+// ============================================================
+'use strict';
+const fs = require('fs');
+const path = require('path');
+
+const SRC = fs.readFileSync(
+  path.join(__dirname, '..', '..', 'src', 'app', '95-gamepad.js'), 'utf8');
+
+// 桩：被测只依赖 HOST 工厂槽（与 83/84 同模式），无其他外部符号
+const HOST = {};
+new Function('HOST', SRC + '\n;void HOST;')(HOST);
+const makeGamepad = HOST.makeGamepad;
+if (typeof makeGamepad !== 'function') {
+  console.error('HOST.makeGamepad 未注册');
+  process.exit(1);
+}
+
+// ---------- 快照工厂 ----------
+function snap(over) {
+  const s = {
+    connected: true,
+    axes: [0, 0, 0, 0],
+    buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 })),
+  };
+  if (over) {
+    if ('connected' in over) s.connected = over.connected;
+    if (over.axes) s.axes = over.axes.slice();
+    if (over.buttons) {
+      s.buttons = over.buttons.map(b => (
+        (b && typeof b === 'object') ? { pressed: !!b.pressed, value: +b.value || 0 } : b
+      ));
+    }
+    for (const k of Object.keys(over)) {
+      if (k !== 'connected' && k !== 'axes' && k !== 'buttons') s[k] = over[k];
+    }
+  }
+  return s;
+}
+// 按下指定键索引（其余松开），value 默认 1
+function pressBtn(idx, value) {
+  const b = Array.from({ length: 16 }, () => ({ pressed: false, value: 0 }));
+  b[idx] = { pressed: true, value: value == null ? 1 : value };
+  return b;
+}
+const B = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START: 9 };
+
+const CASES = {
+  // 中心：全零快照 → 零轴值、零意图、已连接
+  center() {
+    const g = makeGamepad({});
+    const r = g.poll([snap()], 0);
+    return {
+      connected: r.connected,
+      moveX: r.axes.moveX, moveY: r.axes.moveY,
+      viewX: r.axes.viewX, viewY: r.axes.viewY,
+      lt: r.axes.lt, rt: r.axes.rt, collective: r.axes.collective,
+      intents: r.intents, heldCannon: r.held.cannon, heldRocket: r.held.rocket,
+    };
+  },
+
+  // 死区：小幅偏移（模 0.07 < 0.12）→ 归零
+  deadzone() {
+    const g = makeGamepad({});
+    const r = g.poll([snap({ axes: [0.05, 0.05, 0.03, -0.03] })], 0);
+    return { moveX: r.axes.moveX, moveY: r.axes.moveY, viewX: r.axes.viewX, viewY: r.axes.viewY };
+  },
+
+  // 径向死区：单轴看似超 0.09+0.09 组合模 0.1272，但径向语义下仍在死区边沿内 → 归零
+  // （逐轴死区会误放行，此用例锁定"径向"实现）
+  radial() {
+    const g = makeGamepad({});
+    const r = g.poll([snap({ axes: [0.084, 0.084, 0, 0] })], 0); // 模≈0.1188<0.12
+    const r2 = makeGamepad({}).poll([snap({ axes: [0.11, 0, 0, 0] })], 0); // 单轴 0.11<0.12
+    return { moveX: r.axes.moveX, moveY: r.axes.moveY, singleX: r2.axes.moveX };
+  },
+
+  // 方向：左杆满偏右/前推、前推语义；右杆满偏右
+  direction() {
+    const g = makeGamepad({});
+    const rx = g.poll([snap({ axes: [1, 0, 0, 0] })], 0);
+    const fwd = makeGamepad({}).poll([snap({ axes: [0, -1, 0, 0] })], 0);
+    const back = makeGamepad({}).poll([snap({ axes: [0, 1, 0, 0] })], 0);
+    const look = makeGamepad({}).poll([snap({ axes: [0, 0, 1, 0] })], 0);
+    return {
+      rightX: rx.axes.moveX, rightY: rx.axes.moveY,
+      fwdY: fwd.axes.moveY, backY: back.axes.moveY,
+      lookX: look.axes.viewX, lookY: look.axes.viewY,
+    };
+  },
+
+  // 指数曲线：半行程输出必须显著小于线性重缩放值（指数>1 压中段）
+  curve() {
+    const g = makeGamepad({});
+    const r = g.poll([snap({ axes: [0.5, 0, 0, 0] })], 0);
+    const mag = Math.abs(r.axes.moveX);
+    const linear = (0.5 - 0.12) / (1 - 0.12); // 0.4318（指数=1 时的参照）
+    return { mag, linear };
+  },
+
+  // 边沿触发：按住 A 只发一次意图，松开再按才发第二次；X 按住 held 常真但意图不重复
+  edge() {
+    const g = makeGamepad({});
+    const aDown = snap({ buttons: pressBtn(B.A) });
+    const r1 = g.poll([aDown], 0);
+    const r2 = g.poll([aDown], 16);   // 一直按住 → 无重复
+    const r3 = g.poll([snap()], 32);  // 松开
+    const r4 = g.poll([aDown], 48);   // 再按 → 第二次
+    const gx = makeGamepad({});
+    const xDown = snap({ buttons: pressBtn(B.X) });
+    const x1 = gx.poll([xDown], 0);
+    const x2 = gx.poll([xDown], 16);
+    return {
+      first: r1.intents, second: r2.intents, onRelease: r3.intents, third: r4.intents,
+      xFirst: x1.intents, xHeld1: x1.held.cannon, xSecond: x2.intents, xHeld2: x2.held.cannon,
+    };
+  },
+
+  // 动作映射：B/X/Y/RB/LB/Menu 各自意图令牌
+  mapping() {
+    const out = {};
+    const cases = [
+      ['B', B.B, 'back'], ['X', B.X, 'cannon'], ['Y', B.Y, 'rocket'],
+      ['RB', B.RB, 'hellfire'], ['LB', B.LB, 'flare'], ['START', B.START, 'sensor'],
+    ];
+    for (const [name, idx, token] of cases) {
+      const g = makeGamepad({});
+      const r = g.poll([snap({ buttons: pressBtn(idx) })], 0);
+      out[name] = r.intents;
+      out[name + '_token'] = token;
+    }
+    // A 另测（takeoff），避免与上面复用同一实例污染边沿
+    const g = makeGamepad({});
+    out.A = g.poll([snap({ buttons: pressBtn(B.A) })], 0).intents;
+    return out;
+  },
+
+  // 扳机：LT 模拟量 + 阈值边沿 + collective = RT-LT
+  trigger() {
+    const g = makeGamepad({});
+    const r1 = g.poll([snap({ buttons: pressBtn(B.LT, 0.8) })], 0);
+    const r2 = g.poll([snap({ buttons: pressBtn(B.LT, 0.8) })], 16); // 按住不重复
+    const g2 = makeGamepad({});
+    const both = Array.from({ length: 16 }, () => ({ pressed: false, value: 0 }));
+    both[B.LT] = { pressed: true, value: 0.3 };
+    both[B.RT] = { pressed: true, value: 1.0 };
+    const r3 = g2.poll([snap({ buttons: both })], 0);
+    return {
+      lt: r1.axes.lt, ltPressed: r1.pressed.lt, first: r1.intents, second: r2.intents,
+      lt2: r3.axes.lt, rt2: r3.axes.rt, collective: r3.axes.collective,
+    };
+  },
+
+  // 断开/后台复位：输出全清，但重连时必须先松开再按，避免按住中的武器误发。
+  disconnect() {
+    const g = makeGamepad({});
+    const xDown = snap({ buttons: pressBtn(B.X) });
+    g.poll([xDown], 0);
+    const off = g.poll([], 16);
+    g.reset('disconnect');
+    const heldRe = g.poll([xDown], 32);
+    const released = g.poll([snap()], 48);
+    const re = g.poll([snap({ buttons: pressBtn(B.A) })], 64);
+    return {
+      connected: off.connected, moveX: off.axes.moveX, heldCannon: off.held.cannon,
+      intents: off.intents, heldReIntents: heldRe.intents, releasedIntents: released.intents,
+      reConnected: re.connected, reIntents: re.intents,
+    };
+  },
+
+  // reset：按住中复位 → 全清；复位后可立即重新触发
+  reset() {
+    const g = makeGamepad({});
+    g.poll([snap({ axes: [0.8, 0, 0.5, 0], buttons: pressBtn(B.X) })], 0);
+    g.reset('test');
+    const st = g.state();
+    const reDown = snap({ buttons: pressBtn(B.A) });
+    const reHeld = g.poll([reDown], 16);
+    const reRelease = g.poll([snap()], 24);
+    const re = g.poll([reDown], 32);
+    return {
+      connected: st.connected, heldCannon: st.held.cannon,
+      moveX: st.axes.moveX, reHeldIntents: reHeld.intents,
+      reReleaseIntents: reRelease.intents, reIntents: re.intents,
+    };
+  },
+
+  // 灵敏度：2x 放大半行程；下限钳 0.5；非法输入忽略保旧值；上限钳 2
+  sens() {
+    const g = makeGamepad({});
+    const half1 = g.poll([snap({ axes: [0.5, 0, 0, 0] })], 0).axes.moveX;
+    g.setSensitivity(2);
+    const half2 = g.poll([snap({ axes: [0.5, 0, 0, 0] })], 16).axes.moveX;
+    g.setSensitivity(0.1); // → 钳到 0.5
+    const s1 = g.state().sens;
+    g.setSensitivity(NaN); // 非法忽略
+    const s2 = g.state().sens;
+    g.setSensitivity(99); // → 钳到 2
+    const s3 = g.state().sens;
+    return { half1, half2, s1, s2, s3 };
+  },
+
+  // 非法输入：永远不抛、永远给稳定形状（零轴、空意图）
+  illegal() {
+    const g = makeGamepad({});
+    const outs = [];
+    try {
+      outs.push(g.poll(null, 0));
+      outs.push(g.poll('x', 0));
+      outs.push(g.poll([null], 0));
+      outs.push(g.poll([{ connected: false }], 0));
+      outs.push(g.sample(undefined, 0));
+      outs.push(g.sample({ axes: ['a', NaN, null, {}], buttons: 'nope' }, 0));
+      outs.push(g.sample({ connected: true, axes: [9, -9, 1e9, -1e9], buttons: [{ pressed: 0, value: 'z' }] }, 0));
+    } catch (e) {
+      return { threw: String(e && e.message || e) };
+    }
+    return {
+      threw: null,
+      allShaped: outs.every(o => o && Array.isArray(o.intents) && o.axes && o.held && o.pressed),
+      allEmptyIntents: outs.every(o => o.intents.length === 0),
+      clamped: outs[outs.length - 1].axes,
+    };
+  },
+
+  // 震动：无执行器 → false 不抛；可注入 playEffect → 按注入返回值走
+  rumble() {
+    const g = makeGamepad({});
+    let r1 = null, r2 = null, threw = null;
+    try {
+      r1 = g.rumble(1, 200); // 无垫/无注入 → false
+      const g2 = makeGamepad({ playEffect: () => true });
+      r2 = g2.rumble(1, 200);
+      const g3 = makeGamepad({ playEffect: () => { throw new Error('no'); } });
+      const r3 = g3.rumble(1, 200); // 注入抛错 → 吞掉回 false
+      return { r1, r2, r3, threw };
+    } catch (e) {
+      threw = String(e && e.message || e);
+      return { r1, r2, threw };
+    }
+  },
+};
+
+const name = process.argv[2];
+if (!name || !CASES[name]) {
+  console.error('usage: node gamepad_drive.js <' + Object.keys(CASES).join('|') + '>');
+  process.exit(2);
+}
+console.log(JSON.stringify(CASES[name]()));

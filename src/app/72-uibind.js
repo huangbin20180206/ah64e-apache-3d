@@ -52,6 +52,7 @@ function actChaff() {
   if (samwar.dispenseFlare()) toast('干扰弹投放——剩余 ' + samwar.flares + ' 发');
   else toast(samwar.flares > 0 ? '干扰弹冷却中…' : '干扰弹已耗尽');
 }
+HOST.dispenseChaff = actChaff;
 
 function bindUI() {
   const btnStart = UI('btn-start');
@@ -212,6 +213,8 @@ function bindUI() {
     if (rescue && W) rescue.setTerrain(W.terrainKey);
     syncTargetsVis(); toast('靶场已重置');
     S._mission = null; S._baseFound = false;
+    if (battlefield) battlefield.reset(0, '');
+    if (nightVision) { nightVision.reset(); resetNightOps(); }
     if (music) music.setMode('ambient');   // Phase 13-S4：清场回落氛围垫乐
     { const mp = document.getElementById('mission'); if (mp) mp.classList.remove('show'); }
     const rb = UI('btn-mission-retry'); if (rb) rb.style.display = 'none';
@@ -478,7 +481,7 @@ function bindUI() {
       if (S.app === 'play' && S._mission && S._mission.levelId) { if (S.mode !== 'mission') setMode('mission'); retryMission(); }
       else resetRange();
     }
-    else if (key === 'o') setFlir(!NIGHT.flir);          // P5-G3 热成像
+    else if (key === 'o') cycleNightVision();          // P5-G3：夜视四档循环
     else if (key === 'y') launchFlare();                // P5-G3 照明弹
     else if (key === 'g') { if (rig) rig.gunOn = true; }
     else if (key === 'x') { if (rig) rig.rocketOn = true; }
@@ -568,6 +571,11 @@ function bindUI() {
     get nl() { return nlights; },
     get fp() { return fp; },
     get weather() { return weather; },        // Phase 13-M4：天气遥测
+    get airflow() { return airflow; },        // 确定性阵风/低空气流遥测
+    get battlefield() { return battlefield; },
+    get nightVision() { return nightVision; },
+    get gamepad() { return gamepad; },
+    applyGamepad, cycleNightVision,
     get music() { return music; },            // Phase 13-S4：配乐遥测
     get narrative() { return narrative; },    // Phase 13-M5：环境叙事遥测
     get arcade() { return arcade; },          // Phase 18：轻街机层遥测（难度/分数/成就 state()）
@@ -590,9 +598,10 @@ function bindUI() {
     // 拓扑检查器按标识符扫描，getter 名撞符号名即判反向引用，P2-B4 教训）
     get cutsceneState() { return HOST.cutsceneState ? HOST.cutsceneState.state() : null; },
     keys,                                  // FP 驾驶键状态（触屏方向键回归测试出口）
+    hitMark,
     updateLabels, flyUpdate,
     // P6：任务闭环调试出口（只读状态/触发函数，供值级测试调用）
-    startMission, retryMission, beginMission, resetRange, setMode,
+    startMission, retryMission, failMission, beginMission, resetRange, setMode,
     startCampaign,                          // Phase 20-D：战役关卡入口（测试/调试出口）
     startLevel,                             // P2/P3：游戏模式关卡入口（与战役地图点击同一入口）
     get course() { return course; },        // P3：1-1 首飞航线状态
@@ -659,10 +668,14 @@ function bindUI() {
 
   // Phase 2-A5：prefers-reduced-motion——前庭敏感用户默认关闭机体振动与自动旋转
   // （面板 checkbox 可手动开回；chk-auto 默认已关，此处冗余防御）
+  // R1：同一偏好也必须关闭击毁白闪、震屏、FPV 过载晃动与慢动作；只关机身振动
+  // 不足以保护前庭敏感用户，后处理 UV 抖动和模拟时间缩放仍会引发不适。
   try {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
       const vib = UI('chk-vib'); vib.checked = false; S.vib = false;
       const auto = UI('chk-auto'); auto.checked = false; if (orbit) orbit.auto = false;
+      S._reducedMotion = true;
+      if (composer) { composer.grain = 0; composer.chroma = 0; composer.vignette = 0.2; }
     }
   } catch (err) { /* matchMedia 不可用不影响主功能 */ }
 }

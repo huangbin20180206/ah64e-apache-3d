@@ -89,10 +89,13 @@ function _tickPostFx(rawDt) {
   }
   // P4c：展示模式降低颗粒与色散（游戏模式保持电影质感）；摄影模式再干净一档
   const _show = appState.mode === 'show' || appState.mode === 'menu';
-  composer.grain = S._photo ? 0.15 : _show ? 0.35 : 1.0;
-  composer.chroma = S._photo ? 0.3 : _show ? 0.45 : 1.0;
-  composer.flash = S._flash || 0;
-  composer.shake = (S._shake || 0) * 0.012;
+  composer.grain = S._reducedMotion ? 0 : (S._photo ? 0.12 : _show ? 0.22 : 0.65);
+  composer.chroma = S._reducedMotion ? 0 : (S._photo ? 0.18 : _show ? 0.28 : 0.55);
+  // 暗角只做轻微边缘压暗：旧值 uVign*0.75 在英雄机位下把四角压成黑斑，
+  // 遮掉警戒目标与地形层次。现在保留中心亮度，同时仍有一点镜头感。
+  composer.vignette = S._reducedMotion ? 0.2 : (S._photo ? 0.25 : _show ? 0.38 : 0.55);
+  composer.flash = S._reducedMotion ? 0 : (S._flash || 0);
+  composer.shake = S._reducedMotion ? 0 : (S._shake || 0) * 0.012;
   // 审核 2026-10-25 订正注释：此前写"调用方 dt *= 返回值"，但 70-loop 的
   // `_tickPostFx(rawDt)` 调用处**丢弃了返回值**——慢动作缩放实际在帧首
   // （70-loop 开头 `if (S._slowmo > 0 && KC.allow) dt *= 0.25;`）完成。
@@ -133,6 +136,9 @@ function _tickModeChip() {
   else label = '展示';
   // 输入不可用原因：仅 FPV 模式且指针未锁定
   if (fpOn && !document.pointerLockElement) { label += ' · 指针未锁定'; warn = true; }
+  const nvLabel = ['OFF','FLIR','WHT','BLK'][Math.max(0,['off','flir','whitehot','blackhot'].indexOf(nightVision ? nightVision.state().mode : 'off'))] || 'OFF';
+  const nvEl = UI('nv-mode');
+  if (nvEl && nvEl.dataset.v !== nvLabel) { nvEl.dataset.v = nvLabel; nvEl.textContent = nvLabel; nvEl.style.display = nvLabel === 'OFF' ? 'none' : ''; }
   const ch = UI('mode-chip');
   if (ch && (ch.dataset.v !== label || ch.dataset.w !== String(warn))) {
     ch.dataset.v = label; ch.dataset.w = String(warn);

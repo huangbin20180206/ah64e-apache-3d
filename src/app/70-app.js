@@ -39,6 +39,9 @@ const W = buildWorld(renderer);
 const scenery = buildWorldScenery(W);   // P4c 远山/树线/湖岸/停机坪设施（31-scenery）
 const composer = new Composer(renderer, W);
 const orbit = new Orbit(W.camera, canvas);
+const airflow = new AirflowModel({ intensity: 0 });   // 展示/训练零影响，实战任务按场景开启
+const _afWind = { x: 0, y: 0, z: 0, gust: 0 };
+const _afOpt = { bx: 0, bz: 0 };
 
 const S = {
   quality: 1,
@@ -72,6 +75,7 @@ const S = {
 HOST.renderer = renderer; HOST.orbit = orbit; HOST.S = S;
 
 let apache = null, disc = null, discMat = null, shotPending = false, rig = null, targets = null, washfx = null, audio = null, refl = null, air = null, nlights = null, fp = null, rescue = null, dp = null, weather = null, music = null, narrative = null, arcade = null, samwar = null, samvis = null, damageSys = null, enemyAir = null, enemyVis = null, resources = null, campaign = null, progress = null, course = null, infantry = null, life = null;
+let battlefield = null, nightVision = null, gamepad = null;
 
 // 靶场 HUD：存活/击毁计数
 let _kills = 0;
@@ -139,20 +143,26 @@ function streakBanner(text) {
   streakBanner._t = setTimeout(() => el.classList.remove('show'), 1400);
 }
 
-// 全局命中反馈（准星 ✕ 标记 + FPV 十字线收缩）：普通命中白色、击杀命中血红
-function hitMark(isKill = false) {
+// 有效命中为白色/红色叉号；跳弹用六条放射火花线，穿透用短竖线，形状不只靠颜色。
+function hitMark(isKill = false, kind = '') {
+  if (typeof isKill === 'string') { kind = isKill; isKill = false; }
   const hm = UI('hud-hitmarker');
   if (hm) {
     hm.className = '';
     void hm.offsetWidth;
-    hm.className = isKill ? 'kill' : 'hit';
+    if (kind === 'ricochet' && !hm._ricLines) {
+      for (let i = 0; i < 6; i++) hm.appendChild(document.createElement('i'));
+      hm._ricLines = true;
+    }
+    hm.className = kind === 'ricochet' ? 'ricochet' : kind === 'penetration' ? 'penetration'
+      : isKill ? 'kill' : 'hit';
   }
   const r = UI('fp-reticle');
   if (r) {
-    r.classList.remove('hit', 'kill');
+    r.classList.remove('hit', 'kill', 'ricochet', 'penetration');
     void r.offsetWidth;
-    r.classList.add(isKill ? 'kill' : 'hit');
-    setTimeout(() => r.classList.remove('hit', 'kill'), isKill ? 260 : 180);
+    r.classList.add(kind === 'ricochet' ? 'ricochet' : kind === 'penetration' ? 'penetration' : isKill ? 'kill' : 'hit');
+    setTimeout(() => r.classList.remove('hit', 'kill', 'ricochet', 'penetration'), isKill ? 260 : 180);
   }
 }
 

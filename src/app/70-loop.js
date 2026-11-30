@@ -5,6 +5,8 @@
 // 同前缀 70-* 文件在拓扑检查里同级（互引不算反向引用），拼接顺序按文件名。
 
 const clock = { last: performance.now() / 1000 };
+const _afCanyonOn = { halfWidth: 5, amp: 1.8, segments: _cvSeg };
+const _afCanyonOff = { amp: 0, segments: null };
 
 function loop() {
   requestAnimationFrame(loop);
@@ -77,7 +79,7 @@ function _frame(dt, doRender) {
   const rawDt = dt;                 // 慢动作会缩放 dt，白闪/震屏衰减用原始值
   // E1（2026-10-19）：慢动作真正作用于整帧模拟。此前 timeScale 在帧末才乘到 dt，
   // 只影响 HUD，世界并没有变慢。webdriver 下不缩放（保旧测试时间推进不变）。
-  if (S._slowmo > 0 && KC.allow) dt *= 0.25;
+  if (S._slowmo > 0 && KC.allow && !S._reducedMotion) dt *= 0.25;
   S.time += dt;
 
   // 第二轮 A：游戏关卡按 T 排队起飞——转速到位自动离地；关旋翼/已离地即取消
@@ -126,6 +128,23 @@ function _frame(dt, doRender) {
     }
 
     // 起降状态机：更新离地高度与飞行俯仰
+    const _missionNow = S._mission;
+    const _airCombat = !!(_missionNow && _missionNow.phase === 'active' && _missionNow.variant && !/^train/.test(_missionNow.variant));
+    airflow.setIntensity(_airCombat ? (S.weather === 'storm' ? 1 : S.weather === 'sand' ? 0.85 : 0.45) : 0);
+    const _canyonAir = !!(targets && targets.canyon && targets.canyon.active);
+    const _afCanyon = _canyonAir ? _afCanyonOn : _afCanyonOff;
+    const _afCanyonKey = _canyonAir ? 'canyon' : 'off';
+    if (S._afCanyonKey !== _afCanyonKey) {
+      airflow.setCanyon(_afCanyon);
+      S._afCanyonKey = _afCanyonKey;
+    }
+    const _bw = windVec(S.time);
+    _afOpt.bx = _bw[0]; _afOpt.bz = _bw[1];
+    airflow.sample(S.time, FLY.x, FLY.z, FLY.alt, _afWind, _afOpt);
+    S._airflow = _afWind;
+    _tickBattlefield(dt);
+    _tickNightVision(dt);
+    _tickGamepad();
     flyUpdate(dt);
     // 跟随飞行高度抬升/压低相机目标（保留用户手动平移后的相对位置）
     if (FLY.alt !== S._alt) { orbit.tTarget.y += (FLY.alt - S._alt) * 0.92; S._alt = FLY.alt; }
@@ -180,9 +199,14 @@ function _frame(dt, doRender) {
       S._leanP = lerp(S._leanP || 0, 0, damp(0.10, dt));
       S._leanR = lerp(S._leanR || 0, 0, damp(0.10, dt));
     }
+    const _windControl = 1 / (1 + Math.hypot(_afWind.x, _afWind.z) * 0.055 + (_afWind.gust || 0) * 0.12);
     if ((!fp || !fp.active) && S.running && FLY.state !== 'ground') {
-      if (keys['a']) FLY.yaw += 0.9 * (S._pen ? S._pen.yawMul : 1) * dt;    // 左转（战损降航向响应）
-      if (keys['d']) FLY.yaw -= 0.9 * (S._pen ? S._pen.yawMul : 1) * dt;    // 右转
+      if (Math.hypot(_afWind.x, _afWind.z) > 0.001) {
+        FLY.x = clamp(FLY.x + _afWind.x * dt * 0.35, -FLY_BOUND, FLY_BOUND);
+        FLY.z = clamp(FLY.z + _afWind.z * dt * 0.35, -FLY_BOUND, FLY_BOUND);
+      }
+      if (keys['a']) FLY.yaw += 0.9 * (S._pen ? S._pen.yawMul : 1) * _windControl * dt;    // 左转（战损降航向响应）
+      if (keys['d']) FLY.yaw -= 0.9 * (S._pen ? S._pen.yawMul : 1) * _windControl * dt;    // 右转
       // 悬停平移（方向键，环绕模式）：↑前 ↓后 ←左 →右，方向相对机头——
       // 与 A/D 蹬舵配合构成完整悬停机动；机体姿态随平移倾斜
       // 玩法批 D：峡谷里环绕模式也要能贴地——PageUp 升 / PageDown 降（写 userAlt，
@@ -240,17 +264,17 @@ function _frame(dt, doRender) {
     if (fp && fp.active) {
       const m = (Math.abs(fp.spd) + Math.abs(fp.vSide)) / fp.SPD_MAX * 0.6
               + Math.abs(fp.vy) / 6 * 0.25 + Math.abs(FLY.pitch) / 0.85 * 0.15;
-      _stab = clamp(1 - m, 0.25, 1);
+      _stab = clamp(1 - m - (_afWind.gust || 0) * 0.18, 0.25, 1);
     } else {
       const _mv = keys['arrowup'] || keys['arrowdown'] || keys['arrowleft'] || keys['arrowright'];
-      _stab = _mv ? 0.7 : 1;
+      _stab = _mv ? 0.7 : clamp(1 - (_afWind.gust || 0) * 0.18, 0.72, 1);
     }
     S._stability = _stab;
     if (rig) rig._stability = _stab;
     // 救援作业水平速度（u/s）：FPV 用前向/侧飞合成；环绕模式方向键平移恒 7u/s
     if (rescue) {
       rescue.speed = (fp && fp.active)
-        ? Math.hypot(fp.spd, fp.vSide)
+        ? Math.hypot(fp.spd, fp.vSide) + Math.hypot(_afWind.x, _afWind.z) * 0.12
         : (keys['arrowup'] || keys['arrowdown'] || keys['arrowleft'] || keys['arrowright'] ? 7 : 0);
     }
     // Betty 语音警告（P1-3）：低空下降/弹药告罄等事件的女声播报
@@ -294,6 +318,7 @@ function _frame(dt, doRender) {
     _tickMissionMaps(dt);
     if (targets) targets.update(dt, apache.root.position, S._mission);   // P8：传 heliPos——否则反击/威胁/受损全链（aaActive）恒不触发
 
+    _tickPersistentBattlefield(dt);
     _tickSamwar(dt);
     // Phase 19：SAM 导弹/干扰弹视觉镜像（零分配；状态由 84 驱动）
     if (samvis) samvis.update(S.time);
@@ -347,7 +372,10 @@ function _frame(dt, doRender) {
     // 湖面倒影：镜像整机逐帧同步姿态（仅湖面场地启用）
     if (refl) refl.update(apache.root, S.time);
     // 程序化旋翼音效（转速+下洗驱动音量/音高）
-    if (audio) audio.update(s, washfx ? washfx.strength : 0, dt);
+    if (audio) {
+      audio.cockpit = { speed: fp && fp.active ? Math.hypot(fp.spd, fp.vSide) : 0, gust: _afWind.gust || 0 };
+      audio.update(s, washfx ? washfx.strength : 0, dt);
+    }
     // Phase 13-M4：动态天气（沙暴 fog/沙尘粒子/天空橙化、雷暴闪电+雷声）
     if (weather) weather.update(dt, S.time);
     // Phase 13-S4：配乐胜利旋律播完自动回落 ambient
@@ -379,7 +407,7 @@ function _frame(dt, doRender) {
       // 第一人称时隐藏桨盘残影：眼位在桨盘正下方，半透明黑盘会铺满上半视野成"灰墙"
       // 峰值 0.85→0.70（2026-09-19 配合桨盘扩孔）：外圈从斜俯角扫到雷达罩时更透，
       // 不把罩体"抹掉"；配合 makeRotorDisc 扩孔，中央竖轴不再被残影压暗。
-      const op = (S.disc && !(fp && fp.active)) ? smoothstep(0.35, 0.95, s) * 0.70 : 0;
+      const op = (S.disc && !(fp && fp.active)) ? smoothstep(0.35, 0.95, s) * 0.48 : 0;
       disc.visible = op > 0.002;
       discMat.uniforms.uOpacity.value = op;
       discMat.uniforms.uTime.value = S.time;

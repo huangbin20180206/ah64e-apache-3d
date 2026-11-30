@@ -14,7 +14,8 @@ class TargetRange {
     this.scene = scene;
     this.targets = [];        // { group, type, hp, hp0, radius, pos, alive, dead }
     this.onHit = null;        // 击毁回调（app 注入，刷 HUD）
-    this.onHitFx = null;      // 受击闪烁回调（FPV 十字线命中标记）
+    this.onHitFx = null;      // 有效命中回调（跳弹不计入命中率）
+    this.onRicochet = null;    // 跳弹回调（武器层显示反射曳光与火花）
     this.onSfx = null;        // 音效回调（命中叮）
     this.enabled = true;
     this._debris = [];        // 摧毁动画中的碎片
@@ -199,12 +200,54 @@ class TargetRange {
     return bestPref || best;
   }
 
+  // 先判定装甲与跳弹，再结算基础伤害和有效命中统计。
+  hitTestDir(worldPos, power, dir) {
+    const hit = this.hitTest(worldPos, power, dir, true);
+    if (!hit || hit.type === 'building' || hit.type === 'rock') {
+      if (hit) { hit._ricochet = false; hit._penetrated = false; hit._reflectedDir = null; hit._effectiveHit = true; }
+      return hit;
+    }
+    if (power !== 1 || hit.type !== 'tank') {
+      hit._ricochet = false; hit._penetrated = false;
+      hit._reflectedDir = null; hit._effectiveHit = true;
+      this._applyHitDamage(hit, power, this._impactDirection(dir), worldPos);
+      return hit;
+    }
+    const armor = armorDamageFactor(hit, dir);
+    if (armor >= 0.999) {
+      hit._ricochet = false; hit._penetrated = false;
+      hit._reflectedDir = null; hit._effectiveHit = true;
+      this._applyHitDamage(hit, power, this._impactDirection(dir), worldPos);
+      return hit;
+    }
+    const dx = worldPos.x - hit.pos.x, dz = worldPos.z - hit.pos.z;
+    const dist = Math.hypot(dx, dz);
+    const side = dir && Number.isFinite(dir.x) && Number.isFinite(dir.z) ? Math.abs(dir.x) + Math.abs(dir.z) : 0;
+    const oblique = dist > 1e-4 && side > 1e-4
+      ? Math.abs(dx * dir.x + dz * dir.z) / (dist * side) : 0;
+    // 正面需要更近、更正的入射；侧面/后部逐步放宽。
+    const range = 20 + armor * 36;
+    const angle = 0.55 + armor * 1.2;
+    hit._ricochet = !(dist < range && oblique < angle);
+    hit._penetrated = !hit._ricochet;
+    hit._reflectedDir = hit._ricochet && dir ? { x: -dir.x, y: -dir.y, z: -dir.z } : null;
+    if (hit._ricochet) {
+      hit._effectiveHit = false;
+      if (this.onRicochet) this.onRicochet(hit, worldPos, hit._reflectedDir);
+    } else {
+      hit._effectiveHit = true;
+      this._applyHitDamage(hit, power, this._impactDirection(dir), worldPos);
+    }
+    return hit;
+  }
+
   // 命中检测：武器世界坐标 -> 距离最近存活靶标
   // 返回被打中的 target（或 null）；威力分级（机炮 1 / 火箭 2 / 地狱火 3）
   // 会传给 destroy 以匹配对应毁伤特效。
+  // defer=true 时只定位目标，由 hitTestDir 先判装甲再结算，避免跳弹被计入命中。
   // 判定余量 +0.9：30mm HEI 为高爆近炸弹，近失破片也有杀伤——
   // 旧值 +0.4 配合半瞄准散布导致机炮对地几乎打不中（实测调优）
-  hitTest(worldPos, power) {
+  hitTest(worldPos, power, impactDir = null, defer = false) {
     if (!this.enabled) return null;
     // 玩法批 C：建筑是实体掩体——弹丸进入楼体即被吃掉（不计命中率、不触发
     // 命中叮），火箭/地狱火在墙面爆炸并溅射周边（楼后伏兵被波及）
@@ -213,7 +256,7 @@ class TargetRange {
       if (b) {
         if (power >= 2) {
           const R = power >= 3 ? 2.8 : 1.6, pw = power >= 3 ? 1.2 : 0.6;
-          this.splash(worldPos.x, worldPos.z, R, pw, null, true);
+          this.splash(worldPos.x, worldPos.z, R, pw, null, true, impactDir);
           this.town.splash(worldPos.x, worldPos.z, R, pw, b);
         }
         return b;
@@ -225,7 +268,7 @@ class TargetRange {
       if (c) {
         if (power >= 2) {
           const R = power >= 3 ? 2.8 : 1.6, pw = power >= 3 ? 1.2 : 0.6;
-          this.splash(worldPos.x, worldPos.z, R, pw, null, true);
+          this.splash(worldPos.x, worldPos.z, R, pw, null, true, impactDir);
           if (c.type !== 'radar_site') this.canyon.splash(worldPos.x, worldPos.z, R, pw);
         }
         if (c.type === 'radar_site') {
@@ -243,23 +286,48 @@ class TargetRange {
       if (d < t.radius + 0.9 && d < bestD) { best = t; bestD = d; }
     }
     if (!best) return null;
+    best._lastHitPos = worldPos ? { x: worldPos.x, y: worldPos.y, z: worldPos.z } : null;
+    if (!defer) this._applyHitDamage(best, power, impactDir, worldPos);
+    return best;
+  }
+
+  // 延迟结算时把单位入射方向原样交给爆炸掩体，不把 THREE 向量语义带进纯几何层。
+  _impactDirection(dir) {
+    return dir ? { x: dir.x, y: dir.y, z: dir.z } : null;
+  }
+
+  // 有效命中只走一次伤害、反馈和击毁结算；direct 保留建筑/岩壁提前返回语义。
+  _applyHitDamage(best, power, impactDir, worldPos = null) {
+    best._ricochet = false; best._penetrated = false;
+    best._reflectedDir = null; best._effectiveHit = true;
+    best._lastHitPos = worldPos ? { x: worldPos.x, y: worldPos.y, z: worldPos.z } : null;
     best.hp -= this._effDamage(power);
     this._hitPow = power;                        // P5-G4 战报：武器分类命中
     const isKill = best.hp <= 0;
-    if (this.onHitFx) this.onHitFx(isKill);            // 全机位命中标记（击毁红✕/受击白✕）
+    if (this.onHitFx) this.onHitFx(isKill, power === 1 && best.type === 'tank' ? 'penetration' : '');
     if (this.onSfx) this.onSfx('hit', isKill ? 1.5 : 1.0);           // 命中叮与击杀升调
     if (isKill) this.destroy(best, power);
     else this.flashHit(best);
     // B1 溅射：地狱火（威力 3）近炸破片波及周边——紧密停放的车辆会被连带
-    if (power >= 3) this.splash(worldPos.x, worldPos.z, 2.8, 1.5, best);
+    if (power >= 3) {
+      const wp = best._lastHitPos || worldPos;
+      this.splash(wp.x, wp.z, 2.8, 1.5, best, false, impactDir);
+    }
     return best;
   }
 
   // B1 溅射/殉爆伤害：半径 R 内存活目标按距离衰减扣血（边缘保底 40%）。
   // 不触发 onHitFx（不计命中率——那是玩家射击精度，不是连锁收益）；
   // 击毁的目标打 _chain 标记供 HUD 播报"连锁殉爆"。返回连带击毁数。
-  splash(x, z, R, power, exclude = null, noBuild = false) {
+  // coverFrom 是单位入射方向；直接命中建筑时，把爆心略移到入射侧，
+  // 再逐目标判断爆心→目标是否被建筑/岩壁遮挡，避免同侧目标被误降伤。
+  splash(x, z, R, power, exclude = null, noBuild = false, coverFrom = null) {
     if (!this.enabled) return 0;
+    const hasCover = !!(coverFrom && Number.isFinite(coverFrom.x)
+      && Number.isFinite(coverFrom.y) && Number.isFinite(coverFrom.z));
+    const ox = hasCover ? x - coverFrom.x * 0.08 : x;
+    const oy = hasCover ? 0.8 - coverFrom.y * 0.08 : 0.8;
+    const oz = hasCover ? z - coverFrom.z * 0.08 : z;
     // 玩法批 C：爆炸/殉爆同样波及城镇建筑（noBuild：调用方已单独结算建筑）
     if (!noBuild && this.town && this.town.active) this.town.splash(x, z, R, power);
     if (!noBuild && this.canyon && this.canyon.active) this.canyon.splash(x, z, R, power);
@@ -268,7 +336,13 @@ class TargetRange {
       if (!t.alive || t === exclude) continue;
       const d = Math.max(0, Math.hypot(t.pos.x - x, t.pos.z - z) - t.radius * 0.5);
       if (d > R) continue;
-      t.hp -= this._effDamage(power * (1 - 0.6 * d / R));
+      let targetCover = 1;
+      if (this.town && this.town.active) {
+        targetCover = this.town.occluded(ox, oy, oz, t.pos.x, 0.8, t.pos.z) ? 0.18 : 1;
+      } else if (this.canyon && this.canyon.active) {
+        targetCover = this.canyon.occluded(ox, oy, oz, t.pos.x, 0.8, t.pos.z) ? 0.18 : 1;
+      }
+      t.hp -= this._effDamage(power * (1 - 0.6 * d / R)) * targetCover;
       if (t.hp <= 1e-9) { t._chain = true; this.destroy(t, 2); n++; }
       else this.flashHit(t);
     }
@@ -332,6 +406,10 @@ class TargetRange {
   // 全部重生
   reset() {
     this._fuelBooms.length = 0;
+    if (!this.retainWrecks && this._retiredWrecks) {
+      for (const w of this._retiredWrecks) { this.scene.remove(w); disposeObject3D(w); }
+      this._retiredWrecks.length = 0;
+    }
     // B2：解除警报，疏散车辆回到原车位（原巡逻目标保留各自巡逻定义）
     this._alert = false; this._alertT = null;
     for (const t of this.targets) {
@@ -354,14 +432,23 @@ class TargetRange {
     this._burstN = 0; this._rpgCool = 6.0;
     for (const t of this.targets) {
       if (t.wreck) {
-        this.scene.remove(t.wreck);
-        disposeObject3D(t.wreck);
+        if (this.retainWrecks) {
+          // 跨波保留的残骸已脱离目标数组生命周期，交给持久层管理，reset 不重复释放。
+          (this._retiredWrecks || (this._retiredWrecks = [])).push(t.wreck);
+        } else {
+          this.scene.remove(t.wreck);
+          disposeObject3D(t.wreck);
+        }
         t.wreck = null;
       }
       t.hp = t.hp0;
       t.alive = true;
       t.benched = false;
+      t._ricochet = false;
+      t._penetrated = false;
+      t._reflectedDir = null;
       t._chain = false;
+      t.armor = 0;
       t.burn = 0;
       t._smk = 0;
       t.hidden = false;

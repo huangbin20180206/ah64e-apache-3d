@@ -37,7 +37,7 @@ def run(pg):
 
     # 4) 停机压痕：启动引擎（直升机停在地上）→ spin 爬升 → 下洗盖章
     pg.keyboard.press('Space')
-    pg.wait_for_timeout(4500)
+    pg.wait_for_function("() => __dbg.washfx.imprint.state().stamps >= 2", timeout=15000)
     imp = pg.evaluate("__dbg.washfx.imprint.state()")
     assert imp['stamps'] >= 2, ('imprint stamps', imp)
     assert imp['visible'], ('imprint visible', imp)

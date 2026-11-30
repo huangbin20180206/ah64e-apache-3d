@@ -3,7 +3,7 @@
 // ============================================================
 // 纯数据 + 纯函数：零 THREE、零 DOM（tests_pure 直接 new Function 求值）。
 // 设计见 docs/design/2026-10-13-showcase-game-split.md §5。
-//   · 4 章 13 关，id '章-序'。ready:false = P3 制作中（地图上显示、不可进入）。
+//   · 5 章 18 关，id '章-序'。ready:false = P3 制作中（地图上显示、不可进入）。
 //   · variant：落到 70-mission 的既有玩法（MISSION_VARIANTS 键）；关卡只描述
 //     挑战参数，真正开局仍走 startMission(variant)——不复制第二套任务状态机。
 //   · objectives：任务内目标清单（显示 + 判定快照）；完成判定仍由各 variant 的
@@ -18,6 +18,7 @@ const LEVEL_CHAPTERS = [
   { n: 2, name: '基地防线', en: 'BASE DEFENSE' },
   { n: 3, name: '纵深打击', en: 'DEEP STRIKE' },
   { n: 4, name: '精英', en: 'ELITE' },
+  { n: 5, name: '远征与决战', en: 'EXPEDITION' },
 ];
 
 const LEVELS = [
@@ -173,6 +174,92 @@ const LEVELS = [
     bonus: [{ type: 'max_damage', v: 4, label: '机体损伤不超过 4' },
             { type: 'shoot_down', v: 2, label: '击落 2 架敌机' }],
     stars: { two: 'B', three: 'A' } },
+
+  // —— 第五章 · 远征与决战（复用既有 variant/目标/bonus，不新增状态机与存档字段） ——
+  { id: '5-1', threat: 0.9, chapter: 5, name: '前哨拔除', ready: true, variant: 'standard', mech: '火箭溅射 · 连锁',
+    scene: { env: 'day', weather: 'none' }, timeout: 360,
+    intro: '敌军在停机坪东侧建了一个前哨：两辆坦克守着，补给卡车在前哨和公路之间来回跑，三个油桶堆在营地中央。用火箭打油桶堆，一发就能连锁清掉一片。',
+    objectives: [{ type: 'destroy_all', label: '拔除东侧前哨全部 7 个目标' }],
+    // 东侧前哨（坦克 2/卡车 2/油桶 3，油桶挤在 2.5u 内教溅射连锁）；不出敌机
+    layout: { noAir: true, brief: '东侧前哨 7 个（坦克 2 · 卡车 2 · 油桶 3）', goal: '拔除东侧前哨全部 7 个目标',
+      hint: '三个油桶挤在一起，一发火箭打中心就能连锁殉爆；巡逻坦克会还击，保持距离用地狱火点名', units: [
+      { type: 'tank', x: 24, z: 10 },
+      { type: 'tank', x: 18, z: 16, mov: { kind: 'line', a: 0, half: 4, v: 1.3 } },
+      { type: 'truck', x: 27, z: 15, ry: 2.2 },
+      { type: 'truck', x: 30, z: 20, mov: { kind: 'path', loop: [[30, 20], [24, 28], [12, 24], [18, 12]], vmax: 2.2 } },
+      { type: 'barrel', x: 26, z: 9 }, { type: 'barrel', x: 27.5, z: 10.5 }, { type: 'barrel', x: 25.5, z: 11.5 },
+    ] },
+    bonus: [{ type: 'max_damage', v: 3, label: '机体损伤不超过 3' }],
+    stars: { two: 'B', three: 'A' } },
+  { id: '5-2', threat: 1.0, chapter: 5, name: '黄昏护送', ready: true, variant: 'timed_rescue', mech: '双目标 · 偏侧救援',
+    scene: { env: 'dusk', weather: 'none' }, timeout: 240,
+    intro: '友军飞行员跳伞落在西侧荒漠，三辆敌军卡车绕着他搜捕，两辆坦克在外围封锁。黄昏视线差，抓紧时间清掉搜捕部队，把他救回停机坪。',
+    objectives: [{ type: 'destroy_all', label: '摧毁搜捕部队' },
+                 { type: 'rescue', label: '救起幸存者并送抵停机坪' }],
+    bonus: [{ type: 'time_under', v: 180, label: '3 分钟内完成' }],
+    // 幸存者偏西 (-22,10)；卡车 3 辆绕他搜捕（r7，相位错开），坦克 2 辆外围折返封锁；不出敌机
+    layout: { noAir: true, brief: '搜捕卡车 3（绕着幸存者转）· 外围坦克 2 · 油桶 1', goal: '摧毁全部 6 个搜捕目标 + 救起幸存者送回停机坪',
+      hint: '先清绕圈的卡车再下去放绞车；坦克在外围封锁，别被两面夹住', rescueAt: { x: -22, z: 10 }, units: [
+      { type: 'truck', x: -15, z: 10, mov: { kind: 'circle', cx: -22, cz: 10, r: 7, w: 0.32, ph: 0 } },
+      { type: 'truck', x: -22, z: 17, mov: { kind: 'circle', cx: -22, cz: 10, r: 7, w: 0.32, ph: 2.1 } },
+      { type: 'truck', x: -29, z: 10, mov: { kind: 'circle', cx: -22, cz: 10, r: 7, w: 0.32, ph: 4.2 } },
+      { type: 'tank', x: -34, z: 3, mov: { kind: 'line', a: 0.3, half: 5, v: 1.2 } },
+      { type: 'tank', x: -14, z: 20, mov: { kind: 'line', a: 1.9, half: 4, v: 1.0 } },
+      { type: 'barrel', x: -18, z: 15 },
+    ] },
+    stars: { two: 'B', three: 'A' } },
+  { id: '5-3', threat: 1.1, chapter: 5, name: '弹药远征', ready: true, variant: 'limited_ammo', mech: '弹药 · 命中管理',
+    scene: { env: 'day', weather: 'none' }, timeout: 360,
+    intro: '远征补给跟不上，机炮和火箭只有一半。敌方加油点挤在西南洼地，三辆坦克分散在三个方向布防，另有两辆卡车来回巡逻。每一发都要算清楚。',
+    objectives: [{ type: 'destroy_all', label: '弹药减半下摧毁全部目标' }],
+    bonus: [{ type: 'min_acc', v: 0.4, label: '命中率不低于 40%' }],
+    // 加油点 5 个目标挤在 2u 内（火箭溅射 + 油桶殉爆连锁）；坦克 3 分散（逼你留地狱火）；卡车 2 往返巡逻
+    layout: { brief: '加油点（卡车 2 · 油桶 3，挤在一起）· 分散坦克 3 · 巡逻卡车 2', goal: '弹药减半下摧毁全部 10 个目标',
+      hint: '先用一发火箭打加油点中心，溅射加油桶殉爆能一次清掉一片；地狱火留给三辆坦克', units: [
+      { type: 'barrel', x: -16, z: -18 }, { type: 'barrel', x: -14.5, z: -16.8 }, { type: 'barrel', x: -16.3, z: -15.6 },
+      { type: 'truck', x: -18, z: -16.5, ry: 0.9 }, { type: 'truck', x: -13.5, z: -18.5, ry: -2.3 },
+      { type: 'tank', x: 20, z: 6 }, { type: 'tank', x: -4, z: 26 }, { type: 'tank', x: 24, z: -8 },
+      { type: 'truck', x: -14, z: 18, mov: { kind: 'line', a: 1.2, half: 6, v: 1.6 } },
+      { type: 'truck', x: 4, z: 22, mov: { kind: 'line', a: -0.4, half: 5, v: 1.3 } },
+    ] },
+    stars: { two: 'B', three: 'A' } },
+  { id: '5-4', threat: 1.2, chapter: 5, name: '高原雷达', ready: true, variant: 'sead_strike', mech: 'SEAD · 雷达压制',
+    scene: { env: 'dusk', weather: 'none' }, timeout: 360,
+    intro: '东北高地的雷达站在给整片战区的防空火力做引导，雷达活着时地面火力明显更密。先打瞎雷达和防空发射车，再清剿护卫坦克和补给车队。',
+    // 护卫坦克各守雷达/防空车 + 一辆中线折返；补给卡车 2 辆绕阵地环线、2 辆停在防空车旁；
+    // 油桶围着弹药库（殉爆连锁）。radarFlak：雷达存活时 AA 频率 ×1.45，致盲后 ×0.6
+    layout: { radarFlak: true, brief: '雷达站 · 防空车 · 弹药库 + 护卫坦克 3 · 补给卡车 4 · 油桶 3', goal: '摧毁雷达站与防空发射车，并清剿全部 10 个地面目标',
+      hint: '雷达活着时地面火力更密，先从侧面打雷达；油桶围着弹药库，一发火箭能连锁殉爆', units: [
+      { type: 'tank', x: 30, z: 60 }, { type: 'tank', x: -2, z: 72 },
+      { type: 'tank', x: 14, z: 66, mov: { kind: 'line', a: Math.PI / 2, half: 8, v: 1.4 } },
+      { type: 'truck', x: -2, z: 66, mov: { kind: 'path', loop: [[18, 60], [34, 60], [34, 74], [6, 80], [-2, 66]], vmax: 2.0 } },
+      { type: 'truck', x: 34, z: 74, mov: { kind: 'path', loop: [[6, 80], [-2, 66], [18, 60], [34, 60], [34, 74]], vmax: 2.0 } },
+      { type: 'truck', x: 30, z: 67 }, { type: 'truck', x: 22, z: 70 },
+      { type: 'barrel', x: 6, z: 71 }, { type: 'barrel', x: 1, z: 67 }, { type: 'barrel', x: 5, z: 66 },
+    ] },
+    objectives: [{ type: 'sead', label: '摧毁雷达站与防空发射车' },
+                 { type: 'destroy_all', label: '清剿全部地面目标' }],
+    bonus: [{ type: 'max_damage', v: 3, label: '机体损伤不超过 3' },
+            { type: 'shoot_down', v: 1, label: '击落 1 架巡逻敌机' }],
+    stars: { two: 'B', three: 'A' } },
+  { id: '5-5', threat: 1.6, chapter: 5, name: '雷暴决战', ready: true, variant: 'standard', mech: '夜战 · 雷暴决战',
+    // 取舍：standard 变体时限 360s 是任务状态机的实际超时（missionTimeout 只读 variant），
+    // 关卡级 timeout 字段仅展示用；此处取 360 与实际一致，避免地图卡片写 7 分钟实际 6 分钟判负。
+    scene: { env: 'night', weather: 'storm' }, timeout: 360,
+    intro: '雷暴夜，大决战。一支装甲纵队借着雨幕在西侧环线上机动，东侧是它们的宿营地。敌机在云下巡逻。靠夜视和闪电的间隙把纵队和营地一起端掉。',
+    objectives: [{ type: 'destroy_all', label: '摧毁装甲纵队与宿营地' }],
+    // 西侧环线移动装甲纵队 3（同一条路、错开入口）；东侧宿营地卡车 4 + 油桶 3；巡逻敌机随局升空
+    layout: { brief: '移动装甲纵队 3（西侧环线）· 宿营地卡车 4 · 油桶 3 · 巡逻敌机', goal: '摧毁纵队与宿营地全部 10 个目标',
+      hint: '纵队一直在动，用地狱火锁定最稳；营地油桶会殉爆，闪电亮起时最好找目标', units: [
+      { type: 'tank', x: -10, z: 10, mov: { kind: 'path', loop: [[-25, 14], [-21, 27], [-5, 25], [-10, 10]], vmax: 1.5 } },
+      { type: 'tank', x: -25, z: 14, mov: { kind: 'path', loop: [[-21, 27], [-5, 25], [-10, 10], [-25, 14]], vmax: 1.5 } },
+      { type: 'tank', x: -21, z: 27, mov: { kind: 'path', loop: [[-5, 25], [-10, 10], [-25, 14], [-21, 27]], vmax: 1.5 } },
+      { type: 'truck', x: 22, z: 12, ry: 0.3 }, { type: 'truck', x: 18, z: 15, ry: 1.1 },
+      { type: 'truck', x: 24, z: 17, ry: 2.0 }, { type: 'truck', x: 16, z: 10, ry: -0.4 },
+      { type: 'barrel', x: 20, z: 13.5 }, { type: 'barrel', x: 21.5, z: 15 }, { type: 'barrel', x: 19, z: 11.5 },
+    ] },
+    bonus: [{ type: 'shoot_down', v: 2, label: '击落 2 架巡逻敌机' }],
+    stars: { two: 'A', three: 'S' } },
 ];
 
 const GRADE_RANK = { S: 0, A: 1, B: 2, C: 3 };

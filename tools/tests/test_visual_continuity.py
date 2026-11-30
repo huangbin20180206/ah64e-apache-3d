@@ -19,8 +19,8 @@ _wd = threading.Timer(360, _watchdog)
 _wd.start()
 
 TERRAIN_FOG = {'grass': [0x9db7a0, 0.0050], 'desert': [0xd8c4a0, 0.0034], 'water': [0x8fb2bc, 0.0060]}
-PRESET_FOG = {'day': 0xa9bfd2, 'dusk': 0xc07a4c, 'night': 0x0a141f}
-HEMI = {'day': 0.55, 'dusk': 0.32, 'night': 0.12, 'studio': 0.85}
+PRESET_FOG = {'day': 0xaec5cd, 'dusk': 0xc07a4c, 'night': 0x0a141f}
+HEMI = {'day': 0.62, 'dusk': 0.32, 'night': 0.12, 'studio': 0.85}
 def exp_envI(env):
     return max(0.15, min(1.0, 0.12 + HEMI[env] * 1.6))   # P5-B(C)：dusk 0.632 / night 0.312
 

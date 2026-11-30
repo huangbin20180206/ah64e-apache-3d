@@ -9,6 +9,9 @@ class WeaponRig {
     this.apache = apache;
     this.scene = scene;
     this._initImpactFx();
+    this._initRicochetFx();
+    this.retainImpacts = false;
+    this.persistent = null;
     this.gunAmmo = GUN.AMMO;
     this.hfAmmo = 8;
     this.rocketAmmo = ROCKET.AMMO;
@@ -17,7 +20,10 @@ class WeaponRig {
     this.launched = new Set();     // 已离架的地狱火节点
     this.onToast = null;           // 提示回调（由 app 注入）
     this.onSfx = null;             // 武器/命中音效回调（由 app 注入 → RotorAudio.playSfx）
-    this.onHitMark = null;         // 命中标记回调（FPV 十字线收缩闪白）
+    this.onHitMark = null;         // 有效命中回调（FPV 十字线收缩闪白）
+    this.onRicochet = null;        // 跳弹反馈（HUD/声音/火花，由 app 注入）
+    this._ricochetCount = 0;
+    this._lastHitKind = '';
     this.onAmmo = null;            // 弹药变化回调
 
     this._gt = 0;                  // 机炮发射计时
@@ -181,6 +187,52 @@ class WeaponRig {
     this.airTargets = null;
   }
 
+  // 反射曳光独立池：入射弹立即消失，反射弹继续飞，不会复用原弹对象造成“隐形反转”。
+  _initRicochetFx() {
+    this.ricochetTracers = [];
+    const geo = new THREE.CylinderGeometry(0.022, 0.022, 0.7, 6);
+    geo.rotateX(PI / 2);
+    const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 2.1, 0.65),
+      blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
+    for (let i = 0; i < 12; i++) {
+      const m = new THREE.Mesh(geo, mat);
+      m.visible = false; m.renderOrder = 8;
+      this.scene.add(m);
+      this.ricochetTracers.push({ m, dir: new THREE.Vector3(), t: 0, life: 0, reflected: true });
+    }
+  }
+
+  ricochet(pos, dir) {
+    if (!dir || !pos) return;
+    this._ricochetCount = (this._ricochetCount || 0) + 1;
+    this._lastHitKind = 'ricochet';
+    for (const r of this.ricochetTracers) {
+      if (r.m.visible) continue;
+      r.m.visible = true; r.m.position.copy(pos);
+      r.dir.set(-dir.x, -dir.y, -dir.z).normalize();
+      r.m.quaternion.setFromUnitVectors(HF_FWD, r.dir);
+      r.t = 0; r.life = 0.22;
+      break;
+    }
+    for (let i = 0; i < 6; i++) {
+      const a = rnd(TAU), len = 0.12 + rnd(0.2);
+      this._puff(pos.x, pos.y, pos.z,
+        { color: i % 2 ? 0xfff2b0 : 0xff9b32, s0: 0.05, s1: len, life: 0.12 + rnd(0.12), base: 1, add: true, hdr: 1.5 });
+    }
+    if (this.onRicochet) this.onRicochet(pos);
+    if (this.onBattlefieldRumble) this.onBattlefieldRumble(0.25, 110);
+  }
+
+  _updateRicochetTracers(dt) {
+    for (const r of this.ricochetTracers) {
+      if (!r.m.visible) continue;
+      r.t += dt;
+      if (r.t >= r.life) { r.m.visible = false; continue; }
+      r.m.position.addScaledVector(r.dir, 150 * dt);
+      r.m.scale.setScalar(Math.max(0.05, 1 - r.t / r.life));
+    }
+  }
+
   // 取一个可用烟尘对象
   _puff(x, y, z, opt) {
     for (const p of this.puffs) {
@@ -322,10 +374,41 @@ class WeaponRig {
     m.visible = true;
   }
   clearImpacts() {
-    for (const m of this._craters) m.visible = false;
+    if (!this.retainImpacts) {
+      for (const m of this._craters) m.visible = false;
+      if (this.persistent) this.persistent.reset();
+    }
     this._xl.t = this._xl.life; this._xLight.intensity = 0;
     if (this._mzlLight) this._mzlLight.intensity = 0;
     if (this._shells) for (const sh of this._shells) sh.m.visible = false;
+  }
+
+  // 战场持续痕迹：独立小池保留最近 24 处焦痕/燃烧残片，跨无尽波次保留，新任务清理。
+  _initPersistentFx() {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+    const g = cv.getContext('2d');
+    const gr = g.createRadialGradient(32,32,2,32,32,30);
+    gr.addColorStop(0,'rgba(20,16,12,.95)'); gr.addColorStop(.48,'rgba(45,32,22,.55)');
+    gr.addColorStop(1,'rgba(30,20,10,0)');
+    g.fillStyle=gr; g.fillRect(0,0,64,64);
+    const tex=new THREE.CanvasTexture(cv), geo=new THREE.PlaneGeometry(1,1);
+    const mats=[0x14100c,0x34271c,0x0f0d0b].map(c=>new THREE.MeshBasicMaterial({map:tex,color:c,
+      transparent:true,opacity:.72,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));
+    const nodes=[];
+    for(let i=0;i<24;i++){
+      const m=new THREE.Mesh(geo,mats[i%mats.length]); m.rotation.x=-PI/2; m.visible=false; m.renderOrder=2;
+      m.matrixAutoUpdate=false; this.scene.add(m); nodes.push(m);
+    }
+    this.persistent={nodes,i:0,reset:()=>{for(const m of nodes)m.visible=false;this.persistent.i=0;}};
+  }
+
+  _persistBlast(x,y,z,tier) {
+    if (!this.persistent) this._initPersistentFx();
+    const P=this.persistent, m=P.nodes[P.i]; P.i=(P.i+1)%P.nodes.length;
+    m.position.set(x,this._groundH(x,z)+.035,z);
+    m.rotation.z=rnd(TAU);
+    const s=(tier>=3?3.4:tier<=1?1.0:2.0)*(.85+rnd()*.35);
+    m.scale.set(s,s,1); m.updateMatrix(); m.visible=true;
   }
   _updateImpactFx(dt) {
     if (this._mzlLight && this._mzlLight.intensity > 0.02) {
@@ -384,9 +467,10 @@ class WeaponRig {
         L.peak = peak; L.t = 0; L.life = tier >= 3 ? 0.55 : tier <= 1 ? 0.25 : 0.4;
         this._xLight.position.set(x, y + 1.4, z);
       }
-      if (y - this._groundH(x, z) < 1.6) this._crater(x, z, tier >= 3 ? 3.4 : tier <= 1 ? 1.1 : 2.3);
+      if (y - this._groundH(x, z) < 1.6) { this._crater(x, z, tier >= 3 ? 3.4 : tier <= 1 ? 1.1 : 2.3); this._persistBlast(x, y, z, tier); }
     }
     if (this.onBlast) this.onBlast(x, y, z, tier);   // 31-scenery：附近树木摇晃/折倒/起火
+    if (this.onBattlefieldRumble) this.onBattlefieldRumble(Math.min(1, tier * 0.3), 130 + tier * 50);
     const T = tier >= 3 ? 1.45 : tier <= 1 ? 0.55 : 1.0;
     // 三层爆闪（HDR 超亮辉光核）
     this._puff(x, y, z, { color: 0xffffff, s0: 0.6 * T, s1: 2.6 * T, life: 0.18, base: 0.95, add: true, hdr: 2.6 });
@@ -530,6 +614,22 @@ class WeaponRig {
     if (this.onAmmo) this.onAmmo('gun');
   }
 
+  // B1 载机速度投影（私有）：FPV 前向/侧飞/垂直速度经机体四元数转世界系，
+  // 再向发射方向投影；非 FPV（环绕平移无显式速度）或 HOST.fp 不可用时为 0。
+  // 机体系：前向 +Z=spd，右向体现在 -X（与 46 位移公式同约定），垂直 +Y=vy。
+  _carrierBoost(dir) {
+    const f = (typeof HOST === 'undefined' ? null : HOST.fp) || null;
+    if (!f || !f.active || !dir) return 0;
+    const sp = +f.spd || 0, vs = +f.vSide || 0, vy = +f.vy || 0;
+    if (!sp && !vs && !vy) return 0;
+    const q = this.apache && this.apache.root && this.apache.root.quaternion;
+    if (!q) return 0;
+    const v = this._cbV || (this._cbV = new THREE.Vector3());
+    v.set(-vs, vy, sp).applyQuaternion(q);
+    const b = v.dot(dir);
+    return b > 0 ? b : 0;   // 只继承前向分量，后退不扣初速
+  }
+
   // 发射一枚地狱火（下一枚挂架位），弹体离架后直线飞出
   launchHf() {
     if (this.hfAmmo <= 0) return false;
@@ -655,8 +755,10 @@ class WeaponRig {
     g.quaternion.setFromUnitVectors(HF_FWD, dir);
     // 激光/雷达持续制导：飞行中向锁定目标比例导引（存目标引用，
     // 目标被其他火力摧毁则转入直线飞行）
+    // B1 发射初速继承：载机前向速度投影（FPV 才有值，非 FPV 为 0），写入 flying 记录
+    const boost = this._carrierBoost(dir);
     this.scene.add(g);
-    this.flying.push({ g, dir, v: 0, t: 0, smoke: 0, tgt: tgtRef, air: tgtAir });
+    this.flying.push({ g, dir, v: boost, v0: boost, t: 0, smoke: 0, tgt: tgtRef, air: tgtAir });
     // 离架烟雾
     this._puff(c.x, c.y, c.z, { color: 0x9aa4ac, s0: 0.3, s1: 1.4, life: 0.7, base: 0.55, rise: 0.2 });
     this._puff(c.x, c.y, c.z, { color: 0xffa04d, s0: 0.2, s1: 0.5, life: 0.3, base: 0.8, add: true });
@@ -700,7 +802,7 @@ class WeaponRig {
       r.g.position.copy(m);
       r.g.quaternion.setFromUnitVectors(HF_FWD, dir);
       r.dir.copy(dir);
-      r.vel = ROCKET.V0;
+      r.vel = ROCKET.V0 + this._carrierBoost(dir);   // B1：火箭同一来源投影（V0 本身不动）
       r.life = 3.0;
       r.spin = rnd(TAU);
       r.smoke = 0;
@@ -732,6 +834,7 @@ class WeaponRig {
   // 复用池与装填状态（G3 回归断言：清理后可直接再发射）。
   clearTransient() {
     for (const t of this.tracers) t.m.visible = false;
+    for (const r of this.ricochetTracers) r.m.visible = false;
     for (const f of this.flashes) f.m.visible = false;
     for (const p of this.puffs) p.m.visible = false;
     for (const r of this.rockets) r.g.visible = false;
@@ -747,6 +850,7 @@ class WeaponRig {
 
   update(dt, cam, time, spinRatio) {
     const a = this.apache;
+    this._updateRicochetTracers(dt);
     this._updateImpactFx(dt);
     this._camQuat = cam.quaternion;
     this._cam = cam;   // 锁定轴 = 玩家视线（环绕模式下机头与视线可差 90°）
@@ -798,7 +902,7 @@ class WeaponRig {
       for (let _k = 0; _k < _rkN && !_rkHit; _k++) {
       r.g.position.addScaledVector(r.dir, _rkLen / _rkN);
       // 命中检测：火箭威力中（卡车/油桶一发，装甲车两发）
-      if (this.targets && this.targets.hitTest(r.g.position, 2)) {
+      if (this.targets && this.targets.hitTest(r.g.position, 2, r.dir)) {
         if (this.onHitMark) this.onHitMark(true);
         this.explosion(r.g.position.x, Math.max(0.4, r.g.position.y), r.g.position.z, 2);
         r.g.visible = false; _rkHit = true; break;
@@ -912,14 +1016,23 @@ class WeaponRig {
         //   油桶:每次命中都窜起火光（燃料易燃）
         //   卡车:尘土+金属闪
         if (this.targets && this.targets.enabled) {
-          const hitT = this.targets.hitTest(t.m.position, 1);
+          const hitT = this.targets.hitTestDir(t.m.position, 1, t.dir);
           if (hitT) {
             t.m.visible = false;
-            // 玩法批 C/D：打在城镇建筑/峡谷岩壁上不亮命中标记（那是掩体，不是目标）
-            if (this.onHitMark && hitT.type !== 'building' && hitT.type !== 'rock') this.onHitMark();
+            // 建筑和岩壁是掩体，不亮有效命中标记。
+            if (this.onHitMark && hitT.type !== 'building' && hitT.type !== 'rock' && hitT._effectiveHit !== false) this.onHitMark();
             const p = t.m.position;
+            if (hitT._ricochet) {
+              this._lastHitKind = 'ricochet';
+              if (hitT._reflectedDir) this.ricochet(p, { x: -hitT._reflectedDir.x, y: -hitT._reflectedDir.y, z: -hitT._reflectedDir.z });
+              consumed = true;
+              break;
+            }
+            this._lastHitKind = hitT._penetrated ? 'penetration' : 'impact';
             if (hitT.type === 'tank') {
-              this._puff(p.x, p.y, p.z, { color: 0xfff0aa, s0: 0.08, s1: 0.38, life: 0.12, base: 0.98, add: true });
+              const spark = 0xfff0aa;
+              this._puff(p.x, p.y, p.z, { color: spark, s0: 0.08, s1: 0.38,
+                life: 0.12, base: 0.98, add: true });
               this._puff(p.x + (rnd() - 0.5) * 0.2, p.y + (rnd() - 0.5) * 0.2, p.z + (rnd() - 0.5) * 0.2,
                 { color: 0xff8c20, s0: 0.06, s1: 0.28, life: 0.16, base: 0.9, add: true });
               this._puff(p.x, p.y, p.z, { color: 0x5a554e, s0: 0.10, s1: 0.35, life: 0.22, base: 0.45 });
@@ -991,7 +1104,7 @@ class WeaponRig {
       for (let _k = 0; _k < _hfN && !_hfHit; _k++) {
       f.g.position.addScaledVector(f.dir, _hfLen / _hfN);
       // 命中检测：地狱火威力大（一发毁任何地面靶标）
-      if (this.targets && this.targets.hitTest(f.g.position, 3)) {
+      if (this.targets && this.targets.hitTest(f.g.position, 3, f.dir)) {
         if (this.onHitMark) this.onHitMark(true);
         this.explosion(f.g.position.x, f.g.position.y, f.g.position.z, 3);
         this.scene.remove(f.g);

@@ -739,7 +739,9 @@ function failMission(reason) {
       '.p5-death .p5-deb-h{font-size:12px;letter-spacing:4px;color:#ff8a70;margin-bottom:2px}' +
       '.p5-death .mrow span{flex:0 0 auto;white-space:nowrap;margin-right:12px}.p5-death .mrow b{text-align:right}' +
       '.p5-death .p5-w i{display:block;font-style:normal;white-space:nowrap}' +
-      '.p5-death .p5-tip i{white-space:normal;text-align:left;font-weight:400;opacity:.9;line-height:1.45}';
+      '.p5-death .p5-tip i{white-space:normal;text-align:left;font-weight:400;opacity:.9;line-height:1.45}' +
+      '.p5-flight{margin-top:8px;padding-top:6px;border-top:1px solid rgba(240,180,90,.25)}' +
+      '.p5-flight .p5-deb-h{color:#f0b45a}';
     document.head.appendChild(s);
   }
   UI('mission').classList.add('show');
@@ -770,7 +772,11 @@ function failMission(reason) {
 // 由 72-uibind 经 HOST.resetScenario 调用（守拓扑：72 高编号可直接引用 70-* 的同级函数，
 // 但走 HOST 更稳，避免将来 70-mission 重命名时静默失联）。
 function resetScenarioState() {
-  if (targets) targets.reset();
+  if (rig) { rig.retainImpacts = false; rig.clearImpacts(); }
+  if (targets) {
+    targets.retainWrecks = false;
+    targets.reset();   // 先关闭跨波保留，再一次性释放当前与已退役残骸。
+  }
   if (scenery) scenery.resetTrees();   // 上一关被炸倒/烧焦的树复原
   if (rig && rig.clearImpacts) rig.clearImpacts();   // P5-G1 清弹坑/爆闪
   if (air) air.reset();
@@ -811,6 +817,7 @@ function startMission(variant, levelIdx, levelId) {
   // 但新任务轮次必须真正重置，否则 timed_rescue 上一局 delivered 泄漏使
   // 完成条件在未重新救援时即满足。
   if (rescue) rescue.resetRound(tk);
+  // 下一轮动态事件/夜视状态在轮次 ID 确定后复位。
   // （_kills / updateTargetHUD 的清零已在 resetScenarioState() 内完成，此处不重复）
   // P14-A（幂等）：round 递增需在重建前捕获上一任务轮次阶段——简报/进行中
   // 重复点击"开始/重试"属同一轮，不得 roll（否则 cutscene 重排、power 重复播放）。
@@ -841,6 +848,9 @@ function startMission(variant, levelIdx, levelId) {
   // replay 标记复位（新轮次重新具备资格）
   const isNewRound = targetChanged || prevPhase === null || prevPhase === 'done' || prevPhase === 'failed';
   if (isNewRound) S._missionRound = (S._missionRound || 0) + 1;   // 新轮次 ID（round 制）
+  // 新一轮清空动态事件与夜视状态；同一任务 seed 重试可复现。
+  if (battlefield) battlefield.reset(S._missionRound, nextId);
+  if (nightVision) nightVision.reset();
   S._rescueCut = false; S._winchCam = false;   // game5：新一轮清绞车镜头标记
   // 弹药恢复满 + 按变体应用（受限弹药减半、切回标准即满弹）——重试不累积
   applyVariantAmmo();
@@ -866,6 +876,8 @@ function startMission(variant, levelIdx, levelId) {
   // 回到地面停放态，简报先出（规范化全部飞行状态——FPV 退出后的残留一并清零）
   FLY.state = 'ground'; FLY.alt = 0; FLY.x = 0; FLY.z = 0; FLY.yaw = 0;
   FLY.pitch = 0; FLY.roll = 0; FLY.fp = false;
+  FLY.auto = false; FLY.userAlt = null;   // B2：任务复位补全飞行残留（初值见 45-flight）
+  FLY.vrs = false; FLY.vrsBuffet = 0; FLY.ige = 1.0;   // 触地清理同值，防跨任务残留
   const rb = UI('btn-mission-retry'); if (rb) rb.style.display = 'none';  // 新一轮开始隐藏重试
   showMissionBriefing();
   // 开场目标导览与进场过场（在 applyTraining / applyLayout / _placeRescue 全部就位后启动，确保导览读取真实布局坐标）

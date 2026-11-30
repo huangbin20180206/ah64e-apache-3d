@@ -232,11 +232,20 @@ def run(pg):
         rm_state = rm_pg.evaluate("""() => ({
           vib: document.getElementById('chk-vib').checked,
           auto: document.getElementById('chk-auto').checked,
-          svib: __dbg.S.vib
+          svib: __dbg.S.vib,
+          reduced: __dbg.S._reducedMotion === true,
+          grain: __dbg.composer.grain,
+          chroma: __dbg.composer.chroma
         })""")
         assert rm_state['vib'] is False, ('reduced-motion chk-vib should be unchecked', rm_state)
         assert rm_state['auto'] is False, ('reduced-motion chk-auto should be unchecked', rm_state)
         assert rm_state['svib'] is False, ('reduced-motion S.vib should be false', rm_state)
+        assert rm_state['reduced'] and rm_state['grain'] == 0 and rm_state['chroma'] == 0, \
+            ('reduced-motion 应同时关闭后处理动态效果', rm_state)
+        rm_pg.evaluate("__dbg.S._flash=0.8; __dbg.S._shake=1.2; __dbg.S._slowmo=0.5")
+        H.step(rm_pg, 0.1)
+        rm_fx = rm_pg.evaluate("({flash:__dbg.composer.flash, shake:__dbg.composer.shake})")
+        assert rm_fx['flash'] == 0 and rm_fx['shake'] == 0, ('reduced-motion 不应输出白闪/震屏', rm_fx)
         # 手动勾回 chk-vib → S.vib 变 true
         rm_pg.evaluate("document.getElementById('chk-vib').checked = true; document.getElementById('chk-vib').dispatchEvent(new Event('change'))")
         assert rm_pg.evaluate("__dbg.S.vib") is True, 'reduced-motion 手动勾回 chk-vib 后 S.vib 应为 true'

@@ -28,7 +28,7 @@ def run(pg):
     # ② ArrowRight 右平移：yaw=0 → 机体右 = -X
     pg.keyboard.down('ArrowRight')
     try:
-        pg.wait_for_function("(x0) => __dbg.FLY.x < x0 - 2", arg=st['x'], timeout=15000)
+        pg.wait_for_function("(x0) => +__dbg.FLY.x.toFixed(1) < +x0.toFixed(1) - 2", arg=st['x'], timeout=15000)
     finally:
         pg.keyboard.up('ArrowRight')
     st2 = pg.evaluate("({x:+__dbg.FLY.x.toFixed(1), lr:+(__dbg.S._leanR||0).toFixed(3)})")

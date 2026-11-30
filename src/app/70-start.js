@@ -38,6 +38,10 @@ function boot() {
       // 桨盘残影：挂在主旋翼枢轴上，随枢轴一起转（残影本身靠着色器动）
       disc = makeRotorDisc(AC.rotorRadius);
       discMat = disc.material;
+      // 桨盘不是黑色光盘：真实高速旋翼的明暗取决于天空与地面反射，
+      // 近黑 tint 在灰天空下会读成实心黑洞。改为中性偏亮的环境色，透明度仍由
+      // 70-loop 的转速曲线控制，不改变 FPV 隐藏/倒影隐藏逻辑。
+      discMat.uniforms.uTint.value.setRGB(0.085, 0.10, 0.115);
       disc.userData.noRefl = true;        // 湖面倒影克隆体中隐藏（实心盘会穿帮）
       if (apache.mainRotor) apache.mainRotor.add(disc);
 
@@ -100,6 +104,7 @@ function finish() {
   window.__rigFx = rig;   // 靶标爆炸特效借用武器烟尘池
   washfx = new WashFX(W.scene, W);
   audio = new RotorAudio();
+  audio.setListener(W.camera.position, W.camera.quaternion);   // 空间音效随真实机位/朝向投影
   // Phase 13-M4：动态天气（沙暴/夜雷暴）——先建 audio（雷声/风声走样本层）。
   // 构造器经 HOST 工厂取用（79 高编号不得被 70 反向引用，拓扑硬规则）
   weather = HOST.makeWeather(renderer, W, audio);
@@ -164,14 +169,22 @@ function finish() {
     return h;
   };
   rig.onBlast = (x, y, z, t) => { scenery.blast(x, y, z, t); infantry.blast(x, y, z, t); life.blast(x, y, z, t); };   // 爆炸波及远景树（31-scenery）+ 步兵
+  rig.onBattlefieldRumble = (strength, ms) => { if (gamepad) gamepad.rumble(strength, ms); };
   rig.onTreeHit = (p, d) => scenery.bulletHit(p, d);         // 机炮打树：飞叶/打断
-  rig.onHitMark = (isKill) => {
-    hitMark(isKill);
+  rig.onHitMark = (isKill, kind) => {
+    hitMark(isKill, kind);
     if (audio) audio.playSfx('hit', isKill ? 1.5 : 1.0);
   };
+  rig.onRicochet = pos => {
+    hitMark(false, 'ricochet');
+    if (audio) audio.playSfx('ricochet', 1.0, pos);
+    S._shake = Math.max(S._shake || 0, 0.12);
+  };
+  targets.onRicochet = (hit, pos, dir) => rig.ricochet(pos, dir ? { x: -dir.x, y: -dir.y, z: -dir.z } : null);
   targets.onSfx = rig.onSfx;
-  targets.onHitFx = (isKill) => {
-    rig.onHitMark(isKill);
+  targets.onHitFx = (isKill, kind) => {
+    rig.onHitMark(isKill, kind);
+    rig._lastHitKind = kind || (isKill ? 'kill' : 'impact');
     const m = S._mission;
     if (m && !m.done) {
       m.hits++;
@@ -269,6 +282,10 @@ function finish() {
   fp = new FPView({ apache, W, orbit, canvas, rig, targets, airTargets: air, enemyAir: enemyVis, narrative: () => narrative });
   fp.onSfx = t => audio.playSfx(t);
   HOST.fp = fp;                       // Phase 14-A：FPV 实例注册（01-host modeState 取用）
+  battlefield = HOST.makeBattlefield();
+  nightVision = HOST.makeNightVision();
+  gamepad = HOST.makeGamepad();
+  HOST.battlefield = battlefield; HOST.nightVision = nightVision; HOST.gamepad = gamepad;
   // 浏览器自动播放策略：首次任意手势后启动音频上下文。
   // 两个入口都要在成功后摘掉——旧实现只摘了 pointerdown，keydown 会一直挂着，
   // 之后每次按键都白跑一次 ensureStarted + setMedium（驾驶时按键极密集）。

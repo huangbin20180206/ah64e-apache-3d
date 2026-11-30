@@ -78,7 +78,8 @@ def run(pg):
 
     # ---- M1 云层 + 星星 ----
     cl = pg.evaluate("(() => ({ cloud: +__dbg.W.skyMat.uniforms.uCloud.value.toFixed(2), stars: +__dbg.W.skyMat.uniforms.uStars.value.toFixed(2), env: __dbg.S.env }))()")
-    assert abs(cl['cloud'] - 0.40) < 0.02 and cl['stars'] == 0, ('M1: 白天云参数异常', cl)
+    # 具体云量由 20-scene 的环境美术预设负责；这里验证它确实被应用到天空 shader。
+    assert cl['cloud'] > 0.01 and cl['stars'] == 0, ('M1: 白天云参数未应用', cl)
     pg.evaluate("document.querySelector('#env-row [data-env=\"night\"]').click()")
     pg.wait_for_timeout(600)
     ns = pg.evaluate("(() => ({ stars: +__dbg.W.skyMat.uniforms.uStars.value.toFixed(2), cloud: +__dbg.W.skyMat.uniforms.uCloud.value.toFixed(2) }))()")

@@ -16,20 +16,39 @@ function _flirCss() {
   if (document.getElementById('p5-flir-css')) return;
   const st = document.createElement('style');
   st.id = 'p5-flir-css';
-  st.textContent = 'body.p5-flir::after{content:"FLIR  ·  WHT";position:fixed;top:64px;left:50%;transform:translateX(-50%);' +
+  st.textContent = 'body.p5-flir::after{content:attr(data-nv-label);position:fixed;top:116px;left:50%;transform:translateX(-50%);' +
     'font:600 13px/1 monospace;letter-spacing:3px;color:#d8ffd8;text-shadow:0 0 6px #6f6;pointer-events:none;z-index:39;opacity:.85}';
   document.head.appendChild(st);
 }
 
 function setFlir(on) {
-  NIGHT.flir = !!on;
+  const nv = HOST.nightVision;
+  if (nv) nv.setMode(on ? 'whitehot' : 'off');
+  else NIGHT.flir = !!on;
   _flirCss();
-  document.body.classList.toggle('p5-flir', NIGHT.flir);
-  if (composer) composer.thermal = NIGHT.flir ? 1 : 0;
+  document.body.classList.toggle('p5-flir', !!on);
+  document.body.dataset.nvLabel = on ? 'FLIR · WHT' : '';
+  if (composer) composer.thermal = on ? 1 : 0;
   NIGHT.scan = 0;
-  if (!NIGHT.flir) _flirRestore();
-  toast(NIGHT.flir ? '热成像开启（白色 = 热：人、车、发动机）—— 再按 O 关闭' : '热成像关闭');
+  if (!on) _flirRestore();
+  toast(on ? '热成像开启（白色 = 热：人、车、发动机）—— 再按 O 关闭' : '热成像关闭');
 }
+
+// O 键/触屏/手柄统一循环四档；旧 setFlir 仅保留给既有调用方。
+function cycleNightVision() {
+  const nv = HOST.nightVision;
+  if (!nv) { setFlir(!NIGHT.flir); return; }
+  const mode = nv.cycle();
+  const on = mode !== 'off';
+  NIGHT.flir = on;
+  _flirCss();
+  document.body.classList.toggle('p5-flir', on);
+  document.body.dataset.nvLabel = ({ flir: 'FLIR', whitehot: 'WHT', blackhot: 'BLK', off: '' })[mode] || '';
+  if (composer) { composer.thermal = on ? 1 : 0; composer.thermalPolarity = mode === 'blackhot' ? 1 : 0; }
+  if (!on) _flirRestore();
+  toast('夜视传感器：' + ({ off: '关闭', flir: 'FLIR 前视红外', whitehot: '白热成像', blackhot: '黑热成像' }[mode] || mode));
+}
+HOST.cycleNightVision = cycleNightVision;
 
 function _flirHeat(obj, heat, seen) {
   if (!obj) return;
@@ -49,14 +68,28 @@ function _flirHeat(obj, heat, seen) {
 }
 
 function _flirRestore(keep) {
+  const restore = (m, b) => {
+    // 传感器与命中闪烁共用 _bk；只恢复仍属于自己的白色热态，避免覆盖后续命中反馈。
+    if (m.emissive.getHex() === 0xffffff) {
+      m.emissive.setHex(b.e);
+      m.emissiveIntensity = b.i;
+      m.emissiveMap = b.map;
+      m.needsUpdate = true;
+    }
+  };
   for (const [m, b] of NIGHT.mats) {
     if (keep && keep.has(m)) continue;
-    m.emissive.setHex(b.e); m.emissiveIntensity = b.i; m.emissiveMap = b.map;
+    restore(m, b);
     NIGHT.mats.delete(m);
+  }
+  if (keep) for (const m of keep) {
+    const b = NIGHT.mats.get(m);
+    if (b) restore(m, b);
   }
 }
 
 function _flirScan() {
+  if (HOST.nightVision && HOST.nightVision.state().mode !== 'off') return;
   const seen = new Set();
   if (targets) for (const t of targets.targets) if (t.alive && t.group.visible) _flirHeat(t.group, 1.6, seen);
   if (infantry && infantry.meshes) for (const k in infantry.meshes) {
@@ -153,6 +186,11 @@ function _tickNightOps(dt) {
 
 function resetNightOps() {
   NIGHT.flares = 4;
+  NIGHT.flir = false;
+  if (composer) { composer.thermal = 0; composer.thermalPolarity = 0; }
+  document.body.classList.remove('p5-flir');
+  document.body.dataset.nvLabel = '';
+  _flirRestore();
   const F = NIGHT.fl;
   if (F) { F.on = false; F.light.intensity = 0; F.sp.visible = false; F.chute.visible = false; }
 }

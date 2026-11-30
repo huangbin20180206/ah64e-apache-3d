@@ -464,6 +464,31 @@
       "name": "test_armory",
       "pillow": false,
       "mobile": false
+    },
+    {
+      "name": "test_level_expedition",
+      "pillow": false,
+      "mobile": false
+    },
+    {
+      "name": "test_realism_next",
+      "pillow": false,
+      "mobile": false
+    },
+    {
+      "name": "test_hit_feedback",
+      "pillow": false,
+      "mobile": false
+    },
+    {
+      "name": "test_battlefield_next",
+      "pillow": false,
+      "mobile": false
+    },
+    {
+      "name": "test_battlefield_lifecycle",
+      "pillow": false,
+      "mobile": false
     }
   ]
 }

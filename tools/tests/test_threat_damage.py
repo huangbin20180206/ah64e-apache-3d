@@ -28,7 +28,7 @@ def run(pg):
     # 悬停 z=33 alt=14（距 baseCenter(0,75) bd=42 在反击区 8~55u）→ 反击活跃 → 威胁 ≥1
     pg.evaluate("""(() => { const F=__dbg.FLY; F.state='hover'; F.alt=14; F.x=0; F.z=33;
       F.yaw=0; F.pitch=0; F.roll=0; F.comp=0; __dbg.S._alt=0; __dbg.S.running=true; })()""")
-    pg.wait_for_function("() => __dbg.targets._threat >= 1", timeout=15000)   # B4：aaActive 每帧派生——条件等待
+    pg.wait_for_function("() => __dbg.targets._threat >= 1", timeout=30000)   # 软件渲染下等待真实帧派生
     t1 = pg.evaluate("__dbg.targets._threat")
     assert t1 >= 1, ('D1: 悬停反击区威胁应 ≥1（反击活跃）', t1)
     # 模拟受击（_threatHitFlash=3 → 威胁=3 高）
@@ -42,7 +42,7 @@ def run(pg):
     print('D1 PASS: 威胁 0→悬停≥1→受击 3→解除 0（出现/升级/解除）')
 
     # ---- D2: 受损烟（_heliDmg≥4 显示）+ onHeliHit 派生 _dmgPenalty ----
-    pg.evaluate("__dbg.FLY.state='hover'; __dbg.FLY.alt=14; __dbg.S._alt=0; __dbg.FLY.z=20")
+    pg.evaluate("__dbg.FLY.state='hover'; __dbg.FLY.alt=14; __dbg.S._alt=0; __dbg.FLY.z=33")
     pg.evaluate("__dbg.targets._heliDmg = 5")
     pg.wait_for_function("() => __dbg.targets._dmgSmoke.visible === true", timeout=15000)   # B4：烟显隐由 targets.update 派生
     assert pg.evaluate("__dbg.targets._dmgSmoke.visible") is True, 'D2: 受损≥4 应显示受损烟'

@@ -27,6 +27,22 @@ def run(pg):
     st = pg.evaluate("__dbg.audio.state()")
     print('A1 样本加载:', st)
     assert st['samples'] == 4 and st['sampFailed'] == 0, ('A1: 样本未全部加载', st)
+    # 空间声像：真实事件入口 playSfx → 相机投影 → 延迟/节点；近距离避免等待传播延迟。
+    pan = pg.evaluate("""(() => {
+      const A=__dbg.audio, old=A.ear, oldL=A.listener, l0=A.state().spatialCreated;
+      A.ear=()=>({x:0,y:0,z:0});
+      A.listener={position:{x:0,y:0,z:0},quaternion:{x:0,y:0,z:0,w:1}};
+      try {
+        A.playSfx('gun',1,{x:-0.05,y:0,z:0.05}); const left=A.state().spatial;
+        A.playSfx('gun',1,{x:0.05,y:0,z:0.05}); const right=A.state().spatial;
+        A.playSfx('gun',1,{x:0,y:0,z:-0.05}); const rear=A.state().spatial;
+        return {left,right,rear,created:A.state().spatialCreated-l0};
+      } finally { A.ear=old; A.listener=oldL; }
+    })()""")
+    assert pan['left']['pan'] < -0.2 and pan['right']['pan'] > 0.2, ('空间音效左右方向错误', pan)
+    assert pan['left']['front'] > 0 and pan['rear']['front'] < 0, ('空间音效前后方向错误', pan)
+    assert pan['left']['distance'] > 0 and pan['left']['nodeCount'] > 0 and pan['created'] == 3, ('空间音效未接入真实节点', pan)
+    print('A2 空间声像 OK:', pan)
     # 接线事实：wind 必须在环境总线上（可闻性红线——增益代数不排除接线错误）
     assert st['windBus'] == 'ambient', ('A1: wind 未接环境总线', st)
 

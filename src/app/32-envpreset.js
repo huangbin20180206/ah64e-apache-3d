@@ -30,7 +30,9 @@ function applyPreset(W, renderer, key) {
   W.sun.intensity = P.sunI;
 
   W.fill.intensity = P.fill;
-  W.rim.intensity = P.fill * 1.1;
+  // 轮廓光单独由预设控制，不再与补光共用倍率；近景机体需要明确的背光边缘，
+  // 但所有未显式配置的既有时段仍保持原来的 fill×1.1 行为。
+  W.rim.intensity = P.rim != null ? P.rim : P.fill * 1.1;
   W.rim.color.setHex(P.sunCol);
   W.hemi.intensity = P.hemi;
   W.hemi.color.setHex(P.horizon);

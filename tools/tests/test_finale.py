@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 # test_finale.py — P3（2026-10-13）：终关 4-3 三阶段
+#   旧战役链（90-campaign CAMPAIGN_LEVELS 6 关）保持不动，与 LEVELS 双轨并存，见 test_campaign.py
 #   F1 开局：variant=finale、阶段 1、无敌机、救援目标隐藏不可作业；地面全歼也不跳阶段（必须先致盲）
 #   F2 雷达+防空车摧毁 → 阶段 2，敌机升空
 #   F3 地面全歼但敌机仍在 → 留在阶段 2；敌机全部退场/击落 → 阶段 3，飞行员出现在基地西侧
@@ -19,8 +20,8 @@ def run(pg):
     pg.goto(H.BASE + '/?launch=1&nocine=1&nocut=1#play', wait_until='domcontentloaded')
     pg.wait_for_function(READY, timeout=90000)
     H.step(pg, 0.5)
-    pg.evaluate("""(() => { const P = __dbg.progress; ['1-1','1-2','1-3','1-4','2-1','2-2','2-3','3-1','3-2','3-3','4-1','4-2']
-        .forEach(id => P.record(id, 'B', 0, {}, 'standard')); })()""")
+    pg.evaluate("""(() => { const P = __dbg.progress; __dbg.HOST.levels.ready().map(L => L.id)
+        .filter(id => id !== '4-3').forEach(id => P.record(id, 'B', 0, {}, 'standard')); })()""")
     assert pg.evaluate("__dbg.startLevel('4-3')") is True
     H.step(pg, 0.3)
     pg.evaluate("(() => { const F = __dbg.FLY; F.state = 'hover'; F.alt = 14; F.x = 0; F.z = 15; __dbg.S.running = true; })()")
@@ -57,8 +58,8 @@ def run(pg):
     H.step_until(pg, "() => __dbg.S._mission.phase === 'done'", 10)
     t = pg.evaluate("""[document.getElementById('mission-title').textContent,
         document.querySelector('#mission-body .mstars') ? +document.querySelector('#mission-body .mstars').dataset.stars : -1,
-        __dbg.progress.rec('4-3').stars, __dbg.progress.totals().cleared]""")
-    assert t[0] == '4-3 · 终关 · 斩首 — 完成' and t[1] >= 1 and t[2] == t[1] and t[3] == 13, t
+        __dbg.progress.rec('4-3').stars, __dbg.progress.totals().cleared, __dbg.HOST.levels.ready().length]""")
+    assert t[0] == '4-3 · 终关 · 斩首 — 完成' and t[1] >= 1 and t[2] == t[1] and t[3] == t[4], t
     pg.evaluate("localStorage.removeItem('ah64_progress')")
     print('F4 ok', t)
 

@@ -63,6 +63,26 @@ try:
             pg.wait_for_timeout(400)
             hit = pg.evaluate("document.elementFromPoint(100, 500).id")
             assert hit == 'gl', ('pinch 触点被面板/UI 拦截', hit)
+            # 触屏 HUD 防重叠：任务模式显示战术雷达时，提示条必须完整位于雷达上方。
+            # 这是用户实测红框问题的回归断言；同时检查提示条没有被底部机位条遮住。
+            pg.evaluate("__dbg.S.mode = 'mission'; __dbg.S._guide = 0")
+            pg.wait_for_function("() => getComputedStyle(document.getElementById('tac-radar')).display === 'block'", timeout=10000)
+            # 固定为与用户截图相同的横屏触控尺寸；竖屏/桌面布局不应误套此判定。
+            pg.set_viewport_size({'width': 844, 'height': 390})
+            pg.wait_for_timeout(300)
+            overlap = pg.evaluate("""(() => {
+              const g=document.getElementById('guide').getBoundingClientRect();
+              const r=document.getElementById('tac-radar').getBoundingClientRect();
+              const v=document.getElementById('views').getBoundingClientRect();
+              return {guideBottom:+g.bottom.toFixed(1), radarTop:+r.top.toFixed(1),
+                      guideTop:+g.top.toFixed(1), viewTop:+v.top.toFixed(1),
+                      guideText:document.getElementById('guide').textContent};
+            })()""")
+            assert overlap['guideText'], ('guide 提示条为空', overlap)
+            assert overlap['guideBottom'] <= overlap['radarTop'], ('guide 与战术雷达重叠', overlap)
+            print('触屏 HUD 防重叠 OK:', overlap)
+            pg.set_viewport_size({'width': 390, 'height': 844})
+            pg.wait_for_timeout(300)
             cdp = pg.context.new_cdp_session(pg)
             d0 = pg.evaluate("({dist: __dbg.orbit.dist, tDist: __dbg.orbit.tDist})")
             # 双指按下（间距 70px）→ Orbit 双指 pointerdown 后 _pinch=70

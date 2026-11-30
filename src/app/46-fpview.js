@@ -413,7 +413,9 @@ class FPView {
     // 无损伤是全 1 表条目，行为与旧版逐位一致。fallback 字面量只在 samwar
     // 未建时的前几帧可能触发，稳态零分配）
     const _pen = (HOST.S && HOST.S._pen) || { speedMul: 1, yawMul: 1 };
-    this.vYaw += yawRate * 1.1 * _pen.yawMul * dt;
+    const _wind = HOST.S && HOST.S._airflow;
+    const _windControl = _wind ? 1 / (1 + Math.hypot(_wind.x, _wind.z) * 0.055 + (_wind.gust || 0) * 0.12) : 1;
+    this.vYaw += yawRate * 1.1 * _pen.yawMul * _windControl * dt;
     // 拟真微气动：地面效应（IGE）与涡环状态（VRS）
     // 1. 地面效应：距地 < 4.5u 时形成气垫，阻挡旋翼下洗外泄，提供额外缓冲，悬停更平稳
     const ige = FLY.alt < 4.5 ? 1.0 + Math.max(0, (4.5 - FLY.alt) / 4.5) * 0.35 : 1.0;
@@ -429,7 +431,7 @@ class FPView {
     FLY.vrs = isVRS;
     if (isVRS) {
       this.vy -= dt * 2.2;   // 升力恶化
-      FLY.vrsBuffet = Math.sin(performance.now() * 0.045) * 0.018 + (Math.random() - 0.5) * 0.012;   // 旋翼失速振颤
+      FLY.vrsBuffet = Math.sin(performance.now() * 0.045) * 0.018 + (rnd() - 0.5) * 0.012;   // 旋翼失速振颤
     } else {
       FLY.vrsBuffet = 0;
     }
@@ -472,8 +474,10 @@ class FPView {
     // 俯冲/爬升：机头俯角把前向速度分解出垂直分量（-sin(pitch)·spd——
     // 渲染约定 rotation.x 正=机头下俯，故取负号：下俯时高度掉、拉起爬升）
     const fx = Math.sin(FLY.yaw), fz = Math.cos(FLY.yaw);
-    FLY.x = clamp(FLY.x + (fx * this.spd - Math.cos(FLY.yaw) * this.vSide) * dt, -FLY_BOUND, FLY_BOUND);
-    FLY.z = clamp(FLY.z + (fz * this.spd + Math.sin(FLY.yaw) * this.vSide) * dt, -FLY_BOUND, FLY_BOUND);
+    FLY.x = clamp(FLY.x + (fx * this.spd - Math.cos(FLY.yaw) * this.vSide) * dt
+      + (_wind ? _wind.x * dt * 0.35 : 0), -FLY_BOUND, FLY_BOUND);
+    FLY.z = clamp(FLY.z + (fz * this.spd + Math.sin(FLY.yaw) * this.vSide) * dt
+      + (_wind ? _wind.z * dt * 0.35 : 0), -FLY_BOUND, FLY_BOUND);
     const vyEff = this.vy < 0 ? this.vy / ige : this.vy * ige;
     FLY.alt = clamp(FLY.alt + (vyEff - Math.sin(FLY.pitch) * this.spd) * dt, 1.2, 40);
 
@@ -487,7 +491,7 @@ class FPView {
     // 会稳定产出 4 个短命对象/帧（60fps ≈ 240 个/秒）给 GC 添无谓压力。
     const eye = this._eyeW.copy(this.eye);
     // G 值微动态惯性晃动（大过载下沉/后坐/横移反馈）
-    const gSwayX = (-this.vSide * 0.006 + (Math.random() - 0.5) * (HOST.S ? (HOST.S._shake || 0) * 0.06 : 0));
+    const gSwayX = (-this.vSide * 0.006 + (HOST.S && HOST.S._reducedMotion ? 0 : (rnd() - 0.5) * (HOST.S ? (HOST.S._shake || 0) * 0.06 : 0)));
     const gSwayY = (-this.spd * 0.003 + (FLY.vrsBuffet || 0) * 0.04);
     eye.x += gSwayX;
     eye.y += gSwayY;
@@ -549,13 +553,16 @@ class FPView {
     const hp = this.apache.root.position;
     const lookingUp = nose.y > -0.05;
 
+    const nvMode = HOST.nightVision ? HOST.nightVision.state().mode : 'off';
+    const nvVisible = t => nvMode === 'off' || HOST.nightVisionScore(t) > 0.08;
     let airCand = null, airAngDeg = 180, airD = 1e9;
     if (this.airTargets && this.airTargets.enabled) {
       const at = this.airTargets.nearest(hp, nose, 180);
       if (at) {
         const to = at.t.pos.clone().sub(hp).normalize();
         const ang = Math.acos(Math.max(-1, Math.min(1, to.dot(nose)))) * RAD2DEG;
-        airCand = at.t; airAngDeg = ang; airD = at.d;
+        const visible = nvVisible(at.t);
+        if (visible) { airCand = at.t; airAngDeg = ang; airD = at.d; }
       }
     }
     // 基地环境察打巡逻无人机进锁定候选
@@ -565,7 +572,7 @@ class FPView {
       if (nt) {
         const to = nt.t.pos.clone().sub(hp).normalize();
         const ang = Math.acos(Math.max(-1, Math.min(1, to.dot(nose)))) * RAD2DEG;
-        if (ang < airAngDeg) {
+        if (ang < airAngDeg && nvVisible(nt.t)) {
           airCand = nt.t; airAngDeg = ang; airD = nt.d;
         }
       }
@@ -577,7 +584,7 @@ class FPView {
       if (et) {
         const to = et.t.pos.clone().sub(hp).normalize();
         const ang = Math.acos(Math.max(-1, Math.min(1, to.dot(nose)))) * RAD2DEG;
-        if (ang < airAngDeg) {
+        if (ang < airAngDeg && nvVisible(et.t)) {
           airCand = et.t; airAngDeg = ang; airD = et.d;
         }
       }
@@ -586,7 +593,7 @@ class FPView {
     let gndCand = null, gndAngDeg = 180, gndD = 1e9;
     if (this.targets && this.targets.enabled) {
       const gt = this.targets.nearestAhead(hp, nose, 180);
-      if (gt) {
+      if (gt && nvVisible(gt)) {
         const to = new THREE.Vector3(gt.pos.x, 0.9, gt.pos.z).sub(hp).normalize();
         const ang = Math.acos(Math.max(-1, Math.min(1, to.dot(nose)))) * RAD2DEG;
         gndCand = gt; gndAngDeg = ang; gndD = gt.pos.distanceTo(hp);

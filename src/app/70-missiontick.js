@@ -91,6 +91,8 @@ function _tickMission(dt) {
           toast('【第 ' + (m.wave - 1) + ' 波肃清】第 ' + m.wave + ' 波敌军正在从战区外围集结！波次奖分 +' + (2000 * (m.wave - 1)));
           radioSay('done');
           if (betty) betty.speak('WAVE CLEARED');
+          if (rig) rig.retainImpacts = true;
+          if (targets) targets.retainWrecks = true;
           if (targets && targets.reset) {
             targets.reset();
             for (const t of targets.targets) {

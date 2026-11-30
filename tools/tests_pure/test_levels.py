@@ -17,10 +17,16 @@ def d():
     return json.loads(r.stdout)
 
 
+OLD13 = ["1-1", "1-2", "1-3", "1-4", "2-1", "2-2", "2-3", "3-1", "3-2", "3-3", "4-1", "4-2", "4-3"]
+NEW5 = ["5-1", "5-2", "5-3", "5-4", "5-5"]
+
+
 def test_table_shape(d):
     ids = [t["id"] for t in d["table"]]
-    assert ids == ["1-1", "1-2", "1-3", "1-4", "2-1", "2-2", "2-3", "3-1", "3-2", "3-3", "4-1", "4-2", "4-3"]
-    assert [t["ch"] for t in d["table"]] == [1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4]
+    # 旧 13 关顺序前缀保持不动；第五章 5 关追加在后（长度一律派生，不硬编码总数）
+    assert ids[:13] == OLD13 and ids[13:] == NEW5
+    assert [t["ch"] for t in d["table"]][:13] == [1, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4]
+    assert [t["ch"] for t in d["table"]][13:] == [5] * 5
     for t in d["table"]:
         assert t["okVariant"], t
         if t["ready"]:
@@ -48,17 +54,20 @@ def test_bonus_and_objectives(d):
 
 
 def test_unlock_chain(d):
-    # 新档：只有第一个可玩关（2-1）解锁；制作中的关永远锁
-    assert d["fresh"] == [True] + [False] * 12
+    n = len(d["table"])
+    # 新档：只有第一个可玩关（2-1）解锁；制作中的关永远锁（长度派生）
+    assert d["fresh"] == [True] + [False] * (n - 1)
     assert d["afterC"] == {"stars": 1, "unlockedNext": True, "next": "2-2", "open22": True, "open23": False}
     assert d["afterA"]["stars"] == 3 and d["afterA"]["unlockedNext"] is False
     assert d["afterA"]["best"] == {"stars": 3, "bestGrade": "A", "bestScore": 100, "clears": 2, "diff": "veteran"}
     assert d["persisted"] == d["afterA"]["best"] and d["reload"] == 3
-    assert d["totals"] == {"stars": 3, "maxStars": 39, "cleared": 1, "ready": 13, "total": 13}
+    assert d["totals"] == {"stars": 3, "maxStars": 3 * n, "cleared": 1, "ready": n, "total": n}
     # 2-1 unlockAfter=1-1：首飞通过即开放实战，训练关 1-2 起照常串行
     assert d["before11"] == [False, False]
     assert d["after11"] == [True, True, False]
-    assert d["next42"] == "4-3" and d["next43"] is None
+    assert d["next42"] == "4-3" and d["next43"] == "5-1" and d["next55"] is None
+    # 第五章解锁语义：4-3 通关 → 5-1 解锁、5-2 仍锁定
+    assert d["open51"] is True and d["open52"] is False
 
 
 def test_v1_migration(d):

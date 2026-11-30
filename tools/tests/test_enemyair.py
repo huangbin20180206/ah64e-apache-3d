@@ -43,6 +43,42 @@ def run(pg):
     assert e3['hp'] == 8 and e3['gunN'] == 40, ('E3: 初始满血满弹', e3)
     print('E3 PASS: 索敌链 patrol→search→attack（attacking=%d）' % e3['attacking'])
 
+    # ---- E3b: 敌机开火有声（B5：真实开火经 _tickEnemyAir → audio.playSfx；旧行为：
+    # 70-combat 无此调用，spy 恒0条、等待超时即失败——HEAD静态对照见 git show HEAD:70-combat.js）----
+    assert pg.evaluate("!!__dbg.audio"), 'E3b: __dbg.audio 应已装配'
+    pg.evaluate("""(() => {
+      window.__sfxCalls = [];
+      const a = __dbg.audio;
+      if (!a.__spyOn) {
+        a.__spyOn = true;
+        const o = a.playSfx.bind(a);
+        a.playSfx = function (t, p, pos) {
+          window.__sfxCalls.push({ t: t, p: p,
+            x: pos ? pos.x : null, y: pos ? pos.y : null, z: pos ? pos.z : null });
+          return o(t, p, pos);
+        };
+      }
+      return true;
+    })()""")
+    pg.wait_for_function("() => window.__sfxCalls.length > 0", timeout=20000)
+    au = pg.evaluate("""(() => {
+      const c = window.__sfxCalls[0];
+      let dmin = 1e9;
+      for (const u of __dbg.enemyAir.units) {
+        if (!u.on) continue;
+        const d = Math.hypot(c.x - u.x, c.y - u.y, c.z - u.z);
+        if (d < dmin) dmin = d;
+      }
+      return { t: c.t, p: c.p, x: c.x, y: c.y, z: c.z, dmin: dmin };
+    })()""")
+    assert au['t'] in ('gun', 'flak'), ('E3b: 开火音效类型应为 gun/flak（big→flak 映射）', au)
+    assert au['p'] == (0.9 if au['t'] == 'flak' else 0.8), ('E3b: 音量映射 flak→0.9/gun→0.8', au)
+    assert all(isinstance(au[k], (int, float)) for k in ('x', 'y', 'z')), ('E3b: 坐标应为有限数', au)
+    assert au['dmin'] < 6, ('E3b: 发声坐标应贴合某架在场敌机（真实发射坐标）', au)
+    print('E3b PASS: 敌机开火→playSfx(%s, %s)@距发射机 %.1fu' % (au['t'], au['p'], au['dmin']))
+    # 泊远场止损：后继 E4-E6 不再需要近距离，开火停、机体损伤冻结
+    pg.evaluate("__dbg.FLY.x = 220; __dbg.FLY.z = 0")
+
     # ---- E4: 击落链——桥接 hitTest 击落 → 计分 + ace 成就 + 视觉动画 ----
     # killEvent 是单槽（84 hitPending 同款设计取舍，REPORT §13 声明：同帧
     # 双杀后发覆盖先发）——测试逐机击杀+逐次等 loop 消费计分，防覆盖。

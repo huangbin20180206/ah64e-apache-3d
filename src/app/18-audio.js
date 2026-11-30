@@ -283,6 +283,9 @@ class RotorAudio {
       padBus: (this._sampBus && this._sampBus.pad) || '',
       masterGain: this.master ? this.master.gain.value : 0,
       windLevel: this.windLevel || 0,
+      spatial: this._lastSpatial,
+      spatialNodes: this._spatialNodes || 0,
+      spatialCreated: this._spatialCreated || 0,
     };
   }
 
@@ -382,17 +385,16 @@ class RotorAudio {
     this.bladePeak.frequency.setTargetAtTime(Math.max(30, Math.min(bpf, 260)), t, 0.05);
     // 转速升高 → 嘶声更亮
     this.hissBP.frequency.setTargetAtTime(700 + 600 * spin + wash * 400, t, 0.1);
-    // 贴地下洗：低频隆隆加重（地面反射的推力噪声）
-    this.rumbleGain.gain.setTargetAtTime(0.35 + wash * 0.5, t, 0.1);
-    // A1 真实样本层增益：engine 样本贴底（纯合成之上的"真实肌理"，随转速）
-    this.setLoopGain('engine', on ? 0.10 + spin * 0.16 : 0, 0.15);
-    // wind 样本增益与旋翼声分离（复核修复）：沙暴狂风声不依赖旋翼转速——
-    //   静音(enabled=false) → 0（静音语义优先于一切，含沙暴）；
-    //   旋翼运行(on) → 原混合 windG 不变（风声+转子声并存）；
-    //   旋翼停 + 沙暴(windLevel>0) → windG（≈0.30 狂风，停机也响）；
-    //   旋翼停 + 非沙暴 → 0.02 常驻微风底噪（既有语义保留）
+    // 贴地下洗与座舱动压：低频隆隆加重，旋翼停转时由 on 守卫退出。
     const windG = 0.04 + (this.windLevel || 0) * 0.26;
+    this.setLoopGain('engine', on ? 0.10 + spin * 0.16 : 0, 0.15);
     const windTarget = !this.enabled ? 0 : (on ? windG : (this.windLevel > 0 ? windG : 0.02));
+    // 座舱基线：随空速/下洗增强低频，旋翼停转时退出，不改变停机可闻的风声总线。
+    const cab = this.cockpit || {};
+    const spd = clamp((+cab.speed || 0) / 16, 0, 1.5);
+    const cabTarget = on ? clamp(spd * 0.055 + (cab.gust || 0) * 0.012 + wash * 0.012, 0, 0.09) : 0;
+    this.rumbleLP.frequency.setTargetAtTime(on ? 95 + spd * 55 : 110, t, 0.12);
+    this.rumbleGain.gain.setTargetAtTime(0.35 + wash * 0.5 + cabTarget, t, 0.12);
     this.setLoopGain('wind', windTarget, 0.4);
   }
 
@@ -409,8 +411,14 @@ class RotorAudio {
     if (ear) {
       const dm = Math.hypot(pos.x - ear.x, pos.y - ear.y, pos.z - ear.z) * U2M;
       const delay = dm / 343;
+      const vol = dm < 150 ? 1 : Math.max(0.12, Math.pow(150 / dm, 0.7));
+      const lpHz = Math.max(700, Math.min(18000, 18000 * Math.exp(-dm / 700)));
+      const dir = this._spatialPan(pos, ear);
+      const spatial = { distance: dm, volume: vol, lpHz, pan: dir.pan, front: dir.front };
       this._lastDist = { dm: Math.round(dm), delay: +delay.toFixed(2) };
-      const go = () => this.playSfxFar(type, power, dm);
+      this._lastSpatial = { type, pan: +dir.pan.toFixed(3), front: +dir.front.toFixed(3),
+        distance: +dm.toFixed(1), volume: +vol.toFixed(3), lpHz: Math.round(lpHz), nodeCount: 0 };
+      const go = () => this.playSfxSpatial(type, power, spatial);
       if (delay > 0.03) setTimeout(go, delay * 1000); else go();
       return;
     }
@@ -423,20 +431,79 @@ class RotorAudio {
     this._lastFar = { type, dm: Math.round(dm), vol: +vol.toFixed(2), lpHz: Math.round(lpHz) };
     this._playSfxAt(type, power, vol, lpHz);
   }
-  // 临时把 dry/wet 两路换成"衰减+低通"总线，原合成/录音代码不用改
-  _playSfxAt(type, power, vol, lpHz) {
+  // 延迟播放仍使用声源当时的空间快照，避免听者已经转向后声音“跟头”。
+  playSfxSpatial(type, power, spatial) {
+    const s = spatial && Number.isFinite(spatial.distance) ? spatial : null;
+    this._playSfxAt(type, power, s ? s.volume : 1, s ? s.lpHz : 18000, s);
+  }
+  setListener(pos, quat) {
+    this.listener = { position: pos, quaternion: quat };
+  }
+  _spatialPan(pos, ear) {
+    const fx = pos.x - ear.x, fz = pos.z - ear.z;
+    const len = Math.max(0.001, Math.hypot(fx, fz));
+    const q = (this.listener && this.listener.quaternion) || null;
+    let right = 1, front = 0;
+    if (q) {
+      // 四元数逆旋转听者局部→世界，得到听者右向/前向在水平面的投影。
+      const x = 1 - 2 * (q.y * q.y + q.z * q.z);
+      const z = 2 * (q.x * q.z + q.y * q.w);
+      right = x; front = z;
+    }
+    const rl = Math.hypot(right, front) || 1;
+    right /= rl; front /= rl;
+    return { pan: clamp((fx * right + fz * front) / len, -1, 1),
+             front: (fx * -front + fz * right) / len };
+  }
+  _spatialChain(vol, lpHz, spatial) {
+    if (!this.ctx || typeof this.ctx.createStereoPanner !== 'function') return null;
+    const ctx = this.ctx;
+    const pan = ctx.createStereoPanner();
+    const s = spatial || { pan: 0, front: 1, distance: 0, volume: vol, lpHz };
+    pan.pan.value = Number.isFinite(s.pan) ? clamp(s.pan, -1, 1) : 0;
+    const rear = clamp((1 - s.front) * 0.5, 0, 0.5);
+    const rearLp = ctx.createBiquadFilter();
+    rearLp.type = 'lowpass';
+    rearLp.frequency.value = Math.max(900, 18000 * (1 - rear));
+    pan.connect(rearLp);
+    this._spatialNodes = (this._spatialNodes || 0) + 1;
+    return { input: pan, output: rearLp, node: pan, lp: rearLp };
+  }
+  // 临时把 dry/wet 两路换成“衰减+低通+空间声像”总线，原合成/录音代码不用改。
+  _playSfxAt(type, power, vol, lpHz, spatial) {
     if (!this.started || !this.ctx || !this.enabled) return;
     const ctx = this.ctx, dry0 = this.dry, wet0 = this.wet;
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = lpHz;
     const gd = ctx.createGain(); gd.gain.value = vol;
     const gw = ctx.createGain(); gw.gain.value = Math.min(1, vol * 1.6);   // 远处混响占比相对更大
     gd.connect(lp).connect(dry0); gw.connect(wet0);
+    const chain = this._spatialChain(vol, lpHz, spatial);
+    if (chain) {
+      lp.disconnect(dry0);
+      lp.connect(chain.input);
+      chain.output.connect(dry0); chain.output.connect(wet0);
+    }
+    this._lastSpatial = chain ? {
+      type, pan: +(chain.node.pan.value || 0).toFixed(3),
+      front: spatial && Number.isFinite(spatial.front) ? +spatial.front.toFixed(3) : 1,
+      distance: spatial && Number.isFinite(spatial.distance) ? +spatial.distance.toFixed(1) : 0,
+      volume: +vol.toFixed(3), lpHz: Math.round(lpHz),
+      nodeCount: this._spatialNodes || 0,
+    } : null;
+    if (chain) this._spatialCreated = (this._spatialCreated || 0) + 1;
     this.dry = gd; this.wet = gw;
     try { this._playSfxNow(type, power); } finally { this.dry = dry0; this.wet = wet0; }
-    setTimeout(() => { try { gd.disconnect(); gw.disconnect(); lp.disconnect(); } catch (e) { /* 已断开 */ } }, 12000);
+    setTimeout(() => {
+      try { gd.disconnect(); gw.disconnect(); lp.disconnect(); } catch (e) { /* 已断开 */ }
+      if (chain) {
+        try { chain.node.disconnect(); chain.lp.disconnect(); } catch (e) { /* 已断开 */ }
+        this._spatialNodes = Math.max(0, (this._spatialNodes || 1) - 1);
+      }
+    }, type === 'gun' || type === 'hit' || type === 'ricochet' ? 1200 : 4500);
   }
   _playSfxNow(type, power) {
     const ctx = this.ctx, t = ctx.currentTime;
+    this._sfxActive = Math.max(0, (this._sfxActive || 0) - 1) + 1;
     try {
       if (type === 'gun' && this._playBuf(['gun1', 'gun2', 'gun3'], 0.5, 0.05, 0)) {
         // P5-G1 真实机炮录音（合成版留作兜底）
@@ -548,6 +615,23 @@ class RotorAudio {
         og.gain.exponentialRampToValueAtTime(0.001, t + dur * 0.8);
         o.connect(og).connect(this.dry);
         o.start(t); o.stop(t + dur);
+      } else if (type === 'ricochet') {
+        // 机炮打装甲：短金属冲击 + 3.8kHz 衰减泛音，和有效命中叮声明确区分。
+        const dur = 0.24;
+        const nb = this._noiseBurst(dur, 5200);
+        const ng = ctx.createGain();
+        ng.gain.setValueAtTime(0.32 * power, t);
+        ng.gain.exponentialRampToValueAtTime(0.001, t + dur);
+        nb.out.connect(ng).connect(this.dry);
+        nb.out.connect(this.wet);
+        nb.src.start(t); nb.src.stop(t + dur + 0.01);
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(3900, t);
+        o.frequency.exponentialRampToValueAtTime(2100, t + 0.18);
+        g.gain.setValueAtTime(0.12 * power, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+        o.connect(g).connect(this.dry); o.start(t); o.stop(t + 0.21);
       } else if (type === 'hit') {
         // 命中反馈音效：普通命中 1300Hz 短音 45ms；击杀确认升调 1650→2200Hz 80ms
         const isKill = power > 1.2;
@@ -647,7 +731,10 @@ class RotorAudio {
         nl.connect(bp).connect(g).connect(this.dry);
         nl.start(t); nl.stop(t + 0.42);
       }
-    } catch (e) { /* 音效失败不静默影响主流程 */ }
+    } catch (e) {
+      this._sfxActive = Math.max(0, this._sfxActive - 1);
+      /* 音效失败不静默影响主流程 */
+    }
   }
 
   // sfx2：发射闷响（低通噪声"砰"）+ 可选次声推力，录音版火箭/地狱火共用

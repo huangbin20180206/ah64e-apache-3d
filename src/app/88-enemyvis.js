@@ -185,7 +185,7 @@ class EnemyVis {
     c.vy = 2.0;                      // 初始被击中向上震颤
     c.vx = (u.hx || 0) * 6.0;        // 继承前向与侧滑速度
     c.vz = (u.hz || 0) * 6.0;
-    c.spinRate = (u.i === 0 ? 1 : -1) * (14.0 + Math.random() * 4.0); // 尾桨损毁疯狂反扭矩自旋
+    c.spinRate = (u.i === 0 ? 1 : -1) * (14.0 + rnd() * 4.0); // 尾桨损毁疯狂反扭矩自旋
     c.smokeT = 0;
     if (c.g) { c.g.visible = true; c.g.position.set(u.x, u.y, u.z); }
     else {
@@ -259,7 +259,7 @@ class EnemyVis {
       c.smokeT = (c.smokeT || 0) + dt;
       if (this.fx && c.smokeT >= 0.04) {
         c.smokeT = 0;
-        const rx = (Math.random() - 0.5) * 0.5, rz = (Math.random() - 0.5) * 0.5;
+        const rx = (rnd() - 0.5) * 0.5, rz = (rnd() - 0.5) * 0.5;
         this.fx._puff(c.g.position.x + rx, c.g.position.y + 0.3, c.g.position.z + rz,
           { color: 0xff5511, s0: 0.25, s1: 0.9, life: 0.28, base: 0.95, add: true, hdr: 2.2 });
         this.fx._puff(c.g.position.x + rx * 1.5, c.g.position.y + 0.5, c.g.position.z + rz * 1.5,

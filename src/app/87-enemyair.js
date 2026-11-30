@@ -65,6 +65,9 @@ const ENEMYCFG = {
   LOCKED_T: 1.2,        // 被持续瞄准触发规避的秒数
   EXIT_R: 70,           // 撤出离场距离（超此值退场）
   CLAMP_R: 60,          // 位置边界（与玩家活动区一致 58+余量）
+  MEM_TTL: 12,          // 接触记忆有效时长 s（超时置信度归零→回 patrol）
+  MEM_SEARCH_T: 5,      // 记忆搜索最大时长 s（含到达后局部搜索）
+  MEM_ARRIVE_R: 6,      // 到达记忆点半径 u（进入局部搜索）
 };
 
 // 敌机单元工厂（普通对象，预分配复用——零每帧分配纪律）
@@ -82,6 +85,12 @@ function _enemyUnit(i) {
     aimT: 0,                   // 被玩家持续瞄准时长
     dmg: 0,                    // 累计受伤（EVADE/WITHDRAW 判定源）
     kills: 0,
+    memX: 0, memY: 0, memZ: 0,   // 最后目视/攻击位置（接触记忆，标量预分配）
+    memConf: 0,                  // 记忆置信度 0~1（1-超时/TTL，归零即过期）
+    memT: -99,                   // 记忆时间戳（模块 _time 系，与 env.dt 同源）
+    memOk: false,                // 记忆有效标志
+    memSearch: false,            // 当前 search 是否记忆驱动（目视确认=false）
+    memPt: 0,                    // 记忆搜索已耗时 s（含局部搜索）
   };
 }
 
@@ -103,6 +112,10 @@ class EnemyAirModule {
     this._res = 1;               // 难度抗打击系数缓存（env 喂入）
     this._env = null;            // 上次 env 引用
     this._rng = opts.rng || _swMulberry32(opts.seed || 20260918);
+    this._time = 0;              // 模块时钟 s（env.dt 累加；记忆时间戳系）
+    this._sharedX = 0; this._sharedY = 0; this._sharedZ = 0;  // 双机共享接触区
+    this._sharedT = -99; this._sharedOk = false;              // 共享时间戳/有效位
+    this._mt = { x: 0, y: 0, z: 0 };   // 记忆目标草稿（复用，零每帧分配）
   }
 
   // ---------- 任务生命周期：spawn（startMission 调）/ reset（清场调） ----------
@@ -113,6 +126,8 @@ class EnemyAirModule {
     this.hitPending = null;
     this._kq.length = 0;          // 清空击落事件队列
     this.fireEvent = null;
+    this._time = 0;               // 时钟清零（记忆时间戳系复位）
+    this._sharedOk = false; this._sharedT = -99;
     const r = ENEMYCFG.PATROL_R, h = ENEMYCFG.PATROL_H;
     for (const u of this.units) {
       u.on = true;
@@ -126,6 +141,8 @@ class EnemyAirModule {
       u.gunT = -u.i * 0.4; u.rkT = -u.i;   // 僚机错开节奏（编队火力分配）
       u.aimT = 0;
       u._withdrawNoticed = false;
+      u.memOk = false; u.memConf = 0; u.memT = -99;   // 接触记忆清空
+      u.memSearch = false; u.memPt = 0;
       this._facePatrol(u);
     }
   }
@@ -134,7 +151,8 @@ class EnemyAirModule {
     this.hitPending = null;
     this._kq.length = 0;          // 清空击落事件队列
     this.fireEvent = null;
-    for (const u of this.units) { u.on = false; u.phase = 'patrol'; u.pt = 0; u.aimT = 0; }
+    this._time = 0; this._sharedOk = false; this._sharedT = -99;
+    for (const u of this.units) { u.on = false; u.phase = 'patrol'; u.pt = 0; u.aimT = 0; u.memOk = false; u.memConf = 0; u.memSearch = false; u.memPt = 0; }
   }
   _facePatrol(u) {
     // 巡逻机头 = 环切线方向（角速度正向）
@@ -145,14 +163,63 @@ class EnemyAirModule {
     const l = Math.max(1e-4, Math.hypot(dx, dy, dz));
     u.hx = dx / l; u.hy = dy / l; u.hz = dz / l;
   }
+  // ---------- 接触记忆与双机共享（标量预分配，零每帧分配） ----------
+  // _remember：刷新本机记忆 + 共享接触区（目标区域级共享，各机状态独立）
+  _remember(u, hx, hy, hz, env) {
+    u.memX = hx; u.memY = hy; u.memZ = hz;
+    u.memConf = 1; u.memT = this._time; u.memOk = true;
+    if (env.shareContact === false) return;   // 可选关闭共享（缺省开启）
+    this._sharedX = hx; this._sharedY = hy; this._sharedZ = hz;
+    this._sharedT = this._time; this._sharedOk = true;
+  }
+  // _memConf：置信度 = 1-超时/TTL；归零即过期（清有效位），时间由模块时钟驱动
+  _memConf(u, ttl) {
+    if (!u.memOk) return 0;
+    const c = 1 - (this._time - u.memT) / ttl;
+    if (c <= 0) { u.memOk = false; u.memConf = 0; return 0; }
+    u.memConf = c; return c;
+  }
+  // _memTarget：记忆目标（自身优先、共享兜底）→ 复用 _mt 草稿返回（null=无记忆）
+  _memTarget(u, ttl, env) {
+    if (this._memConf(u, ttl) > 0) {
+      this._mt.x = u.memX; this._mt.y = u.memY; this._mt.z = u.memZ; return this._mt;
+    }
+    if (env.shareContact !== false && this._sharedOk) {
+      const sc = 1 - (this._time - this._sharedT) / ttl;
+      if (sc > 0) {
+        this._mt.x = this._sharedX; this._mt.y = this._sharedY; this._mt.z = this._sharedZ;
+        return this._mt;
+      }
+      this._sharedOk = false;
+    }
+    return null;
+  }
+  // 共享接触置信度（与 _memTarget 同口径；归零清有效位）
+  _sharedConf(ttl) {
+    if (!this._sharedOk) return 0;
+    const sc = 1 - (this._time - this._sharedT) / ttl;
+    if (sc <= 0) { this._sharedOk = false; return 0; }
+    return sc;
+  }
+  // _flankFor：攻击侧向——按玩家机头两侧分配（长机牵制侧、僚机反侧大包抄，
+  // 两机必分居两侧防重叠）；无 aim 回退固定站位（向后兼容 wing 用例）
+  _flankFor(u, env) {
+    if (!env.aim) return (u.i === 0 ? 8 : -16);
+    const L = this.units[0];
+    const cL = env.aim.x * (L.z - env.heli.z) - env.aim.z * (L.x - env.heli.x);
+    const sL = cL >= 0 ? 1 : -1;
+    return (u.i === 0 ? sL * 8 : -sL * 16);
+  }
 
   // ---------- 主更新（每帧；env 全部只读） ----------
   // env = { dt, heli:{x,y,z}, stability, aim:{x,y,z}|null,  // 玩家机头单位向量
-  //         aaRate, aaDmg, res }                            // 难度系数（缺省 1）
+  //         aaRate, aaDmg, res,                              // 难度系数（缺省 1）
+  //         shareContact=true, memTTL/memSearchT/memArriveR } // 可选覆盖（缺省见 ENEMYCFG）
   update(env) {
     const dt = env.dt || 0;
     this._env = env;
     this._res = env.res || 1;
+    this._time += dt;             // 模块时钟（记忆时间戳/置信度衰减系）
     if (!this.active) return;
     for (const u of this.units) {
       if (!u.on || u.phase === 'down') continue;
@@ -188,24 +255,58 @@ class EnemyAirModule {
         const dx = hx - u.x, dy = hy - u.y, dz = hz - u.z;
         const l = Math.max(1e-4, Math.hypot(dx, dy, dz));
         const dot = (dx * u.hx + dy * u.hy + dz * u.hz) / l;
-        if (dot > Math.cos(C.FOV)) { u.phase = 'search'; u.pt = 0; }
+        if (dot > Math.cos(C.FOV)) {
+          u.phase = 'search'; u.pt = 0; u.memSearch = false; u.memPt = 0;
+          this._remember(u, hx, hy, hz, env);   // 初见即记（共享接触源）
+        }
       }
       return;
     }
     if (u.phase === 'search') {
       if (env.safe) {
         u.ang = Math.atan2(u.z - this.anchor.z, u.x - this.anchor.x);
-        u.phase = 'patrol'; u.pt = 0; return;
+        u.phase = 'patrol'; u.pt = 0; u.memSearch = false; return;
       }
-      this._faceTo(u, hx, hy, hz);
-      this._advance(u, dt);
-      if (dist > C.VISION_LOSE) {
-        // 回巡逻前用当前实际位置反算相位——search 期 _advance 已偏离巡逻圆，
-        // 若沿用冻结的旧 ang，下一帧 patrol 重算会把单元瞬移弹回旧相位点。
+      if (dist <= C.VISION_LOSE) {
+        // 目视确认中：刷新接触记忆，直飞玩家；确认满 SEARCH_T 转攻击
+        this._remember(u, hx, hy, hz, env);
+        u.memSearch = false; u.memPt = 0;
+        this._faceTo(u, hx, hy, hz);
+        this._advance(u, dt);
+        if (u.pt >= C.SEARCH_T) { u.phase = 'attack'; u.pt = 0; }
+        return;
+      }
+      // 失去目视：飞向记忆位置（自身记忆优先、共享接触兜底），到达后局部搜索，
+      // 超时/置信度归零再回 patrol（回前按当前位置反算相位，防瞬移闪现）
+      const ttl = env.memTTL || C.MEM_TTL;
+      const mT = this._memTarget(u, ttl, env);
+      if (!mT) {
         u.ang = Math.atan2(u.z - this.anchor.z, u.x - this.anchor.x);
-        u.phase = 'patrol'; u.pt = 0; return;
+        u.phase = 'patrol'; u.pt = 0; u.memSearch = false; return;
       }
-      if (u.pt >= C.SEARCH_T) { u.phase = 'attack'; u.pt = 0; }
+      if (!u.memSearch) { u.memSearch = true; u.memPt = 0; }
+      this._faceTo(u, mT.x, mT.y, mT.z);
+      const dM = Math.hypot(mT.x - u.x, mT.y - u.y, mT.z - u.z);
+      const arriveR = env.memArriveR || C.MEM_ARRIVE_R;
+      if (dM > arriveR) {
+        this._advanceToward(u, mT.x, mT.y, mT.z, dt);
+      } else {
+        // 局部搜索：绕记忆点慢速环绕（两机反向=扩大覆盖），机头朝向记忆点
+        const ox = u.x - mT.x, oz = u.z - mT.z;
+        const ol = Math.max(1e-4, Math.hypot(ox, oz));
+        const sgn = u.i === 0 ? 1 : -1;
+        u.x += (-oz / ol) * sgn * C.SPEED * dt * 0.35;
+        u.z += (ox / ol) * sgn * C.SPEED * dt * 0.35;
+        this._clampPos(u);
+      }
+      u.memPt += dt;
+      const searchT = env.memSearchT || C.MEM_SEARCH_T;
+      // 超时或目标置信度归零（自身/共享谁提供目标看谁）→ 回 patrol
+      const tConf = u.memOk ? u.memConf : this._sharedConf(ttl);
+      if (u.memPt >= searchT || tConf <= 0) {
+        u.ang = Math.atan2(u.z - this.anchor.z, u.x - this.anchor.x);
+        u.phase = 'patrol'; u.pt = 0; u.memSearch = false; u.memOk = false; u.memConf = 0;
+      }
       return;
     }
     if (u.phase === 'attack') {
@@ -213,16 +314,37 @@ class EnemyAirModule {
         u.ang = Math.atan2(u.z - this.anchor.z, u.x - this.anchor.x);
         u.phase = 'patrol'; u.pt = 0; return;
       }
-      // 双机钳形协同：长机(0)正面牵制吸引视线，僚机(1)大侧偏包抄至盲区发动突袭
+      if (dist > C.VISION_LOSE) {
+        // 失去目视：转记忆搜索（位置连续，下帧 search 分支飞向记忆点）
+        u.phase = 'search'; u.pt = 0; u.memSearch = true; u.memPt = 0;
+        return;
+      }
+      this._remember(u, hx, hy, hz, env);   // 攻击中持续刷新接触记忆
+      // 双机协同：一侧牵制、另一侧翼进入——侧向按玩家机头两侧分配
+      //（长机牵制侧、僚机反侧大包抄；无 aim 回退固定站位，保证向后兼容）
       const dx = hx - u.x, dy = hy - u.y, dz = hz - u.z;
       const l = Math.max(1e-4, Math.hypot(dx, dy, dz));
       const sgn = dist > C.ATK_FAR ? 1 : dist < C.ATK_NEAR ? -1 : 0;
-      const flank = (u.i === 0 ? 8 : -16);
+      const flank = this._flankFor(u, env);
       const tx = hx + dx / l * sgn * 8 - dz / l * flank;
       const tz = hz + dz / l * sgn * 8 + dx / l * flank;
       const ty = hy + (u.i === 0 ? 2 : 4.5);
       this._faceTo(u, hx, hy, hz);
       if (sgn !== 0) this._advanceToward(u, tx, ty, tz, dt);
+      else if (env.aim && u.i === 1) {
+        // 在带悬停：长机牵制不动；两机同处机头一侧时僚机向轴对称点漂移换侧
+        //（等距镜像，确定性换侧；已分居两侧则悬停，保持火力节奏稳定）
+        const o = this.units[0];
+        const Cu = env.aim.x * (u.z - hz) - env.aim.z * (u.x - hx);
+        const Co = env.aim.x * (o.z - hz) - env.aim.z * (o.x - hx);
+        if (Cu * Co >= 0) {
+          const vx = u.x - hx, vz = u.z - hz;
+          const al = Math.max(1e-4, Math.hypot(env.aim.x, env.aim.z));
+          const axn = env.aim.x / al, azn = env.aim.z / al;
+          const dot = vx * axn + vz * azn;
+          this._advanceToward(u, hx + (2 * dot * axn - vx), u.y, hz + (2 * dot * azn - vz), dt);
+        }
+      }
       this._fire(u, env, dist, 1);
       // 转移：受损超阈/被持续锁定 → 规避；弹药耗尽或重损 → 撤出
       if (u.dmg >= C.WITHDRAW_DMG || (u.gunN <= 0 && u.rkN <= 0)) { u.phase = 'withdraw'; u.pt = 0; return; }
@@ -248,8 +370,11 @@ class EnemyAirModule {
       this._clampPos(u);
       this._faceTo(u, hx, hy, hz);
       this._fire(u, env, dist, 0.5);          // 规避中仍以半概率还击（威胁性）
+      if (dist <= C.VISION_LOSE) this._remember(u, hx, hy, hz, env);
       if (u.pt >= C.EVADE_T) {
-        u.phase = (u.dmg >= C.WITHDRAW_DMG || (u.gunN <= 0 && u.rkN <= 0)) ? 'withdraw' : 'attack';
+        if (u.dmg >= C.WITHDRAW_DMG || (u.gunN <= 0 && u.rkN <= 0)) { u.phase = 'withdraw'; }
+        else if (dist > C.VISION_LOSE) { u.phase = 'search'; u.memSearch = true; u.memPt = 0; }
+        else { u.phase = 'attack'; }
         u.pt = 0;
       }
       return;
@@ -357,11 +482,14 @@ class EnemyAirModule {
         i: u.i, on: u.on, phase: u.phase, hp: +u.hp.toFixed(2),
         x: +u.x.toFixed(1), y: +u.y.toFixed(1), z: +u.z.toFixed(1),
         gunN: u.gunN, rkN: u.rkN, dmg: +u.dmg.toFixed(2),
+        memOk: !!u.memOk, memConf: +(u.memConf || 0).toFixed(2), memSearch: !!u.memSearch,
+        memX: +u.memX.toFixed(1), memY: +u.memY.toFixed(1), memZ: +u.memZ.toFixed(1),
       });
       if (u.on) { live++; if (u.phase === 'attack' || u.phase === 'evade') attacking++; }
     }
     return { active: this.active, live, attacking, units: arr,
-      hitPending: !!this.hitPending, killEvent: !!this.killEvent };
+      hitPending: !!this.hitPending, killEvent: !!this.killEvent,
+      sharedOk: !!this._sharedOk };
   }
 }
 

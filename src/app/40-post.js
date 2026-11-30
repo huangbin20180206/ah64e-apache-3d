@@ -239,6 +239,7 @@ class Composer {
         uFlare: { value: 0.0 },                          // 光晕强度（太阳入屏才有）
         uFlash: { value: 0.0 },                          // 击毁白闪 0~1
         uThermal: { value: 0.0 },                        // P5-G3 热成像白热单色
+        uThermalPolarity: { value: 0.0 },                 // 0=白热，1=黑热；与模式同源
         uShake: { value: 0.0 },                          // 震屏幅度（UV 偏移）
         // 电影镜头包 M3：体积光叠加（tGod 光柱图 + 强度 + 太阳光色）
         tGod: { value: null },
@@ -252,7 +253,7 @@ class Composer {
         uniform sampler2D tScene, tBloom, tGod;
         uniform float uExposure, uBloom, uChroma, uGrain, uVign, uTime;
         uniform vec2 uSunPos;
-        uniform float uFlare, uFlash, uShake, uGod, uThermal;
+        uniform float uFlare, uFlash, uShake, uGod, uThermal, uThermalPolarity;
         uniform vec3 uGodCol;
 
         // ACES filmic 近似（Narkowicz）
@@ -316,6 +317,7 @@ class Composer {
             float lt = dot(col, vec3(0.3, 0.59, 0.11));
             lt = pow(smoothstep(0.03, 1.05, lt), 1.35) * 0.92 + 0.04;
             float scan = 0.94 + 0.06 * sin(gl_FragCoord.y * 1.6);
+            lt = mix(lt, 1.0 - lt, clamp(uThermalPolarity, 0.0, 1.0));
             col = vec3(lt * 0.86, lt, lt * 0.84) * scan;
           }
 
@@ -498,6 +500,7 @@ class Composer {
     f.uFlare.value = this.flare;
     f.uFlash.value = this.flash;
     f.uThermal.value = this.thermal || 0;
+    f.uThermalPolarity.value = this.thermalPolarity || 0;
     f.uShake.value = this.shake;
     // 电影镜头包 M3：体积光——太阳屏内 + 强度阈值 + 画质档门控三者同时满足才
     // 渲染光柱 pass（屏外/0.75 档/强度≈0 时跳过，uGod=0 让 final 零开销）

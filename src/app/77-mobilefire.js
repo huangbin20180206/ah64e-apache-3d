@@ -42,7 +42,7 @@ class MobileFire {
     tap('mf-hoist', actHoist);
     tap('mf-chaff', actChaff);
     tap('mf-flare', () => launchFlare());
-    tap('mf-flir', () => { setFlir(!NIGHT.flir); UI('mf-flir').classList.toggle('lit', NIGHT.flir); });
+    tap('mf-flir', () => { cycleNightVision(); UI('mf-flir').classList.toggle('lit', NIGHT.flir); });
     // 切后台/失焦：触屏不会送达配对 pointerup，主动全部释放
     const all = () => { for (const f of this._held.values()) f(); this._held.clear(); };
     addEventListener('blur', all);

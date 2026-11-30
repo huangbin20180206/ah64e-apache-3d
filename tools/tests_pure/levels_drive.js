@@ -39,7 +39,10 @@ out.totals = P.totals();
 out.before11 = [P.isUnlocked('2-1'), P.isUnlocked('1-2')];
 P.record('1-1', 'B', 0, { elapsed: 200 }, 'standard');
 out.after11 = [P.isUnlocked('2-1'), P.isUnlocked('1-2'), P.isUnlocked('1-3')];
-out.next42 = (P.nextOf('4-2') || {}).id || null; out.next43 = P.nextOf('4-3');
+out.next42 = (P.nextOf('4-2') || {}).id || null; out.next43 = (P.nextOf('4-3') || {}).id || null; out.next55 = P.nextOf('5-5');
+// 第五章解锁语义：4-3 通关 → 5-1 解锁，5-2 仍锁定（沿 ready 序列逐关解锁）
+P.record('4-3', 'B', 0, {}, 'standard');
+out.open51 = P.isUnlocked('5-1'); out.open52 = P.isUnlocked('5-2');
 // 重新载入（持久化）
 P = HOST.makeProgress({ storage: s, levels: LV }); out.reload = P.rec('2-1').stars;
 // 迁移 v1

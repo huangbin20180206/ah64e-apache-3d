@@ -116,6 +116,7 @@ def run(pg):
     pg.wait_for_function("() => !!(window.__dbg && __dbg.campaign)", timeout=60000)
     c6 = pg.evaluate("(() => { const s = __dbg.campaign.state(); return { schema: s.schema, unlocked: s.unlocked, n: s.levelCount }; })()")
     assert c6['schema'] == 1 and c6['unlocked'] == 1 and c6['n'] == 6, ('C6: 损坏档应回全新档', c6)
+    # 双轨注明：此处 n==6 是旧战役链 CAMPAIGN_LEVELS（90-campaign），与 LEVELS 第五章无关，保持不动
     # 清理本轮测试存档（不污染后续用户数据）
     pg.evaluate("(() => { try { localStorage.removeItem('ah64_campaign'); } catch (e) {} })()")
     print('C6 PASS: 损坏存档回全新档（页面不炸）')

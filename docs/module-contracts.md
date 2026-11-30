@@ -114,6 +114,14 @@
    ]
   }
  },
+ "07-airflow.js": {
+  "provides": [
+   "AIRFLOW",
+   "AirflowModel",
+   "airflowSample"
+  ],
+  "depends": {}
+ },
  "10-tex.js": {
   "provides": [
    "makeContactShadow",
@@ -183,11 +191,13 @@
  "16-targetmodels.js": {
   "provides": [
    "INSURGENT_VARIANTS",
+   "ARMOR_TABLE",
    "TARGET_TYPES",
    "VARIANT_LABEL",
    "addBox",
    "aimTurret",
    "applyModelToTarget",
+   "armorDamageFactor",
    "loadTargetModels",
    "makeDamageSmoke",
    "makeTargetRecord",
@@ -252,10 +262,12 @@
     "BASE_C"
    ],
    "16-targetmodels.js": [
+    "ARMOR_TABLE",
     "TARGET_TYPES",
     "VARIANT_LABEL",
     "aimTurret",
     "applyModelToTarget",
+    "armorDamageFactor",
     "loadTargetModels",
     "makeWreck",
     "makeDamageSmoke",
@@ -412,6 +424,7 @@
     "U2M"
    ],
    "00-utils.js": [
+    "clamp",
     "mulberry32",
     "rnd"
    ]
@@ -775,7 +788,8 @@
   "depends": {
    "00-utils.js": [
     "PI",
-    "clamp"
+    "clamp",
+    "rnd"
    ],
    "01-host.js": [
     "HOST",
@@ -931,13 +945,17 @@
   "provides": [
    "S",
    "W",
+   "_afOpt",
+   "_afWind",
    "_ctxLost",
    "_kills",
    "air",
+   "airflow",
    "apache",
    "applyQuality",
    "arcade",
    "audio",
+   "battlefield",
    "campaign",
    "canvas",
    "composer",
@@ -949,12 +967,14 @@
    "enemyAir",
    "enemyVis",
    "fp",
+   "gamepad",
    "hitMark",
    "infantry",
    "killFeed",
    "life",
    "music",
    "narrative",
+   "nightVision",
    "nlights",
    "orbit",
    "progress",
@@ -983,6 +1003,9 @@
     "qualityPreset",
     "applySceneAniso"
    ],
+   "07-airflow.js": [
+    "AirflowModel"
+   ],
    "30-world.js": [
     "buildWorld"
    ],
@@ -1001,6 +1024,57 @@
    ],
    "70-radio.js": [
     "radioSay"
+   ]
+  }
+ },
+ "70-battlefield.js": {
+  "provides": [
+   "_tickBattlefield",
+   "_tickGamepad",
+   "_tickNightVision",
+   "_tickPersistentBattlefield",
+   "applyGamepad",
+   "nightVisionTargetScore"
+  ],
+  "depends": {
+   "00-utils.js": [
+    "clamp",
+    "rnd"
+   ],
+   "01-host.js": [
+    "HOST",
+    "UI",
+    "toast"
+   ],
+   "16-targetmodels.js": [
+    "wreckEmber",
+    "wreckPop"
+   ],
+   "20-scene.js": [
+    "ENV_PRESETS"
+   ],
+   "45-flight.js": [
+    "FLY"
+   ],
+   "46-fpview.js": [
+    "keys"
+   ],
+   "70-app.js": [
+    "S",
+    "apache",
+    "battlefield",
+    "composer",
+    "fp",
+    "gamepad",
+    "narrative",
+    "nightVision",
+    "rig",
+    "targets"
+   ],
+   "70-nightops.js": [
+    "NIGHT",
+    "_flirHeat",
+    "_flirRestore"
    ]
   }
  },
@@ -1091,6 +1165,9 @@
     "HOST",
     "toast"
    ],
+   "05-config.js": [
+    "U2M"
+   ],
    "45-flight.js": [
     "FLY"
    ],
@@ -1106,6 +1183,7 @@
     "_kills",
     "apache",
     "arcade",
+    "audio",
     "damageSys",
     "enemyAir",
     "enemyVis",
@@ -1168,6 +1246,7 @@
     "enemyAir",
     "fp",
     "narrative",
+    "nightVision",
     "rescue",
     "resources",
     "rig",
@@ -1258,7 +1337,8 @@
     "RPM_NOMINAL",
     "SPIN_DOWN_SEC",
     "SPIN_UP_SEC",
-    "TAIL_RATIO"
+    "TAIL_RATIO",
+    "windVec"
    ],
    "15-terrain.js": [
     "DUNE_BASE",
@@ -1269,6 +1349,9 @@
    ],
    "31-scenery.js": [
     "_scnWarm"
+   ],
+   "16-valley.js": [
+    "_cvSeg"
    ],
    "45-flight.js": [
     "FLY",
@@ -1283,9 +1366,12 @@
    "70-app.js": [
     "S",
     "W",
+    "_afOpt",
+    "_afWind",
     "_ctxLost",
     "_kills",
     "air",
+    "airflow",
     "apache",
     "arcade",
     "audio",
@@ -1313,6 +1399,12 @@
    "70-camera.js": [
     "saveShot",
     "setView"
+   ],
+   "70-battlefield.js": [
+    "_tickBattlefield",
+    "_tickGamepad",
+    "_tickNightVision",
+    "_tickPersistentBattlefield"
    ],
    "70-combat.js": [
     "_tickDamage",
@@ -1411,6 +1503,7 @@
     "apache",
     "arcade",
     "audio",
+    "battlefield",
     "campaign",
     "course",
     "damageSys",
@@ -1421,6 +1514,7 @@
     "life",
     "music",
     "narrative",
+    "nightVision",
     "progress",
     "rescue",
     "resources",
@@ -1448,7 +1542,10 @@
  "70-nightops.js": {
   "provides": [
    "NIGHT",
+   "_flirHeat",
+   "_flirRestore",
    "_tickNightOps",
+   "cycleNightVision",
    "launchFlare",
    "resetNightOps",
    "setFlir"
@@ -1460,6 +1557,7 @@
     "rnd"
    ],
    "01-host.js": [
+    "HOST",
     "toast"
    ],
    "45-flight.js": [
@@ -1622,6 +1720,7 @@
     "applyQuality",
     "arcade",
     "audio",
+    "battlefield",
     "campaign",
     "canvas",
     "course",
@@ -1632,12 +1731,14 @@
     "enemyAir",
     "enemyVis",
     "fp",
+    "gamepad",
     "hitMark",
     "infantry",
     "killFeed",
     "life",
     "music",
     "narrative",
+    "nightVision",
     "nlights",
     "orbit",
     "progress",
@@ -1729,10 +1830,12 @@
     "W",
     "_kills",
     "air",
+    "airflow",
     "apache",
     "applyQuality",
     "arcade",
     "audio",
+    "battlefield",
     "campaign",
     "canvas",
     "composer",
@@ -1742,10 +1845,13 @@
     "enemyAir",
     "enemyVis",
     "fp",
+    "gamepad",
+    "hitMark",
     "infantry",
     "life",
     "music",
     "narrative",
+    "nightVision",
     "nlights",
     "orbit",
     "progress",
@@ -1764,6 +1870,9 @@
    ],
    "70-appmode.js": [
     "appState"
+   ],
+   "70-battlefield.js": [
+    "applyGamepad"
    ],
    "70-camera.js": [
     "setView"
@@ -1785,6 +1894,7 @@
     "TRAIN_NUM",
     "TRAIN_STEPS",
     "beginMission",
+    "failMission",
     "missionTimeout",
     "missionVariant",
     "renderDiffChips",
@@ -1798,7 +1908,9 @@
    ],
    "70-nightops.js": [
     "NIGHT",
+    "cycleNightVision",
     "launchFlare",
+    "resetNightOps",
     "setFlir"
    ],
    "70-play.js": [
@@ -1943,8 +2055,8 @@
    ],
    "70-nightops.js": [
     "NIGHT",
-    "launchFlare",
-    "setFlir"
+    "cycleNightVision",
+    "launchFlare"
    ],
    "72-uibind.js": [
     "actChaff",
@@ -2303,6 +2415,36 @@
    ]
   }
  },
+ "93-battlefield.js": {
+  "provides": [
+   "BattlefieldModel"
+  ],
+  "depends": {
+   "01-host.js": [
+    "HOST"
+   ]
+  }
+ },
+ "94-nightvision.js": {
+  "provides": [
+   "NightVisionModel"
+  ],
+  "depends": {
+   "01-host.js": [
+    "HOST"
+   ]
+  }
+ },
+ "95-gamepad.js": {
+  "provides": [
+   "GamepadModel"
+  ],
+  "depends": {
+   "01-host.js": [
+    "HOST"
+   ]
+  }
+ },
  "64-weapontex.js": {
   "provides": [
    "HF_FWD",
@@ -2466,7 +2608,7 @@
 ## 46-fpview.js
 
 - **提供**: FPView, keys, shortestAngle
-- **依赖**: 00-utils.js（PI, clamp）；45-flight.js（FLY）；01-host.js（HOST, UI, toast）
+- **依赖**: 00-utils.js（PI, clamp, rnd）；45-flight.js（FLY）；01-host.js（HOST, UI, toast）
 - **调用时机**: 第一人称视角：70-app finish 创建 FPView；loop 每帧 update；keydown 路由经 72-uibind。P7：HUD 稳定度读数 fp-stab 经 HOST.S._stability 派生（悬停 100%，机动下降）。
 
 ## 47-betty.js
@@ -2516,7 +2658,7 @@
 ## 70-combat.js
 
 - **提供**: _deathAnalysisHtml, _dmgApply, _dmgLogPush, _hitFeedback, _tickDamage, _tickEnemyAir, _tickResources, _tickSamwar
-- **依赖**: 01-host.js（toast）；45-flight.js（FLY）；46-fpview.js（keys）；47-betty.js（betty）；70-app.js（S, _kills, apache, arcade, damageSys, enemyAir, enemyVis, fp, killFeed, music, narrative, resources, rig, samwar, targets, updateTargetHUD）；70-mission.js（applyVariantAmmo, failMission）
+- **依赖**: 01-host.js（toast）；45-flight.js（FLY）；46-fpview.js（keys）；47-betty.js（betty）；70-app.js（S, _kills, apache, arcade, audio, damageSys, enemyAir, enemyVis, fp, killFeed, music, narrative, resources, rig, samwar, targets, updateTargetHUD）；70-mission.js（applyVariantAmmo, failMission）
 - **调用时机**: 作战子系统帧逻辑：_tickSamwar（Phase 19 SAM scratch 环境组装+事件消费）、_tickDamage（86-damage 演化与派生量下发）、_tickEnemyAir（Phase 20 A2A）、_tickResources（Phase 20 燃油/补给）；scratch 对象 _swEnv/_swPrev/_eaEnv/_eaF/_rsEnv（零每帧分配）；_dmgApply 命中方位换算（finish 注入的 onHeliHit 使用）。均由 70-loop 在 if (apache) 段内按原顺序调用。
 
 ## 70-hud.js

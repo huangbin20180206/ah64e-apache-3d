@@ -177,3 +177,5 @@ const VIEWS = [
 // P14-C：机位预设表注册进 HOST（46-fpview exit 平滑过渡经槽位取用——避免低编号
 // 反向引用 50 的顶层符号，拓扑检查从 module-contracts 强制）
 HOST.VIEWS = VIEWS;
+// 夜视可发现性由高编号接线层注册；低编号只经宿主取用，保持拓扑单向。
+HOST.nightVisionScore = () => 1;

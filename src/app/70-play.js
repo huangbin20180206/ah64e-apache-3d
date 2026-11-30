@@ -2,7 +2,7 @@
 // 70-play.js — 游戏模式：战役地图 / 关卡入口 / 结算按钮区（P2，2026-10-13）
 // ============================================================
 // 数据：HOST.levels（91-levels，纯数据）；存档：progress（92-progress，70-start 创建）。
-// 流程：进入游戏 → 战役地图（4 章 13 关、星级、锁）→ 选关 → 简报（70-mission
+// 流程：进入游戏 → 战役地图（多章多关、星级、锁）→ 选关 → 简报（70-mission
 //      renderBriefing 读 levelId 渲染关卡目标）→ 出击 → 结算（星级/附加目标/解锁）
 //      → 面板按钮「下一关」/「关卡地图」/「重试」。
 // 开局走既有 startMission(variant, null, levelId)：不复制任务状态机；关卡场景
@@ -142,7 +142,7 @@ function renderLevelMap() {
     '<span class="lm-sb-tip">换浏览器/清除缓存可导出备份；支持一键开启演练特权自由选关</span>' +
     '</div>' +
     '<div class="lm-sb-actions">' +
-    '<button class="lm-sb-btn lm-sb-unlock' + (isAllUnlocked ? ' lm-sb-unlocked' : '') + '" title="无需逐关通关，即刻解锁全部13关进行演练与自由出击">' +
+    '<button class="lm-sb-btn lm-sb-unlock' + (isAllUnlocked ? ' lm-sb-unlocked' : '') + '" title="无需逐关通关，即刻解锁全部' + tot.ready + '关进行演练与自由出击">' +
     (isAllUnlocked ? '🔓 已解锁全部关卡 (演练中)' : '🔓 解锁全部关卡 (演练特权)') + '</button>' +
     '<button class="lm-sb-btn lm-sb-export" title="导出存档代码或下载JSON存档文件">📤 导出/备份</button>' +
     '<button class="lm-sb-btn lm-sb-import" title="粘贴代码或上传JSON存档恢复进度">📥 导入存档</button>' +
@@ -223,7 +223,7 @@ function renderLevelMap() {
   if (btnUnlock) {
     btnUnlock.onclick = () => {
       const now = progress.toggleAllUnlocked ? progress.toggleAllUnlocked() : false;
-      toast(now ? '🔓 已开启演练特权：全部 13 关即刻开放自由出击！' : '🔒 已恢复标准逐关解锁模式');
+      toast(now ? '🔓 已开启演练特权：全部 ' + progress.totals().ready + ' 关即刻开放自由出击！' : '🔒 已恢复标准逐关解锁模式');
       renderLevelMap();
     };
   }
@@ -238,7 +238,7 @@ function renderLevelMap() {
   const btnReset = box.querySelector('.lm-sb-reset');
   if (btnReset) {
     btnReset.onclick = () => {
-      if (confirm('确定要清空战役存档吗？\n将重置所有 13 个关卡的通关记录、星级与最高分。')) {
+      if (confirm('确定要清空战役存档吗？\n将重置所有 ' + progress.totals().ready + ' 个关卡的通关记录、星级与最高分。')) {
         progress.reset();
         toast('已重置战役存档为初始状态');
         renderLevelMap();

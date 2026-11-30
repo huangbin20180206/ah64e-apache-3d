@@ -147,10 +147,10 @@ const ENV_PRESETS = {
   },
   day: {
     label: '正午',
-    zenith: 0x1c447f, horizon: 0xa9bfd2, ground: 0x33372f,
+    zenith: 0x236aa8, horizon: 0xb8cfda, ground: 0x353b2f,
     sunEl: 52, sunAz: 128, sunCol: 0xfff4e2, sunI: 3.3, skySunI: 1.0,
-    haze: 0.30, cloud: 0.40, hemi: 0.55, fill: 0.30, stars: 0.0,
-    exposure: 1.00, bloom: 0.55, fog: [0xa9bfd2, 0.0042],
+    haze: 0.18, cloud: 0.24, hemi: 0.62, fill: 0.38, rim: 1.05, stars: 0.0,
+    exposure: 1.04, bloom: 0.52, fog: [0xaec5cd, 0.0038],
     padTint: 0xffffff, padRough: 0.0,
   },
   afternoon: {

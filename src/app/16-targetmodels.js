@@ -34,9 +34,29 @@ function makeTargetRecord(group, o, extra) {
   return Object.assign({
     group, type: o.type, mdl: o.mdl, hp: o.hp, hp0: o.hp, radius: o.radius,
     label: o.label, mov,
-    pos: group.position.clone(), alive: true,
+    pos: group.position.clone(), alive: true, armor: 0,
     home: { x: group.position.x, z: group.position.z, ry: group.rotation.y, mov },
   }, extra || {});
+}
+
+// 简化装甲模型：正面=车体局部 +Z，侧面/rear 依次降低防护。
+// 只用水平入射方向，避免把近似车体中心当作精确装甲厚度。
+const ARMOR_TABLE = {
+  tank: { front: 0.08, side: 0.16, rear: 0.22 },
+  ifv:  { front: 0.10, side: 0.18, rear: 0.24 },
+  apc:  { front: 0.13, side: 0.20, rear: 0.26 },
+  zsu:  { front: 0.10, side: 0.17, rear: 0.23 },
+};
+function armorDamageFactor(t, dir) {
+  const key = t && t.mdl && ARMOR_TABLE[t.mdl] ? t.mdl : (t && t.type);
+  const A = ARMOR_TABLE[key];
+  if (!A || !dir || (!Number.isFinite(dir.x) && !Number.isFinite(dir.z))) return 1;
+  const yaw = t.group ? t.group.rotation.y : 0;
+  const fx = Math.sin(yaw), fz = Math.cos(yaw);
+  const facing = dir.x * fx + dir.z * fz;
+  const f = facing > 0.55 ? A.front : facing < -0.45 ? A.rear : A.side;
+  t.armor = f;
+  return f;
 }
 
 function makeDamageSmoke(scene, map, t, y, s0) {

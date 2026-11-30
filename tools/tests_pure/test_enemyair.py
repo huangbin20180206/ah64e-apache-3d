@@ -125,13 +125,47 @@ def test_reset_clears_all():
 
 def test_search_to_patrol_no_teleport():
     """search→patrol 位置连续性：search 期单元 _advance 偏离巡逻圆后，玩家脱离
-    视距回 patrol，位置跳变必须有界（<2u），不得沿用冻结旧 ang 瞬移弹回旧相位点。
-    修复前此跳变 ~7.3u（粗暴闪现）；修复后 ~1.37u（仅半径回归残差）。
-    审核方 revert 87-enemyair 那行 reangle 即可复现 FAIL。"""
+    视距先转记忆搜索（飞向接触记忆，到达后局部搜索），记忆超时才回 patrol；
+    全程位置跳变必须有界（<2u），不得瞬移闪现。
+    （行为升级：失去目视不再直接回 patrol；reangle 行保留给无记忆/过期路径。）"""
     out = drive("search_teleport")
-    assert out["midPhase"] == "patrol"
-    assert out["afterPhase"] == "patrol"
+    assert out["midPhase"] == "search"     # 记忆搜索中（飞向记忆点），非直接 patrol
+    assert out["afterPhase"] == "search"
     assert out["bounded"] is True     # 跳变 <2u，无粗暴瞬移
+
+
+def test_lost_visual_memory_search():
+    """接触记忆：attack 中记住最后目视位置；失去目视后进 search 飞向记忆点。"""
+    out = drive("lost_mem_search")
+    assert out["hasMem"] is True
+    assert out["phaseAfterLoss"] == "search"
+    assert out["closing"] is True      # 与记忆点距离收敛
+
+
+def test_memory_expiry_returns_to_patrol():
+    """记忆过期：记忆搜索超时、置信度衰减归零后回 patrol。"""
+    out = drive("memory_expiry")
+    assert out["sawSearch"] is True
+    assert out["backPatrol"] is True
+    assert out["phase"] == "patrol"
+    assert out["memConf"] == 0
+
+
+def test_shared_contact_wing_uses_lead_memory():
+    """双机共享：僚机无自身记忆时用长机记忆进记忆搜索，各自状态独立。"""
+    out = drive("shared_contact")
+    assert out["wPhaseBefore"] == "attack"   # 场景有效：僚机交战中
+    assert out["wingPhase"] == "search"
+    assert out["usesShared"] is True
+
+
+def test_formation_separation_dynamic():
+    """攻击协同：给定玩家朝向时两机分居机头两侧、间距>8u。"""
+    out = drive("formation_sep")
+    assert out["leadPhase"] == "attack"    # 场景有效：双机交战中
+    assert out["wingPhase"] == "attack"
+    assert out["separated"] is True
+    assert out["opposite"] is True
 
 
 if __name__ == "__main__":

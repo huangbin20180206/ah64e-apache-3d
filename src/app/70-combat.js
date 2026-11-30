@@ -131,6 +131,9 @@ function _dmgLogPush(src, dmg, from) {
     }
   }
   if (log.length < 200) log.push({ src: _DMG_SRC[src] ? src : 'other', dmg, t: S.time, clock });
+  if (apache) m._deathSnapshot = { alt: FLY.alt,
+    speed: fp && fp.active ? Math.hypot(fp.spd, fp.vSide) : 0,
+    stability: S._stability || 0, clock, x: apache.root.position.x, z: apache.root.position.z };
 }
 function _deathAnalysisHtml(m) {
   const log = (m && m._dmgLog) || [];
@@ -193,7 +196,27 @@ function _deathAnalysisHtml(m) {
     '<div class="mrow"><span>受击节奏</span><b><span style="' + rhythmCls + '">' + rhythmTag + '</span><br>' +
     '<span style="font-size:11px;opacity:.8;font-weight:normal">' + log.length + ' 次 / ' + Math.round(span) + ' 秒' +
     (log.length > 1 ? '（平均 ' + (span / (log.length - 1)).toFixed(1) + ' 秒一次）' : '') + '</span></b></div>' +
-    '<div class="mrow"><span>建议</span><b class="p5-w p5-tip">' + tips + '</b></div></div>';
+    '<div class="mrow"><span>建议</span><b class="p5-w p5-tip">' + tips + '</b></div>' +
+    _deathFlightHtml(m, last) + '</div>';
+}
+
+// 死亡/失败复盘：飞行快照在每次受击时更新，结算冻结展示，不依赖当前坠毁姿态。
+function _deathFlightHtml(m, last) {
+  const s = (m && m._deathSnapshot) || null;
+  if (!s) return '';
+  const alt = Number.isFinite(s.alt) ? Math.round(s.alt * U2M) : 0;
+  const speed = Number.isFinite(s.speed) ? Math.round(s.speed * U2M * 3.6) : 0;
+  const stab = Number.isFinite(s.stability) ? Math.round(s.stability * 100) : 0;
+  const clock = s.clock || (last && last.clock) || 0;
+  const tips = [];
+  if (alt < 8) tips.push('低空暴露：先拉开距离再爬升，利用地形遮蔽接近目标。');
+  else if (stab < 75) tips.push('受击时正在机动：稳定悬停或减速后再射击，避免同时承受多个方向火力。');
+  else tips.push('保持路线变化：不要连续沿同一航迹反复进入敌方射程。');
+  return '<div class="p5-flight"><div class="p5-deb-h">死亡复盘</div>' +
+    '<div class="mrow"><span>高度 / 速度</span><b>' + alt + ' m · ' + speed + ' km/h</b></div>' +
+    '<div class="mrow"><span>稳定度 / 来向</span><b>' + stab + '% · ' + (clock ? clock + ' 点钟' : '未知') + '</b></div>' +
+    '<div class="mrow"><span>最后接触</span><b>(' + Math.round(s.x || 0) + ', ' + Math.round(s.z || 0) + ')</b></div>' +
+    '<div class="mrow"><span>建议</span><b class="p5-w p5-tip"><i>· ' + tips.join('</i><i>· ') + '</i></b></div></div>';
 }
 function _tickSamwar(dt) {
   // Phase 19：SAM 威胁（纯逻辑）。组装 scratch 环境 → update → 消费事件；
@@ -335,6 +358,14 @@ function _tickEnemyAir(dt) {
     E.res = cd ? cd.res : 1;
     E.safe = !isCombatReady;
     enemyAir.update(E);
+    // B5 敌机开火有声：偷看单槽 fireEvent（真实发射坐标），走现有距离衰减
+    // 接口发声；事件本体留给 enemyVis.update 消费做曳光——本函数先于它执行，
+    // 同帧先声后光，恰好一次，不双消费。
+    const _fe = enemyAir.fireEvent;
+    if (_fe && Number.isFinite(_fe.x) && Number.isFinite(_fe.y) && Number.isFinite(_fe.z)) {
+      if (audio) audio.playSfx(_fe.big ? 'flak' : 'gun', _fe.big ? 0.9 : 0.8,
+        { x: _fe.x, y: _fe.y, z: _fe.z });
+    }
     if (enemyVis) enemyVis.update(dt);
     // 敌机火力命中 → 走 P8 既有损伤链（与 SAM hitPending 同款单槽消费，仅战斗状态下消费）
     if (targets && enemyAir.hitPending) {
@@ -407,6 +438,8 @@ function _tickResources(dt) {
         applyVariantAmmo();
         if (targets) targets._heliDmg = Math.max(0, (targets._heliDmg || 0) - 6);
         if (damageSys) damageSys.reset();
+        if (rig) rig._dmgPenalty = Math.min(0.5, (targets ? (targets._heliDmg || 0) : 0) * 0.06)
+          + (damageSys ? damageSys.fx().spreadAdd : 0);   // B3：补给后重算散布惩罚（同 70-start onHeliHit 公式，上限 0.5；不动 SAM 链）
         toast('【FARP 野战补给站】弹药满载 · 燃油注满 · 关键机务抢修完成！');
         if (betty) betty.speak('REARM COMPLETE');
       }

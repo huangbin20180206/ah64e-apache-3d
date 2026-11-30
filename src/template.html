@@ -326,6 +326,14 @@ body.fp-mode #mstick{display:none!important}
   opacity:0;transition:opacity .3s;pointer-events:none;letter-spacing:.03em}
 /* Q1 触屏：提示条居中放在两摇杆之间、机位条上方（原位置被左摇杆压住），长句换行 */
 @media (pointer:coarse){ #guide{left:50%;transform:translateX(-50%);bottom:58px;max-width:calc(100vw - 300px);text-align:center;line-height:1.5} }
+/* 触屏战术雷达与提示条共用左下/底部区域：雷达上移，提示条保持在机位条上方，避免重叠。 */
+@media (pointer:coarse){ #tac-radar{bottom:96px} }
+/* 触屏横屏时优先保证提示条可读：机位条降为单行紧凑高度，提示条相应上移。 */
+@media (pointer:coarse) and (max-height:520px){
+  #views{padding:3px;gap:2px;bottom:6px}
+  #views .chip{padding:4px 6px;font-size:9px}
+  #guide{bottom:270px;font-size:10.5px;padding:5px 9px;line-height:1.35}
+}
 /* Q1 横屏手机：任务卡限高可滚动，不压住左摇杆 */
 @media (pointer:coarse) and (max-height:520px){ #mission{max-height:calc(100vh - 276px);overflow-y:auto} }
 
@@ -375,6 +383,19 @@ body.fp-mode #mstick{display:none!important}
 #hud-hitmarker i:nth-child(3){left:4px;bottom:4px;transform:rotate(-45deg);transform-origin:center}
 #hud-hitmarker i:nth-child(4){right:4px;bottom:4px;transform:rotate(45deg);transform-origin:center}
 #hud-hitmarker.kill i{background:#ff3333;box-shadow:0 0 8px rgba(255,40,40,1);width:9px;height:2.5px}
+#hud-hitmarker.ricochet i{left:15px;top:15px;width:2px;height:11px;background:#ffd27a;box-shadow:0 0 6px #ff9b32;transform-origin:1px 1px}
+#hud-hitmarker.ricochet i:nth-child(1){transform:translateY(-9px) rotate(0deg)}
+#hud-hitmarker.ricochet i:nth-child(2){transform:translateY(-9px) rotate(60deg)}
+#hud-hitmarker.ricochet i:nth-child(3){transform:translateY(-9px) rotate(120deg)}
+#hud-hitmarker.ricochet i:nth-child(4){transform:translateY(-9px) rotate(180deg)}
+#hud-hitmarker.ricochet i:nth-child(5){transform:translateY(-9px) rotate(240deg)}
+#hud-hitmarker.ricochet i:nth-child(6){transform:translateY(-9px) rotate(300deg)}
+#hud-hitmarker.penetration i{width:2px;height:9px;background:#ffe6a0;box-shadow:0 0 6px #fff}
+#hud-hitmarker.penetration i:nth-child(1){left:15px;top:5px;transform:none}
+#hud-hitmarker.penetration i:nth-child(2){left:15px;top:18px;transform:none}
+#hud-hitmarker.penetration i:nth-child(n+3){display:none}
+#fp-reticle.ricochet{filter:drop-shadow(0 0 5px #ffb347);animation:hmPop .18s ease-out}
+#fp-reticle.penetration{filter:drop-shadow(0 0 5px #fff2b0);animation:hmPop .16s ease-out}
 @keyframes hmPop{0%{opacity:1;transform:translate(-50%,-50%) scale(0.85)}40%{opacity:1;transform:translate(-50%,-50%) scale(1.2)}100%{opacity:0;transform:translate(-50%,-50%) scale(1)}}
 @keyframes hmPopKill{0%{opacity:1;transform:translate(-50%,-50%) scale(0.9)}35%{opacity:1;transform:translate(-50%,-50%) scale(1.45)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.15)}}
 
@@ -1333,6 +1354,7 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
     </div>
   </div>
 </div>
+<div id="nv-mode" aria-live="polite" style="display:none;position:fixed;top:116px;left:50%;transform:translateX(-50%);z-index:39;color:#d8ffd8;font:12px var(--mono);letter-spacing:2px;text-shadow:0 0 6px #6f6">OFF</div>
 <div id="guide" role="status" aria-live="polite"></div>
 <div id="killfeed" role="log" aria-live="polite" aria-label="击毁记录"></div>
 <div id="streak" aria-hidden="true"></div>
@@ -1340,7 +1362,7 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
 <div id="hud-hitmarker" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 <div id="fp-hud">
   <div id="fp-reticle" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-  <div id="fp-tip">W/S 前后 · A/D 转向 · R/Q 升降 · Z/E 侧飞 · 鼠标 瞄准 · 左键机炮 · 右键火箭 · F 地狱火 · V 装填 · J 干扰弹 · O 热成像 · Y 照明弹 · C 退出</div>
+  <div id="fp-tip">W/S 前后 · A/D 转向 · R/Q 升降 · Z/E 侧飞 · 鼠标 瞄准 · 左键机炮 · 右键火箭 · F 地狱火 · V 装填 · J 干扰弹 · O 夜视循环 · Y 照明弹 · C 退出</div>
   <div id="fp-lock" aria-hidden="true"><span id="fp-lock-d"></span><span id="fp-lock-w"></span></div>
   <div id="fp-arr" aria-hidden="true">➤</div>
   <div id="fp-arr-label" aria-hidden="true"></div>
@@ -1403,7 +1425,7 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
     <tr><td>F</td><td>发射地狱火</td></tr>
     <tr><td>V</td><td>装填弹药</td></tr>
     <tr><td>J</td><td>投放干扰弹（规避来袭导弹）</td></tr>
-    <tr><td>O</td><td>热成像开关（白色 = 热：人、车、发动机，夜战找目标）</td></tr>
+    <tr><td>O</td><td>夜视循环（FLIR / 白热 / 黑热 / 关闭）</td></tr>
     <tr><td>Y</td><td>发射照明弹（升空后挂伞慢落，照亮战场约 25 秒，每局 4 发）</td></tr>
     <tr><td>U</td><td>引擎降功率（超温时降温，功率上限 -15%）</td></tr>
     <tr><td>N</td><td>重新上膛（武器卡壳时，3 秒）</td></tr>
@@ -1422,6 +1444,10 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
     <tr><td>A</td><td>成就面板（各难度最高分 + 8 项成就）</td></tr>
     <tr><td>移动端·左摇杆</td><td>悬停平移（上/下/左/右）</td></tr>
     <tr><td>移动端·右摇杆</td><td>左右转向 · 上下升降</td></tr>
+    <tr><td>手柄·左/右杆</td><td>左杆平移 · 右杆转向/视角 · LT/RT 下降/上升</td></tr>
+    <tr><td>手柄·X/Y/RB/LB</td><td>机炮 / 火箭 / 地狱火 / 干扰弹（X、Y 可按住）</td></tr>
+    <tr><td>手柄·A/B/Menu</td><td>起飞降落 / 退出第一人称 / 循环夜视</td></tr>
+    <tr><td>装甲命中</td><td>火花标记=跳弹（不计命中率）· 竖线=穿透 · 叉号=有效命中/击毁</td></tr>
   </table>
   <button class="btn close" id="hint-close">关闭</button>
 </div>
