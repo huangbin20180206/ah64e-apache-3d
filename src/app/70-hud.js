@@ -115,8 +115,10 @@ function _tickModeChip() {
   // chip 永远显示不出"过场影像"——合并后实测 69/73，test_mode_chip 与
   // test_phase14_feedback 双双卡死超时，且单独跑同样失败（非抖动，是真回归）。
   let cutOn = false;
-  if (HOST.cutsceneState && HOST.cutsceneState.state) cutOn = !!HOST.cutsceneState.state().on;
-  else if (HOST.cutsceneState) cutOn = !!HOST.cutsceneState.on;
+  // 审核 70#8：82 若提供零分配的 `on` getter 就优先读它；没有时退回 state()（现状行为不变）
+  const _cs = HOST.cutsceneState;
+  if (_cs && 'on' in _cs) cutOn = !!_cs.on;
+  else if (_cs && _cs.state) cutOn = !!_cs.state().on;
   let label = '';
   let warn = false;
   if (cutOn || cinOn) label = '过场影像';
@@ -152,14 +154,15 @@ function _tickHud(dt, s, rpm) {
   if (rig) {
     if (rig.gunAmmo !== S._ga) { S._ga = rig.gunAmmo; UI('v-gun').textContent = String(rig.gunAmmo); }
     if (rig.rocketAmmo !== S._rk) { S._rk = rig.rocketAmmo; UI('v-rk').textContent = String(rig.rocketAmmo); }
-    if (rig.hfAmmo !== S._ha) { S._ha = rig.hfAmmo; UI('v-hf').textContent = String(rig.hfAmmo); }
+    { const hr = rig.hfReady ? rig.hfReady() : rig.hfAmmo;   // 审核4x6x#19：显示真正可发射的地狱火数
+      if (hr !== S._ha) { S._ha = hr; UI('v-hf').textContent = String(hr); } }
   }
   S._fa++; S._ft += dt;
   if (S._ft >= 0.5) {
     const fps = S._fa / S._ft;
     UI('hud-fps').textContent = fps.toFixed(0);
     // 自动降档（P0-④ 防抖+滞回+冷却；P2-A1 修死变量 + 开关）：
-    //   降档阈值 <38fps / 恢复提示阈值 >48fps（滞回差 10fps 防止阈值附近反复跳档）
+    //   降档阈值 <38fps（连续 3 窗）/ 升档阈值 >55fps、连续 20 个采样窗（约 10s）——滞回防反复跳档
     //   连续 3 个采样窗（约 1.5s）低于阈值才触发；冷却 = _qCool 采样窗倒计时
     //   （降档/切场景/切环境/手动选画质时置 10 ≈ 5s，防止切换瞬间的短暂掉帧误触）
     //   用户手动选过档位或勾选"停用自动降档"后彻底让位
@@ -204,7 +207,8 @@ function _tickHud(dt, s, rpm) {
     // Phase 18：分数/连击 HUD（同 0.5s 节流块；dataset 缓存只写变化）
     if (arcade) {
       const sEl = UI('hud-score');
-      if (sEl && sEl.dataset.v !== arcade.score) { sEl.dataset.v = arcade.score; sEl.textContent = String(arcade.score); }
+      const sv = String(arcade.score);   // 审核 70#13：dataset 存字符串，按字符串比较才是真脏检查
+      if (sEl && sEl.dataset.v !== sv) { sEl.dataset.v = sv; sEl.textContent = sv; }
       const cEl = UI('hud-combo');
       if (cEl) {
         const on = arcade.combo > 1;
@@ -255,8 +259,9 @@ function _tickHud(dt, s, rpm) {
       // 航电失效/重启全黑：姿态/威胁/RWR 读数写 ---（信息战语义）
       if (st.hudFail || st.hudDead) {
         UI('hud-alt').textContent = '---';
-        UI('hud-threat').textContent = '---';
-        const rEl2 = UI('hud-rwr'); if (rEl2) rEl2.textContent = '---';
+        // 审核 70#3：同时让 dataset 缓存失效，窗口结束后下一次 0.5s 刷新即写回真实值
+        const tE = UI('hud-threat'); tE.textContent = '---'; tE.dataset.v = '';
+        const rEl2 = UI('hud-rwr'); if (rEl2) { rEl2.textContent = '---'; rEl2.dataset.v = ''; }
       }
     }
     // Phase 20：燃油 HUD（任务局显示；补给窗口内改显进度——dataset 缓存只写变化）

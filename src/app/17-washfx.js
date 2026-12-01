@@ -42,7 +42,9 @@ const WASH = {
   // 再循环 + 桨尖涡扬沙，悬浮尘墙遮蔽全向视野）。雾峰按"机体 15u 距离
   // 仍留 ~79% 透射、40u 背景基本吞没"标定——遮蔽背景、保留主体轮廓。
   sand: {
-    count: 3200, colA: 0xd9c298, colB: 0xb59a71,
+    // 审核 g1#16：WashParticles.MAX=1600 是实际上限（apply 取 min），原配置 3200 从未生效；
+    // 按现有观感改为 1600（零行为变化）。确需更浓 brownout 时须同时提高 MAX。
+    count: 1600, colA: 0xd9c298, colB: 0xb59a71,
     life: 3.6, r0: 0.7, rMax: 10.5, riseH: 9.0, roll: 0.26,
     swirl: 2.8, inward: 0.42, s0: 0.55, s1: 3.8, opacity: 0.13, add: false,
     // 手动反馈第 2 批：沙漠下洗盘 amp 0.80→0.50——用户持续反馈地面"很多同心圆"，

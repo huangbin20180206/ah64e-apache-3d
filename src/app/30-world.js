@@ -27,6 +27,10 @@ function buildWorld(renderer) {
   sun.shadow.radius = 1.6;
   scene.add(sun);
   scene.add(sun.target);
+  // 太阳方向（单位向量，32-envpreset applyPreset 写入）。阴影相机跟随机体后
+  // sun.position 不再是纯方向，凡需要太阳方向处一律读它，不要再 normalize(sun.position)
+  const sunDir = new THREE.Vector3(0, 1, 0);
+  const shadowAt = { x: 0, z: 0 };   // 阴影相机当前中心（已吸附网格的 xz）
 
   const fill = new THREE.DirectionalLight(0xbcd0e8, 0.3);
   fill.position.set(-6, 4.5, -7);
@@ -224,7 +228,7 @@ function buildWorld(renderer) {
     // 离地衰减），签名保持与调用点一致。
     waterUniforms.uWash.value = wash || 0;
     if (hx !== undefined) waterUniforms.uHeli.value.set(hx, hz);
-    waterUniforms.uSunDir.value.copy(sun.position).normalize();
+    waterUniforms.uSunDir.value.copy(sunDir);
     waterUniforms.uSunCol.value.copy(sun.color);
     waterUniforms.uSunI.value = sun.intensity;
     waterUniforms.uSky.value.copy(hemi.color).multiplyScalar(hemi.intensity);
@@ -549,7 +553,25 @@ function buildWorld(renderer) {
     scene, camera, sky, skyMat, sun, fill, rim, hemi,
     pad, lake, padMat, far, farMat, duneFar, contact, csMat,
     envScene, envGround, panels, bakeEnv, updateWater,
-    setTerrain, envKeyRef, fogBase, padPlatform,
+    setTerrain, envKeyRef, fogBase, padPlatform, sunDir,
+    // 接地阴影贴片透明度：随离地高度淡出，且只在机体位于原点停机位附近时出现
+    // （贴片固定在原点不跟随机体；离开停机位低飞时不再在原点留下"幽灵阴影"）
+    updateContact(alt, hx, hz) {
+      csMat.opacity = 0.75 * (1 - smoothstep(1.2, 4.5, alt)) *
+        (1 - smoothstep(0.6, 2.0, Math.hypot(hx || 0, hz || 0)));
+    },
+    // 太阳阴影相机跟随：正交阴影框（±8u）中心移到 (x,z)。先吸附到阴影贴图
+    // 像素网格（16/mapSize）减轻移动时阴影边缘闪烁；只平移水平分量，光线方向不变。
+    // 不调用时保持原点（与旧行为完全一致）。
+    followShadow(x, z) {
+      const step = 16 / (sun.shadow.mapSize.x || 4096);
+      const sx = Math.round((x || 0) / step) * step, sz = Math.round((z || 0) / step) * step;
+      shadowAt.x = sx; shadowAt.z = sz;
+      sun.target.position.set(sx, 0.6, sz);
+      sun.position.copy(sunDir).multiplyScalar(18);
+      sun.position.x += sx; sun.position.z += sz;
+    },
+    get shadowAt() { return shadowAt; },
     // 阴影质量分级（闭包捕获 buildWorld 内部的 sun，确保能正确访问）
     setShadowQuality(mapSize, radius) {
       sun.shadow.mapSize.set(mapSize, mapSize);

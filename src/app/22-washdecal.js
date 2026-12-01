@@ -132,12 +132,14 @@ class WashDecal {
     this.mesh.visible = false;
     scene.add(this.mesh);
     this._dune = false;                 // 沙漠模式：贴花逐顶点贴合沙丘起伏
+    this._lx = NaN; this._lz = NaN; this._lr = NaN;   // 上次贴合时的中心与半径（悬停不动时跳过重算）
   }
 
   // 沙漠模式开关：开启后刷痕圆盘顶点随 duneH 高度场起伏——痕迹"铺"
   // 在沙丘上，而不是平盘被 r>7 的沙丘整个埋掉（旧实现只露中心平地）
   setDune(on) {
     this._dune = on;
+    this._lx = NaN;                     // 强制下次重算贴合
     if (!on) {
       const posA = this.mesh.geometry.attributes.position;
       for (let i = 0; i < posA.count; i++) posA.setZ(i, 0);
@@ -174,6 +176,9 @@ class WashDecal {
     // 沙漠：贴花顶点贴合沙丘高度（局部 z = 世界高度；每帧 873 顶点 × 解析式，开销可忽略）
     if (this._dune && this.mesh.visible) {
       const rad = this._rad || 10;
+      // 悬停（沙漠 brownout 最常见）时中心几乎不动：偏移 <0.01u 且半径不变就跳过 873 顶点重算与上传
+      if (Math.abs(hx - this._lx) < 0.01 && Math.abs(hz - this._lz) < 0.01 && rad === this._lr) return;
+      this._lx = hx; this._lz = hz; this._lr = rad;
       const posA = this.mesh.geometry.attributes.position;
       for (let i = 0; i < posA.count; i++) {
         const lx = posA.getX(i), ly = posA.getY(i);

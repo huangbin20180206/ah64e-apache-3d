@@ -219,10 +219,23 @@ class Rescue {
   // 设定手臂骨骼姿态并（限频）重算顶点
   _setPose(qs, force) {
     const k = this._sk;
+    k.pose = null;   // 审核 #15：任意姿态写入后清掉"静态姿态已蒙皮"标记
     k.bones.forEach((b, i) => b.quaternion.copy(qs[i]));
     const now = performance.now();
     if (!force && now - k.last < 66) return;
     k.last = now;
+    this._skin();
+  }
+
+  // 审核 #15：挥手专用——限频判断提到最前（66ms 内直接返回，不做 slerp），
+  // 不再每帧 bones.map 新建数组 + forEach 闭包
+  _wave(t) {
+    const k = this._sk, now = performance.now();
+    if (now - k.last < 66) return;
+    k.last = now;
+    k.pose = null;
+    const bs = k.bones, A = k.P.waveA, B = k.P.waveB;
+    for (let i = 0; i < bs.length; i++) bs[i].quaternion.slerpQuaternions(A[i], B[i], t);
     this._skin();
   }
 
@@ -431,13 +444,18 @@ class Rescue {
       this.strap.visible = this.attached;
       const sk = this._sk;
       if (this.attached) {
-        if (sk) this._setPose(sk.P.hoist);
+        // 审核 #15：抱胸是静态姿态，蒙皮一次即可（人体整体自转不影响网格局部顶点），不再 15Hz 重算
+        if (sk) { if (sk.pose !== 'hoist') { this._setPose(sk.P.hoist, true); sk.pose = 'hoist'; } }
         else { this.armL.rotation.set(-0.9, 0, -0.1); this.armR.rotation.set(-0.9, 0, 0.1); }
         this.g.rotation.y += dt * 0.6;       // 吊在绳上缓慢自转
       } else {
         this.g.rotation.y = Math.atan2(heliPos.x - this.g.position.x, heliPos.z - this.g.position.z);
         const t = 0.5 + 0.5 * Math.sin(this._sway * 5);
-        if (sk) { sk.bones.forEach((b, i) => b.quaternion.slerpQuaternions(sk.P.waveA[i], sk.P.waveB[i], t)); this._setPose(sk.bones.map(b => b.quaternion)); }
+        // 审核 #15：距直升机 >60u 时（细节看不清）跳过挥手蒙皮，姿态停在上一帧
+        if (sk) {
+          const dx = heliPos.x - this.g.position.x, dz = heliPos.z - this.g.position.z;
+          if (dx * dx + dz * dz < 3600) this._wave(t);
+        }
         else { this.armL.rotation.set(0, 0, -0.12); this.armR.rotation.set(0, 0, 2.55 + 0.4 * Math.sin(this._sway * 5)); }
       }
     }

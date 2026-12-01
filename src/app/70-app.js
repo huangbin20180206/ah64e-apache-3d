@@ -26,12 +26,16 @@ let _ctxLost = false;
 canvas.addEventListener('webglcontextlost', e => {
   e.preventDefault();
   _ctxLost = true;
+  if (canvas._title0 == null) canvas._title0 = document.title;   // 审核 70#20：恢复时还原标题
   window.__showErr('显卡上下文丢失，正在尝试恢复（若长时间无响应请刷新页面）');
 }, false);
 canvas.addEventListener('webglcontextrestored', () => {
   _ctxLost = false;
   const l = UI('loading');
   if (l) l.classList.add('done');
+  // 审核 70#20：__showErr 改过的红字与「错误 · AH-64E」标题一并复原
+  const t = UI('load-txt'); if (t) { t.style.color = ''; t.textContent = '就绪'; }
+  if (canvas._title0 != null) { document.title = canvas._title0; canvas._title0 = null; }
   resize();
 }, false);
 
@@ -88,7 +92,12 @@ function updateTargetHUD(hit) {
     // 电影镜头包 S3：击毁慢动作 + 白闪 + 震屏（连续击毁不叠加，取峰值语义）
     S._slowmo = 0.55; S._flash = 0.5; S._shake = 1.0;
     // B3 终结镜头：任务局清掉最后一个地面目标 → 慢动作拉长到 1.3s、震屏加重
-    const _final = !!(targets && targets.aliveCount === 0 && S._mission && S._mission.phase === 'active');
+    // 审核 70#17：多目标变体（限时救援/SEAD/终关）清完地面并不等于任务完成——附加目标
+    // 未达成时不触发终结镜头、不吞击毁台词。_goalMet 由 70-mission 0.5s 节流块派生
+    //（variantGoalMet；目标只进不退，未派生前按达成处理）；制空作战与地面无关，直接排除
+    const _m = S._mission;
+    const _final = !!(targets && targets.aliveCount === 0 && _m && _m.phase === 'active'
+      && _m.variant !== 'air_superiority' && _m._goalMet !== false);
     if (_final) {
       S._slowmo = 1.3; S._flash = 0.7; S._shake = 1.4;
     }
@@ -143,10 +152,14 @@ function streakBanner(text) {
 function hitMark() {
   const r = UI('fp-reticle');
   if (!r) return;
-  r.classList.remove('hit');
-  void r.offsetWidth;                       // 重排触发动画重启
-  r.classList.add('hit');
-  setTimeout(() => r.classList.remove('hit'), 180);
+  // 审核 70#14：连发命中（机炮 ~100ms 一次）时清掉上一次的定时器，避免它把新一轮
+  // 闪烁提前摘掉；距上次 <60ms 只续期、不重启动画（省一次强制同步布局）
+  const now = performance.now();
+  clearTimeout(hitMark._t);
+  if (!r.classList.contains('hit')) r.classList.add('hit');
+  else if (now - (hitMark._at || 0) >= 60) { r.classList.remove('hit'); void r.offsetWidth; r.classList.add('hit'); }
+  hitMark._at = now;
+  hitMark._t = setTimeout(() => r.classList.remove('hit'), 180);
 }
 
 function resize() {

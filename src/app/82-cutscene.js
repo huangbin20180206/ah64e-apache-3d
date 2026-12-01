@@ -77,6 +77,9 @@ function cutStart(key) {
   document.body.classList.add('cut-mode');
   const p = document.getElementById('panel');
   if (p && !p.classList.contains('hide')) p.classList.add('hide');
+  // 审核#15：收起面板后同步 ☰ 按钮（.on / aria-expanded），否则读屏与视觉仍显示面板开着
+  const bp = document.getElementById('btn-panel');
+  if (bp) { bp.classList.remove('on'); bp.setAttribute('aria-expanded', 'false'); }
   if (!cutscene.bars) {
     const top = document.createElement('div'); top.id = 'cut-bar-t';
     const bot = document.createElement('div'); bot.id = 'cut-bar-b';
@@ -143,10 +146,13 @@ function cutTick(now) {
 // stopImmediatePropagation），否则同一事件继续进入全局输入逻辑——空格
 // 同时启停旋翼、C 同时切换 FPV、T 同时起降、F/G/X 同时开火、B 同时重置
 // 靶场、pointerdown 被 Orbit 接收取消返回镜头。仅在过场激活时拦截。
+// 审核#7：键盘自动重复（按住方向键/W 时过场开始）与单独按下的修饰键（Shift/Alt，
+// 含 Alt+Tab）不算「跳过」——照样吞掉防穿透，但不结束过场（同 73-keycard 的修饰键过滤）
 addEventListener('keydown', e => {
   if (!cutscene.on) return;
   e.preventDefault();
   e.stopImmediatePropagation();
+  if (e.repeat || e.key === 'Shift' || e.key === 'Control' || e.key === 'Alt' || e.key === 'Meta') return;
   cutEnd(true);
 }, true);
 addEventListener('pointerdown', e => {
@@ -188,6 +194,7 @@ HOST.cutsceneState = {
     return cutStart(key);
   },
   start: cutStart,
+  get on() { return cutscene.on; },   // 审核70#8：零分配读取过场开关
   state() {
     return { on: cutscene.on, preset: cutscene.preset || null,
       t: +cutscene.t.toFixed(2), reason: cutscene.reason || '',

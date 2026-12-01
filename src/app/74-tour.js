@@ -43,12 +43,22 @@ function tourSteps() {
     { t: 3.5, cap: '夜间指示灯：航行灯 · 防撞信标 · 垂尾双闪频闪 · 机腹搜索灯 · 编队灯条',
       fn() { clickEnv('night'); tourGo(1.10, 15); } },
     { t: 12.0, cap: '沙漠场景：远景沙丘 · 风纹 · 吹蚀痕迹', fn() { clickEnv('day'); clickTerrain('desert'); tourGo(1.30, 26); } },
-    { t: 13.5, cap: '旋翼启动——下洗开始卷扬沙尘', fn() { tourKey('Space'); } },
-    // 启旋→起飞要留足转速爬升（MIN_SPIN 92%，实测 6~9s），早按 T 会被拒
-    { t: 25.0, cap: '起飞：低空 brownout，遮云蔽日', fn() { tourKey('KeyT'); tourGo(1.22, 21); } },
+    // 审核#6：Space/T 都是「切换」型合成键，每步先按状态判断（与 75-routes 同写法），
+    // 否则已在运转/已在空中时会反向切换（关掉旋翼、或把起飞按成降落）
+    { t: 13.5, cap: '旋翼启动——下洗开始卷扬沙尘', fn() { if (!S.running) tourKey('Space'); } },
+    // 启旋→起飞要留足转速爬升（MIN_SPIN 92%，实测 6~9s），早按 T 会被拒；
+    // 兜底把转速托到 92%（与 75-routes 地面冷启动航线同口径），只在地面时按 T
+    { t: 25.0, cap: '起飞：低空 brownout，遮云蔽日', fn() {
+        if (FLY.state === 'ground') {
+          if (!S.running) tourKey('Space');
+          S.spin = Math.max(S.spin, FLY.MIN_SPIN);
+          tourKey('KeyT');
+        }
+        tourGo(1.22, 21);
+      } },
     { t: 34.0, cap: '转换场地：湖面——镜面反射 · 碎金光路 · 下洗涟漪',
       fn() { clickTerrain('water'); tourGo(1.28, 24); } },
-    { t: 41.0, cap: '着舰：溅射 · 泡沫痕 · 外传波环', fn() { tourKey('KeyT'); tourGo(1.38, 20); } },
+    { t: 41.0, cap: '着舰：溅射 · 泡沫痕 · 外传波环', fn() { if (FLY.state === 'hover') tourKey('KeyT'); tourGo(1.38, 20); } },
     { t: 47.0, cap: '爆炸视图：部件级装配与涂装体系', fn() {
         clickTerrain('pad');
         // 着舰（t=41）两段进近实测落稳需 ~11s（最后 4u 收敛到 0.35u/s），到本段
@@ -93,7 +103,10 @@ function tourStart() {
   // 起点标准化：回到停机坪·白天·地面，观众从同一叙事线出发
   try {
     clickEnv('day'); clickTerrain('pad');
-    if (FLY.state !== 'ground') tourKey('KeyT');
+    // 审核#6：旧版合成 T 只会让悬停中的飞机「开始降落」，紧接着的 Space 因
+    //「飞行中禁止关停」被拒并弹错误 toast。改为先直接钉到已触地终态（与 t=47 /
+    // 45-flight 触地复位逐位一致），再按状态合成 Space 关停旋翼
+    FLY.state = 'ground'; FLY.alt = 0; FLY.x = 0; FLY.z = 0; FLY.yaw = 0; FLY.roll = 0; FLY.userAlt = null;
     if (S.running) tourKey('Space');
     apache.setExplode(0);
     orbit.tTarget.set(0, 1.1, 0);
@@ -195,7 +208,7 @@ function tourNext() {
   x.style.cssText = 'position:fixed;left:50%;bottom:4%;transform:translateX(-50%);z-index:62;' +
     'padding:8px 22px;border:1px solid rgba(255,255,255,.35);border-radius:20px;' +
     'background:rgba(16,24,30,.92);color:#f2f7fa;font-size:13px;font-weight:600;' +
-    'letter-spacing:2px;cursor:pointer;display:none;backdrop-filter:blur(6px)';
+    'letter-spacing:2px;cursor:pointer;display:none;backdrop-filter:blur(6px);min-height:44px';   // 审核#18：触控目标 ≥44px
   x.addEventListener('click', () => tourStop());
   document.body.appendChild(x);
   tour.xbtn = x;
@@ -204,7 +217,7 @@ function tourNext() {
   const ctlBase = 'position:fixed;bottom:4%;z-index:62;padding:8px 18px;' +
     'border:1px solid rgba(255,255,255,.35);border-radius:20px;' +
     'background:rgba(16,24,30,.92);color:#f2f7fa;font-size:13px;font-weight:600;' +
-    'letter-spacing:2px;cursor:pointer;display:none;backdrop-filter:blur(6px)';
+    'letter-spacing:2px;cursor:pointer;display:none;backdrop-filter:blur(6px);min-height:44px';   // 审核#18：触控目标 ≥44px
   const p = document.createElement('button');
   p.id = 'tour-pause';
   p.type = 'button';

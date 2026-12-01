@@ -274,12 +274,15 @@ class GrassImprint {
     this._acc = 1;          // 进场先盖第一章
     this._idle = 99;        // 距最后一次盖章的秒数
     this._stamps = 0;
+    this._fadeT = 0;        // 消退计时（按秒，低频批量淡出）
+    this._clean = true;     // 画布已彻底清空：停止淡出与纹理上传
   }
   clear() {
     this.cx.clearRect(0, 0, 1024, 1024);
     this.tex.needsUpdate = true;
     this.mesh.visible = false;
     this._acc = 1; this._idle = 99; this._stamps = 0;
+    this._fadeT = 0; this._clean = true;
   }
   // 印章亮度随环境（夜间压痕不发亮）
   setLighting(lum) { this.mat.color.setScalar(clamp(lum * 1.5, 0.16, 1)); }
@@ -308,6 +311,7 @@ class GrassImprint {
     cx.restore();
     this.tex.needsUpdate = true;
     this._stamps++;
+    this._clean = false;
   }
   update(dt, s, alt, hx, hz) {
     const grounded = alt < 0.45;
@@ -317,11 +321,19 @@ class GrassImprint {
       this._idle = 0;
     } else {
       this._idle += dt;
-      if (this._idle > 4) {           // 离地后超慢消退（草叶回弹观感）
-        this.cx.globalCompositeOperation = 'destination-out';
-        this.cx.fillStyle = 'rgba(0,0,0,0.014)';
-        this.cx.fillRect(0, 0, 1024, 1024);
-        this.cx.globalCompositeOperation = 'source-over';
+      this._fadeT = this._idle > 4 ? this._fadeT + dt : 0;   // 只累计 4 s 之后的消退时间
+      // 离地后超慢消退（草叶回弹观感）。按时间而非按帧：每 0.5 s 批量淡出一次，
+      // 等效 60fps 下每帧 ×0.986 的半衰期（与帧率无关）；纹理上传从每秒 60 次降到 2 次。
+      // 离地 40 s 后整幅清空并停止上传（也消除 8 位 alpha 量化停滞留下的永久残影）
+      if (this._idle > 4 && !this._clean && this._fadeT >= 0.5) {
+        const a = 1 - Math.pow(0.986, this._fadeT * 60);
+        this._fadeT = 0;
+        const cx = this.cx;
+        cx.globalCompositeOperation = 'destination-out';
+        cx.fillStyle = 'rgba(0,0,0,' + a.toFixed(3) + ')';
+        cx.fillRect(0, 0, 1024, 1024);
+        cx.globalCompositeOperation = 'source-over';
+        if (this._idle > 40) { cx.clearRect(0, 0, 1024, 1024); this._clean = true; }
         this.tex.needsUpdate = true;
       }
     }
@@ -469,6 +481,9 @@ class WashTracks {
     x.fillRect(0, 0, this.N, this.N);
     x.restore();
     this.tex.needsUpdate = true;
+    // 累积量与画布同速衰减：否则 _acc 只增不减，悬停约 2 s 封顶后整局不再盖新章，
+    // 而旧痕迹继续淡出，表现为"再起降也不留痕"。封顶防糊黑的语义不变
+    this._acc *= 0.98;
   }
 
   clear() {

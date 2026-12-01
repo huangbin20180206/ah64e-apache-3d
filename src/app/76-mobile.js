@@ -8,7 +8,7 @@
 //   左摇杆 = 悬停平移（写 46-fpview 的 keys 表 arrowup/down/left/right，
 //            与键盘方向键同一条通路，70-app 悬停平移分支零改动）；
 //   右摇杆 X = 偏航（写 keys a/d——与 A/D 蹬舵同通路）；
-//   右摇杆 Y = 升降（FLY.userAlt 新状态通道：45-flight hover 分支在
+//   右摇杆 Y = 升降（按住期间按 dt 积分，满偏 6u/s；FLY.userAlt 新状态通道：45-flight hover 分支在
 //            userAlt≠null 时钉在用户高度；仅 hover 且非 FPV 时写入，
 //            从当前高度起算，触地自动解除、FPV 退出自动同步）。
 // 输入实现：Pointer Events 单套状态，每摇杆 setPointerCapture 且只认
@@ -125,13 +125,32 @@ class MobileSticks {
     this._key(this._lOn, 'arrowright', dx > T);
   }
 
-  // 右摇杆：X=偏航（a/d 蹬舵同通路）Y=升降（userAlt 事件驱动增量）
+  // 右摇杆：X=偏航（a/d 蹬舵同通路）Y=升降（按时间积分，见 _altKick）
+  // 审核#3：旧版按 pointermove 事件次数累加（-dy*0.05/事件），手指不动不升降、
+  // 一动在高刷触屏上可达 100–200u/s 直接撞上下限；改为 move 只记偏移，
+  // 按住期间由自管 rAF 按 dt 积分（与键盘 PageUp/PageDown 的 *dt 同一口径）
   _rMove(e) {
-    const [dx, dy] = this._off(this.r, this.rk, this._rk, e);
+    const [dx] = this._off(this.r, this.rk, this._rk, e);
     const T = this.R * 0.35;
     this._key(this._rOn, 'a', dx < -T);
     this._key(this._rOn, 'd', dx > T);
-    if (FLY.state === 'hover' && !FLY.fp) this._altStep(-dy * 0.05);
+    this._altKick();
+  }
+
+  // 升降积分循环：仅右摇杆被按住期间运行，松手（_pr 回 -1）后下一帧自停；
+  // 死区 20% 半径，满偏 ALT_RATE u/s；dt 钳 50ms 防切后台回来跳变
+  _altKick() {
+    if (this._altRaf) return;
+    this._altT = performance.now();
+    const tick = ts => {
+      if (this._pr === -1) { this._altRaf = 0; return; }
+      const dt = Math.min(0.05, Math.max(0, (ts - this._altT) / 1000));
+      this._altT = ts;
+      const v = -this._rk.y / this.R;            // -1..1（上推为正=爬升）
+      if (Math.abs(v) > 0.2 && FLY.state === 'hover' && !FLY.fp) this._altStep(v * MobileSticks.ALT_RATE * dt);
+      this._altRaf = requestAnimationFrame(tick);
+    };
+    this._altRaf = requestAnimationFrame(tick);
   }
 
   _altStep(d) {
@@ -154,6 +173,8 @@ class MobileSticks {
     };
   }
 }
+
+MobileSticks.ALT_RATE = 6;        // 右摇杆满偏升降速率（u/s）
 
 const mobileSticks = new MobileSticks();
 

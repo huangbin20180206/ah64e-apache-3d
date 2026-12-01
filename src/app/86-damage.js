@@ -228,21 +228,22 @@ class DamageSystem {
     const P = DMGCFG.HUD_FAIL_BASE - aL * 2;
     this._hudFail = aL >= 2 && (this.t % P) < DMGCFG.HUD_FAIL_DUR;
     this._hudDead = !!this.abState;
-    this._fxCache = {
-      vibMul: 1 + rL * 0.45,                                  // 振动
-      liftMul: 1 - rL * 0.10,                                  // 升力效率
-      respMul: (1 - rL * 0.08) * (this.loadReduce ? DMGCFG.LOADRED_RESP : 1),
-      trimDrift: rL >= 2 ? rL * 0.012 : 0,                    // 偏航配平漂移 rad/s
-      powerCap: (1 - eL * 0.16) * (this.mitigate ? DMGCFG.MITIGATE_CAP : 1),
-      overheat: this.overheat,
-      spreadAdd: wL * 0.06,                                    // 武器散布追加
-      jammed: this.jammed,                                     // 卡壳（含处置期）
-      hfOnline: wL < 4,                                        // 地狱火火控挂架在线
-      hudFail: this._hudFail,                                  // 姿态/威胁/RWR 读数间歇失效
-      hudDead: this._hudDead,                                  // 重启期全黑
-      rwrNoise: aL * 0.20,                                     // RWR 精度下降（84 消费）
-    };
-    return this._fxCache;
+    // 审核#13（2026-11-30）：原先每帧 new 一个 12 字段对象，与「零分配」注释不符；改为首次
+    // 建一次、之后逐字段改写同一对象——外部持有的旧引用（S._dmgFx 等）也能读到最新值。
+    const f = this._fxCache || (this._fxCache = {});
+    f.vibMul = 1 + rL * 0.45;                                  // 振动
+    f.liftMul = 1 - rL * 0.10;                                 // 升力效率
+    f.respMul = (1 - rL * 0.08) * (this.loadReduce ? DMGCFG.LOADRED_RESP : 1);
+    f.trimDrift = rL >= 2 ? rL * 0.012 : 0;                    // 偏航配平漂移 rad/s
+    f.powerCap = (1 - eL * 0.16) * (this.mitigate ? DMGCFG.MITIGATE_CAP : 1);
+    f.overheat = this.overheat;
+    f.spreadAdd = wL * 0.06;                                   // 武器散布追加
+    f.jammed = this.jammed;                                    // 卡壳（含处置期）
+    f.hfOnline = wL < 4;                                       // 地狱火火控挂架在线
+    f.hudFail = this._hudFail;                                 // 姿态/威胁/RWR 读数间歇失效
+    f.hudDead = this._hudDead;                                 // 重启期全黑
+    f.rwrNoise = aL * 0.20;                                    // RWR 精度下降（84 消费）
+    return f;
   }
   fx() { return this._fxCache; }
 

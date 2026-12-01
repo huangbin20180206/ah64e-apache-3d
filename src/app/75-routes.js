@@ -53,6 +53,9 @@ function routeStart(id) {
   try { apache.setExplode(0); } catch (e) {}
   route.r = r; route.t = 0; route.on = true; route.shotKey = null;
   route.scene = r.scene || null;
+  // 审核#22：记下用户原来的扫描开关（chk-scan），退出航线时恢复，不再一律写 false；
+  // 航线切航线（routeStop(true) 已恢复过）时这里重新记的就是用户值
+  route._scan = S.scan;
   S.scan = !!r.scan;
   if (targets) { route._pas = targets.passive; targets.passive = true; }   // 航线中靶场不还击
   const p0 = routeSample(r, r.start === 'ground' ? r.auto : 0);
@@ -62,8 +65,10 @@ function routeStart(id) {
   FLY.userAlt = null;
   if (r.start === 'ground') {
     // 从地面冷启动：停放到原点，旋翼停转，按时间轴启旋/起飞
-    if (S.running) routeKey('Space');
+    // 审核#23：先钉到地面再合成 Space——空中开始时若先按 Space，会因「飞行中禁止关停」
+    // 被拒并弹错误 toast，旋翼不停，冷启动演出失效
     FLY.state = 'ground'; FLY.alt = 0; FLY.x = 0; FLY.z = 0; FLY.yaw = 0; FLY.roll = 0; FLY.auto = false;
+    if (S.running) routeKey('Space');
     route.ev = [[1.5, () => { if (!S.running) routeKey('Space'); }],
                 [10.5, () => { S.spin = Math.max(S.spin, FLY.MIN_SPIN); if (FLY.state === 'ground') routeKey('KeyT'); }]];
   } else {
@@ -94,7 +99,9 @@ function routeStop(quiet, toMenu) {
   FLY.auto = false;
   if (FLY.state === 'hover') FLY.userAlt = FLY.alt;
   FLY.roll = 0;
-  S.scan = false;
+  const cs = document.getElementById('chk-scan');
+  S.scan = route._scan != null ? route._scan : !!(cs && cs.checked);
+  route._scan = null;
   route.scene = null;
   if (targets && route._pas !== undefined) { targets.passive = route._pas; route._pas = undefined; }
   routeBars(false);

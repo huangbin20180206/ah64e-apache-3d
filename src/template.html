@@ -268,6 +268,13 @@ select{width:100%;padding:6px 8px;border:1px solid rgba(95,208,168,.30);border-r
   pointer-events:auto;touch-action:none}
 @media (pointer:coarse){
   #fp-touch{display:grid} #fp-touch-rq{display:flex}
+  /* 审核#18：触屏点击目标 ≥44px——FPV 方向键/升降键 42→44；顶栏图标钮视觉 38px，
+     ::after 自内边距盒（36px）向外各扩 4px 成 44px 命中区（超出边框各 3px，相邻 gap
+     6px 恰好不重叠；顶栏高 10+38=48，不压窄屏面板 top:48px） */
+  #fp-touch{grid-template-columns:repeat(3,44px);grid-template-rows:repeat(3,44px)}
+  #fp-touch button,#fp-touch-rq button{width:44px;height:44px}
+  .iconbtn{width:38px;height:38px;position:relative}
+  .iconbtn::after{content:'';position:absolute;inset:-4px}
   .chip{padding:9px 14px;font-size:11px}          /* 触控最小目标 28px+ */
   #views .chip{font-size:10.5px;padding:7px 10px}
 }
@@ -305,7 +312,7 @@ body.fp-mode #mstick{display:none!important}
 #mf-gun,#mf-rk,#mf-hf{border-color:rgba(255,170,90,.7);color:#ffd9b0}
 @media (pointer:coarse){ #mfire{display:grid} }
 /* 横屏手机（矮屏）：挪到右摇杆左侧，避开顶部读数和底部机位条 */
-@media (max-height:520px){ #mfire{right:134px;bottom:104px;gap:5px} #mfire button{height:36px} }
+@media (max-height:520px){ #mfire{right:134px;bottom:104px;gap:4px} #mfire button{height:40px} }   /* 审核#18：矮屏 36→40px，gap 收 1px 换空间 */
 #panel:not(.hide) ~ #mfire{display:none!important}
 
 /* ---------- P14-B 模式/输入状态徽标 ---------- */
@@ -686,8 +693,8 @@ body.photo-mode > *:not(canvas):not(#photo-exit):not(.route-bar):not(#tour-cap){
     <!-- P1：返回主菜单（展示/游戏两侧共用；legacy 全功能模式隐藏） -->
     <button class="iconbtn" id="btn-home" title="主菜单" aria-label="返回主菜单">⌂</button>
     <button class="iconbtn" id="btn-help" tabindex="6" title="帮助 (H)" aria-label="帮助与键位说明 (H)" aria-expanded="false">?</button>
-    <!-- P18：成就面板按钮（A 键，H 键位不动；动态渲染 #arcade 抽屉） -->
-    <button class="iconbtn g-only" id="btn-arcade" tabindex="7" title="成就 (A)" aria-label="成就面板 (A)" aria-expanded="false">★</button>
+    <!-- P18：成就面板按钮（M 键，H 键位不动；动态渲染 #arcade 抽屉） -->
+    <button class="iconbtn g-only" id="btn-arcade" tabindex="7" title="成就 (M)" aria-label="成就面板 (M)" aria-expanded="false">★</button>
     <button class="iconbtn" id="btn-shot" tabindex="8" title="截图 (P)" aria-label="保存截图 (P)">▣</button>
     <button class="iconbtn on" id="btn-panel" tabindex="9" title="面板" aria-label="显示或隐藏控制面板" aria-expanded="true">☰</button>
   </div>
@@ -939,7 +946,7 @@ body.photo-mode > *:not(canvas):not(#photo-exit):not(.route-bar):not(#tour-cap){
 </div>
 <!-- Q1 触屏浮动操作键（77-mobilefire）：仅触屏显示，面板打开时让位 -->
 <div id="mfire" role="group" aria-label="触屏操作键">
-  <button id="mf-start">启旋</button><button id="mf-fly">起降</button><button id="mf-flir">热成像</button>
+  <button id="mf-start">启旋</button><button id="mf-fly">起降</button><button id="mf-flir" aria-pressed="false">热成像</button>
   <button id="mf-gun">机炮</button><button id="mf-rk">火箭</button><button id="mf-hf">地狱火</button>
   <button id="mf-hoist">绞车</button><button id="mf-chaff">干扰弹</button><button id="mf-flare">照明弹</button>
 </div>
@@ -982,7 +989,7 @@ body.photo-mode > *:not(canvas):not(#photo-exit):not(.route-bar):not(#tour-cap){
     <tr><td>训练模式</td><td>面板「模式」切到训练——分步学习：启动/起飞/观察/武器/救援（Esc 跳过）</td></tr>
     <tr><td>任务变体</td><td>任务简报面板选「标准 / 限时救援 / 受限弹药」（← → 方向键切换）</td></tr>
     <tr><td>难度</td><td>任务简报面板选「新手 / 标准 / 老兵」——影响敌方火力/时限/得分，本局生效</td></tr>
-    <tr><td>A</td><td>成就面板（各难度最高分 + 8 项成就）</td></tr>
+    <tr><td>M</td><td>成就面板（各难度最高分 + 8 项成就）</td></tr>
     <tr><td>移动端·左摇杆</td><td>悬停平移（上/下/左/右）</td></tr>
     <tr><td>移动端·右摇杆</td><td>左右转向 · 上下升降</td></tr>
   </table>

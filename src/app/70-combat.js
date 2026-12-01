@@ -15,6 +15,8 @@ const _eaEnv = { dt: 0, heli: { x: 0, y: 0, z: 0 }, stability: 1,
   aim: { x: 0, y: 0, z: 1 }, aaRate: 1, aaDmg: 1, res: 1 };
 const _eaF = new THREE.Vector3();
 const _rsEnv = { dt: 0, active: false, strength: 0, homeDist: 0, alt: 0, stability: 1, variant: 'standard' };
+// 审核 70#9：机务损伤环境（86-damage update 只读字段、不留引用）——逐帧改写，零分配
+const _dmEnv = { dt: 0, airborne: false, alt: 0, firing: false };
 
 // Phase 19：命中方位换算到机体系并喂给 86-damage（确定性扇区分配）。
 // 世界向量 → 机体系：绕 Y 反旋 yaw（机头 +Z 为前）；无命中位（测试直调
@@ -107,7 +109,7 @@ function _tickSamwar(dt) {
     // 停止发射）。这是 SEAD 闭环的唯一逻辑改动；84-samwar 零改动。雷达开局存活
     // → 既有 SAM 行为逐位不变（零回归）。
     if (narrative && !narrative.radarAlive()) E.siteN = 0;
-    const swd = arcade ? arcade.coeffs(S._mission) : null;
+    const swd = S._cd;   // 审核 70#10：70-loop 本帧已算好
     E.aaRate = swd ? swd.aaRate : 1; E.aaDmg = swd ? swd.aaDmg : 1;
     samwar.update(E);
     // 发射事件 → toast + Betty 播报（RWR 告警链的听觉端）
@@ -134,7 +136,8 @@ function _tickSamwar(dt) {
     // 从 0.659 → 0.311 → 0.160 → … → 0.022，0.7 秒内玩家前进/侧飞/转向全部归零，
     // 直升机变得不可操控。整套 76 项测试都覆盖不到（纯测试只测模块本体，
     // 浏览器测试未断言该值随帧的收敛性）。
-    {
+    // 审核 70#11：damageSys 存在时同帧 _tickDamage 会整体覆盖 S._pen，这里只在缺 damageSys 时写
+    if (!damageSys) {
       const _swp0 = samwar.penaltyFor(targets ? targets._heliDmg : 0);
       S._pen.speedMul = _swp0.speedMul; S._pen.yawMul = _swp0.yawMul;
     }
@@ -147,8 +150,9 @@ function _tickDamage(dt) {
   if (damageSys) {
     // Phase 19-补二：firing = 本帧确在开火（机炮/火箭扳机按住——弹药耗尽
     // 自清；或地狱火在飞）——86-damage 按持续开火时长掷卡壳风险
-    damageSys.update({ dt, airborne: FLY.state !== 'ground', alt: FLY.alt,
-      firing: !!(rig && (rig.gunOn || rig.rocketOn || rig.flying.length > 0)) });
+    _dmEnv.dt = dt; _dmEnv.airborne = FLY.state !== 'ground'; _dmEnv.alt = FLY.alt;
+    _dmEnv.firing = !!(rig && (rig.gunOn || rig.rocketOn || rig.flying.length > 0));
+    damageSys.update(_dmEnv);
     const fx = damageSys.fx();
     S._dmgFx = fx;
     if (rig) { rig._jam = fx.jammed; rig._hfOff = !fx.hfOnline; }
@@ -205,7 +209,7 @@ function _tickEnemyAir(dt) {
     E.stability = S._stability;
     _eaF.set(0, 0, 1).applyQuaternion(apache.root.quaternion);
     E.aim.x = _eaF.x; E.aim.y = _eaF.y; E.aim.z = _eaF.z;
-    const cd = arcade ? arcade.coeffs(S._mission) : null;
+    const cd = S._cd;    // 审核 70#10：70-loop 本帧已算好
     E.aaRate = cd ? cd.aaRate : 1; E.aaDmg = cd ? cd.aaDmg : 1;
     E.res = cd ? cd.res : 1;
     enemyAir.update(E);
@@ -235,6 +239,7 @@ function _tickEnemyAir(dt) {
       S._slowmo = 0.55; S._flash = 0.5; S._shake = 1.0;
       killFeed(k.label);
       toast(`已击落：${k.label}`);
+      radioSay('air');   // 审核 70#16：击落敌方直升机补「敌机击落！」台词
       if (music) music.brass();
       if (arcade && S._mission && S._mission.phase === 'active') arcade.onKill('enemy', S._mission);
       updateTargetHUD(null);
@@ -263,7 +268,16 @@ function _tickResources(dt) {
       if (ev.type === 'warn1') { if (betty) betty.warn('LOW FUEL', 6); toast('燃油告急——规划返场补给'); }
       else if (ev.type === 'warn2') { if (betty) betty.warn('FUEL CRITICAL', 6); toast('燃油严重不足——立即返场！'); }
       else if (ev.type === 'fuelOut') { toast('燃油耗尽——迫降'); if (S._mission && !S._mission.frozen && S._mission.phase === 'active') failMission('fuel'); }
-      else if (ev.type === 'resupplied') { applyVariantAmmo(); toast('补给完成——燃油弹药已恢复'); if (betty) betty.speak('REARM COMPLETE'); }
+      else if (ev.type === 'resupplied') {
+        // 83x92#9：补给量计入本局起始弹药基数（gun0/rk0/hf0 = 累计装填量），否则结算 shots
+        // 只剩补给后的发射数，命中率可算出 1550%、评级虚高、“只用地狱火”误判
+        const m = S._mission;
+        if (m && m.gun0 != null && !m.frozen && rig) {
+          const g = rig.gunAmmo, r = rig.rocketAmmo, h = rig.hfAmmo;
+          applyVariantAmmo();
+          m.gun0 += rig.gunAmmo - g; m.rk0 += rig.rocketAmmo - r; m.hf0 += rig.hfAmmo - h;
+        } else applyVariantAmmo();
+        toast('补给完成——燃油弹药已恢复'); if (betty) betty.speak('REARM COMPLETE'); }
     }
     resources.events.length = 0;
   }

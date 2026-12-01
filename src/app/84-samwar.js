@@ -106,6 +106,8 @@ class SamWarModule {
     this.hitPending = null;       // 命中事件（70-app 消费后置 null）：{x,y,z,dmg}
     this.flareFx = null;          // 干扰弹投放事件（渲染层消费后置 null）
     this.launchN = 0;              // 发射计数（单调递增；70-app 跟踪增量播报）
+    this.lockBrokenN = 0;          // 审核#15：发射位被毁导致锁定中断计数（单调递增，可选播报）
+    this._trk = { x: 0, z: 0 };    // 审核#15：被锁发射位的存活核对跟踪点（预分配，零每帧分配）
     this._evade = 0;               // 全局机动累计（最近一枚导弹的弹目线角速度）
     this._env = null;              // 上次 update 的 env 引用（dispenseFlare 用）
     this._rng = opts.rng || _swMulberry32(opts.seed || 20260917);
@@ -140,6 +142,7 @@ class SamWarModule {
           const i = (this._rng() * env.siteN) | 0;
           const s = env.sites[Math.min(i, env.siteN - 1)];
           this.site = { x: s.x, z: s.z };
+          this._trk.x = s.x; this._trk.z = s.z;   // 审核#15：存活核对跟踪点
           this.phase = 'track'; this._phaseT = SAMCFG.TRACK;
         }
       } else {
@@ -147,12 +150,14 @@ class SamWarModule {
       }
     } else if (this.phase === 'track') {
       if (!engage) { this.phase = 'idle'; this._scanT = 1.5; }
+      else if (!this._siteAlive(env)) { this.phase = 'idle'; this._scanT = 1.5; this.site = null; this.lockBrokenN++; }
       else {
         this._phaseT -= dt;
         if (this._phaseT <= 0) { this.phase = 'lock'; this._phaseT = SAMCFG.LOCK; }
       }
     } else if (this.phase === 'lock') {
       if (!engage) { this.phase = 'idle'; this._scanT = 1.5; }
+      else if (!this._siteAlive(env)) { this.phase = 'idle'; this._scanT = 1.5; this.site = null; this.lockBrokenN++; }
       else {
         this._phaseT -= dt;
         if (this._phaseT <= 0) { this._fireFrom(this.site, env); this.phase = 'launch'; this._phaseT = SAMCFG.RELAUNCH; }
@@ -169,13 +174,20 @@ class SamWarModule {
           const i = (this._rng() * env.siteN) | 0;
           const s = env.sites[Math.min(i, env.siteN - 1)];
           this.site = { x: s.x, z: s.z };
+          this._trk.x = s.x; this._trk.z = s.z;   // 审核#15：存活核对跟踪点
           this.phase = 'lock'; this._phaseT = SAMCFG.LOCK;
         }
       }
     }
 
-    // 机动脱锁检测（最近一枚在飞导弹的弹目线角速度）
-    this._evade = Math.max(0, this._evade - dt * 1.5);
+    // 机动脱锁检测（任一在飞导弹的弹目线角速度超阈即算本帧在规避）。
+    // 审核#3（2026-11-30）：原写法每帧先无条件衰减 1.5·dt、规避时再 +dt，单弹
+    // 净变化 -0.5·dt，_evade 最大只到一帧 dt（≈0.017），永远到不了 EVADE_ON=0.25，
+    // 软降级层形同虚设（双弹时又是 +0.5·dt，行为随导弹数变化）。改为：循环内只记
+    // 标志，循环后统一结算——规避帧 +dt（封顶 1.2）、非规避帧 -1.5·dt。
+    // 前后数值（repro/evade_fix.js，12u/s 横移）：maxEvade 0.017 → 0.467；
+    // 超阈后导引收敛率 TURN 1.1 → 1.1×EVADE_TURN(0.20)=0.22 rad/s（设计原值，未改参数）。
+    let evHit = false;
     // 导弹飞行（分段推进防穿隧：单帧步长 > 0.6u 时切片，同 65-weapons 曳光纪律）
     for (const m of this.missiles) {
       if (!m.on) continue;
@@ -200,7 +212,7 @@ class SamWarModule {
           if (m.hasLos) {
             const dot = Math.max(-1, Math.min(1, (lx2 * m.lx + ly2 * m.ly + lz2 * m.lz) / ll));
             const dAng = Math.acos(dot);
-            if (dAng / Math.max(dt, 1e-4) > SAMCFG.EVADE_RATE) this._evade = Math.min(1.2, this._evade + dt);
+            if (dAng / Math.max(dt, 1e-4) > SAMCFG.EVADE_RATE) evHit = true;
           }
           m.lx = lx2 / ll; m.ly = ly2 / ll; m.lz = lz2 / ll; m.hasLos = true;
         }
@@ -256,7 +268,9 @@ class SamWarModule {
           const hr = Math.hypot(m.x - hx, m.y - hy, m.z - hz);
           if (hr < SAMCFG.HIT_R) {
             m.on = false;
-            this.hitPending = { x: m.x, y: m.y, z: m.z, dmg: Math.round(SAMCFG.DMG * (env.aaDmg || 1)) };
+            // 审核#5（2026-11-30）：去掉整数取整（难度系数被取整吃掉）；2 位小数去浮点尾巴。
+            // 前后：新手 1 → 1.4；标准 3 → 2.8；老兵 6 → 5.6（aaDmg=1 时仍为 4）。
+            this.hitPending = { x: m.x, y: m.y, z: m.z, dmg: Math.round(SAMCFG.DMG * (env.aaDmg || 1) * 100) / 100 };
             done = true;
           }
         } else if (flLive && Math.hypot(m.x - fl.x, m.y - fl.y, m.z - fl.z) < 1.2) {
@@ -266,6 +280,29 @@ class SamWarModule {
       }
       if (!m.on) continue;
     }
+    // 审核#3：本帧规避结算（与在飞导弹数量无关）。注：本帧导引用的是上一帧结算值（一帧滞后，可忽略）
+    this._evade = evHit ? Math.min(1.2, this._evade + dt) : Math.max(0, this._evade - dt * 1.5);
+  }
+
+  // 审核#15（2026-11-30）：锁定链（track/lock）期间核对被锁发射位是否仍在存活列表
+  // （env.sites[0..siteN)，70-combat 每帧只放存活目标）。被玩家先手摧毁 → 锁定中断回 idle
+  // （不再从残骸发射），lockBrokenN 单调 +1 供接线层可选播报。
+  // 目标可能沿路径移动（16-targets _drivePath），所以不用固定快照比对：_trk 是逐帧跟随的
+  // 跟踪点——每帧找离它最近、且在 SITE_TRK(2u) 内的存活点并跟过去；找不到即判定已毁。
+  // 发射位置仍用锁定开始时的 this.site 快照（原行为不变）。
+  _siteAlive(env) {
+    if (!this.site) return false;
+    const t = this._trk;
+    const n = Math.min(env.siteN | 0, env.sites ? env.sites.length : 0);
+    let best = -1, bd = 2.0;   // SITE_TRK：单帧跟随容差 u（路径车速 × 帧长远小于此值）
+    for (let i = 0; i < n; i++) {
+      const p = env.sites[i];
+      const d = Math.hypot(p.x - t.x, p.z - t.z);
+      if (d < bd) { bd = d; best = i; }
+    }
+    if (best < 0) return false;
+    t.x = env.sites[best].x; t.z = env.sites[best].z;
+    return true;
   }
 
   // 发射一枚（从发射位快照；初速段朝机体当前前置点）

@@ -230,9 +230,17 @@ class WeaponRig {
   }
 
   // 取一个可用烟尘对象
+  // 审核 #4：opt.prio=true（爆炸火光/烟柱）在池满时回收剩余寿命最短的非优先烟团，
+  // 避免弹道尾烟占满池子后命中爆炸被静默丢弃；非 prio 调用池满仍返回 null（行为不变）
   _puff(x, y, z, opt) {
-    for (const p of this.puffs) {
-      if (p.m.visible) continue;
+    let p = null;
+    for (const q of this.puffs) { if (!q.m.visible) { p = q; break; } }
+    if (!p && opt.prio) {
+      let best = Infinity;
+      for (const q of this.puffs) { if (!q.prio && q.life < best) { best = q.life; p = q; } }
+    }
+    if (p) {
+      p.prio = !!opt.prio;
       p.m.visible = true;
       p.m.position.set(x, y, z);
       p.base = opt.base ?? 0.5;
@@ -386,14 +394,14 @@ class WeaponRig {
     if (this.onBlast) this.onBlast(x, y, z, tier);   // 31-scenery：附近树木摇晃/折倒/起火
     const T = tier >= 3 ? 1.45 : tier <= 1 ? 0.55 : 1.0;
     // 三层爆闪
-    this._puff(x, y, z, { color: 0xffffff, s0: 0.6 * T, s1: 2.6 * T, life: 0.18, base: 0.95, add: true });
-    this._puff(x, y, z, { color: 0xffb054, s0: 0.8 * T, s1: 3.4 * T, life: 0.4, base: 0.85, add: true });
-    this._puff(x, y + 0.3 * T, z, { color: 0xd8651e, s0: 1.0 * T, s1: 4.2 * T, life: 0.65, base: 0.55, rise: 0.8 });
+    this._puff(x, y, z, { color: 0xffffff, s0: 0.6 * T, s1: 2.6 * T, life: 0.18, base: 0.95, add: true, prio: true });
+    this._puff(x, y, z, { color: 0xffb054, s0: 0.8 * T, s1: 3.4 * T, life: 0.4, base: 0.85, add: true, prio: true });
+    this._puff(x, y + 0.3 * T, z, { color: 0xd8651e, s0: 1.0 * T, s1: 4.2 * T, life: 0.65, base: 0.55, rise: 0.8, prio: true });
     // 黑烟柱（威力越大越厚越长）
     const col = tier >= 3 ? 8 : tier <= 1 ? 2 : 5;
     for (let i = 0; i < col; i++) {
       this._puff(x + (rnd() - 0.5) * 1.2 * T, y + 0.4 + i * 0.5 * T, z + (rnd() - 0.5) * 1.2 * T,
-        { color: 0x2b2620, s0: 0.7 * T, s1: (2.6 + i * 0.5) * T, life: 1.4 + i * 0.25, base: 0.5, rise: 1.1 });
+        { color: 0x2b2620, s0: 0.7 * T, s1: (2.6 + i * 0.5) * T, life: 1.4 + i * 0.25, base: 0.5, rise: 1.1, prio: true });
     }
     // 飞溅碎片烟
     const spl = tier >= 3 ? 10 : tier <= 1 ? 4 : 8;
@@ -414,6 +422,9 @@ class WeaponRig {
       if (f.m.visible) continue;
       f.m.visible = true;
       f.m.position.set(x, y, z);
+      // 审核 #2：池复用时复位尺寸/朝向——上一轮寿命尾段把 scale 缩到 ~0.01，不复位会整段几乎不可见
+      f.m.scale.setScalar(1);
+      f.m.rotation.set(0, 0, 0);
       const a = rnd(TAU);
       f.v.set(Math.cos(a) * rnd(2, 7), rnd(2.5, 6.5), Math.sin(a) * rnd(2, 7));
       f.w.set(rnd(-12, 12), rnd(-12, 12), rnd(-12, 12));
@@ -684,6 +695,15 @@ class WeaponRig {
     if (this.onAmmo) { this.onAmmo('gun'); this.onAmmo('hf'); this.onAmmo('rk'); }
   }
 
+  // 审核 #19：可发射的地狱火数 = 挂架上可见且未离架的节点数（与 hfAmmo 取小）。
+  // reload(false)（未勾选挂载）时 hfAmmo 仍记 8 但一枚都打不出——展示/告警读这里；
+  // hfAmmo 本身语义不动（勾选挂载后不按 V 的重挂流程依赖它）。无分配，可每帧调用。
+  hfReady() {
+    let n = 0;
+    for (const o of this.hfList) if (o.visible && !this.launched.has(o)) n++;
+    return Math.min(n, this.hfAmmo);
+  }
+
   // P5-C：场地切换时清空全部瞬时武器视觉（对象池置 invisible，不销毁）。
   // 飞行中的火箭/曳光/地狱火/烟尘/破片/炮口焰/冲击波不得横跨进入新场地
   // （湖面下可见上一战场沙尘/弹体 = 验收点 4.2"切换场地后无残留"违反）。
@@ -694,7 +714,7 @@ class WeaponRig {
     for (const f of this.flashes) f.m.visible = false;
     for (const p of this.puffs) p.m.visible = false;
     for (const r of this.rockets) r.g.visible = false;
-    for (const f of this.frags) f.m.visible = false;
+    for (const f of this.frags) { f.m.visible = false; f.m.scale.setScalar(1); }   // 审核 #2：隐藏时一并复位尺寸
     for (const s of this.shocks) s.m.visible = false;
     for (const f of this.flying) { this.scene.remove(f.g); }
     this.flying.length = 0;
@@ -776,10 +796,12 @@ class WeaponRig {
         r.g.visible = false; _rkHit = true; break;
       }
       // 触地：扬起尘土后消失（不用等到 life 耗尽）
-      if (r.g.position.y <= 0.03) {
+      // 审核 #12：按地形高度判定（沙漠沙丘非零），不再钻进沙丘直到 y=0 才触地
+      const _rgy = this._groundH(r.g.position.x, r.g.position.z);
+      if (r.g.position.y <= _rgy + 0.03) {
         const p = r.g.position;
-        this._puff(p.x, 0.05, p.z, { color: 0x9a8f7c, s0: 0.3, s1: 1.7, life: 0.8, base: 0.55, rise: 0.6 });
-        this._puff(p.x, 0.05, p.z, { color: 0xc9b896, s0: 0.15, s1: 0.6, life: 0.4, base: 0.5, rise: 0.8 });
+        this._puff(p.x, _rgy + 0.05, p.z, { color: 0x9a8f7c, s0: 0.3, s1: 1.7, life: 0.8, base: 0.55, rise: 0.6 });
+        this._puff(p.x, _rgy + 0.05, p.z, { color: 0xc9b896, s0: 0.15, s1: 0.6, life: 0.4, base: 0.5, rise: 0.8 });
         r.g.visible = false; _rkHit = true; break;
       }
       }
@@ -789,11 +811,12 @@ class WeaponRig {
       r.spin += dt * 30;
       r.g.rotateZ(r.spin);
       // 尾烟：白灰烟 + 火焰核心
-      // phys1：按飞行距离吐烟——每 1.4u 一团，一帧最多 3 团沿弹道往回补（提速后尾烟不断成虚线）
+      // phys1：按飞行距离吐烟——一帧最多 3 团沿弹道往回补（提速后尾烟不断成虚线）
+      // 审核 #4：间距 1.4u→2.2u，单枚常驻烟团约降 1/3，给命中爆炸留出池容量
       r.smoke -= r.vel * dt;
       for (let _s = 0; r.smoke <= 0 && _s < 3; _s++) {
         const back = -r.smoke, p = r.g.position;
-        r.smoke += 1.4;
+        r.smoke += 2.2;
         const px = p.x - r.dir.x * back, py = p.y - r.dir.y * back, pz = p.z - r.dir.z * back;
         this._puff(px, py, pz, { color: 0xd8dde0, s0: 0.06, s1: 0.55, life: 0.55, base: 0.38 });
         if (_s === 0) this._puff(p.x, p.y, p.z, { color: 0xffb15a, s0: 0.06, s1: 0.2, life: 0.12, base: 0.8, add: true });
@@ -802,10 +825,14 @@ class WeaponRig {
     }
 
     // ---- 炮管后坐恢复 ----
+    // 审核 #5：后坐以"基准 z"为零点（基准 = 原始 z + 分解视图外扩量），分解态不再每帧把炮管 z 位移清零
     if (this.barrel) {
-      this.barrel.position.z = -this._kick;
+      const o = a.origin && a.origin.get(this.barrel), d = a.explodeDir && a.explodeDir.get(this.barrel);
+      const z0 = (o ? o.z : 0) + (d ? d.z * (a._explodeT || 0) * 2.4 : 0);
       if (this._kick > 1e-4) this._kick *= Math.exp(-17 * dt);
-      else if (this.barrel.position.z !== 0) this.barrel.position.z = 0;
+      else this._kick = 0;
+      const z = z0 - this._kick;
+      if (this.barrel.position.z !== z) this.barrel.position.z = z;
     }
 
     // ---- 曳光运动/衰减 + 靶标命中 ----
@@ -896,9 +923,10 @@ class WeaponRig {
           consumed = true;
           break;
         }
-        // 触地
-        if (t.m.position.y <= 0.05) {
-          this._puff(t.m.position.x, 0.08, t.m.position.z,
+        // 触地（审核 #12：按地形高度判定，沙丘上的弹着点也起尘）
+        const _tgy = this._groundH(t.m.position.x, t.m.position.z);
+        if (t.m.position.y <= _tgy + 0.05) {
+          this._puff(t.m.position.x, _tgy + 0.08, t.m.position.z,
             { color: 0x9a8f7c, s0: 0.12, s1: 0.5, life: 0.3, base: 0.35, rise: 0.25 });
           t.m.visible = false;
           consumed = true;
@@ -968,18 +996,34 @@ class WeaponRig {
         this.flying.splice(i, 1);
         _hfHit = true; break;
       }
+      // 审核 #3：触地起爆——无锁定发射或目标中途被毁转直飞时，不再钻进地下飞满 5.2 秒
+      {
+        const hp = f.g.position, gy = this._groundH(hp.x, hp.z);
+        if (hp.y <= gy + 0.05) {
+          this.explosion(hp.x, gy, hp.z, 3);
+          this.scene.remove(f.g);
+          this.flying.splice(i, 1);
+          _hfHit = true; break;
+        }
+      }
       }
       if (_hfHit) continue;
       // 弹体朝向逐帧对齐飞行方向（比例导引会让 dir 转向，弹体外观必须跟随）
       f.g.quaternion.setFromUnitVectors(HF_FWD, f.dir);
-      f.smoke -= dt * Math.max(1, f.v / 34);   // phys1：按飞行距离吐烟
-      if (f.smoke <= 0 && f.t < 2.6) {
-        f.smoke = 0.028;
-        const r = f.g.position;
-        this._puff(r.x, r.y, r.z, { color: 0xcfd6da, s0: 0.06, s1: 0.5, life: 0.6, base: 0.30 });
-        this._puff(r.x - f.dir.x * 0.4, r.y - f.dir.y * 0.4, r.z - f.dir.z * 0.4,
-          { color: 0xffb15a, s0: 0.10, s1: 0.28, life: 0.18, base: 0.85, add: true });
+      // 审核 #4：按飞行距离吐烟（每 2.5u 一团、一帧最多 2 团沿弹道往回补），与帧率无关；
+      // 旧写法几乎每帧都吐 2 团，高刷屏上单枚即可占满烟尘池
+      f.smoke -= f.v * dt;
+      if (f.t < 2.6) {
+        for (let _s = 0; f.smoke <= 0 && _s < 2; _s++) {
+          const back = -f.smoke, r = f.g.position;
+          f.smoke += 2.5;
+          const px = r.x - f.dir.x * back, py = r.y - f.dir.y * back, pz = r.z - f.dir.z * back;
+          this._puff(px, py, pz, { color: 0xcfd6da, s0: 0.06, s1: 0.5, life: 0.6, base: 0.30 });
+          if (_s === 0) this._puff(r.x - f.dir.x * 0.4, r.y - f.dir.y * 0.4, r.z - f.dir.z * 0.4,
+            { color: 0xffb15a, s0: 0.10, s1: 0.28, life: 0.18, base: 0.85, add: true });
+        }
       }
+      if (f.smoke < 0) f.smoke = 0;
       if (f.t > 5.2) {                         // 飞出视界后回收（模板复用，只移除不销毁）
         // 【射程修正（2026-09-15）】原上限 3.2s、巡航 34u/s ⇒ 航程 ≈100u，
         // 实测 120u 处的空中目标"锁得上但永远打不到"（导弹半途回收）。

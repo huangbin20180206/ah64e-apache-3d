@@ -295,8 +295,11 @@ class AirTargets {
 
       // —— 击落后的坠毁动画 ——
       t.t += dt;
-      const gy = this.world && this.world.terrainKey === 'desert'
-        ? duneH(g.position.x, g.position.z) : 0;   // 仅沙漠沙丘贴地
+      // 坠地高度：沙漠贴沙丘；湖面场地在浮台甲板（r<6.82）与湖岸（r>92）之外落到水面 WATER_Y
+      const tk = this.world && this.world.terrainKey;
+      const lr = tk === 'water' ? Math.hypot(g.position.x, g.position.z) : 0;
+      const onLake = lr > 6.82 && lr < 92;
+      const gy = tk === 'desert' ? duneH(g.position.x, g.position.z) : onLake ? WATER_Y : 0;
       if (t.mode === 'fall') {
         // 无人机：翻滚坠落 + 断续黑烟
         t.vy -= G_U * dt;   // phys1 统一真实重力（旧 9.8×0.7 偏重 1.6 倍）
@@ -345,7 +348,7 @@ class AirTargets {
         g.visible = false;
         const tier = t.type === 'balloon' ? 3 : t.type === 'plane' ? 2 : 1;
         if (this.fx) this.fx.explosion(g.position.x, gy + 0.5, g.position.z, tier);
-        this._spawnWreck(g.position.x, gy, g.position.z, t.type);
+        if (!onLake) this._spawnWreck(g.position.x, gy, g.position.z, t.type);   // 水面上不留焦痕残骸
       }
       t.pos.copy(g.position);
     }
@@ -403,6 +406,7 @@ class AirTargets {
       t.mode = t.type === 'drone' ? 'hover' : t.type === 'balloon' ? 'drift' : 'cruise';
       t.t = 0; t.vy = 0;
       t.g.visible = true;
+      t.g.rotation.set(0, 0, 0);   // 坠落翻滚累加的姿态清零（悬停分支只写位置；靶机/气球每帧重写自身 y/z）
       // 出厂位置：drone/balloon 存 base，plane 存 center（对象结构不同，分别复位）
       if (t.type === 'plane') { t.ang = rnd(TAU); t.g.position.copy(t.center); }
       else { t.g.position.copy(t.base); }

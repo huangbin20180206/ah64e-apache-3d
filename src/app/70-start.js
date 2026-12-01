@@ -54,13 +54,15 @@ function boot() {
     },
     e => {
       if (e && e.total) prog(0.18 + 0.62 * (e.loaded / e.total), '载入机体模型…');
+      // 审核 70#19：gzip/分块传输没有 Content-Length（total=0）时至少显示已载入字节数
+      else if (e && e.loaded) prog(0.18, '载入机体模型… ' + (e.loaded / 1048576).toFixed(1) + ' MB');
     },
     err => window.__showErr('GLB 载入失败：' + (err && err.message || err))
   );
 }
 
 function finish() {
-  prog(1, '就绪');
+  prog(0.95, '装配子系统…');   // 审核 70#19：「就绪」只在 _start 双 rAF 之后写，避免先就绪再回退
   rig = new WeaponRig(W.scene, apache);
   HOST.rig = rig;                       // Phase 1-A：47-betty 弹药告警经 HOST 取用
   rig.onToast = toast;
@@ -100,6 +102,7 @@ function finish() {
   window.__rigFx = rig;   // 靶标爆炸特效借用武器烟尘池
   washfx = new WashFX(W.scene, W);
   audio = new RotorAudio();
+  HOST.audio = audio;   // 审核4x6x#11：供 47-betty 静音门控
   // Phase 13-M4：动态天气（沙暴/夜雷暴）——先建 audio（雷声/风声走样本层）。
   // 构造器经 HOST 工厂取用（79 高编号不得被 70 反向引用，拓扑硬规则）
   weather = HOST.makeWeather(renderer, W, audio);

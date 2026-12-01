@@ -36,6 +36,7 @@ const ARM_CSS = `
 #armory .arm-count{margin-left:auto;font-family:var(--mono);font-size:12px;letter-spacing:.2em;color:#9fd4b8}
 #armory .arm-x{width:36px;height:36px;border:1px solid rgba(159,212,184,.3);background:rgba(255,255,255,.03);color:#cfe3d8;
   font-size:16px;cursor:pointer;border-radius:3px}
+@media (pointer:coarse){#armory .arm-x{width:44px;height:44px}}   /* 审核#18：触屏关闭钮 ≥44px */
 #armory .arm-x:hover,#armory .arm-x:focus-visible{border-color:#9fd4b8;color:#fff;outline:none}
 #armory .arm-wheel{position:absolute;left:0;top:56px;bottom:0;width:min(40vw,560px);cursor:grab;touch-action:none}
 #armory .arm-wheel.drag{cursor:grabbing}
@@ -497,9 +498,18 @@ addEventListener('keydown', e => {
   else if (k === 'Home') { e.preventDefault(); armGo(0); }
   else if (k === 'End') { e.preventDefault(); armGo(ARM_N - 1); }
   else if (k === ' ' || k === 'Enter') { if (e.target === ARM.el.querySelector('.arm-x')) return; e.preventDefault(); _armTypeFinish(); }
-  else if (k !== 'Tab') e.preventDefault();
+  // 审核#24：aria-modal 对话框的焦点陷阱——可聚焦的只有图鉴本体（tabIndex=-1）与 ✕，
+  // Tab / Shift+Tab 在两者间轮转，不再跑到被盖住的底层控件
+  else if (k === 'Tab') {
+    e.preventDefault();
+    const xb = ARM.el.querySelector('.arm-x');
+    if (xb) (document.activeElement === xb ? ARM.el : xb).focus();
+  }
+  else e.preventDefault();
 }, true);
-addEventListener('keyup', e => { if (ARM.open) e.stopImmediatePropagation(); }, true);
+// 审核#24：keyup 不再拦截——打开图鉴前按住的 G/X/方向键在图鉴里松开时，keyup 必须
+// 送达 72-uibind / 46-fpview 释放扳机与 keys[]，否则关闭后机炮仍 gunOn、按键卡住。
+// keyup 只做释放，放行无副作用（图鉴期间的 keydown 仍被上面整体吞掉）
 
 HOST.armory = {
   open: armOpen,

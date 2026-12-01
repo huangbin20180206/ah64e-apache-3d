@@ -111,8 +111,18 @@ function _propPromise(k) {
   if (_propCache[k]) return _propCache[k];
   const d = PROP_DEFS[k];
   if (!d) return (_propCache[k] = Promise.resolve(null));
-  const loader = new THREE.GLTFLoader();
-  _propCache[k] = _propByUrl[d.url] || (_propByUrl[d.url] = new Promise((res) => loader.load(d.url, (g) => { if (d.fix) try { d.fix(g.scene); } catch (e) { console.error('[props] fix ' + k + ': ' + e.message); } res(g.scene); }, undefined, () => res(null))));
+  if (!_propByUrl[d.url]) {
+    const loader = new THREE.GLTFLoader();
+    // 审核 g1#13：同 16-targetmodels（审核 2026-10-25）——失败即删缓存项，下次调用重新下载；
+    // 删除须在 res(null) 之前，且只删仍指向本 Promise 的条目（防并发重入误删新条目）
+    const self = new Promise((res) => loader.load(d.url, (g) => { if (d.fix) try { d.fix(g.scene); } catch (e) { console.error('[props] fix ' + k + ': ' + e.message); } res(g.scene); }, undefined, () => {
+      if (_propByUrl[d.url] === self) delete _propByUrl[d.url];
+      for (const kk in _propCache) if (_propCache[kk] === self) delete _propCache[kk];
+      res(null);
+    }));
+    _propByUrl[d.url] = self;
+  }
+  _propCache[k] = _propByUrl[d.url];
   return _propCache[k];
 }
 const _propLazy = new Proxy({}, { get: (_, k) => (typeof k === 'string' ? _propPromise(k) : undefined) });

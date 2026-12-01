@@ -25,6 +25,9 @@ class RotorAudio {
     this.spin = 0;             // 当前转速比（外部每帧更新）
     // 音频噪声独立使用固定种子，既可复现又不扰动视觉效果的 PRNG。
     this._noiseRnd = mulberry32(0xA641D10);
+    // 审核 g1#14：录音变速抖动另用独立种子——不消耗全局 rnd()（否则 AA 判定/残骸摆放等序列随
+    // 录音加载/静音状态漂移），也不挤占 _noiseRnd 的噪声缓冲序列
+    this._jitRnd = mulberry32(0x5F3A9C1);
   }
 
   // 需在用户手势（点击/按键）后调用——首次创建 AudioContext，之后用于恢复
@@ -177,7 +180,7 @@ class RotorAudio {
     const ctx = this.ctx, t = ctx.currentTime;
     const src = ctx.createBufferSource();
     src.buffer = B[list[(this._sfxRR++) % list.length]];
-    src.playbackRate.value = rate * (1 + (rnd() - 0.5) * 2 * jit);
+    src.playbackRate.value = rate * (1 + (this._jitRnd() - 0.5) * 2 * jit);
     const g = ctx.createGain();
     g.gain.value = gain;
     src.connect(g).connect(this.dry);

@@ -13,7 +13,7 @@ function saveShot() {
     a.href = url;
     a.download = 'AH64E_' + S.scheme + '_' + S.env + '_' + Date.now() + '.png';
     a.click();
-  } catch (e) { loadTxt.textContent = '截图失败：' + e.message; }
+  } catch (e) { toast('截图失败：' + e.message); }   // 审核70#18：截图失败走 toast，不污染加载层
 }
 
 // ---------- 机位条 ----------

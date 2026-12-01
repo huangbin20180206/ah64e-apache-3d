@@ -338,27 +338,30 @@ class CanyonRun {
 
   // 机体约束（70-app 每帧在写 root.position 前调用；F = FLY）。
   // 返回 'strike'（旋翼擦壁，已退回/抬升并计伤）或 null
+  // 旋翼环 8 点采样的最高岩面（审核 g1#17：由 collide 内每帧新建的闭包提为方法，零分配）
+  _ringMax(x, z) {
+    let m = 0;
+    for (let k = 0; k < 8; k++) {
+      const a = k * PI / 4;
+      const h = canyonHeight(x + Math.cos(a) * CANYON_ROTOR_R, z + Math.sin(a) * CANYON_ROTOR_R);
+      if (h > m) m = h;
+    }
+    return m;
+  }
+
   collide(F, dt) {
     if (!this.active) return null;
     let ev = null;
     if (this._hitCd > 0) this._hitCd -= dt;
-    const ringMax = (x, z) => {
-      let m = 0;
-      for (let k = 0; k < 8; k++) {
-        const a = k * PI / 4;
-        const h = canyonHeight(x + Math.cos(a) * CANYON_ROTOR_R, z + Math.sin(a) * CANYON_ROTOR_R);
-        if (h > m) m = h;
-      }
-      return m;
-    };
     if (F.state !== 'ground') {
       const lim = F.alt + CANYON_ROTOR_Y;
-      if (ringMax(F.x, F.z) > lim) {
+      const rmCur = this._ringMax(F.x, F.z);     // 审核 g1#17：缓存复用（抬升分支 F.x/F.z 未变）
+      if (rmCur > lim) {
         ev = 'strike';
-        if (this._px != null && ringMax(this._px, this._pz) <= lim) {
+        if (this._px != null && this._ringMax(this._px, this._pz) <= lim) {
           F.x = this._px; F.z = this._pz;         // 横向撞壁：退回上一帧
         } else {
-          F.alt = ringMax(F.x, F.z) - CANYON_ROTOR_Y + 0.02;   // 垂直压进岩架：抬升
+          F.alt = rmCur - CANYON_ROTOR_Y + 0.02;   // 垂直压进岩架：抬升
         }
         if (this._hitCd <= 0) {
           this._hitCd = 1.0;

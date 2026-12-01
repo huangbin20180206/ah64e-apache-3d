@@ -254,7 +254,7 @@ class GrassField {
   // 从世界光照/雾同步参数（切环境预设或场地后调用）
   syncLighting(W) {
     const u = this.uniforms;
-    u.uSun.value.copy(W.sun.position).normalize();
+    if (W.sunDir) u.uSun.value.copy(W.sunDir); else u.uSun.value.copy(W.sun.position).normalize();   // 阴影跟随后 sun.position 不再是纯方向
     u.uSunCol.value.copy(W.sun.color);
     u.uSunI.value = W.sun.intensity * 0.34;      // 定向光强度是给 PBR 用的，这里换算成直观量级
     u.uSky.value.copy(W.hemi.color).multiplyScalar(W.hemi.intensity);
@@ -342,7 +342,10 @@ class SpraySurfaceFX {
     this._dummy = new THREE.Object3D();
     this._spawnAcc = 0;
     // 落水点回收队列 → 生成二次小泡沫
-    this._impactQ = [];
+    // 定长环形队列（x,z 交错，最多 24 个落点），每帧处理后整体清空，不分配
+    this._impactQ = new Float32Array(48);
+    this._impN = 0;
+    this._dropCur = 0;             // 空位扫描游标（轮转起点，免每次从头 find）
 
         // —— 水压凹陷：低透明度暗环，只在中心下洗最强时出现 ——
     const depTex = (() => {
@@ -414,13 +417,18 @@ class SpraySurfaceFX {
       this._spawnAcc += dt * s * 46;
       while (this._spawnAcc >= 1) {
         this._spawnAcc -= 1;
-        const slot = this.dropP.find((d, i) => i < this._activeMax && !d.alive);
+        let slot = null;
+        const am = this._activeMax;
+        for (let j = 0; j < am; j++) {
+          const q = this.dropP[(this._dropCur + j) % am];
+          if (!q.alive) { slot = q; this._dropCur = (this._dropCur + j + 1) % am; break; }
+        }
         if (!slot) break;
-        const a = rnd(TAU), rr = 6.7 + rnd(1.4);
+        const a = rnd(TAU), rr = 6.9 + rnd(1.2);   // 下限 6.9：甲板外径 6.82，避免水滴生在甲板下
         slot.alive = true;
         slot.x = hx + Math.cos(a) * rr;
         slot.z = hz + Math.sin(a) * rr;
-        slot.y = 0.08;
+        slot.y = WATER_Y + 0.08;          // 以水面为基准（湖面比甲板低 0.5u）
         slot.vx = Math.cos(a) * rnd(1.2, 3.0);
         slot.vz = Math.sin(a) * rnd(1.2, 3.0);
         slot.vy = rnd(1.2, 2.8);
@@ -437,10 +445,10 @@ class SpraySurfaceFX {
       d.vy -= G_U * dt;                 // 重力（phys1 统一：9.8m/s² ÷ 2.27）
       d.vx += wx * 1.1 * dt; d.vz += wz * 1.1 * dt;   // 风推（P3-⑧）
       d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt;
-      if (d.y <= 0.02 || d.t > d.life) {
+      if (d.y <= WATER_Y + 0.02 || d.t > d.life) {
         // 落水：入队二次小泡沫
         d.alive = false;
-        if (this._impactQ.length < 24) this._impactQ.push([d.x, d.z]);
+        if (this._impN < 24) { this._impactQ[this._impN * 2] = d.x; this._impactQ[this._impN * 2 + 1] = d.z; this._impN++; }
         continue;
       }
       dummy.position.set(d.x, d.y, d.z);
@@ -454,17 +462,20 @@ class SpraySurfaceFX {
     this.drops.visible = n > 0;
 
     // 落水点 → 生成二次小泡沫斑（借用泡沫斑槽位）
-    while (this._impactQ.length) {
-      const [ix, iz] = this._impactQ.shift();
-      const slot = this.spots.find(sp => sp.life <= 0);
+    // 泡沫槽满时本帧剩余落点直接丢弃（旧版 break 会把过期落点留到以后才生成）
+    for (let q = 0; q < this._impN; q++) {
+      const ix = this._impactQ[q * 2], iz = this._impactQ[q * 2 + 1];
+      let slot = null;
+      for (const sp of this.spots) if (sp.life <= 0) { slot = sp; break; }
       if (!slot) break;
-      slot.m.position.set(ix, 0.035, iz);
+      slot.m.position.set(ix, WATER_Y + 0.025, iz);
       slot.m.scale.setScalar(0.5 + rnd(0.5));
       slot.life = slot.life0 = 1.6 + rnd(0.8);
       slot.base = 0.3;
       slot.m.rotation.z = rnd(TAU);
       slot.m.visible = true;
     }
+    this._impN = 0;
 
     // ---------- 水面凹陷盘 ----------
     this.depress.position.set(hx, 0.028, hz);
@@ -570,7 +581,8 @@ class WaterRipples {
       if (r.life <= 0) { r.m.visible = false; continue; }
       const rad = this.DECK_R + 5.6 * (1 - Math.exp(-r.t / 1.1));
       // 波环微随风漂（波峰被风推着走一点）
-      r.m.position.set(r.x + wx * r.t * 0.25, 0.022, r.z + wz * r.t * 0.25);
+      // 以水面为基准；+0.07 高过外圈水面波峰（r>9 处可达 +0.066）
+      r.m.position.set(r.x + wx * r.t * 0.25, WATER_Y + 0.07, r.z + wz * r.t * 0.25);
       r.m.scale.setScalar(rad);
       const k = Math.max(0, r.life / r.life0);
       r.m.material.uniforms.uK.value = r.k0 * k * (0.4 + 0.6 * k);

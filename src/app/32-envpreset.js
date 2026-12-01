@@ -24,8 +24,11 @@ function applyPreset(W, renderer, key) {
 
   const dir = sunVector(P.sunEl, P.sunAz);
   u.uSunDir.value.copy(dir);
+  if (W.sunDir) W.sunDir.copy(dir);
   W.sun.position.copy(dir).multiplyScalar(18);
   W.sun.target.position.set(0, 0.6, 0);
+  // 阴影相机已跟随机体时保持当前中心（只叠加水平偏移，光线方向不变）
+  if (W.followShadow && W.shadowAt) W.followShadow(W.shadowAt.x, W.shadowAt.z);
   W.sun.color.setHex(P.sunCol);
   W.sun.intensity = P.sunI;
 

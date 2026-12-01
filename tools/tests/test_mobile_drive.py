@@ -85,9 +85,14 @@ try:
             cdp.send('Input.dispatchTouchEvent', dict(type='touchStart', touchPoints=[{'x': RX, 'y': RY, 'id': 1}]))
             cdp.send('Input.dispatchTouchEvent', dict(type='touchMove', touchPoints=[{'x': RX, 'y': RY + 40, 'id': 1}]))
             pg.wait_for_function("() => __dbg.FLY.userAlt !== null && __dbg.FLY.userAlt < 13.5", timeout=15000)   # B5：条件等待接管生效
-            s4 = pg.evaluate("(() => ({ ua: __dbg.FLY.userAlt, alt: +__dbg.FLY.alt.toFixed(1) }))()")
+            # 审核#3：升降改为按住期间按 dt 积分（手指不动也持续下降），须先松手再读数，
+            # 否则读数与松手之间 rAF 仍在积分；松手后等 FLY.alt 追上 userAlt 再比对
             cdp.send('Input.dispatchTouchEvent', dict(type='touchEnd', touchPoints=[]))
-            pg.wait_for_function("() => __dbg.FLY.userAlt === %s" % s4['ua'], timeout=5000)   # 释放后保持（同步钉住）
+            pg.wait_for_function("() => __dbg.mobile.state().r.y === 0", timeout=5000)
+            pg.wait_for_timeout(200)
+            pg.wait_for_function("() => Math.abs(__dbg.FLY.alt - __dbg.FLY.userAlt) < 0.3", timeout=10000)
+            s4 = pg.evaluate("(() => ({ ua: __dbg.FLY.userAlt, alt: +__dbg.FLY.alt.toFixed(1) }))()")
+            pg.wait_for_timeout(400)   # 释放后保持（同步钉住）：积分循环已停，userAlt 不再变化
             s5 = pg.evaluate("(() => ({ ua: __dbg.FLY.userAlt, alt: +__dbg.FLY.alt.toFixed(1) }))()")
             assert s4['ua'] is not None and s4['ua'] < 13.5, ('右摇杆下拖应接管并降低高度', s4)
             assert abs(s4['alt'] - s4['ua']) < 0.3, ('FLY.alt 应跟随 userAlt', s4)

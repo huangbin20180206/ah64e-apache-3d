@@ -6,6 +6,22 @@
 
 const clock = { last: performance.now() / 1000 };
 
+// 审核 70#7：切到后台标签页时挂起 AudioContext——rAF 停了，但旋翼/下洗（18-audio
+// loop 源）与配乐垫乐（80-music，共用 audio.ctx）会按最后一帧音量一直循环。
+// 只恢复由这里挂起的上下文（_bgSusp 标记），不擅自唤醒别处挂起的；回前台重置
+// clock.last 防止首帧 dt 跳变。上下文已由用户手势启动过，resume 不需新手势；
+// 失败时 70-start 的 resumeKick（pointerdown/keydown → ensureStarted）兜底。
+document.addEventListener('visibilitychange', () => {
+  const c = audio && audio.ctx;
+  if (document.hidden) {
+    if (c && c.state === 'running') { clock._bgSusp = true; c.suspend().catch(() => {}); }
+  } else {
+    clock.last = performance.now() / 1000;
+    if (c && clock._bgSusp && c.state === 'suspended') c.resume().catch(() => {});
+    clock._bgSusp = false;
+  }
+});
+
 function loop() {
   requestAnimationFrame(loop);
   // 上下文丢失期间所有 GL 调用都是空转，跳过整帧（含 composer.render）
@@ -282,7 +298,7 @@ function _frame(dt, doRender) {
     _tickMission(dt);
 
     // 接地阴影贴片随离地高度淡出
-    W.csMat.opacity = 0.75 * (1 - smoothstep(1.2, 4.5, FLY.alt));
+    W.updateContact(FLY.alt, FLY.x, FLY.z);   // 审核2x3x#5：接地阴影按高度+离原点距离淡出
 
     // 武器特效：机炮 / 地狱火 / 烟尘 / 起降尘环
     if (rig) { rig.terrainKey = W.terrainKey; rig.update(dt, W.camera, S.time, s); }
@@ -291,6 +307,9 @@ function _frame(dt, doRender) {
     _tickMissionMaps(dt);
     if (targets) targets.update(dt, apache.root.position, S._mission);   // P8：传 heliPos——否则反击/威胁/受损全链（aaActive）恒不触发
 
+    // 审核 70#10：难度系数每帧只取一次（coeffs 内部 LEVELS.find + 拼缓存键），SAM/敌机/步兵
+    // 三处共读；任务内难度与关卡是快照，同一帧不会变
+    S._cd = arcade ? arcade.coeffs(S._mission) : null;
     _tickSamwar(dt);
     // Phase 19：SAM 导弹/干扰弹视觉镜像（零分配；状态由 84 驱动）
     if (samvis) samvis.update(S.time);
@@ -308,7 +327,7 @@ function _frame(dt, doRender) {
     _tickNightOps(dt);   // P5-G3 热成像扫描 / 照明弹
     // P5-G2 敌方步兵：仅游戏关卡 + 基地靶场（非城镇/峡谷/训练/航线）出现，任务进行中才开火
     if (infantry) {
-      const m = S._mission, cd = arcade && m ? arcade.coeffs(m) : null;
+      const m = S._mission, cd = m ? S._cd : null;   // 审核 70#10：读本帧缓存（语义同旧：无任务=null）
       const IE = S._infEnv || (S._infEnv = { dt: 0, heli: null, alt: 0, can: false, fire: false, rate: 1, dmg: 1 });
       IE.dt = dt; IE.heli = apache.root.position; IE.alt = FLY.alt;
       IE.can = !!(m && (m.phase === 'active' || m.phase === 'briefing') && targets && targets.enabled && !targets.passive
@@ -363,6 +382,9 @@ function _frame(dt, doRender) {
         narrative.killEvent = null;
         _kills++;
         S._flash = Math.max(S._flash, 0.5); S._shake = 1.0;
+        // 审核 70#15：设施击毁也刷新「已击毁」HUD（targets.onHit 即 70-app updateTargetHUD，
+        // 传 null = 只刷计数；走注入回调，70-loop 不新增对 updateTargetHUD 的契约依赖）
+        if (targets && targets.onHit) targets.onHit(null);
         killFeed(k.label);
         toast(`已摧毁：${k.label}`);
         if (music) music.brass();

@@ -153,6 +153,7 @@ function buildWorldScenery(W) {
     const CONIFER = [[0, 9, 12.5, 0.5], [1, 6, 9, 0.17], [2, 6, 8.5, 0.17], [3, 7, 10, 0.16]];   // 冷杉 20~28m 等
     const BROAD = [[4, 4.5, 7, 0.4], [5, 4, 6, 0.3], [6, 4, 6.5, 0.3]];                       // 阔叶 9~16m
     let seed = 11;
+    // 注意：本地 rnd 遮蔽了全局 rnd(a,b)，不接受参数，只返回 [0,1)；要区间时写 a + (b - a) * rnd()
     const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     const pick = (L) => { let r = rnd(), i = 0; for (; i < L.length - 1; i++) { r -= L[i][3]; if (r <= 0) break; } return L[i]; };
     const trees = [];   // {x, z, cell, h, rot, tint:[r,g,b]}
@@ -297,7 +298,7 @@ function buildWorldScenery(W) {
         if (T.fire > 0) {
           T.fire -= dt;
           const top = T.fall > 0.6 ? 0.8 : T.h * 0.55;
-          if (rnd() < dt * 9) _emit(T.x + T.lx * (T.fall > 0.6 ? T.h * 0.4 : 0) + (rnd() - 0.5), GROUND_Y + T.yoff + top * rnd(0.3, 1), T.z + T.lz * (T.fall > 0.6 ? T.h * 0.4 : 0) + (rnd() - 0.5), true);
+          if (rnd() < dt * 9) _emit(T.x + T.lx * (T.fall > 0.6 ? T.h * 0.4 : 0) + (rnd() - 0.5), GROUND_Y + T.yoff + top * (0.3 + 0.7 * rnd()), T.z + T.lz * (T.fall > 0.6 ? T.h * 0.4 : 0) + (rnd() - 0.5), true);
         }
         if (T.burn > 0) {
           T.burn -= dt;
@@ -388,7 +389,8 @@ function buildWorldScenery(W) {
       const r = Math.hypot(P.getX(i), P.getZ(i));
       const k = clamp((r - 92) / 26, 0, 1);              // 沙滩 92~118 → 草地
       c[i * 3] = lerp(0.62, 0.26, k); c[i * 3 + 1] = lerp(0.55, 0.34, k); c[i * 3 + 2] = lerp(0.42, 0.18, k);
-      P.setY(i, (k > 0.5 ? 0.25 : k * 0.5) + 0.05);         // 岸坡略高出水面
+      // 岸坡内缘贴水面（WATER_Y=-0.5 后旧的 0.05 让内缘悬在水面上 0.55u，低空能看到缝）
+      P.setY(i, k > 0.5 ? 0.30 : lerp(WATER_Y + 0.03, 0.30, k * 2));
     }
     g.setAttribute('color', new THREE.BufferAttribute(c, 3));
     g.computeVertexNormals();
@@ -598,7 +600,9 @@ function buildWorldScenery(W) {
     const key = terrain + '|' + env + '|' + (mission ? 1 : 0);
     if (key === S._key) return false;
     S._key = key;
-    S.resetTrees();
+    // 树木复原只看场地与任务开关：任务中切换时段不应把已炸倒/烧焦/起火的树瞬间复原
+    const rk = terrain + '|' + (mission ? 1 : 0);
+    if (rk !== S._resetKey) { S._resetKey = rk; S.resetTrees(); }
     const P = ENV_PRESETS[env] || ENV_PRESETS.day;
     const studio = env === 'studio';
     S.hills.visible = !studio;

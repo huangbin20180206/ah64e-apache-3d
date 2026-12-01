@@ -23,7 +23,6 @@ class Orbit {
     this.autoSpeed = 0.055;
     this.fly = null;
     this._ptr = new Map();
-    this._last = null;
     this._pinch = 0;
     this.enabled = true;
     this._bind();
@@ -36,7 +35,6 @@ class Orbit {
       if (!this.enabled) return;
       d.setPointerCapture(e.pointerId);
       this._ptr.set(e.pointerId, { x: e.clientX, y: e.clientY, btn: e.button });
-      this._last = { x: e.clientX, y: e.clientY };
       if (this._ptr.size === 2) this._pinch = this._pinchDist();
       this.auto = false;
       this.fly = null;
@@ -70,7 +68,9 @@ class Orbit {
     d.addEventListener('wheel', e => {
       if (!this.enabled) return;
       e.preventDefault();
-      this.zoom(Math.exp(clamp(e.deltaY, -120, 120) * 0.0011));
+      // 审核 #18：按 deltaMode 归一到像素（行模式 deltaY≈3、页模式≈1，原样用会慢 30 倍以上）
+      const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+      this.zoom(Math.exp(clamp(dy, -120, 120) * 0.0011));
       this.auto = false;
       this.fly = null;
     }, { passive: false });

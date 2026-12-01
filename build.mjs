@@ -7,10 +7,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { assertDomIds } from './tools/check_dom_ids.mjs';
 import { assertTopology } from './tools/check_topology.mjs';
 
-const ROOT = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+// 审核#12（2026-11-30）：用 fileURLToPath 取路径——原 `new URL(...).pathname` 不做百分号解码，
+// 仓库放在含中文/空格的目录（如 D:\阿帕奇 项目\）时 SRC/VENDOR/DIST 全指向不存在的路径，
+// 构建直接 ENOENT。fileURLToPath 同时处理 Windows 盘符（原正则不再需要），与 tools/check_*.mjs 一致。
+const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.join(ROOT, 'src');
 const VENDOR = path.join(ROOT, 'vendor');
 const DIST = path.join(ROOT, 'dist');
@@ -20,8 +24,9 @@ const DIST = path.join(ROOT, 'dist');
 assertTopology();
 
 // Phase 0-0.7：构建前清空 dist——从可预测的干净输出目录开始，
-// 不保留上一次构建的遗留资产（raw GLB/FBX/测试文件等）
-fs.rmSync(DIST, { recursive: true, force: true });
+// 不保留上一次构建的遗留资产（raw GLB/FBX/测试文件等）。
+// 审核#20②（2026-11-30）：清空动作挪到 DOM-id 契约检查之后（见下方主流程）——
+// 检查失败时不再留下一个空 dist。
 
 // 读入即归一化 CRLF→LF：构建输入可能因仓库 checkout 配置（core.autocrlf）残留
 // 陈旧 CRLF 工作区副本（实测 vendor/GLTFLoader.js 曾有 4663 个 CR），而 blob/新
@@ -159,7 +164,9 @@ for (const [mark, js] of [['/*__THREE__*/', three.js], ['/*__LOADER__*/', loader
 // 独立重算哈希并与页面读数比对，双端一致才可信。HEAD 解析失败记 'unknown'。
 let gitSha;
 try {
-  gitSha = execSync('git rev-parse HEAD', { encoding: 'utf8' }).trim();
+  // 审核#20①（2026-11-30）：cwd 钉在 ROOT——从别的目录执行构建不会拿到别的仓库的 SHA；
+  // stderr 静默——非 git 目录不再往终端打 `fatal:`（仍记 'unknown'）。
+  gitSha = execSync('git rev-parse HEAD', { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
 } catch {
   gitSha = 'unknown';
 }
@@ -169,6 +176,9 @@ const buildIdJs = `\n<script>\n;(function(){ try { var __b = window.__BUILD_ID =
   `__b.git_sha = ${JSON.stringify(gitSha)}; ` +
   `__b.bundle_sha256 = '${bundleSha}'; } catch(e){} })();\n</script>\n`;
 html = html.replace(/<\/body>\s*<\/html>\s*$/, `${buildIdJs}</body>\n</html>`);
+// 审核#20②：所有检查（拓扑/DOM-id/禁 import/占位符）与拼装都通过之后才清空 dist，
+// 紧接着写产物——检查失败时上一次的 dist 原样保留，不会留下空目录。
+fs.rmSync(DIST, { recursive: true, force: true });
 fs.mkdirSync(DIST, { recursive: true });
 fs.writeFileSync(path.join(DIST, 'index.html'), html);
 console.log('buildId git_sha=%s bundle_sha256=%s', gitSha, bundleSha);

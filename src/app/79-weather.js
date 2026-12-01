@@ -38,7 +38,6 @@ class WeatherFX {
     this.dust.frustumCulled = false;
     this.dust.visible = false;
     this.dust.matrixAutoUpdate = false;
-    this._d = new Float32Array(16 * N);   // 预分配实例矩阵
     this._dp = new Float32Array(3 * N);   // 位置
     this._dv = new Float32Array(3 * N);   // 速度
     this._dl = new Float32Array(N);       // 寿命倒计时
@@ -73,20 +72,20 @@ class WeatherFX {
   setWeather(key) {
     if (key === this.mode) return;
     this.mode = key === 'sand' ? 'sand' : key === 'storm' ? 'storm' : 'none';
+    // 审核#9：离开雷暴时清掉挂起的雷声倒计时与闪光脉冲——否则只是被冻结，
+    // 下次切回雷暴时上一声雷会立刻响
+    if (this.mode !== 'storm') { this._thunderD = 0; this._flashT = 0; this._flash2 = 0; }
+    // 审核#8：沙尘显隐/不透明度、天空橙化、雾乘数统一由 update 按 _sand 缓变驱动，
+    // 这里不再直接开关 dust.visible（旧版瞬切，与慢退的雾不同步）
     if (this.mode === 'none') {
-      // 沙暴关闭：雾乘数回 1（WashFX 下一帧自然回基准）；风增益归零；沙尘隐藏
-      this.W.weatherFogMul = 1;
+      // 沙暴关闭：雾乘数随 _sand 缓降回 1（WashFX 逐帧按乘数合成）；风增益归零
       if (this.audio) this.audio.setWind(0);
-      this.dust.visible = false;
     } else if (this.mode === 'sand') {
       if (this.audio) this.audio.setWind(1);
-      this.dust.visible = true;
       this._nextFlash = 1e9;               // 沙暴不闪
-      this._flashT = 0;
     } else {
-      // 雷暴：从 3s 起首次闪电，风沙不参与
+      // 雷暴：从 3s 起首次闪电，风沙不参与（残余沙尘随 _sand 淡出）
       if (this.audio) this.audio.setWind(0);
-      this.dust.visible = false;
       this._nextFlash = 2.5 + rnd() * 2.0;
     }
   }
@@ -106,11 +105,13 @@ class WeatherFX {
       this._fogBase = W.fogBase.d;
     }
     W.weatherFogMul = 1 + 2.2 * this._sand;
-    if (this.mode === 'sand') {
-      u.uSand.value = this._sand;
+    // 审核#8：天空橙化、沙尘不透明度与雾乘数同用 _sand，进出沙暴三者同步淡入淡出
+    u.uSand.value = this._sand;
+    const dustOn = this._sand > 0.01;
+    if (this.dust.visible !== dustOn) this.dust.visible = dustOn;
+    if (dustOn) {
+      this._dustMat.opacity = 0.42 * this._sand;
       this._updateDust(dt, time);
-    } else {
-      u.uSand.value = 0;
     }
     // 雷暴调度
     if (this.mode === 'storm') {
@@ -123,12 +124,12 @@ class WeatherFX {
         this.flashCount++;
         this._nextFlash = 2.5 + rnd() * 4.0;
       }
-      if (this._flashT > 0) {
-        this._flashT -= dt;
-        if (this._flashT <= 0 && this._flash2 > 0) {
-          this._flash2 -= dt;
-          if (this._flash2 <= 0) { this._flashT = 0.10; this._flash2 = 0; }  // 二次小闪
-        }
+      // 审核#4：主闪结束后 _flash2 要逐帧继续倒计时（旧版只在主闪结束那一帧扣一次，
+      // 二次小闪在 ≥14fps 下从不触发）
+      if (this._flashT > 0) this._flashT -= dt;
+      else if (this._flash2 > 0) {
+        this._flash2 -= dt;
+        if (this._flash2 <= 0) { this._flashT = 0.10; this._flash2 = 0; }  // 二次小闪
       }
       u.uLflash.value = this._flashT > 0 ? clamp(this._flashT * 6.0, 0, 1) : 0;
       // 雷声延迟到期触发（audio 未启动/静音时 playSfx 内部守卫，安全）
@@ -154,6 +155,8 @@ class WeatherFX {
     const wl = Math.hypot(wx, wz) || 1;
     const k = 6.0 / wl;                     // 放大到狂风（~6× 平均风速）
     const N = this._dustN;
+    // 审核#11：直接写实例矩阵数组，省掉旧版 _d 中转 + 整块 set 的一次拷贝
+    const A = this.dust.instanceMatrix.array;
     for (let i = 0; i < N; i++) {
       this._dl[i] -= dt;
       this._dp[3 * i] += (wx * k + this._dv[3 * i]) * dt;
@@ -162,21 +165,20 @@ class WeatherFX {
       if (this._dl[i] <= 0) this._spawn(i, false);
       // 世界位置 = 相机 + 盒内偏移（尘随镜头，永在视野内）
       const m = i * 16;
-      this._d[m + 12] = cam.x + this._dp[3 * i];
-      this._d[m + 13] = this._dp[3 * i + 1];
-      this._d[m + 14] = cam.z + this._dp[3 * i + 2];
-      this._d[m + 15] = 1;
+      A[m + 12] = cam.x + this._dp[3 * i];
+      A[m + 13] = this._dp[3 * i + 1];
+      A[m + 14] = cam.z + this._dp[3 * i + 2];
+      A[m + 15] = 1;
       // 细竖翅片沿风向：平面 Y（长轴 1.1）映射到风向水平方向、X（短轴 0.12）
       // 映射到竖直（翅片厚度）、法向映射到垂直于风向的水平方向——从任何水平
       // 视角看都是完整的竖向尘条（若做成水平贴片，侧视会完全隐身成零像素）
       const ang = Math.atan2(wx * k + this._dv[3 * i], wz * k + this._dv[3 * i + 2]);
       const c = Math.cos(ang), s = Math.sin(ang);
       const scale = 1.0 + this._dl[i] * 1.4;   // 越到寿命尾越长（被风吹散的拉丝）
-      this._d[m] = 0; this._d[m + 1] = 0.12 * scale; this._d[m + 2] = 0;
-      this._d[m + 4] = c * 1.1; this._d[m + 5] = 0; this._d[m + 6] = s * 1.1;
-      this._d[m + 8] = s; this._d[m + 9] = 0; this._d[m + 10] = -c;
+      A[m] = 0; A[m + 1] = 0.12 * scale; A[m + 2] = 0;
+      A[m + 4] = c * 1.1; A[m + 5] = 0; A[m + 6] = s * 1.1;
+      A[m + 8] = s; A[m + 9] = 0; A[m + 10] = -c;
     }
-    this.dust.instanceMatrix.array.set(this._d);
     this.dust.instanceMatrix.needsUpdate = true;
   }
 

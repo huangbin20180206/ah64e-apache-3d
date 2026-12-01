@@ -20,7 +20,7 @@
 //
 // 挂载策略：直接 add 到 apache.src（与主 GLB 同层，src.position.y=MODEL_LIFT
 // 已统一抬升）——细节件文件坐标即主模型文件坐标，零换算对齐；随 root 旋转/
-// 起降整体运动。材质按名并入 apache.mats：自动继承 setScheme/_applyVisualTokens/
+// 起降整体运动（审核 #10：清单里写了 host 的件改挂宿主节点，见 DETAIL_MANIFEST）。材质按名并入 apache.mats：自动继承 setScheme/_applyVisualTokens/
 // setEnvIntensity/setWireframe 的 P9 语义（第三方涂装切换 natural）。
 //
 // 质量档（指令 §5）：低档（<1）加载路径明确降级——不加载细节件；运行时切档
@@ -29,8 +29,13 @@
 
 // P10 细节件清单（url -> 说明）。坐标与主 GLB 同系（已离线验证:_verify_p10_coords）
 // 注：机首件在重做批中尝试后弃用（宿主无圆柱面，箍环悬浮）——不在此清单内。
+// host（审核 #10）：细节件改挂到宿主节点，随宿主后坐/显隐/分解视图外扩。已在 GLB 中核实：
+//   apache_v2.glb 的 Cylinder.014（炮管）是 AC_Root 直接子节点、无 TRS，世界包围盒
+//   x[-0.056,0.14] y[-0.957,-0.761] z[2.761,3.709]，gun.glb 炮口箍包围盒完全落在其内。
+//   wheels.glb 是左右两侧合并的单 mesh（世界 x 约 -0.72..0.72），而主 GLB 左右轮是两个
+//   独立网格（Cylinder.008 右 / Cylinder.009 左），没有单一宿主——不设 host，仍挂 src。
 const DETAIL_MANIFEST = [
-  { url: 'assets/details/gun.glb',    label: '30mm 链炮炮口箍' },
+  { url: 'assets/details/gun.glb',    label: '30mm 链炮炮口箍', host: 'Cylinder.014' },
   { url: 'assets/details/wheels.glb', label: '主轮毂/刹车盘' },
 ];
 
@@ -91,6 +96,19 @@ class DetailParts {
         });
         // 挂到整机容器（同 MODEL_LIFT 抬升系 → 文件坐标自动对齐）
         this.apache.src.add(scene);
+        // 审核 #10：有宿主的细节件改挂到宿主下（保持世界变换），之后炮管后坐、
+        // setWeapons 隐藏机炮、分解视图外扩都自动跟随。换算以宿主"静止位姿"为准：
+        // 分解视图/后坐只改 position，原位存在 apache.origin 中——临时复位再 attach，
+        // 加载时恰处于分解态或后坐中也不会把偏移量烘进细节件。
+        const host = item.host ? this.apache.get(item.host) : null;
+        if (host) {
+          const p0 = this.apache.origin && this.apache.origin.get(host);
+          const saved = host.position.clone();
+          if (p0) host.position.copy(p0);
+          this.apache.src.updateMatrixWorld(true);
+          host.attach(scene);
+          host.position.copy(saved);
+        }
         // 细节件是小件（护圈/支架/轮毂盘）：接收阴影但不投射——
         // 阴影 pass 会给每个 castShadow mesh 额外计 draw（实测 3 GLB 共 7 mesh
         // 在 q=1 pad 多出 ~14 draw call，超过性能预算 +8）；小件投影几乎不可见，

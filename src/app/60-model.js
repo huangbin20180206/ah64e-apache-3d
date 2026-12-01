@@ -583,6 +583,7 @@ class Apache {
   }
 
   setExplode(t) {
+    this._explodeT = t;   // 审核 #5：供 65-weapons 炮管后坐以分解态基准 z 为零点
     // 批 E 阴影代理：分解态各节点外移，烘焙代理不再贴合 → 退回逐 mesh 投影
     if (this._shadowProxy) this._setProxyActive(!(t > 0.01));
     for (const [o, p0] of this.origin) {
@@ -732,16 +733,13 @@ function makeRotorDisc(radius, inner = 0.30) {
     uniforms: { uOpacity: { value: 0 }, uTime: { value: 0 }, uTint: { value: new THREE.Color(0x0d1113) } },
     vertexShader: /* glsl */`
       varying vec2 vUv;
-      varying float vR;
       void main(){
         vUv = uv;
-        vR = length(position.xy);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }`,
     fragmentShader: /* glsl */`
       precision highp float;
       varying vec2 vUv;
-      varying float vR;
       uniform float uOpacity, uTime;
       uniform vec3 uTint;
       void main(){
@@ -749,7 +747,10 @@ function makeRotorDisc(radius, inner = 0.30) {
         float a = atan(vUv.y - 0.5, vUv.x - 0.5);
         float band = 0.55 + 0.45 * sin(a * 4.0 + uTime * 6.0);
         // 外缘更实（线速度高），内缘透出桨毂
-        float rad = smoothstep(0.10, 0.62, vUv.y);
+        // 审核 #7：RingGeometry 的 uv 是平面映射 (pos/outerR+1)/2，vUv.y 不是半径——旧写法是
+        // "半个盘浓、半个盘淡"并随主旋翼转动形成旋转明暗扇区；改为真正的归一化半径 [inner,1]
+        float rn = length(vUv - 0.5) * 2.0;
+        float rad = smoothstep(${inner.toFixed(3)}, 1.0, rn);
         float al = uOpacity * (0.28 + 0.72 * band) * (0.35 + 0.65 * rad);
         gl_FragColor = vec4(uTint, clamp(al, 0.0, 1.0));
       }`,

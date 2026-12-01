@@ -156,3 +156,10 @@ function resetNightOps() {
   const F = NIGHT.fl;
   if (F) { F.on = false; F.light.intensity = 0; F.sp.visible = false; F.chute.visible = false; }
 }
+
+// 审核 70#6：照明弹点光源预建——旧实现首次按 Y 才 add PointLight，点光源数量变化
+// 导致所有受光材质当场重编（战斗中卡顿）。这里在文件求值时就建好（强度 0、sprite/伞
+// 不可见）：70-app 顶层已 buildWorld，W.scene 就绪；70-start finish 的 compileAsync
+// 会把它并进加载期预编译。代价：常驻一盏强度 0 的点光源（与 65-weapons rig._xLight 同先例）。
+// 必须放在文件末尾：_flareInit → scorchGlowTex 依赖上方 let _glowTex 已初始化（TDZ）。
+try { _flareInit(); } catch (e) { /* 场景未就绪时退回首发懒建（旧行为） */ }

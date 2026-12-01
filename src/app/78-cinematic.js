@@ -62,6 +62,9 @@ function cineStart() {
   document.body.classList.add('cinema-mode');
   const p = document.getElementById('panel');
   if (p && !p.classList.contains('hide')) p.classList.add('hide');
+  // 审核#15：收起面板后同步 ☰ 按钮（.on / aria-expanded），否则读屏与视觉仍显示面板开着
+  const bp = document.getElementById('btn-panel');
+  if (bp) { bp.classList.remove('on'); bp.setAttribute('aria-expanded', 'false'); }
   if (!cinema.bars) {
     const top = document.createElement('div'); top.id = 'cinema-bar-t';
     const bot = document.createElement('div'); bot.id = 'cinema-bar-b';
@@ -129,10 +132,13 @@ function cineTick(now) {
 // stopImmediatePropagation），否则同一事件继续进入全局输入逻辑——空格
 // 同时启停旋翼、C 同时切换 FPV、T 同时起降、pointerdown 被 Orbit 接收
 // 取消返回镜头。仅在过场激活时拦截，非过场状态零干预。
+// 审核#7：键盘自动重复（按住方向键/W 时过场开始）与单独按下的修饰键（Shift/Alt，
+// 含 Alt+Tab）不算「跳过」——照样吞掉防穿透，但不结束过场（同 73-keycard 的修饰键过滤）
 addEventListener('keydown', e => {
   if (!cinema.on) return;
   e.preventDefault();
   e.stopImmediatePropagation();
+  if (e.repeat || e.key === 'Shift' || e.key === 'Control' || e.key === 'Alt' || e.key === 'Meta') return;
   cineEnd(true);
 }, true);
 addEventListener('pointerdown', e => {
@@ -148,6 +154,9 @@ addEventListener('pointerdown', e => {
   let pending = false;
   // ?nocine=1：自动化测试通道——跳过开场直接进入可交互状态（真实用户无参数正常播放）
   try { pending = !localStorage.getItem('ah64_seen') && !/[?&]nocine=1/.test(location.search); } catch (e) { return; }
+  // 审核#16：系统开启「减少动态效果」时不自动播 14 秒大幅运镜（与 ?nocine 同路径：
+  // 首访三步引导仍由 72-uibind 写 S._guide=1）
+  try { if (pending && matchMedia('(prefers-reduced-motion: reduce)').matches) pending = false; } catch (e) { /* matchMedia 不可用照常播放 */ }
   if (!pending) return;
   const iv = setInterval(() => {
     const ld = document.getElementById('loading');

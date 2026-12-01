@@ -18,12 +18,16 @@ const PROGRESS_KEY = 'ah64_progress';
 const PROGRESS_SCHEMA = 2;
 const PROGRESS_V1_MAP = ['2-1', '2-2', '2-3', '2-1', '2-2', '3-1'];
 const _PG_RANK = { S: 0, A: 1, B: 2, C: 3 };
+// 审核#18（2026-11-30）：评级合法性一律用 hasOwnProperty 判定——`x in _PG_RANK` 会把
+// constructor/toString 等原型链键当合法评级，损坏存档后 bestGrade 被永久卡住。
 
 class ProgressModule {
   constructor(opts = {}) {
     this.L = opts.levels || HOST.levels;
+    // 审核#1（2026-11-30）：读 localStorage 属性本身可能抛 SecurityError（禁 Cookie /
+    // sandbox iframe）——try 内取值，失败按 undefined 内存降级（同 90-campaign）。
     this.storage = opts.storage !== undefined ? opts.storage
-      : (typeof globalThis !== 'undefined' ? globalThis.localStorage : undefined);
+      : (() => { try { return typeof globalThis !== 'undefined' ? globalThis.localStorage : undefined; } catch (e) { return undefined; } })();
     this.last = null;                  // 最近一次 record() 结果（结算面板读）
     this._load();
   }
@@ -40,7 +44,7 @@ class ProgressModule {
         const st = parseInt(r.stars, 10);
         out.levels[id] = {
           stars: Number.isFinite(st) ? Math.max(0, Math.min(3, st)) : 0,
-          bestGrade: (r.bestGrade in _PG_RANK) ? r.bestGrade : '',
+          bestGrade: (Object.prototype.hasOwnProperty.call(_PG_RANK, r.bestGrade)) ? r.bestGrade : '',
           bestScore: Math.max(0, parseInt(r.bestScore, 10) || 0),
           clears: Math.max(0, parseInt(r.clears, 10) || 0),
           diff: typeof r.diff === 'string' ? r.diff : '',
@@ -60,7 +64,7 @@ class ProgressModule {
       const id = PROGRESS_V1_MAP[i];
       const L = id && this.L.byId(id);
       if (!L || !old || typeof old !== 'object') return;
-      const g = (old.bestGrade in _PG_RANK) ? old.bestGrade : '';
+      const g = (Object.prototype.hasOwnProperty.call(_PG_RANK, old.bestGrade)) ? old.bestGrade : '';
       const cur = out.levels[id] || { stars: 0, bestGrade: '', bestScore: 0, clears: 0, diff: '' };
       if (g && (!cur.bestGrade || _PG_RANK[g] < _PG_RANK[cur.bestGrade])) cur.bestGrade = g;
       cur.bestScore = Math.max(cur.bestScore, parseInt(old.bestScore, 10) || 0);
@@ -76,13 +80,19 @@ class ProgressModule {
     }
     return out;
   }
+  // 审核#19（2026-11-30）：v2 档「非空但无法采用」（JSON 损坏 / 非对象 / schema_version≠2，
+  // 含未来版本）时：先把原串备份到 ah64_progress_bak（固定一份），再回退去尝试 v1 迁移
+  // （ah64_campaign 仍在则进度不丢），都不行才全新档。原先直接全新档，下一次写盘即覆盖原内容。
   _load() {
     const s = this._get(PROGRESS_KEY);
     if (s) {
       let raw = null;
       try { raw = JSON.parse(s); } catch (e) { raw = null; }
-      this._mem = this._sanitize(raw);
-      return;
+      const usable = !!(raw && typeof raw === 'object' && !Array.isArray(raw) && raw.schema_version === PROGRESS_SCHEMA);
+      if (usable) { this._mem = this._sanitize(raw); return; }
+      try { if (this.storage && this.storage.setItem) this.storage.setItem(PROGRESS_KEY + '_bak', String(s)); }
+      catch (e) { /* 备份失败不影响降级 */ }
+      // 落到下方 v1 迁移 / 全新档分支
     }
     // 无 v2 档：尝试从 v1 迁移（一次性，写回 v2）
     let v1 = null;
@@ -120,7 +130,7 @@ class ProgressModule {
     const wasLocked = nxt ? !this.isUnlocked(nxt.id) : false;
     const prevStars = r.stars;
     r.stars = Math.max(r.stars, stars);
-    if (grade in _PG_RANK && (!r.bestGrade || _PG_RANK[grade] < _PG_RANK[r.bestGrade])) r.bestGrade = grade;
+    if (Object.prototype.hasOwnProperty.call(_PG_RANK, grade) && (!r.bestGrade || _PG_RANK[grade] < _PG_RANK[r.bestGrade])) r.bestGrade = grade;
     r.bestScore = Math.max(r.bestScore, Math.round(score || 0));
     r.clears += 1;
     if (diff) r.diff = diff;

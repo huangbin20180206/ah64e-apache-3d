@@ -46,7 +46,7 @@ function levelCoachTip() {
     const chaff = (v === 'sead_strike' || v === 'finale' || v === 'canyon_run') ? (_coachTouch ? ' ·「干扰弹」躲导弹' : ' · J 干扰弹') : '';
     return _coachTouch
       ? '按住「机炮」「火箭」开火 ·「地狱火」打坦克' + chaff
-      : ((fp && fp.active) ? '左键/G 机炮 · 右键/X 火箭' : 'G 机炮 · X 火箭') + ' · F 地狱火' + chaff + ' · C 第一人称 · ' + K.fly + ' 降落';
+      : ((fp && fp.active) ? '左键/G 机炮 · 右键 火箭' : 'G 机炮 · X 火箭') + ' · F 地狱火' + chaff + ' · C 第一人称 · ' + K.fly + ' 降落';
   }
   // 共用起步两步：启动旋翼 → 起飞
   if (FLY.state === 'ground' && !S.running) return '第 1 步：按 ' + K.start + ' 启动旋翼';

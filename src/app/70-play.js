@@ -151,7 +151,10 @@ function bindPlayUI() {
   if (nx) nx.onclick = () => { const r = progress && progress.last; if (r && r.next) startLevel(r.next); };
   addEventListener('keydown', e => {
     // N：结算后直接进入下一关（仅当下一关已解锁且结算卡显示了按钮）
-    if (!playState.mapOpen && (e.key === 'n' || e.key === 'N') && playState.next && !e.ctrlKey && !e.metaKey) {
+    // 审核 70#1：仅「游戏模式 + 本局已完成结算」才把 N 当“下一关”；否则 N 交还给
+    // 72-uibind 的卡壳重新上膛（重试后/展示模式下 playState.next 残留不得劫持 N）
+    if (!playState.mapOpen && (e.key === 'n' || e.key === 'N') && playState.next && !e.ctrlKey && !e.metaKey
+      && HOST.appMode && HOST.appMode.mode === 'play' && S._mission && S._mission.phase === 'done') {
       const t = e.target;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
       e.preventDefault(); e.stopImmediatePropagation();

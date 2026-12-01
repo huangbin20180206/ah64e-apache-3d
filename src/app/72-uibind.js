@@ -170,20 +170,24 @@ function bindUI() {
   ck('chk-hellfire', wp); ck('chk-rocket', wp); ck('chk-gun', wp); ck('chk-radar', wp);
 
   // 武备：机炮按住连发 / 火箭按住连发 / 地狱火单发 / 装填
+  // 审核#1：只由面板按钮自己的指针松开自己（指针捕获 + 本按钮的 up/cancel/lostcapture），
+  // 不再挂 window 级 pointerup——否则手机多指时另一根手指抬起（松摇杆、点 77 浮动键）
+  // 会误停 77-mobilefire 正按住的机炮/火箭。失焦/切后台/指针锁定的兜底见下方 releaseTriggers。
+  const holdBtn = (btn, prop) => {
+    let held = false;
+    btn.addEventListener('pointerdown', e => {
+      e.preventDefault(); if (!rig) return; held = true;
+      try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+      rig[prop] = true; btn.classList.add('on');
+    });
+    const rel = () => { if (!held) return; held = false; if (rig) rig[prop] = false; btn.classList.remove('on'); };
+    // pointercancel：P5-D(C3) 移动端触点被系统取消（来电/滑屏/手势接管）时释放扳机
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) btn.addEventListener(ev, rel);
+  };
   const gunBtn = UI('btn-gun');
-  const gunPress = e => { e.preventDefault(); if (rig) { rig.gunOn = true; gunBtn.classList.add('on'); } };
-  const gunRelease = () => { if (rig) rig.gunOn = false; gunBtn.classList.remove('on'); };
-  gunBtn.addEventListener('pointerdown', gunPress);
-  addEventListener('pointerup', gunRelease);
-  gunBtn.addEventListener('pointerleave', gunRelease);
-  gunBtn.addEventListener('pointercancel', gunRelease);   // P5-D(C3)：移动端触点被系统取消（来电/滑屏/手势接管）时释放扳机
+  holdBtn(gunBtn, 'gunOn');
   const rkBtn = UI('btn-rk');
-  const rkPress = e => { e.preventDefault(); if (rig) { rig.rocketOn = true; rkBtn.classList.add('on'); } };
-  const rkRelease = () => { if (rig) rig.rocketOn = false; rkBtn.classList.remove('on'); };
-  rkBtn.addEventListener('pointerdown', rkPress);
-  addEventListener('pointerup', rkRelease);
-  rkBtn.addEventListener('pointerleave', rkRelease);
-  rkBtn.addEventListener('pointercancel', rkRelease);   // P5-D(C3)：同上
+  holdBtn(rkBtn, 'rocketOn');
   UI('btn-hf').onclick = () => {
     if (rig && !rig.launchHf()) toast('地狱火已打完或未挂载，按 V 装填');
   };
@@ -356,7 +360,7 @@ function bindUI() {
     UI('btn-help').setAttribute('aria-expanded', 'false');
   };
 
-  // P18：成就面板（★ 按钮 / A 键）——各难度最高分 + 8 项成就。内容经
+  // P18：成就面板（★ 按钮 / M 键）——各难度最高分 + 8 项成就。内容经
   // arcade.state() 只读遥测渲染（83 模块 achList/diffKeys/diffName/hi 读取口），
   // 打开时重渲染；单局语义：未持久化成就仅本会话局内解锁记录，all_variants
   // 读跨局累计（st.allVariants）。与 #hint 同款抽屉（样式与焦点恢复同 P11 模式）
@@ -385,12 +389,16 @@ function bindUI() {
     arcadeEl.classList.toggle('show');
     const on = arcadeEl.classList.contains('show');
     if (on) { renderArcade(); setTimeout(() => UI('arcade-close').focus(), 0); }
+    // 审核#17：关闭时焦点若还在面板里（打开时被移进去了），交还给 ★ 按钮
+    else if (arcadeEl.contains(document.activeElement)) UI('btn-arcade').focus();
     UI('btn-arcade').classList.toggle('on', on);
     UI('btn-arcade').setAttribute('aria-expanded', on ? 'true' : 'false');
   };
   UI('btn-arcade').onclick = toggleArcade;
   UI('arcade-close').onclick = () => {
+    const inside = arcadeEl.contains(document.activeElement);
     arcadeEl.classList.remove('show');
+    if (inside) UI('btn-arcade').focus();   // 审核#17：焦点交还 ★ 按钮
     UI('btn-arcade').classList.remove('on');
     UI('btn-arcade').setAttribute('aria-expanded', 'false');
   };
@@ -422,7 +430,14 @@ function bindUI() {
     if (e.repeat && !(e.key.toLowerCase() === 'g' || e.key.toLowerCase() === 'x')) return;
     const k = e.key;
     // Phase 11 T1：Esc 跳过整个训练路径（S._train = 0）；导览的 Esc 交还在 74-tour
-    if (k === 'Escape') { if (S._train) S._train = 0; return; }
+    // 审核#17：Esc 先关打开着的对话框（成就 → 说明），并把焦点交还对应顶栏按钮；
+    // 都没开时才走训练跳过
+    if (k === 'Escape') {
+      if (arcadeEl && arcadeEl.classList.contains('show')) { UI('arcade-close').click(); UI('btn-arcade').focus(); return; }
+      if (hint.classList.contains('show')) { UI('hint-close').click(); UI('btn-help').focus(); return; }
+      if (S._train) S._train = 0;
+      return;
+    }
     if (k === ' ') { e.preventDefault(); setRun(!S.running); return; }
     const vi = VKEYS.indexOf(k);
     // P2-B2：键盘切机位时面板可能收起，用户只见画面在动——一次性 toast
@@ -439,7 +454,9 @@ function bindUI() {
     else if (key === 'e') setScheme(S.scheme === 'army' ? 'lowvis' : 'army');
     else if (key === 'p') shotPending = true;
     else if (key === 'h') toggleHint();
-    else if (key === 'a' && !fpOn) toggleArcade();   // P18：成就面板（FP 中 A=左转向，让位）
+    // 审核#2：成就面板改 M 键——A 在环绕视角悬停与 FP 中都是左转向（70-loop 读 keys['a']），
+    // 原先 A 每按一次都开关面板并抢走焦点；M 全仓未占用
+    else if (key === 'm') toggleArcade();
     else if (key === 'f') { if (rig && !rig.launchHf()) toast('地狱火已打完或未挂载，按 V 装填'); }
     else if (key === 'k') actHoist();                    // 与 77-mobilefire 触屏键同一份逻辑
     else if (key === 'v') { if (rig) { rig.reload(UI('chk-hellfire').checked); toast('弹药已装填'); } }
@@ -468,7 +485,7 @@ function bindUI() {
     else if (key === 'o') setFlir(!NIGHT.flir);          // P5-G3 热成像
     else if (key === 'y') launchFlare();                // P5-G3 照明弹
     else if (key === 'g') { if (rig) rig.gunOn = true; }
-    else if (key === 'x') { if (rig) rig.rocketOn = true; }
+    else if (key === 'x' && !fpOn) { if (rig) rig.rocketOn = true; }   // 审核4x6x#7：FPV 下 X 为右侧飞，不再同时开火箭
   });
   addEventListener('keyup', e => {
     const k = e.key.toLowerCase();

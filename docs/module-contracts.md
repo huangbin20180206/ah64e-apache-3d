@@ -519,7 +519,8 @@
     "mergeTargetStatics"
    ],
    "05-config.js": [
-    "G_U"
+    "G_U",
+    "WATER_Y"
    ]
   }
  },
@@ -615,7 +616,8 @@
   ],
   "depends": {
    "00-utils.js": [
-    "PI"
+    "PI",
+    "smoothstep"
    ],
    "01-host.js": [
     "HOST"
@@ -658,7 +660,8 @@
     "lerp"
    ],
    "05-config.js": [
-    "GROUND_Y"
+    "GROUND_Y",
+    "WATER_Y"
    ],
    "20-scene.js": [
     "ENV_PRESETS"
@@ -1022,7 +1025,8 @@
    ],
    "01-host.js": [
     "HOST",
-    "UI"
+    "UI",
+    "toast"
    ],
    "45-flight.js": [
     "FLY"
@@ -2252,7 +2256,7 @@
 ## 26-airtargets.js
 
 - **提供**: AirTargets, makeStripeTex
-- **依赖**: 16-targets.js（addBox）；00-utils.js（DEG, PI, TAU, canvas2d, disposeObject3D, rnd, tex）；15-terrain.js（duneH）
+- **依赖**: 16-targets.js（addBox）；00-utils.js（DEG, PI, TAU, canvas2d, disposeObject3D, rnd, tex）；15-terrain.js（duneH）；05-config.js（WATER_Y）
 - **调用时机**: 空中打击目标（无人机/热气球/靶机）：70-app finish 创建，loop 每帧 update；P6 新增 reset()（任务重试/靶场重置时复活全部空中目标+清残骸）。
 
 ## 28-washfx.js
@@ -2264,7 +2268,7 @@
 ## 30-world.js
 
 - **提供**: buildWorld
-- **依赖**: 16-targets.js（addBox）；15-terrain.js（DUNE_BASE, TERRAINS, desertEnvDim, duneFarH, duneH, terrainFog）；20-scene.js（ENV_PRESETS, skyMaterial）；05-config.js（GROUND_Y, WATER_Y）；01-host.js（HOST）；10-tex.js（makeContactShadow, makeFarGround, makeHelipad）；00-utils.js（PI）
+- **依赖**: 16-targets.js（addBox）；15-terrain.js（DUNE_BASE, TERRAINS, desertEnvDim, duneFarH, duneH, terrainFog）；20-scene.js（ENV_PRESETS, skyMaterial）；05-config.js（GROUND_Y, WATER_Y）；01-host.js（HOST）；10-tex.js（makeContactShadow, makeFarGround, makeHelipad）；00-utils.js（PI, smoothstep）
 - **调用时机**: 场景搭建（P1-D 后仅保留 buildWorld 构建期）：70-app 顶部一次性调用，构建天空/灯光/停机坪/远景/平台。setTerrain 内 fog 经 terrainFog 与环境预设协调、duneFar 色基=沙漠 farTint×环境明度×0.78（P5-B(B)）。
 
 ## 32-envpreset.js

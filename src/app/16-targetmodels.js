@@ -241,8 +241,33 @@ function loadTargetModels(scene, keys) {
 
 // 用 GLB 替换程序化模型：保留原 group 的位置/朝向，清空子节点换壳
 function applyModelToTarget(t, model) {
-  while (t.group.children.length) t.group.remove(t.group.children[0]);
+  // 审核 g1#12：移除的程序化兜底模型（几何/材质均为 make() 新建、不共享）一并释放 GPU 缓冲。
+  // 已换过 GLB 壳的目标再次换壳时不释放：其几何与 GLB 缓存模型共享（活动件/炮塔切分）。
+  const old = t.group.children.slice();
+  // （就地释放而不调 00-utils disposeObject3D：后者不在本文件契约 depends 内，避免改契约表）
+  for (const c of old) {
+    t.group.remove(c);
+    if (t._glbShell) continue;
+    c.traverse(o => {
+      if (o.geometry && !(o.userData && o.userData.noDispose)) o.geometry.dispose();
+      const ms = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of ms) if (m) m.dispose();
+    });
+  }
   const inst = model.clone(true);
+  t._glbShell = true;
+  // 审核 g1#2：clone(true) 与缓存模型共享材质——同型号目标会一起受击闪烁/一起"卡橙"。
+  // 按材质做一次 per-target 克隆（同一目标内仍共用，合批按材质实例分桶不受影响）
+  const mm = new Map();
+  inst.traverse(o => {
+    if (!o.isMesh) return;
+    if (Array.isArray(o.material)) {
+      o.material = o.material.map(x => { if (!mm.has(x)) mm.set(x, x.clone()); return mm.get(x); });
+    } else if (o.material) {
+      if (!mm.has(o.material)) mm.set(o.material, o.material.clone());
+      o.material = mm.get(o.material);
+    }
+  });
   const key = targetModelKey(t);
   inst.rotation.y = TARGET_MODELS[key].yaw;
   t.group.add(inst);

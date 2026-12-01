@@ -21,8 +21,15 @@ class Betty {
     }
   }
 
+  // 审核 #11：面板静音（18-audio enabled=false）同样让 Betty 闭嘴——speechSynthesis 独立于 WebAudio，
+  // 不受 master 增益控制。音频实例经 HOST.audio 槽取用（由 70-start 注册；未注册时不拦截，行为同旧版）
+  _muted() {
+    return !!(HOST.audio && HOST.audio.enabled === false);
+  }
+
   speak(word) {
     if (!this.ok) return;
+    if (this._muted()) return;
     const u = new SpeechSynthesisUtterance(word);
     u.lang = 'en-US'; u.rate = 1.15; u.pitch = 1.12; u.volume = 0.9;
     if (this.voice) u.voice = this.voice;
@@ -39,6 +46,8 @@ class Betty {
 
   update(dt) {
     if (!this.ok) return;
+    // 审核 #11：静音切换时正在播报/排队的语音立即停掉（每帧一次布尔判断，开销可忽略）
+    if (this._muted() && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel();
     // ALTITUDE：低空（<4u）下降中（下降率 >1.0u/s）——坠地风险警告。
     // 注意游戏下降速率刻意温和（'down' 态 1.6u/s 上限），阈值不能照抄
     // 真实机的 2.5m/s，否则正常降落永远触发不了（实测教训）。
@@ -49,8 +58,11 @@ class Betty {
     }
     this._prevAlt = alt;
     // AMMO：总弹药 < 初始 20%（gun 1200 + hf 8 ≈ 1208 → 阈值 ~242）
-    if (HOST.rig && HOST.rig.gunAmmo !== undefined) {
-      const total = (HOST.rig.gunAmmo || 0) + (HOST.rig.hfAmmo || 0);
+    // 审核 #11：只在对局运行中告警（与 ALTITUDE 一致）——暂停/展示/结算界面不再每 14 秒重复播报
+    // 审核 #19：地狱火按可发射数计（未挂载时不把 8 枚算进总量）
+    if (HOST.S && HOST.S.running && HOST.rig && HOST.rig.gunAmmo !== undefined) {
+      const R = HOST.rig;
+      const total = (R.gunAmmo || 0) + ((R.hfReady ? R.hfReady() : R.hfAmmo) || 0);
       if (total < 1208 * 0.2) this.warn('AMMO', 14);
     }
   }

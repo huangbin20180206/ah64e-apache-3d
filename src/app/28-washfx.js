@@ -134,7 +134,8 @@ class WashFX {
 
     this.parts.update(time, s, alt, hx, hz, wx, wz);
     this.decal.update(time, s, alt, hx, hz, wx, wz);
-    if (this.grass.mesh.visible) this.grass.update(time, s, alt, hx, hz, wx, wz);
+    // 草地介质由下方回弹分支统一调用（带弹簧量）；这里只处理草可见但非草地介质的情况，避免每帧重复写 uniform
+    if (this.grass.mesh.visible && this.medium !== 'grass') this.grass.update(time, s, alt, hx, hz, wx, wz);
 
     // 草叶回弹：下洗骤降时把差值灌入阻尼弹簧（草叶晃两下归位）
     if (this.medium === 'grass') {

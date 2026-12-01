@@ -70,6 +70,37 @@ function _airWaveCleared() {
   if (!enemyAir || !enemyAir.units || !enemyAir.units.length) return false;
   return enemyAir.units.every(u => u.phase === 'down');
 }
+// 83x92 审核第 10 条（不改“退场不补波”规则，只补交互）：
+// ① 敌机进入 withdraw（弹尽/重伤撤离）时提示一次——出界前还能追；
+// ② 本波已有敌机出界退场（on=false 且 phase 仍为 'withdraw'）后，续波永远不会再刷，
+//    此时「已击落 + 本波仍在场」就是本局能达到的上限；上限 < AIRSUP_KILLS 即提前判负，
+//    不让玩家空等到超时。只读 enemyAir.units[].on/phase（87 既有字段，经注入引用读）。
+function _airSupReachable(m) {
+  const killed = (m && m._airKills) || 0;
+  if (!enemyAir || !enemyAir.units || !enemyAir.units.length) return { escaped: false, max: Infinity, killed };
+  let live = 0, escaped = false;
+  for (const u of enemyAir.units) {
+    if (u.on && u.phase !== 'down') live++;
+    else if (!u.on && u.phase === 'withdraw') escaped = true;
+  }
+  return { escaped, max: escaped ? killed + live : Infinity, killed };
+}
+function _tickAirEgress(m) {
+  if (!m || m.phase !== 'active' || !enemyAir || !enemyAir.units) return;
+  const seen = m._wdSeen || (m._wdSeen = {});
+  for (const u of enemyAir.units) {
+    if (u.on && u.phase === 'withdraw' && !seen[u.i]) {
+      seen[u.i] = true;
+      toast('敌机正在脱离战区——出界前击落它，逃掉就凑不满 ' + AIRSUP_KILLS + ' 架');
+      if (betty) betty.speak('BANDIT EGRESSING');
+    }
+  }
+  const r = _airSupReachable(m);
+  if (r.escaped && r.max < AIRSUP_KILLS) {
+    toast('敌机已脱离战区——剩余敌机不足 ' + AIRSUP_KILLS + ' 架，制空任务失败');
+    failMission('escaped');
+  }
+}
 // 制空作战续波锚点 = 与首波同一锚点（startMission 时快照靶场 baseCenter，
 // 靶场重建也不漂移）。缺失时回退 baseCenter，再回退默认基地坐标。
 function _airSupAnchor() {
@@ -239,7 +270,9 @@ function renderVariantChips() {
 // 选中变体：标记 S._mission.variant + 应用弹药 + 重绘 chips/简报（唯一入口）
 function setMissionVariant(k) {
   const m = S._mission;
-  if (!m || !MISSION_VARIANTS[k]) return;
+  // 审核 70#4：只在简报阶段可改变体——键盘焦点留在 chip 上时，任务中/结算后按空格或
+  // 回车会走到这里（pointer-events 挡不住键盘），旧实现会补满弹药并用简报覆盖战报
+  if (!m || !MISSION_VARIANTS[k] || m.phase !== 'briefing' || m.frozen) return;
   m.variant = k;
   applyVariantAmmo();
   renderVariantChips();
@@ -383,22 +416,22 @@ function updateMissionPanel() {
   if (S._mission.variant === 'air_superiority') {
     const ak = S._mission._airKills || 0;
     const wave = Math.min(AIRSUP_WAVES, Math.floor(ak / 2) + 1);   // 纯派生：每波 2 架
-    UI('mission-body').innerHTML =
+    _setPanelHtml(
       '<div class="mrow"><span>已击落敌机</span><b>' + ak + ' / ' + AIRSUP_KILLS + '</b></div>' +
       '<div class="mrow"><span>当前波次</span><b>第 ' + wave + ' / ' + AIRSUP_WAVES + ' 波</b></div>' +
       '<div class="mrow"><span>用时</span><b>' + fmtMissionTime(el) + '</b></div>' +
-      '<div class="mrow"><span>剩余时间</span><b>' + fmtMissionTime(Math.max(0, missionTimeout() - el)) + '</b></div>' + _levelProgressHtml();
+      '<div class="mrow"><span>剩余时间</span><b>' + fmtMissionTime(Math.max(0, missionTimeout() - el)) + '</b></div>' + _levelProgressHtml());
     return;
   }
   if (S._mission.variant === 'train_flight' || S._mission.variant === 'train_rescue') {
-    UI('mission-body').innerHTML =
+    _setPanelHtml(
       '<div class="mrow"><span>用时</span><b>' + fmtMissionTime(el) + '</b></div>' +
       '<div class="mrow"><span>剩余时间</span><b>' + fmtMissionTime(Math.max(0, missionTimeout() - el)) + '</b></div>' +
       (course && course.active && course.stage === 3 ? '<div class="mrow"><span>悬停计时</span><b>' + course.hoverT.toFixed(1) + ' / 10 s</b></div>' : '') +
-      _levelProgressHtml();
+      _levelProgressHtml());
     return;
   }
-  UI('mission-body').innerHTML =
+  let html =
     '<div class="mrow"><span>剩余目标</span><b>' + remain + '</b></div>' +
     '<div class="mrow"><span>已摧毁</span><b>' + (targets.totalCount - remain) + '</b></div>' +
     '<div class="mrow"><span>用时</span><b>' + fmtMissionTime(el) + '</b></div>' +
@@ -406,12 +439,23 @@ function updateMissionPanel() {
   // Phase 11 C2：限时救援——全歼但救援未送抵时面板给出下一步指引（判定在 loop，
   // 未送抵不结算，等救援完成或变体时限耗尽失败）
   if (S._mission.variant === 'timed_rescue' && remain === 0 && (!rescue || rescue.state !== 'delivered')) {
-    UI('mission-body').innerHTML += '<div class="mhint">目标已全歼——还需完成救援：飞近幸存者放绞车并送抵停机坪</div>';
+    html += '<div class="mhint">目标已全歼——还需完成救援：飞近幸存者放绞车并送抵停机坪</div>';
   }
   // Phase 24：SEAD 变体——全歼但雷达/防空车未清时面板给出下一步指引（判定在 loop）
   if (S._mission.variant === 'sead_strike' && remain === 0 && !_seadObjectiveDone()) {
-    UI('mission-body').innerHTML += '<div class="mhint">地面已清剿——还需摧毁敌雷达站与防空发射车完成 SEAD 压制</div>';
+    html += '<div class="mhint">地面已清剿——还需摧毁敌雷达站与防空发射车完成 SEAD 压制</div>';
   }
+  _setPanelHtml(html);
+}
+// 审核 70#12：进度面板只在内容变化时整体替换（缓存挂在本局 mission 上，新局自然失效；
+// 旧实现每 0.5s 无条件重建，且 `innerHTML +=` 会把整块序列化再解析一遍）
+function _setPanelHtml(html) {
+  const m = S._mission, body = UI('mission-body');
+  if (!body) return;
+  // 首子节点仍是上次写入的那个 → 期间没有别处（简报/结算/72-uibind）改写过面板
+  if (m && m._panelHtml === html && m._panelNode && body.firstChild === m._panelNode) return;
+  body.innerHTML = html;
+  if (m) { m._panelHtml = html; m._panelNode = body.firstChild; }
 }
 // opt1（2026-10-20）：各变体"附加完成条件"唯一来源——结算复核（completeMission）
 // 与主循环判定（_tickMission）共用，新增变体只改这里。地面全歼由调用方另判。
@@ -435,7 +479,8 @@ function completeMission() {
   const el = S.time - m.t0;
   const shots = (m.gun0 - rig.gunAmmo) + (m.rk0 - rig.rocketAmmo) + (m.hf0 - rig.hfAmmo);
   // P3：非战斗训练关（首飞/救援）没开火 → 命中率按 100% 计，评级只看用时
-  const acc = shots > 0 ? Math.round(m.hits / shots * 100) : ((MISSION_VARIANTS[m.variant] || {}).noCombat ? 100 : 0);
+  // 83x92#9 兜底：命中率钳到 ≤100%（补给口径已在 70-combat 修正，这里防其它补弹路径再失真）
+  const acc = shots > 0 ? Math.min(100, Math.round(m.hits / shots * 100)) : ((MISSION_VARIANTS[m.variant] || {}).noCombat ? 100 : 0);
   const dmgLv = targets ? targets._heliDmg : 0;
   // Phase 20-C：七输入评级（90-campaign grade）——基础档=旧 missionRating
   // 曲线，只降不升调整（damage 既有语义/燃油<25%/弹药耗尽/rookie 封顶 A）
@@ -686,6 +731,7 @@ function failMission(reason) {
     : reason === 'damage' ? '机体损伤过重（Lv.3）——被迫返航，任务失败'
     : reason === 'fuel' ? '燃油耗尽——迫降失败（下次规划返场补给）'
     : reason === 'ammo' ? '弹药耗尽且目标未清——返场补给窗口是唯一补弹途径'
+    : reason === 'escaped' ? '敌机脱离战区——剩余敌机不足以凑满 ' + AIRSUP_KILLS + ' 架击落（逃机不再返场）'
     : reason;
   UI('mission-body').innerHTML =
     '<div class="mrow"><span>挑战</span><b>' + missionVariant().name + '</b></div>' +
@@ -811,6 +857,10 @@ function startMission(variant, levelIdx, levelId) {
   FLY.pitch = 0; FLY.roll = 0; FLY.fp = false;
   const rb = UI('btn-mission-retry'); if (rb) rb.style.display = 'none';  // 新一轮开始隐藏重试
   showMissionBriefing();
+  // 审核 70#1：重试（B/重试按钮）也走这里——phase 已是 briefing，经 HOST.onLevelResult
+  //（70-play 注册的 syncPlayActions）把 playState.next 清空并隐藏 #btn-next-level；
+  // startLevel 之后再调一次是幂等的。走 HOST 槽避免新增跨文件契约依赖。
+  if (HOST.onLevelResult) HOST.onLevelResult();
 }
 // Phase 20-D：战役关卡入口——按解锁链选关（canPlay 门控），快照难度并进入
 // 对应变体；levelIdx 记进 S._mission 供结算记档。
@@ -830,6 +880,9 @@ function beginMission() {
   radioSay('start');   // E2 无线电开场
   if (m.t0 == null) m.t0 = S.time;
   if (m.gun0 == null) { m.gun0 = rig ? rig.gunAmmo : 0; m.rk0 = rig ? rig.rocketAmmo : 0; m.hf0 = rig ? rig.hfAmmo : 0; }
+  // 审核 70#4：开打后把键盘焦点从任务面板（变体/难度 chip）还给游戏，空格=旋翼不再被 chip 吞掉
+  const ae = document.activeElement;
+  if (ae && ae.closest && ae.closest('#mission') && ae.blur) ae.blur();
   // 任务进行中靶场必须启用（直接设状态源；不依赖 72-uibind 闭包内的 syncTargetsVis）
   if (targets) { targets.enabled = true; for (const t of targets.targets) t.group.visible = t.alive; }
   // 2026-10-19：游戏模式开打时切到作战视角（70-camera setView 内按模式取景）；FPV/过场持有镜头时不动
@@ -906,15 +959,16 @@ function _tickMission(dt) {
     if (S._mission._t >= 0.5) {
       S._mission._t = 0;
       updateMissionPanel();
+      S._mission._goalMet = variantGoalMet(S._mission);   // 审核 70#17：供 70-app 终结镜头判定
       // C005 制空作战：胜利与地面目标无关——**独立并列判定**（严禁并入下方
       // aliveCount===0 块，否则玩家须先清光地面才判空战胜利，违背制空本意）。
       // 同处做续波：当前波被打光（两架皆被击落——**撤离退场不算**，逃机永久
       // 退场不再补波）且未满 AIRSUP_KILLS → 复用既有 2 单元再 spawn 一波
       // （借本 0.5s 节流，不会每帧狂 spawn；且只在未满 6 时续）。
       if (S._mission.variant === 'air_superiority' && S._mission.phase === 'active') {
-        const killed = S._mission._airKills || 0;
         if (variantGoalMet(S._mission)) { completeMission(); }
-        else if (_airWaveCleared()) { if (enemyAir) enemyAir.spawn(_airSupAnchor()); }
+        else if (_airWaveCleared()) { S._mission._wdSeen = null; if (enemyAir) enemyAir.spawn(_airSupAnchor()); }
+        else _tickAirEgress(S._mission);   // 83x92#10：撤离提示 + 打不满提前判负（不改“退场不补波”）
       }
       // P3：首飞/救援训练——完成条件与地面目标无关（全部下场 aliveCount 恒 0）
       const vv = S._mission.variant;
@@ -938,14 +992,20 @@ function _tickMission(dt) {
           if (!S._mission._seadHint) { S._mission._seadHint = true; toast('地面已清剿——还需摧毁敌雷达站与防空发射车完成 SEAD'); }
         }
       }
-      else if (S._mission.phase === 'active' && (S.time - S._mission.t0) > missionTimeout()) { failMission('timeout'); }
-      // P8：损伤过重失败——损伤 ≥12（Lv.3 顶格）强制返航，归因可解释（有分级、有恢复=重试）
-      else if (S._mission.phase === 'active' && targets._heliDmg >= 12) { failMission('damage'); }
-      // Phase 20-B：弹药耗尽失败——三类弹药全空且目标未全歼（返场补给窗口
-      // 是唯一补给途径；limited_ammo 变体无补给窗，打光即败局可解释）
-      else if (S._mission.phase === 'active' && resources
-        && resources.ammoDry(rig ? rig.gunAmmo : 0, rig ? rig.rocketAmmo : 0, rig ? rig.hfAmmo : 0)
-        && targets.aliveCount > 0) { failMission('ammo'); }
+      // 审核 70#2：失败判定移出上面的互斥链，作为独立块——旧结构里「地面全歼但附加目标
+      // 未达成」（timed_rescue 未送达 / sead_strike 雷达未毁）会跳过超时/损伤/弹药三条判负，
+      // 限时救援不限时、SEAD 无敌。已完成的局 phase 已是 done，本块自然不进。
+      // finale / train_flight / train_rescue 在上面各自分支里已判过，不重复。
+      if (S._mission.phase === 'active' && vv !== 'finale' && vv !== 'train_flight' && vv !== 'train_rescue') {
+        if ((S.time - S._mission.t0) > missionTimeout()) { failMission('timeout'); }
+        // P8：损伤过重失败——损伤 ≥12（Lv.3 顶格）强制返航，归因可解释（有分级、有恢复=重试）
+        else if (targets._heliDmg >= 12) { failMission('damage'); }
+        // Phase 20-B：弹药耗尽失败——三类弹药全空且目标未全歼（返场补给窗口
+        // 是唯一补给途径；limited_ammo 变体无补给窗，打光即败局可解释）
+        else if (resources
+          && resources.ammoDry(rig ? rig.gunAmmo : 0, rig ? rig.rocketAmmo : 0, rig ? rig.hfAmmo : 0)
+          && targets.aliveCount > 0) { failMission('ammo'); }
+      }
     }
   }
   // Phase 11 T1：训练模式分步引导推进（0.5s 节流粒度足够；判定全部复用
@@ -1013,11 +1073,20 @@ function _tickMissionMaps(dt) {
     }
     const ch = UI('canyon-hud');
     if (ch) {
-      ch.classList.toggle('show', cy.active);
-      if (cy.active) {
-        ch.querySelector('b').style.width = Math.round(cy.exposure * 100) + '%';
-        ch.classList.toggle('lock', cy.exposure >= 1);
-        ch.querySelector('em').textContent = cy.radarsAlive > 0 ? '雷达 ' + cy.radarsAlive + '/' + cy.radars.length : '雷达已致盲';
+      // 审核 70#5：每帧热路径——子元素缓存 + 量化脏检查，值变化才写 DOM（项目约定）
+      const on = !!cy.active;
+      if (cy._qShow !== on) { cy._qShow = on; ch.classList.toggle('show', on); }
+      if (on) {
+        if (!cy._hudB) { cy._hudB = ch.querySelector('b'); cy._hudE = ch.querySelector('em'); }
+        const pct = Math.round(cy.exposure * 100);
+        if (cy._qPct !== pct) { cy._qPct = pct; if (cy._hudB) cy._hudB.style.width = pct + '%'; }
+        const lock = cy.exposure >= 1;
+        if (cy._qLock !== lock) { cy._qLock = lock; ch.classList.toggle('lock', lock); }
+        const ra = cy.radarsAlive, rn = cy.radars.length;
+        if (cy._qRa !== ra || cy._qRn !== rn) {
+          cy._qRa = ra; cy._qRn = rn;
+          if (cy._hudE) cy._hudE.textContent = ra > 0 ? '雷达 ' + ra + '/' + rn : '雷达已致盲';
+        }
       }
     }
   }

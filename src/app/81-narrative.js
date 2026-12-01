@@ -423,10 +423,14 @@ class NarrativeFX {
     s.group.traverse(o => {
       if (o.isMesh && o.material && o.material.emissive) {
         const m = o.material;
-        if (!m.userData._bk) m.userData._bk = m.emissive.getHex();
+        // 审核#14：原值只记一次（=== undefined：原色为黑 0x000000 时旧写法 !_bk 会在连射中
+        // 把闪光色当原色记下）；emissiveIntensity 一并记录并恢复；只改 uniform 值不需要
+        // needsUpdate（旧版每次命中都让 three.js 重新校验 program，机炮连射开销明显）
+        if (m.userData._bk === undefined) m.userData._bk = m.emissive.getHex();
+        if (m.userData._bki === undefined) m.userData._bki = m.emissiveIntensity;
         m.emissive.setHex(0x442200);
         m.emissiveIntensity = 1;
-        setTimeout(() => { m.emissive.setHex(m.userData._bk); m.needsUpdate = true; }, 110);
+        setTimeout(() => { m.emissive.setHex(m.userData._bk); m.emissiveIntensity = m.userData._bki; }, 110);
       }
     });
   }

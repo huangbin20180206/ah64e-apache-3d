@@ -11,7 +11,7 @@
 //     patrol  —— 绕任务锚点环形巡逻（僚机相位差+高度差跟随长机）
 //     search  —— 视距/视锥内发现玩家：0.8s 转向确认（脱离视距即回巡逻）
 //     attack  —— 保持 24~32u 攻击站位（僚机侧翼分散），机炮+火箭按节奏
-//                 开火；命中概率随距离衰减、随玩家机动稳定度减半——
+//                 开火（超 VISION_LOSE 不开火）；命中概率随距离衰减、随玩家机动稳定度减半——
 //                 玩家侧的规避手段是机动（与 SAM 的干扰弹互补）。
 //     evade   —— 被玩家持续瞄准（LOCKED_T）或受损超阈：对角侧向蛇形
 //                 （两机反向=编队分散），期间仍以半概率还击。
@@ -54,7 +54,10 @@ const ENEMYCFG = {
   RK_RATE: 4.0,         // 火箭开火间隔 s
   RK_N: 4,              // 火箭弹数
   RK_HIT_P: 0.30,       // 火箭命中概率
-  P_DIST0: 40,          // 命中概率的距离衰减基准（p_dist = 0.5+0.5×min(1,d/P_DIST0)）
+  P_DIST0: 30,          // 命中概率的距离衰减基准（p_dist = 1-0.5×min(1,d/P_DIST0)：贴脸 1.0 → ≥30u 0.5）
+                        //   审核#6（2026-11-30）：原式 0.5+0.5×min(1,d/40) 是反的（越远越准）；
+                        //   基准 40→30：使站位带入口 24u 处 p_dist=0.60，与修正前敌机实际贴到 ≈8u
+                        //   时的旧 p_dist(8u)=0.60 相同——实战命中率持平，只把曲线方向改对
   P_STAB0: 0.5,         // 玩家稳定度因子底（=P_STAB0+(1-P_STAB0)×stability；机动规避收益）
   EVADE_T: 3.5,         // 规避持续时长 s
   EVADE_DMG: 3,         // 受损规避阈值（累计）
@@ -103,7 +106,18 @@ class EnemyAirModule {
     this._res = 1;               // 难度抗打击系数缓存（env 喂入）
     this._env = null;            // 上次 env 引用
     this._rng = opts.rng || _swMulberry32(opts.seed || 20260918);
+    // 审核#10 配合（2026-11-30）：撤离进入计数（单调递增，跨 spawn/reset 不清零——
+    // 消费方按增量播报「BANDIT EGRESSING / 敌机正在脱离」，84 launchN 同款约定）
+    this.withdrawN = 0;
   }
+
+  // ---------- 审核#10 配合：只读派生量（给 70-mission 制空关判负/提示用；均按当前这一波） ----------
+  // escapedN  ：本波已撤离出界、永久退场的机数（!on 且 phase==='withdraw'；spawn 会把 phase 复位）
+  // egressingN：本波正在撤离、尚未出界的机数（on 且 phase==='withdraw'——出界前仍可追击击落）
+  // killableN ：本波仍可被击落的机数（on 且 phase!=='down'，含撤离中）
+  get escapedN()   { let n = 0; for (const u of this.units) if (!u.on && u.phase === 'withdraw') n++; return n; }
+  get egressingN() { let n = 0; for (const u of this.units) if (u.on && u.phase === 'withdraw') n++; return n; }
+  get killableN()  { let n = 0; for (const u of this.units) if (u.on && u.phase !== 'down') n++; return n; }
 
   // ---------- 任务生命周期：spawn（startMission 调）/ reset（清场调） ----------
   // anchor：巡逻锚点（任务锚=敌方基地方位；由接线层传 baseCenter 侧翼）
@@ -209,14 +223,21 @@ class EnemyAirModule {
       const l = Math.max(1e-4, Math.hypot(dx, dy, dz));
       const sgn = dist > C.ATK_FAR ? 1 : dist < C.ATK_NEAR ? -1 : 0;
       const flank = (u.i === 0 ? 1 : -1) * C.ATK_FLANK;
-      const tx = hx + dx / l * sgn * 8 - dz / l * flank;
-      const tz = hz + dz / l * sgn * 8 + dx / l * flank;
+      // 审核#6 补（2026-11-30，同批发现）：原目标点 = 玩家 ± 连线×8u——「近拉远」实际是
+      // 朝玩家另一侧 8u 处逼近，攻击站位恒收敛到 ≈8u（实测 8.0u），与 ATK_NEAR/ATK_FAR
+      // 「24~32u 保持带」设计不符。改为：带外时目标点 = 玩家沿「玩家→敌机」方向退出
+      // 带中值 (24+32)/2=28u，再叠侧翼偏移（√(28²+10²)≈29.7u，落在带内）。
+      // 与距离衰减修正合看：原实战 ≈8u×旧 pDist 0.60；现 ≈28~30u×新 pDist ≈0.63，
+      // 敌机炮实际命中率基本持平（不是凭空降/升火力）。
+      const hold = (C.ATK_NEAR + C.ATK_FAR) * 0.5;
+      const tx = hx - dx / l * hold - dz / l * flank;
+      const tz = hz - dz / l * hold + dx / l * flank;
       const ty = hy + 2 + u.i * 1.5;
       this._faceTo(u, hx, hy, hz);
       if (sgn !== 0) this._advanceToward(u, tx, ty, tz, dt);
       this._fire(u, env, dist, 1);
       // 转移：受损超阈/被持续锁定 → 规避；弹药耗尽或重损 → 撤出
-      if (u.dmg >= C.WITHDRAW_DMG || (u.gunN <= 0 && u.rkN <= 0)) { u.phase = 'withdraw'; u.pt = 0; return; }
+      if (u.dmg >= C.WITHDRAW_DMG || (u.gunN <= 0 && u.rkN <= 0)) { u.phase = 'withdraw'; u.pt = 0; this.withdrawN++; return; }
       if (u.dmg >= C.EVADE_DMG || u.aimT >= C.LOCKED_T) { u.phase = 'evade'; u.pt = 0; }
       return;
     }
@@ -237,6 +258,7 @@ class EnemyAirModule {
       this._fire(u, env, dist, 0.5);          // 规避中仍以半概率还击（威胁性）
       if (u.pt >= C.EVADE_T) {
         u.phase = (u.dmg >= C.WITHDRAW_DMG || (u.gunN <= 0 && u.rkN <= 0)) ? 'withdraw' : 'attack';
+        if (u.phase === 'withdraw') this.withdrawN++;
         u.pt = 0;
       }
       return;
@@ -268,10 +290,17 @@ class EnemyAirModule {
   }
 
   // 开火（rateMul：attack=1 / evade=0.5）：命中概率 = 基础 × 距离衰减 × 玩家稳定度因子
+  // 审核#6（2026-11-30）：
+  //   ① 射程门限：超出接触距离 VISION_LOSE(66u) 不开火、开火钟不走（只追击）——原先无门限，
+  //      敌机被 CLAMP_R 夹在边界时玩家在 100u 外照样挨打；
+  //   ② 距离衰减改正向：pDist = 1-0.5×min(1,d/30)。机炮单发命中率（悬停 stab=1）
+  //      前→后：10u 0.138→0.183；24u 0.176→0.132；≥30u 0.198~0.220→0.110；>66u 0.220→不开火。
+  //      配合站位修正（敌机实战距离 ≈8u→24u）：实战机炮 0.132→0.132、火箭 0.180→0.180 持平。
   _fire(u, env, dist, rateMul) {
     const C = ENEMYCFG;
+    if (dist > C.VISION_LOSE) return;
     const aaRate = env.aaRate || 1;
-    const pDist = 0.5 + 0.5 * Math.min(1, dist / C.P_DIST0);
+    const pDist = 1 - 0.5 * Math.min(1, dist / C.P_DIST0);
     const pStab = C.P_STAB0 + (1 - C.P_STAB0) * Math.max(0, Math.min(1, env.stability == null ? 1 : env.stability));
     const aaDmg = env.aaDmg || 1;
     u.gunT += (env.dt || 0) * rateMul * aaRate;
@@ -298,7 +327,10 @@ class EnemyAirModule {
       x: env.heli.x + (this._rng() - 0.5) * 2,
       y: env.heli.y + (this._rng() - 0.5),
       z: env.heli.z + (this._rng() - 0.5) * 2,
-      dmg: Math.round(dmg),
+      // 审核#5（2026-11-30）：不再 Math.round——难度 aaDmg 是小数系数，与 AA 单发
+      // （16-targets 按小数累加 _heliDmg）同一套语义；只保留 2 位小数去浮点尾巴。
+      // 前后（机炮/火箭单发）：新手 0/1 → 0.35/1.05；标准 1/2 → 0.7/2.1；老兵 1/4 → 1.4/4.2。
+      dmg: Math.round(dmg * 100) / 100,
     };
   }
 
@@ -337,7 +369,9 @@ class EnemyAirModule {
       if (u.on) { live++; if (u.phase === 'attack' || u.phase === 'evade') attacking++; }
     }
     return { active: this.active, live, attacking, units: arr,
-      hitPending: !!this.hitPending, killEvent: !!this.killEvent };
+      hitPending: !!this.hitPending, killEvent: !!this.killEvent,
+      escaped: this.escapedN, egressing: this.egressingN, killable: this.killableN,   // 审核#10 配合
+      withdrawN: this.withdrawN };
   }
 }
 

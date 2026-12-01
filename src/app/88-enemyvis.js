@@ -19,6 +19,10 @@
 
 const _evV = new THREE.Vector3();   // 求解 scratch
 const _evF = new THREE.Vector3();   // 曳光朝向 scratch（与 _evV 分开——同对象两用会互相覆盖）
+// 审核#14（2026-11-30）：_puff 参数预建复用——原先命中曳光每帧、坠毁约 40% 帧各新建一个
+// 对象字面量。65-weapons _puff 只读 opt 不改写（已核对），可安全共享。仅本文件使用。
+const _EV_PUFF_HIT = { color: 0xffd28a, s0: 0.15, s1: 0.5, life: 0.18, base: 0.9, add: true };
+const _EV_PUFF_SMK = { color: 0x2f2f2f, s0: 0.14, s1: 0.6, life: 0.5, base: 0.5 };
 
 // 程序化敌机部件 → 合并几何（2026-10-15 真实化，参照"雌鹿"系列重型武装直升机）
 // 真实尺寸 1u≈2.27m：机身长 17.5m≈7.7u、旋翼直径 17.3m≈7.6u（旧版旋翼 4.6u，比阿帕奇
@@ -198,11 +202,21 @@ class EnemyVis {
     this._live = 0;
     for (const u of E.units) {
       const ud = this.units[u.i];
-      const crashing = this.crashes[u.i].on;
+      const c = this.crashes[u.i];
+      if (u.on && c.on) {
+        // 审核#2（2026-11-30）：坠毁体复用的是该机自己的 live group——坠毁还没
+        // 落地新一波就 spawn 时，坠毁循环会接管新敌机网格（横滚 63°、拖黑烟、
+        // 网格逐帧下沉与命中盒错开、坠毁槽永不结束）。新机上线即强制收尾：
+        // 在坠毁体当前位置补一次触地爆炸，关闭坠毁槽，再走 live 同步。
+        c.on = false;
+        if (this.fx) this.fx.explosion(c.g.position.x, Math.max(0.6, c.g.position.y), c.g.position.z, 2);
+      }
+      const crashing = c.on;
       if (u.on) {
         this._live++;
         ud.g.visible = true;
         ud.g.position.set(u.x, u.y, u.z);
+        ud.g.rotation.z = 0;   // 审核#2：清坠毁横滚残留（live 态从不横滚，原先无人复位）
         ud.g.rotation.y = Math.atan2(u.hx, u.hz);
         ud.g.rotation.x = -Math.asin(Math.max(-1, Math.min(1, u.hy)));
         ud.spin += dt * 26;
@@ -236,8 +250,7 @@ class EnemyVis {
       tr.t += dt;
       tr.m.translateZ(46 * dt);
       if (tr.hit && this.fx) {
-        this.fx._puff(tr.m.position.x, tr.m.position.y, tr.m.position.z,
-          { color: 0xffd28a, s0: 0.15, s1: 0.5, life: 0.18, base: 0.9, add: true });
+        this.fx._puff(tr.m.position.x, tr.m.position.y, tr.m.position.z, _EV_PUFF_HIT);
       }
       if (tr.t >= (tr.hit ? 0.45 : 0.3)) tr.m.visible = false;
     }
@@ -251,8 +264,7 @@ class EnemyVis {
       c.g.rotation.y += dt * 1.6;
       c.g.translateX(dt * 7);
       if (this.fx && rnd() < 0.4) {
-        this.fx._puff(c.g.position.x, c.g.position.y + 0.4, c.g.position.z,
-          { color: 0x2f2f2f, s0: 0.14, s1: 0.6, life: 0.5, base: 0.5 });
+        this.fx._puff(c.g.position.x, c.g.position.y + 0.4, c.g.position.z, _EV_PUFF_SMK);
       }
       if (c.g.position.y <= 0.35) {
         c.on = false;
@@ -265,7 +277,7 @@ class EnemyVis {
   // resetRange 兜底：87.reset 由 72-uibind 调，这里只清视觉（mesh/曳光/动画）
   clearVisual() {
     this._live = 0;
-    for (const ud of this.units) ud.g.visible = false;
+    for (const ud of this.units) { ud.g.visible = false; ud.g.rotation.z = 0; }   // 审核#2：下一局不带坠毁横滚出场
     for (const tr of this.tracers) tr.m.visible = false;
     for (const c of this.crashes) { c.on = false; }
   }

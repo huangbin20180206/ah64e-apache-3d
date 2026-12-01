@@ -52,7 +52,12 @@ class ResourcesModule {
     this._warn2 = false;
     this._out = false;
     this._tick = 0;
-    this._resupplied = false;  // 本局已补给次数（遥测；多周目策略可见）
+    this._resupplied = false;  // 本局是否已补给（布尔遥测；次数见 resupplyN）
+    this._rtbLatch = false;    // 审核#8：补给完成锁存——必须先离开窗口才能再次补给
+    // 审核#9 配合字段（给 70 结算口径用，只读；start() 清零）：
+    this.resupplyN = 0;        // 本局补给完成次数
+    this.fuelRefilled = 0;     // 本局补给加注的燃油总量（%，补给瞬间 FUEL_MAX - 当时油量 之和）
+    this.refilled = { gun: 0, rk: 0, hf: 0 };   // 本局补给装填的弹药量（接线层经 noteRefill 写入）
   }
 
   // ---------- 任务生命周期 ----------
@@ -61,7 +66,23 @@ class ResourcesModule {
     this.rtbT = 0; this.rtbOn = false;
     this._warn1 = this._warn2 = this._out = false;
     this._tick = 0; this._resupplied = false;
+    this._rtbLatch = false;
+    this.resupplyN = 0; this.fuelRefilled = 0;
+    this.refilled.gun = this.refilled.rk = this.refilled.hf = 0;
     this.events.length = 0;
+  }
+
+  // 审核#9 配合（2026-11-30）：接线层在 resupplied 事件里调用——传入 applyVariantAmmo()
+  // 前后的 rig 三值，本模块累计「本局补给装填量」（负差按 0 计）。弹药真值仍在 rig，
+  // 这里只记增量（结算时 gun0+refilled.gun = 本局累计装填，shots/used 口径才对）。
+  // 返回本次三项增量 {gun,rk,hf}（复用同一 scratch 对象，调用方即用即弃）。
+  noteRefill(g0, r0, h0, g1, r1, h1) {
+    const d = this._refillD || (this._refillD = { gun: 0, rk: 0, hf: 0 });
+    d.gun = Math.max(0, (g1 | 0) - (g0 | 0));
+    d.rk = Math.max(0, (r1 | 0) - (r0 | 0));
+    d.hf = Math.max(0, (h1 | 0) - (h0 | 0));
+    this.refilled.gun += d.gun; this.refilled.rk += d.rk; this.refilled.hf += d.hf;
+    return d;
   }
   reset() { this.start(); }
 
@@ -73,7 +94,17 @@ class ResourcesModule {
   //         variant }             // 任务变体（limited_ammo 禁补给窗口）
   update(env) {
     const dt = env.dt || 0, C = this.cfg;
-    if (env.active) {
+    // 返场补给窗口（active 才可用；limited_ammo 禁用——挑战语义+frugal 成就保护）
+    const canRtb = !!(env.active && env.variant !== 'limited_ammo'
+      && env.homeDist < C.RTB_DIST && env.alt < C.RTB_ALT
+      && (env.stability == null ? 1 : env.stability) >= C.RTB_STAB);
+    // 审核#8（2026-11-30）：补给完成后锁存，离开窗口才解锁——原先停坪不走每 3s 就
+    // 补给一次（toast + Betty REARM COMPLETE 无限循环、反复 applyVariantAmmo）。
+    if (!canRtb) this._rtbLatch = false;
+    const refueling = canRtb && !this._rtbLatch;
+    // 审核#7（2026-11-30）：补给作业中不耗油（判定挪到扣油之前）——原先先扣油再判窗口，
+    // 剩 <0.66% 油落坪会在补给完成前触发 fuelOut → failMission('fuel')（人已停在坪上）。
+    if (env.active && !refueling) {
       const s = Math.max(0, Math.min(1, env.strength == null ? 0 : env.strength));
       const rate = C.FUEL_HOVER + (C.FUEL_MAXRATE - C.FUEL_HOVER) * s;
       this.fuel = Math.max(0, this.fuel - rate * dt);
@@ -82,11 +113,7 @@ class ResourcesModule {
       if (!this._warn2 && this.fuel < C.WARN2) { this._warn2 = true; this.events.push({ type: 'warn2', p: Math.round(this.fuel) }); }
       if (!this._out && this.fuel <= 0) { this._out = true; this.events.push({ type: 'fuelOut' }); }
     }
-    // 返场补给窗口（active 才可用；limited_ammo 禁用——挑战语义+frugal 成就保护）
-    const canRtb = !!(env.active && env.variant !== 'limited_ammo'
-      && env.homeDist < C.RTB_DIST && env.alt < C.RTB_ALT
-      && (env.stability == null ? 1 : env.stability) >= C.RTB_STAB);
-    if (canRtb) {
+    if (refueling) {
       this.rtbOn = true;
       this.rtbT += dt;
       this._tick += dt;
@@ -94,6 +121,9 @@ class ResourcesModule {
       if (this.rtbT >= C.RTB_TIME - 1e-9) {   // 浮点累加钳制：60×0.05 名义 3s 实为 2.9999…（86-damage 冷却同款教训）
         this.rtbT = 0; this.rtbOn = false;
         this._resupplied = true;
+        this._rtbLatch = true;                       // 审核#8：本次停坪只补一次
+        this.resupplyN++;                            // 审核#9 配合：补给次数
+        this.fuelRefilled = Math.round((this.fuelRefilled + (C.FUEL_MAX - this.fuel)) * 100) / 100;
         this.fuel = C.FUEL_MAX;                     // 油补给（弹药恢复由接线层走 applyVariantAmmo）
         this._warn1 = this._warn2 = this._out = false;   // 油已满，告警 latch 复位
         this.events.push({ type: 'resupplied' });
@@ -116,6 +146,9 @@ class ResourcesModule {
       warn1: this._warn1, warn2: this._warn2, out: this._out,
       rtbOn: this.rtbOn, rtbP: +Math.min(1, this.rtbT / this.cfg.RTB_TIME).toFixed(2),
       resupplied: this._resupplied,
+      resupplyN: this.resupplyN, fuelRefilled: this.fuelRefilled,           // 审核#9 配合字段
+      refilled: { gun: this.refilled.gun, rk: this.refilled.rk, hf: this.refilled.hf },
+      rtbLatch: this._rtbLatch,
       events: this.events.map(e => e.type),
     };
   }

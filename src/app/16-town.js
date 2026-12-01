@@ -19,7 +19,7 @@
 // 由 70-app 构造注入）。
 // ============================================================
 
-// 城镇中心（基地 BC=05-config BASE_C 再往北 24u；r>48 处 duneFarH 恒为 0——全平地。
+// 城镇中心（基地 BC=05-config BASE_C 再往北 24u；r>49.5 处 duneFarH 恒为 0——全平地。
 // 位于基地 HESCO 北墙（BC+15，正中留门）之外。
 // 2026-10-15 P4f 修正：围墙北缘由 BC+12 扩到 BC+15 后，若城镇仍停在 BC+21，
 // 南排建筑（南缘 BC+13.5）会横穿围墙线、地面也会插进墙内 2.5u——故同步北移 3u，
@@ -97,14 +97,36 @@ function townBodyGeo(w, h, d) {
 }
 
 // 线段 a→b 与 AABB 相交（slab 法）；用于视线遮挡
+// 审核 g1#6：逐轴展开、零分配（旧实现每次 new 4 个数组，城镇局每帧 ~200 个短命数组）；
+// 判定逻辑与旧 for 循环逐位一致（同样的比较顺序与 1e-9 平行判据）
 function townSegBox(ax, ay, az, bx, by, bz, x0, y0, z0, x1, y1, z1) {
-  let t0 = 0, t1 = 1;
-  const d = [bx - ax, by - ay, bz - az], o = [ax, ay, az];
-  const lo = [x0, y0, z0], hi = [x1, y1, z1];
-  for (let k = 0; k < 3; k++) {
-    if (Math.abs(d[k]) < 1e-9) { if (o[k] < lo[k] || o[k] > hi[k]) return false; continue; }
-    let ta = (lo[k] - o[k]) / d[k], tb = (hi[k] - o[k]) / d[k];
-    if (ta > tb) { const s = ta; ta = tb; tb = s; }
+  let t0 = 0, t1 = 1, d, ta, tb, s;
+  // X 轴
+  d = bx - ax;
+  if (Math.abs(d) < 1e-9) { if (ax < x0 || ax > x1) return false; }
+  else {
+    ta = (x0 - ax) / d; tb = (x1 - ax) / d;
+    if (ta > tb) { s = ta; ta = tb; tb = s; }
+    if (ta > t0) t0 = ta;
+    if (tb < t1) t1 = tb;
+    if (t0 > t1) return false;
+  }
+  // Y 轴
+  d = by - ay;
+  if (Math.abs(d) < 1e-9) { if (ay < y0 || ay > y1) return false; }
+  else {
+    ta = (y0 - ay) / d; tb = (y1 - ay) / d;
+    if (ta > tb) { s = ta; ta = tb; tb = s; }
+    if (ta > t0) t0 = ta;
+    if (tb < t1) t1 = tb;
+    if (t0 > t1) return false;
+  }
+  // Z 轴
+  d = bz - az;
+  if (Math.abs(d) < 1e-9) { if (az < z0 || az > z1) return false; }
+  else {
+    ta = (z0 - az) / d; tb = (z1 - az) / d;
+    if (ta > tb) { s = ta; ta = tb; tb = s; }
     if (ta > t0) t0 = ta;
     if (tb < t1) t1 = tb;
     if (t0 > t1) return false;

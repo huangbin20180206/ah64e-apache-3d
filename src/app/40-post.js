@@ -318,16 +318,17 @@ class Composer {
           float v = smoothstep(0.86, 0.18, r2 * 1.55);
           col *= mix(1.0, v, uVign * 0.75);
 
-          // 胶片颗粒
-          float g = hash(uv * vec2(1024.0, 1024.0) + uTime) - 0.5;
-          col += g * 0.022 * uGrain;
-
           // 手动 sRGB 编码（渲染器输出设为 Linear，避免二次转换）
           col = max(col, 0.0);
           vec3 srgb = mix(col * 12.92,
                           1.055 * pow(max(col, vec3(0.0031308)), vec3(1.0 / 2.4)) - 0.055,
                           step(vec3(0.0031308), col));
-          gl_FragColor = vec4(srgb, 1.0);
+
+          // 胶片颗粒（审核 #9：移到 sRGB 编码之后的感知均匀域——线性域加噪经编码在暗部
+          // 被放大到 ~27/255，且负半边被 max 截掉 → 黑位整体抬亮发灰；编码后加噪明暗一致、不偏移黑位）
+          float g = hash(uv * vec2(1024.0, 1024.0) + uTime) - 0.5;
+          srgb += g * 0.018 * uGrain;
+          gl_FragColor = vec4(clamp(srgb, 0.0, 1.0), 1.0);
         }`,
       depthTest: false, depthWrite: false,
     }));
@@ -362,15 +363,13 @@ class Composer {
       this.sceneRT.depthTexture = new THREE.DepthTexture(2, 2);
       this.sceneRT.depthTexture.userData = { gen: this._rtGen };
     }
-    this._dofSized = false;
   }
 
   // 惰性重建 DOF 专属资源（首次或从 0.75 档切回时；depthTexture 已由重建场景带）
   _ensureDof() {
-    if (this.dofRT) { this._dofSized = false; return; }
+    if (this.dofRT) return;   // 审核 #20：删除只写不读的 _dofSized
     this.dofRT = new THREE.WebGLRenderTarget(2, 2, { ...this._rtOpts, samples: 0 });
     this.dofRT.userData = { gen: this._rtGen || 0 };
-    this._dofSized = false;
     if (this.w) this.setSize(this.w, this.h);   // 立即按当前尺寸重建分配
   }
   // 释放 DOF 专属资源（0.75 档：不执行 DOF pass，资源不持续存在；sceneRT 的

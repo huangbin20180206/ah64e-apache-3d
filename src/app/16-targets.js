@@ -28,8 +28,12 @@ class TargetRange {
           blending: THREE.AdditiveBlending, depthWrite: false }));
       m.visible = false;
       scene.add(m);
-      this._aaTracers.push({ m, dir: new THREE.Vector3(), v: 40, t: 0, life: 0, hit: false });
+      // 审核 g1#1（2026-11-30）：will=开火时的命中预判，hit=已结算（两者分开，旧代码共用 hit 导致判定反转）
+      this._aaTracers.push({ m, dir: new THREE.Vector3(), v: 40, t: 0, life: 0, will: false, hit: false });
     }
+    // 审核 g1#1/#4：曳光制导/朝向用的实例级 scratch（不新增跨文件顶层符号；飞行循环零分配）
+    this._aaV = new THREE.Vector3();
+    this._aaZ = new THREE.Vector3(0, 0, 1);   // 曳光盒子沿局部 +Z 拉长
     // 玩法批 B1（2026-10-09）：连锁殉爆队列（旧单槽 _fuelBoom 同帧多桶会互相覆盖，
     // 改数组）+ 基地警报（任务进行中基地首次受创 → 1.6s 后拉响警报、车辆疏散）
     this._fuelBooms = [];
@@ -61,8 +65,11 @@ class TargetRange {
     dg.addColorStop(0, 'rgba(40,38,36,0.9)');
     dg.addColorStop(1, 'rgba(40,38,36,0)');
     dctx.fillStyle = dg; dctx.fillRect(0, 0, 64, 64);
+    // 审核 g1#10：画布颜色是 sRGB，须标注色彩空间，否则 rgba(40,38,36) 被当线性值、显示成中灰
+    const smTex = new THREE.CanvasTexture(dmgCv);
+    smTex.colorSpace = THREE.SRGBColorSpace;
     this._dmgSmoke = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: new THREE.CanvasTexture(dmgCv), transparent: true, depthWrite: false, opacity: 0 }));
+      map: smTex, transparent: true, depthWrite: false, opacity: 0 }));
     this._dmgSmoke.scale.set(1.5, 1.5, 1);
     scene.add(this._dmgSmoke);
     this.build();
@@ -112,7 +119,8 @@ class TargetRange {
           group, type, mdl, hp, hp0: hp, radius, label: mdl ? VARIANT_LABEL[mdl] : label, mov,
           pos: group.position.clone(), alive: true,
           // B2 警报疏散：初始位姿快照（reset 时疏散车辆归位）
-          home: { x: group.position.x, z: group.position.z, ry: group.rotation.y, mov },
+          // 审核 g1#11：mov0 为巡逻参数快照——mov 对象运行中被 update 改写（ph/s/v），reset 按快照复原
+          home: { x: group.position.x, z: group.position.z, ry: group.rotation.y, mov, mov0: mov ? { ...mov } : null },
         });
       });
     }
@@ -266,10 +274,12 @@ class TargetRange {
     t.group.traverse(o => {
       if (o.isMesh && o.material && o.material.emissive) {
         const m = o.material;
-        if (!m.userData._bk) m.userData._bk = m.emissive.getHex();
+        // 审核 g1#2：黑色自发光 0x000000 也是有效备份（旧 `!_bk` 把 0 当未备份，连发时会把
+        // 闪烁色 0x442200 记成备份→目标永久发橙）；强度一并备份。emissive 是 uniform，恢复无需 needsUpdate
+        if (m.userData._bk === undefined) { m.userData._bk = m.emissive.getHex(); m.userData._bkI = m.emissiveIntensity; }
         m.emissive.setHex(0x442200);
         m.emissiveIntensity = 1;
-        setTimeout(() => { m.emissive.setHex(m.userData._bk); m.needsUpdate = true; }, 110);
+        setTimeout(() => { m.emissive.setHex(m.userData._bk); m.emissiveIntensity = m.userData._bkI ?? 1; }, 110);
       }
     });
   }
@@ -308,7 +318,8 @@ class TargetRange {
       if (t.turret) t.turret.rotation.y = t.turret.userData.r0 ? t.turret.userData.r0.y : 0;   // ASSETS3 炮塔回正
       if (t.gunP && t.gunP.userData.r0) t.gunP.rotation.x = t.gunP.userData.r0.x;   // ASSETS6 炮管回平
       if (!t.home) continue;
-      t.mov = t.home.mov;
+      // 审核 g1#11：按开局快照复原巡逻相位/方向（保持 home.mov 对象身份不变）
+      t.mov = t.home.mov0 ? Object.assign(t.home.mov, t.home.mov0) : t.home.mov;
       if (!t.mov) {
         t.group.position.set(t.home.x, 0, t.home.z);
         t.group.rotation.y = t.home.ry;
@@ -437,8 +448,10 @@ class TargetRange {
             tr.m.visible = true;
             tr.m.position.copy(from);
             tr.dir.copy(dir);
+            tr.m.quaternion.setFromUnitVectors(this._aaZ, dir);   // 审核 g1#4：曳光沿飞行方向
             tr.t = 0; tr.life = dist / tr.v;
-            tr.hit = rnd() < (inCanyon ? 0.25 : this._layout ? Math.max(0.12, Math.min(0.4, 0.45 - dist * 0.006)) : Math.max(0.12, Math.min(0.4, 0.45 - bd * 0.005)));   // 峡谷伏兵近距（≤30u）固定 25%
+            tr.hit = false;
+            tr.will = rnd() < (inCanyon ? 0.25 : this._layout ? Math.max(0.12, Math.min(0.4, 0.45 - dist * 0.006)) : Math.max(0.12, Math.min(0.4, 0.45 - bd * 0.005)));   // 峡谷伏兵近距（≤30u）固定 25%
             this._aaCool = (1.2 + rnd() * 1.4) / (rateMul * this.aaRateMul);
           }
         }
@@ -466,9 +479,17 @@ class TargetRange {
       for (const tr of this._aaTracers) {
         if (!tr.m.visible) continue;
         tr.t += dt;
+        // 审核 g1#1（2026-11-30，按设计意图修正）：开火时 will=rnd()<p 是"这发会命中"的预判，
+        // 旧代码写成 `!tr.hit && 距离<0.9` 才算命中——预判命中的永远打不中、预判不中的反而飞近就中，
+        // 实际受伤率与 p 无关。现改为：预判命中的曳光弱制导贴向机体，进入 0.9u 或寿命到点即结算；
+        // 预判不中的只做视觉，不结算伤害。实际命中率回到设计值 p（悬停挨打下降、机动挨打上升）。
+        if (tr.will) {
+          tr.dir.copy(this._aaV.subVectors(heliPos, tr.m.position)).normalize();
+          tr.m.quaternion.setFromUnitVectors(this._aaZ, tr.dir);
+        }
         tr.m.position.addScaledVector(tr.dir, tr.v * dt);
-        // 命中判定：曳光到达机体 0.9u 内
-        if (!tr.hit && tr.m.position.distanceTo(heliPos) < 0.9) {
+        // 命中判定：预判命中 且（到达机体 0.9u 内 或 寿命到点）
+        if (tr.will && !tr.hit && (tr.m.position.distanceTo(heliPos) < 0.9 || tr.t >= tr.life)) {
           tr.hit = true;
           tr.m.visible = false;
           // Phase 18：单发伤害按难度系数累加（veteran ×1.4；小数累加，阈值 4/8/12

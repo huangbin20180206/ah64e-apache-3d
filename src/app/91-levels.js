@@ -206,7 +206,8 @@ function levelBonus(L, ctx) {
 
 // 星级：通关即 1 星；评级达门槛 2 星；评级达三星门槛且 bonus 全完成 3 星
 function levelStars(L, grade, bonusAllOk) {
-  if (!L || !(grade in GRADE_RANK)) return 0;
+  // 审核#18（2026-11-30）：hasOwnProperty 判定，原型链键（constructor 等）不算合法评级
+  if (!L || !Object.prototype.hasOwnProperty.call(GRADE_RANK, grade)) return 0;
   const st = L.stars || { two: 'B', three: 'A' };
   let n = 1;
   if (GRADE_RANK[grade] <= GRADE_RANK[st.two]) n = 2;

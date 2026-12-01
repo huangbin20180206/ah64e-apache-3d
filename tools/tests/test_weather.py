@@ -66,6 +66,8 @@ def run(pg):
     # 3) 夜雷暴
     pg.evaluate("document.querySelector('#weather-row [data-weather=\"storm\"]').click()")
     pg.wait_for_function("() => __dbg.weather.state().mode === 'storm'", timeout=3000)
+    # 审核#8：沙尘改为随 _sand 淡出（约 1 秒），条件等待而非当帧断言
+    pg.wait_for_function("() => !__dbg.weather.state().dustVisible", timeout=8000)
     st2 = pg.evaluate("__dbg.weather.state()")
     assert not st2['dustVisible'], ('M4: 雷暴未关沙尘', st2)
     # 闪电调度（2.5~6.5s 随机间隔，8s 窗足够等到第一闪）

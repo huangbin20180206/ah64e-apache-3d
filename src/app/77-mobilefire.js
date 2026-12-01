@@ -42,7 +42,18 @@ class MobileFire {
     tap('mf-hoist', actHoist);
     tap('mf-chaff', actChaff);
     tap('mf-flare', () => launchFlare());
-    tap('mf-flir', () => { setFlir(!NIGHT.flir); UI('mf-flir').classList.toggle('lit', NIGHT.flir); });
+    tap('mf-flir', () => setFlir(!NIGHT.flir));
+    // 审核#21：热成像键的 .lit / aria-pressed 跟随真实状态，不只在点本键时同步——
+    // 键盘 O 等其他路径调 setFlir 也会翻转 body.p5-flir（70-nightops），这里观察该类
+    //（与 76-mobile 观察 #fp-hud 同款，零轮询；不改低编号文件）
+    const flirBtn = UI('mf-flir');
+    const syncFlir = () => {
+      const on = !!NIGHT.flir;
+      if (flirBtn.classList.contains('lit') !== on) flirBtn.classList.toggle('lit', on);
+      if (flirBtn.getAttribute('aria-pressed') !== String(on)) flirBtn.setAttribute('aria-pressed', String(on));
+    };
+    syncFlir();
+    new MutationObserver(syncFlir).observe(document.body, { attributes: true, attributeFilter: ['class'] });
     // 切后台/失焦：触屏不会送达配对 pointerup，主动全部释放
     const all = () => { for (const f of this._held.values()) f(); this._held.clear(); };
     addEventListener('blur', all);

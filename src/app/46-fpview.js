@@ -63,7 +63,7 @@ class FPView {
     // 只记上次真正写进 DOM 的整数像素与显隐态，变化才写。
     this._lk = { mode: '', x: -1e9, y: -1e9, d: -1, ang: 1e9, lt: '', lx: -1e9, ly: -1e9 };
     this.onSfx = null;              // 音效回调（锁定变化时由 app 注入）
-    this._lastLockKey = '';         // 锁定变化检测（label 变化才触发确认音）
+    this._lastLock = null;          // 锁定变化检测（审核 #16：按目标对象身份，同类目标之间切换也响确认音）
     // 最终闭环修复（首帧异常隔离·acquisition generation）：
     // 每次 requestPointerLock() 创建一个 acquisition 对象 {gen, state}——
     //   state === 'armed'    guard 生效中，等待/可消费本 acquisition 的首条 mousemove
@@ -285,6 +285,7 @@ class FPView {
     for (const o of (this._wasVis || [])) o.visible = true;
     this._wasVis = null;
     UI('fp-hud').style.display = 'none';
+    this._lastLock = null;   // 审核 #16：重新进入 FPV 锁到同一目标也响确认音
     this._syncCapture();
     // 退出时清掉驾驶键：触屏按住不放或退出瞬间的 keydown 没有配对 keyup，
     // 残留的 true 会在下次进入 FP 时立刻自行加速。g/x（扳机键）一并清除——
@@ -480,10 +481,12 @@ class FPView {
         const am = UI('fp-am'), ar = UI('fp-ar'), ah = UI('fp-ah');
         am.textContent = String(this.rig.gunAmmo);
         ar.textContent = String(this.rig.rocketAmmo);
-        ah.textContent = String(this.rig.hfAmmo);
+        // 审核 #19：显示可发射数（未挂载地狱火时为 0，不再显示 8 枚却打不出）
+        const hfN = this.rig.hfReady ? this.rig.hfReady() : this.rig.hfAmmo;
+        ah.textContent = String(hfN);
         am.style.color = low(this.rig.gunAmmo, 1200) ? 'var(--warn)' : '';
         ar.style.color = low(this.rig.rocketAmmo, 38) ? 'var(--warn)' : '';
-        ah.style.color = low(this.rig.hfAmmo, 8) ? 'var(--warn)' : '';
+        ah.style.color = low(hfN, 8) ? 'var(--warn)' : '';
       }
     }
 
@@ -522,6 +525,7 @@ class FPView {
         const lEl0 = UI('fp-arr-label');
         if (lEl0) lEl0.style.display = 'none';
       }
+      this._lastLock = null;   // 审核 #16：目标丢失后重新锁定（哪怕同一个）也响确认音
       return;
     }
     // 建议武器（用户反馈：给对应目标建议武器并给出快捷键——按目标类型给出
@@ -532,15 +536,14 @@ class FPView {
     const wTip = tp0 === 'tank' ? '建议：F 地狱火'
       : tp0 === 'enemy' ? '建议：G 机炮 · F 地狱火'
       : (tp0 === 'drone' || tp0 === 'balloon' || tp0 === 'plane') ? '建议：G 机炮'
-      : '建议：G 机炮 · X 火箭';
+      : '建议：G 机炮 · 右键 火箭';   // 审核 #1：FPV 中 X 是右侧飞（见 #fp-tip），火箭走右键
     {
       const wEl = UI('fp-lock-w');
       if (wEl && wEl.textContent !== wTip) wEl.textContent = wTip;
     }
     // 锁定变化检测：新目标进入锥内时触发确认音（每次换目标触发一次）
-    const lockKey = lock.label || lock.type || '';
-    if (lockKey !== this._lastLockKey) {
-      this._lastLockKey = lockKey;
+    if (lock !== this._lastLock) {
+      this._lastLock = lock;
       if (this.onSfx) this.onSfx('lock');
     }
     const v = this._v.copy(lock.pos).project(this.W.camera);
@@ -572,6 +575,9 @@ class FPView {
         arrEl.style.display = 'block';
         if (lEl) lEl.style.display = 'block';
       }
+      // 审核 #6：目标在相机背后时投影 w<0、NDC x/y 符号翻转（此时 v.z>1；目标都在 far 内），
+      // 不翻回来箭头会指向反方向——#6 全向锁定后背后目标正是最常见的场景
+      if (v.z > 1) { v.x = -v.x; v.y = -v.y; }
       const ang = Math.atan2(v.y, v.x);
       const px = Math.round(innerWidth / 2 + Math.cos(ang) * 170);
       const py = Math.round(innerHeight / 2 - Math.sin(ang) * 170);
