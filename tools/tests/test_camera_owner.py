@@ -155,7 +155,7 @@ def run(pg):
     print('B owner 互斥+pending 闭环 OK')
 
     # C) 按键残留（指令三修正版：只读快照 keyState() 直接证明清键）
-    #    必须在 FPV active 状态下制造 w/a/s/d/r/q/g/x 代表性 true 状态，且不派发
+    #    必须在 FPV active 状态下制造 w/a/s/d/r/q/z/e 八个驾驶轴 true 状态，且不派发
     #    keyup；随后触发 startMission→exitNormalized，读 __dbg.fp.keyState() 只读
     #    快照断言这 8 键全为 false。mutation-sensitive：若删除 exitNormalized 的
     #    清键循环，本断言必然失败（keys 表残留 true 直接可见，无需行为推断）。
@@ -165,23 +165,47 @@ def run(pg):
     pg.wait_for_timeout(200)
     pg.evaluate("__dbg.fp.toggle()")                 # 进入 FPV（active）
     pg.wait_for_function("() => __dbg.fp.active", timeout=8000)
+    # 先完成解锁事件，再持有驾驶键和武器键；切任务时不存在异步解锁清键兜底。
+    pg.evaluate("""() => {
+      window.__cameraOwnerUnlocked = !document.pointerLockElement;
+      if (document.pointerLockElement) {
+        const unlocked = () => {
+          if (document.pointerLockElement) return;
+          window.__cameraOwnerUnlocked = true;
+          document.removeEventListener('pointerlockchange', unlocked);
+        };
+        document.addEventListener('pointerlockchange', unlocked);
+        document.exitPointerLock();
+      }
+    }""")
+    pg.wait_for_function("() => window.__cameraOwnerUnlocked && !document.pointerLockElement", timeout=8000)
     # 制造 8 个代表性按键 true 状态（真实 keydown，不派发 keyup——残留依赖
     # exitNormalized 清键，而不是 keyup 配对）
-    for k in ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyR', 'KeyQ', 'KeyG', 'KeyX']:
+    for k in ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyR', 'KeyQ', 'KeyZ', 'KeyE']:
         pg.keyboard.down(k)
     pg.wait_for_timeout(150)
     held = pg.evaluate("__dbg.fp.keyState()")
     held_keys = {kk for kk, v in held.items() if v}
-    assert {'w', 'a', 's', 'd', 'r', 'q', 'g', 'x'} <= held_keys, (
+    assert {'w', 'a', 's', 'd', 'r', 'q', 'z', 'e'} <= held_keys, (
         'C: FPV active 下应先真实持有这些键（前置失败，非清键问题）', held)
+    # 武器按键写入独立扳机状态，不再借驾驶 keys 表间接验证。
+    pg.keyboard.down('KeyG')
+    pg.keyboard.down('KeyX')
+    triggers_held = pg.evaluate("[__dbg.rig.gunOn, __dbg.rig.rocketOn]")
+    assert triggers_held == [True, True], ('C: 无指针锁定时应先真实持有机炮/火箭扳机', triggers_held)
     # startMission → exitNormalized（不派发任何 keyup）
-    pg.evaluate("__dbg.startMission()")
+    triggers_released = pg.evaluate("""() => {
+      __dbg.startMission();
+      return [__dbg.rig.gunOn, __dbg.rig.rocketOn];
+    }""")
+    assert triggers_released == [False, False], (
+        'C: 切任务必须同步释放武器扳机，不能依赖后续解锁事件', triggers_released)
     pg.wait_for_function("() => !__dbg.fp.active", timeout=6000)
     pg.wait_for_timeout(150)
     st_k = pg.evaluate("__dbg.fp.keyState()")
     residue_keys = {kk for kk, v in st_k.items() if v}
     print('C exitNormalized 后 keyState 快照:', st_k)
-    assert not (residue_keys & {'w', 'a', 's', 'd', 'r', 'q', 'g', 'x'}), (
+    assert not (residue_keys & {'w', 'a', 's', 'd', 'r', 'q', 'z', 'e'}), (
         'C: exitNormalized 未清按键（keyState 残留 true——删除清键循环必触发本条）', st_k)
     # 跳过 startMission 触发的 mission cutscene（避免干扰行为佐证阶段的相机）
     pg.keyboard.press('Escape')
@@ -196,9 +220,10 @@ def run(pg):
     # B6+：fp.spd/FLY.x/z 由 46-fpview.js:341 updater 每帧写——等残速衰减达标再断言
     # （分类器真候选 L187→L192）
     pg.wait_for_function("() => Math.abs(__dbg.fp.spd) < 0.5 && Math.abs(__dbg.FLY.x) < 0.5 && Math.abs(__dbg.FLY.z) < 0.5", timeout=15000)
-    residue2 = pg.evaluate("""() => ({ spd: +__dbg.fp.spd.toFixed(3),
-      x: +__dbg.FLY.x.toFixed(2), z: +__dbg.FLY.z.toFixed(2),
-      vSide: +__dbg.fp.vSide.toFixed(3), vYaw: +__dbg.fp.vYaw.toFixed(3) })""")
+    # 严格边界使用原始数值，避免达标残速被舍入到上限。
+    residue2 = pg.evaluate("""() => ({ spd: __dbg.fp.spd,
+      x: __dbg.FLY.x, z: __dbg.FLY.z,
+      vSide: __dbg.fp.vSide, vYaw: __dbg.fp.vYaw })""")
     print('C 重进 FPV 行为:', residue2)
     assert abs(residue2['spd']) < 0.5 and abs(residue2['x']) < 0.5 and abs(residue2['z']) < 0.5, (
         'C: 重进 FPV 自加速（行为佐证失败）', residue2)

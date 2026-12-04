@@ -19,7 +19,11 @@ class MobileFire {
     this._held = new Map();     // pointerId → 释放函数（按住类按键）
     const tap = (id, fn) => {
       const b = UI(id);
-      b.addEventListener('pointerdown', e => { e.preventDefault(); b.classList.add('on'); fn(); });
+      b.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        if (HOST.isGameplayInputBlocked()) return;
+        b.classList.add('on'); fn();
+      });
       const off = () => b.classList.remove('on');
       b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('pointerleave', off);
     };
@@ -28,6 +32,7 @@ class MobileFire {
       const rel = e => { if (!this._held.has(e.pointerId)) return; this._held.get(e.pointerId)(); this._held.delete(e.pointerId); };
       b.addEventListener('pointerdown', e => {
         e.preventDefault();
+        if (HOST.isGameplayInputBlocked()) return;
         try { b.setPointerCapture(e.pointerId); } catch (_) {}
         on(); b.classList.add('on');
         this._held.set(e.pointerId, () => { offFn(); b.classList.remove('on'); });
@@ -36,22 +41,24 @@ class MobileFire {
     };
     tap('mf-start', () => UI('btn-start').click());
     tap('mf-fly', () => { if (fp && fp.active) fp.exit(); UI('btn-fly').click(); });
-    hold('mf-gun', () => { if (rig) rig.gunOn = true; }, () => { if (rig) rig.gunOn = false; });
-    hold('mf-rk', () => { if (rig) rig.rocketOn = true; }, () => { if (rig) rig.rocketOn = false; });
+    hold('mf-gun', () => { if (rig) rig.setTrigger('touch', 'gun', true); }, () => { if (rig) rig.setTrigger('touch', 'gun', false); });
+    hold('mf-rk', () => { if (rig) rig.setTrigger('touch', 'rocket', true); }, () => { if (rig) rig.setTrigger('touch', 'rocket', false); });
     tap('mf-hf', () => { if (rig && !rig.launchHf()) toast('地狱火已打完或未挂载'); });
     tap('mf-hoist', actHoist);
     tap('mf-chaff', actChaff);
     tap('mf-flare', () => launchFlare());
     tap('mf-flir', () => { cycleNightVision(); UI('mf-flir').classList.toggle('lit', NIGHT.flir); });
     // 切后台/失焦：触屏不会送达配对 pointerup，主动全部释放
-    const all = () => { for (const f of this._held.values()) f(); this._held.clear(); };
+    const all = () => this.reset();
     addEventListener('blur', all);
     document.addEventListener('visibilitychange', () => { if (document.hidden) all(); });
   }
+  reset() { for (const f of this._held.values()) f(); this._held.clear(); }
   state() { return { held: this._held.size, gun: !!(rig && rig.gunOn), rocket: !!(rig && rig.rocketOn) }; }
 }
 
 const mobileFire = new MobileFire();
+HOST.mobileFire = mobileFire;
 const _mfIv = setInterval(() => {
   if (window.__dbg) { window.__dbg.mobileFire = mobileFire; clearInterval(_mfIv); }
 }, 250);

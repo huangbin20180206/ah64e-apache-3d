@@ -61,7 +61,8 @@ function _flirHeat(obj, heat, seen) {
       if (m.userData._bk === undefined) m.userData._bk = m.emissive.getHex();   // 16-targets flashHit 的还原值先记原色
       if (!NIGHT.mats.has(m)) NIGHT.mats.set(m, { e: m.emissive.getHex(), i: m.emissiveIntensity, map: m.emissiveMap || null });
       m.emissive.setRGB(1, 1, 1);
-      m.emissiveMap = null;
+      // 贴图有无改变 shader 分支；只在真正切换时重编，稳定热帧只改 uniform。
+      if (m.emissiveMap) { m.emissiveMap = null; m.needsUpdate = true; }
       m.emissiveIntensity = heat;
     }
   });
@@ -73,23 +74,20 @@ function _flirRestore(keep) {
     if (m.emissive.getHex() === 0xffffff) {
       m.emissive.setHex(b.e);
       m.emissiveIntensity = b.i;
-      m.emissiveMap = b.map;
-      m.needsUpdate = true;
     }
+    // 命中闪烁可接管颜色；夜视移除的贴图仍须独立归还，避免退出后丢贴图。
+    if (m.emissiveMap === null && b.map) { m.emissiveMap = b.map; m.needsUpdate = true; }
   };
   for (const [m, b] of NIGHT.mats) {
     if (keep && keep.has(m)) continue;
     restore(m, b);
     NIGHT.mats.delete(m);
   }
-  if (keep) for (const m of keep) {
-    const b = NIGHT.mats.get(m);
-    if (b) restore(m, b);
-  }
 }
 
 function _flirScan() {
-  if (HOST.nightVision && HOST.nightVision.state().mode !== 'off') return;
+  const nv = HOST.nightVision;
+  if (nv && (nv.getMode ? nv.getMode() : nv.state().mode) !== 'off') return;
   const seen = new Set();
   if (targets) for (const t of targets.targets) if (t.alive && t.group.visible) _flirHeat(t.group, 1.6, seen);
   if (infantry && infantry.meshes) for (const k in infantry.meshes) {

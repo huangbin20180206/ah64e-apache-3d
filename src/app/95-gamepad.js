@@ -236,13 +236,19 @@ class GamepadModel {
       return !!down && !was;
     };
     const intents = [];
-    // 复位/断连后的首个连接帧只记录按住态，不消费旧按键；松开后才重新武装。
+    // 复位/断连后，所有按钮释放且双杆回到死区才重新武装。
+    // 未武装时仅保留 pressed 遥测，持续武器和驾驶轴也必须屏蔽。
     if (!this._armed) {
-      const anyDown = bA.pressed || bB.pressed || bX.pressed || bY.pressed || bLB.pressed || bRB.pressed
-        || bLT.pressed || bRT.pressed || bStart.pressed || bBack.pressed || ltP || rtP;
-      if (anyDown) {
+      let anyDown = bA.pressed || bB.pressed || bX.pressed || bY.pressed || bLB.pressed || bRB.pressed
+        || bLT.pressed || bRT.pressed || bStart.pressed || bBack.pressed || ltV > 0 || rtV > 0;
+      const buttonCount = btn && Number.isSafeInteger(btn.length) ? btn.length : B.HOME + 1;
+      for (let i = 0; i < buttonCount && !anyDown; i++) anyDown = getBtn(i).pressed;
+      const sticksCentered = sL[0] === 0 && sL[1] === 0 && sR[0] === 0 && sR[1] === 0;
+      if (anyDown || !sticksCentered) {
         this._prev = { a: bA.pressed, b: bB.pressed, x: bX.pressed, y: bY.pressed,
           lb: bLB.pressed, rb: bRB.pressed, lt: ltP, rt: rtP, menu: bStart.pressed, back: bBack.pressed };
+        for (const key of Object.keys(this._axes)) this._axes[key] = 0;
+        this._held.cannon = false; this._held.rocket = false;
         this._connected = true;
         return this._out([]);
       }

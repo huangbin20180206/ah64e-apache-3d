@@ -1,5 +1,9 @@
 # 模块契约（module contracts）
 
+2026-12-04 物理/玩法接口：W.groundHeightAt(x,z) 对可见沙丘网格做单元定位与三角插值，70-app 注册 HOST.groundHeightAt 并在峡谷启用时转交其地形。45/46/65 共用世界Y基准；FLY.userAlt 为悬停保持的世界高度。FPView.updateFlight(dt) 在碰撞前只积分一次，updateCamera(dt) 在机体同步后、武器前执行；update(dt) 保留独立调用兼容。武器 hasPendingDamage() 与靶场同名方法供弹尽结算读取。onShot 与 onEffectiveHit 经70-start连接任务累计，地面仍由原onHitFx入口。requestWeaponReload / weaponReloadHint 是所有设备的装填规则入口；任务内只允许既有FARP补给。
+
+2026-12-03 宿主接口补充：`updateLauncherProgress()` 经 `HOST.levels.chapters` / `ready()` 生成入口章节与关卡数；键位模型新增 `consumeCode()` / `releaseCode()` / `isConsumedCode()`，由输入捕获层隔离同一次设键长按，状态不写入持久化映射。
+
 > Phase 1 产物。本文档是 `tools/check_topology.mjs` 的**输入**（不是摆设）：
 > 构建时（`node build.mjs`）强制三项检查——
 > ① 无反向引用（低编号文件不得读高编号文件的顶层符号）；
@@ -1024,6 +1028,11 @@
    ],
    "70-radio.js": [
     "radioSay"
+   ],
+   "70-start.js": [
+    "_startupStarted",
+    "invalidateStartupPaint",
+    "queueStartupPaint"
    ]
   }
  },
@@ -1456,10 +1465,13 @@
    "missionRating",
    "missionTimeout",
    "missionVariant",
+   "recordMissionHit",
+   "recordMissionShot",
    "renderBriefing",
    "renderCampaignChips",
    "renderDiffChips",
    "renderVariantChips",
+   "requestWeaponReload",
    "retryMission",
    "setMissionDifficulty",
    "setMissionVariant",
@@ -1470,7 +1482,8 @@
    "trainFinish",
    "trainToastMs",
    "updateMissionPanel",
-   "variantGoalMet"
+   "variantGoalMet",
+   "weaponReloadHint"
   ],
   "depends": {
    "01-host.js": [
@@ -1625,12 +1638,16 @@
  },
  "70-start.js": {
   "provides": [
+   "_startupStarted",
    "boot",
    "finish",
+   "finishStartupPaint",
+   "invalidateStartupPaint",
    "loadFill",
    "loadTxt",
    "loading",
-   "prog"
+   "prog",
+   "queueStartupPaint"
   ],
   "depends": {
    "00-utils.js": [
@@ -1714,6 +1731,7 @@
    "70-app.js": [
     "S",
     "W",
+    "_ctxLost",
     "_kills",
     "air",
     "apache",
@@ -1771,6 +1789,10 @@
    ],
    "70-radio.js": [
     "radioSay"
+   ],
+   "70-mission.js": [
+    "recordMissionHit",
+    "recordMissionShot"
    ]
   }
  },
@@ -1898,13 +1920,15 @@
     "missionTimeout",
     "missionVariant",
     "renderDiffChips",
+    "requestWeaponReload",
     "retryMission",
     "setMissionDifficulty",
     "setMissionVariant",
     "startCampaign",
     "startMission",
     "trainToastMs",
-    "updateMissionPanel"
+    "updateMissionPanel",
+    "weaponReloadHint"
    ],
    "70-nightops.js": [
     "NIGHT",
@@ -2032,6 +2056,7 @@
     "clamp"
    ],
    "01-host.js": [
+    "HOST",
     "UI"
    ],
    "45-flight.js": [
@@ -2046,6 +2071,7 @@
   "provides": [],
   "depends": {
    "01-host.js": [
+    "HOST",
     "UI",
     "toast"
    ],
@@ -2445,6 +2471,16 @@
    ]
   }
  },
+ "96-keybindings.js": {
+  "provides": [
+   "KeyBindingsModel"
+  ],
+  "depends": {
+   "01-host.js": [
+    "HOST"
+   ]
+  }
+ },
  "64-weapontex.js": {
   "provides": [
    "HF_FWD",
@@ -2664,6 +2700,8 @@
 ## 70-hud.js
 
 - **提供**: _tickHud, _tickModeChip, _tickPostFx, syncFlyText
+
+- **2026-12-03 补充**：威胁与 RWR 缓存记录最终显示值（包括航电失效占位），恢复时按同一通道更新。夜视徽标优先读取 `NightVisionModel.getMode()` 标量，旧对象可回退 `state().mode`；分数缓存使用字符串。`syncFlyText()` 与上下文引导通过 `HOST.keyBindings.display()` 读取当前操作键。
 - **依赖**: 00-utils.js（clamp）；01-host.js（HOST, UI, toast）；20-scene.js（ENV_PRESETS）；45-flight.js（FLY）；70-app.js（S, W, applyQuality, arcade, composer, damageSys, fp, narrative, resources, rig, samwar, targets）；70-labels.js（_v）；70-mission.js（TRAIN_NUM, TRAIN_STEPS）
 - **调用时机**: HUD/后处理帧逻辑：_tickPostFx（光晕/体积光/景深/白闪/震屏，返回慢动作 timeScale，loop 以 dt *= 返回值缩放）、_tickModeChip（P14 模式徽标，翻转才写 DOM）、_tickHud（RPM/弹药/FPS/自动降档/首访引导）；syncFlyText。
 
@@ -2687,7 +2725,8 @@
 
 ## 70-start.js
 
-- **提供**: boot, finish, loadFill, loadTxt, prog
+- **提供**: _startupStarted, boot, finish, finishStartupPaint, invalidateStartupPaint, loadFill, loadTxt, prog, queueStartupPaint
+- **故障契约**: 上下文丢失或加载层存在错误时，进度与延迟淡出不得覆盖错误；丢失及恢复两种事件均取消旧淡出并废弃旧帧回调，覆盖丢失期间完成装配的情况。恢复事件只清自己产生的错误，装配完成后等本次恢复后的两帧提交就绪。连续丢失/恢复同样废弃上一轮回调。
 - **依赖**: 00-utils.js（STATS, clamp, countScene, fmtK）；01-host.js（HOST, UI, toast）；05-config.js（AC, WATER_Y, qualityPreset）；16-targets.js（TargetRange）；16-town.js（TownDistrict）；16-valley.js（CanyonRun）；18-audio.js（RotorAudio）；19-reflect.js（WaterReflection）；20-scene.js（ENV_PRESETS）；24-navlights.js（NightLights）；26-airtargets.js（AirTargets）；28-washfx.js（WashFX）；32-envpreset.js（applyPreset）；46-fpview.js（FPView）；47-betty.js（betty）；48-rescue.js（Rescue）；50-controls.js（VIEWS）；60-model.js（Apache, makeRotorDisc）；62-detailparts.js（DetailParts）；65-weapons.js（WeaponRig）；70-app.js（S, W, _kills, air, apache, applyQuality, arcade, audio, campaign, canvas, damageSys, disc, discMat, dp, enemyAir, enemyVis, fp, hitMark, killFeed, music, narrative, nlights, orbit, refl, renderer, rescue, resources, rig, samvis, samwar, targets, updateTargetHUD, washfx, weather）；70-camera.js（buildViewBar）；70-combat.js（_dmgApply, _dmgLogPush, _hitFeedback）；70-loop.js（loop）
 - **调用时机**: 载入与装配：prog 进度条、boot 载 GLB、finish 装配子系统并注册 HOST.rig；文件末尾调用 boot()——必须是 70-* 组按文件名排序的最后一个（boot 同步段要求 70-* 顶层 const 已初始化）。
 
@@ -2695,7 +2734,7 @@
 
 - **提供**: armOpen, armClose, armGo（经 HOST.armory 注册）
 - **依赖**: 01-host.js（HOST）；35-armorydata.js（ARMORY_*、armory*）；70-app.js（S）
-- **调用时机**: 装备图鉴全屏界面（纯 DOM + Canvas 2D）。入口：主菜单 #ln-armory / 按 3、展示「知识」页 #btn-armory、URL #armory（均在 70-appmode 经 HOST.armory.open）。打开期间置 S.armoryOpen=true，70-loop 跳过整帧；capture 阶段吞掉全部键盘，只认方向键/滚轮/Esc。DOM 与样式首次打开时动态创建。
+- **调用时机**: 装备图鉴全屏界面（纯 DOM + Canvas 2D）。入口：主菜单 #ln-armory / 按 3、展示「知识」页 #btn-armory、URL #armory（均在 70-appmode 经 HOST.armory.open）。打开前统一释放游戏输入，期间置 S.armoryOpen=true，70-loop 跳过整帧；capture 阶段处理 keydown 导航与 Esc，keyup 继续传递用于释放输入。DOM 与样式首次打开时动态创建。
 
 ## 72-uibind.js
 
@@ -2707,7 +2746,7 @@
 
 - **提供**: levelCoachTip（经 HOST.coachTip 注册）
 - **依赖**: 01-host.js（HOST）；45-flight.js（FLY）；70-app.js（S, course, targets, rescue）
-- **调用时机**: Q1 训练关实时教练：70-hud 上下文提示条刷新时经 HOST.coachTip() 取一句「第 n 步」提示（仅 S.mode==='mission' 且变体 train_flight/train_weapons/train_hellfire/train_rescue 且 phase==='active'）；非空时覆盖通用提示并清掉首访引导 S._guide；触屏（pointer:coarse）用 77-mobilefire 按钮名替换按键名。零状态机，全部读既有状态源。
+- **调用时机**: 70-hud 上下文提示条刷新时经 HOST.coachTip() 读取提示，仅 S.mode==='mission' 且 phase==='active' 时生效。train_flight/train_weapons/train_hellfire/train_rescue 提供实时分步教练；其它带 levelId 的作战关提供起飞、武器、干扰弹和视角的操作速查；无 levelId 的旧任务返回空串。非空时覆盖通用提示并清掉首访引导 S._guide；桌面提示读取当前改绑键位，触屏（pointer:coarse）使用 77-mobilefire 按钮名。零状态机，全部读既有状态源。
 
 ## 74-tour.js
 
@@ -2718,13 +2757,13 @@
 ## 76-mobile.js
 
 - **提供**: MobileSticks, mobileSticks
-- **依赖**: 00-utils.js（clamp）；01-host.js（UI）；45-flight.js（FLY）；46-fpview.js（keys）
+- **依赖**: 00-utils.js（clamp）；01-host.js（HOST, UI）；45-flight.js（FLY）；46-fpview.js（keys）
 - **调用时机**: P4-A 移动端虚拟驾驶摇杆（环绕模式）：构造于脚本求值期（DOM 已就绪，静态绑定 Pointer Events）；左摇杆写 keys 表 arrowup/down/left/right（与键盘方向键同通路）、右摇杆 X 写 keys a/d（与 A/D 蹬舵同通路）、Y 事件驱动写 FLY.userAlt（仅 hover 且非 fp）；FPV 态经 body.fp-mode 由 CSS 隐藏（FPV 内由 #fp-touch 接管）；启旋/起降/FPV/武器复用面板按钮，本模块零新增按钮；遥测经 __dbg.mobile 供测试读取（250ms 轮询挂上后自清）。
 
 ## 77-mobilefire.js
 
 - **提供**: MobileFire, mobileFire
-- **依赖**: 01-host.js（UI, toast）；70-app.js（rig, fp）；70-nightops.js（NIGHT, setFlir, launchFlare）；72-uibind.js（actHoist, actChaff）
+- **依赖**: 01-host.js（HOST, UI, toast）；70-app.js（rig, fp）；70-nightops.js（NIGHT, setFlir, launchFlare）；72-uibind.js（actHoist, actChaff）
 - **调用时机**: Q1 触屏浮动操作键 #mfire（3×3：启旋/起降/热成像/机炮/火箭/地狱火/绞车/干扰弹/照明弹）：构造于脚本求值期；仅 pointer:coarse 显示，面板打开时由 CSS 让位，第一人称下保留；机炮/火箭按住期间写 rig.gunOn/rocketOn，pointerup/cancel/lostpointercapture/blur/页面隐藏即释放；启旋/起降复用 #btn-start/#btn-fly 点击；遥测经 __dbg.mobileFire。
 
 ## 79-weather.js
@@ -2757,3 +2796,13 @@
 - **依赖**: 01-host.js（HOST, toast）
 - **调用时机**: Phase 18 轻街机层（难度/分数/成就）：纯逻辑模块，70-app finish 经 HOST.makeArcade() 工厂槽注册实例并赋 `HOST.arcade = arcade`（79/80/81 先例；P0-1 教训——槽位必须真正装配，16-targets 依赖它）；难度系数表 DIFFICULTIES 为唯一数值源，coeffs(m) 缺省读 `HOST.S._mission.difficulty` 快照（startMission 冻结本局；16-targets/70-app 计分/AA/最高分归属统一由此派生）；16-targets 经 HOST.arcade 读 aaRate（开火间隔）/aaDmg（单发伤害）/targetResMul（目标抗打击系数 S1）/coeffs（命中概率**不**随难度缩放——S4 边界），70-app missionTimeout 读 timeoutMul；生命周期钩子 onMissionStart（本局清零）/onKill（击毁计分+连击窗口+击杀类即时授予 first_blood/combo5/wipeout S2）/onMissionDone（结算奖励+结果判定类成就+最高分持久化）/onMissionFailed；loop 每帧 update(S.time) 驱动连击衰减；state() 只读遥测经 72-uibind __dbg.arcade/__dbg.arcSlot 供测试；成就抽屉与难度 chips 由 70/72 经 achList()/diffKeys()/diffName() 读取口渲染（低编号不反向引用 83 顶层符号）；持久化 localStorage ah64_arcade_hi_<难度>/ah64_arcade_achv/ah64_arcade_achv_persist（隐私模式静默降级内存）。
 
+
+## 2026-12-04 持续输入与夜视补充契约
+
+- `01-host.js` 提供 `HOST.makeHeldInputs(names)`，其 `state` 对象身份稳定；`set(source,key,on)` 仅变更指定来源，`clear(source)` 只清该设备，`clear()` 和 `clearKey(key)` 为全来源释放。直接写 `state` 兼容旧驱动，归入 `direct` 来源。
+- `46-fpview.js` 装配 `HOST.flightInput` 并提供旧 `keys` 只读消费通路；键盘、FP触屏、移动触杆、手柄分别使用 `keyboard`、`fp-touch`、`touch-stick`、`gamepad` 来源。`65-weapons.js` 的 `setTrigger(source,weapon,on)` 保持同一合并规则；兼容属性 `gunOn/rocketOn=false` 明确为全来源安全释放。
+- `72-uibind.js` 注册 `HOST.releaseGameplayInput()`；该函数增加 `HOST.inputEpoch`，清理持续驾驶、扳机、手柄重新武装/脉冲、移动触杆与射击按钮内部持有状态。菜单、战役地图、图鉴、设键、失焦/隐藏和FP退出使用这条统一通路。
+- `HOST.isGameplayInputBlocked()` 判定菜单/地图/图鉴/设键隔离，`HOST.isKeyboardInputBlocked(e)` 另加文本焦点、输入法和系统组合键保护。触杆与触屏射击也必须检查游戏隔离；释放事件始终允许清理。
+- `70-battlefield.js` 的手柄消费逐条检查 `inputEpoch`；任何离散意图触发输入释放后立即放弃同一快照余下动作与held，避免FP退出后重新开火。手柄未连接只释放自身来源；未武装状态仅保留连接与pressed遥测，所有轴、held及intents中性。重新武装须所有按钮/模拟扳机/摇杆同时回中。
+- 夜视热表与锁定评分共用 `_nightEnvironment()` / `_nightTargetDesc()`，天气缺省采用晴朗值，地面热源高度0.8u、空中目标使用真实高度，并统一城镇/峡谷遮挡。评分复用临时对象，热表消费 `update()` 返回值。
+- 热材质只恢复不在当前热集合的对象；`emissiveMap` 确实改变时才设 `needsUpdate`。关闭、目标移除或命中闪烁接管时归还贴图，命中颜色不被恢复覆盖。生命周期测试先记录夜视关闭态，确保热高亮不是同帧被错误还原。

@@ -52,7 +52,94 @@ function pressBtn(idx, value) {
 }
 const B = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START: 9 };
 
+// 真实复位入口分别覆盖：后台复位、空设备列表、显式断连与畸形快照。
+function rearmBarrier(g, reason) {
+  if (reason === 'reset') g.reset('blur');
+  else if (reason === 'disconnect') g.poll([], 16);
+  else if (reason === 'disconnected') g.sample({ connected: false }, 16);
+  else g.sample({}, 16);
+}
+const REARM_REASONS = ['reset', 'disconnect', 'disconnected', 'invalid'];
+
+function busySnap() {
+  const buttons = pressBtn(B.X);
+  buttons[B.Y] = { pressed: true, value: 1 };
+  buttons[B.RT] = { pressed: true, value: 0.8 };
+  return snap({ axes: [0.8, -0.6, 0.7, -0.4], buttons });
+}
+
 const CASES = {
+  // 未重新武装时，连接仍可见，但持续武器和所有驾驶轴必须中性。
+  rearm_continuous() {
+    return REARM_REASONS.map(reason => {
+      const g = makeGamepad({});
+      g.poll([busySnap()], 0);
+      rearmBarrier(g, reason);
+      const blocked = g.poll([busySnap()], 32);
+      const repeated = g.poll([busySnap()], 48);
+      return { reason, blocked, repeated, state: g.state() };
+    });
+  },
+
+  // 单独留下任一根偏杆也不能重新武装；回中之后才接受下一次新输入。
+  rearm_axes() {
+    const cases = [];
+    for (const reason of REARM_REASONS) for (let axis = 0; axis < 4; axis++) {
+      const g = makeGamepad({});
+      rearmBarrier(g, reason);
+      const axes = [0, 0, 0, 0]; axes[axis] = 0.8;
+      const blocked = g.poll([snap({ axes })], 32);
+      const buttons = pressBtn(B.A);
+      const stillBlocked = g.poll([snap({ axes, buttons })], 48);
+      const centered = g.poll([snap({ axes: [0.05, 0.05, 0.03, -0.03] })], 64);
+      const resumed = g.poll([snap({ axes, buttons })], 80);
+      cases.push({ reason, axis, blocked, stillBlocked, centered, resumed });
+    }
+    return cases;
+  },
+
+  // 包括未映射的方向键/摇杆按键/Home，以及低于沿阈值的模拟扳机。
+  rearm_buttons() {
+    const cases = [];
+    for (let button = 0; button <= 18; button++) {
+      const g = makeGamepad({}); g.reset('blur');
+      const blocked = g.sample(snap({ buttons: pressBtn(button) }), 16);
+      const chord = pressBtn(button); chord[B.X] = { pressed: true, value: 1 };
+      const stillBlocked = g.sample(snap({ buttons: chord }), 32);
+      const released = g.sample(snap(), 48);
+      const resumed = g.sample(snap({ buttons: pressBtn(B.X) }), 64);
+      cases.push({ button, blocked, stillBlocked, released, resumed });
+    }
+    for (const button of [B.LT, B.RT]) {
+      const g = makeGamepad({}); g.reset('blur');
+      const buttons = pressBtn(button, 0.2); buttons[button].pressed = false;
+      const blocked = g.sample(snap({ buttons }), 16);
+      const chord = buttons.slice(); chord[B.X] = { pressed: true, value: 1 };
+      const stillBlocked = g.sample(snap({ buttons: chord }), 32);
+      cases.push({ button, partialTrigger: true, blocked, stillBlocked });
+    }
+    return cases;
+  },
+
+  // 复位门控不能改变返回对象与内部状态相互隔离的契约。
+  rearm_isolation() {
+    const g = makeGamepad({}); g.reset('blur');
+    const input = busySnap();
+    const out = g.sample(input, 16);
+    out.axes.moveX = 99; out.held.cannon = true; out.pressed.a = true;
+    out.intents.push('takeoff'); out.sens.move = 99;
+    const state = g.state();
+    state.axes.viewX = 99; state.held.rocket = true; state.pressed.b = true;
+    const finalState = g.state();
+    g.sample(snap(), 32);
+    const activeInput = busySnap();
+    const resumed = g.sample(activeInput, 48);
+    const returnedAxes = { ...resumed.axes };
+    activeInput.axes[0] = -1; activeInput.buttons[B.X].pressed = false;
+    resumed.axes.moveY = 99; resumed.held.rocket = false;
+    return { state: finalState, returnedAxes, active: g.state() };
+  },
+
   // 中心：全零快照 → 零轴值、零意图、已连接
   center() {
     const g = makeGamepad({});
@@ -175,7 +262,7 @@ const CASES = {
     };
   },
 
-  // reset：按住中复位 → 全清；复位后可立即重新触发
+  // reset：按住中复位 → 全清；先松开再按才重新触发
   reset() {
     const g = makeGamepad({});
     g.poll([snap({ axes: [0.8, 0, 0.5, 0], buttons: pressBtn(B.X) })], 0);

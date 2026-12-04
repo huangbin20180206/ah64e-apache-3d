@@ -2,6 +2,55 @@
 // 30-world.js — 搭建场景对象：天空球 / 灯光 / 停机坪 / 远景 / PMREM（环境切换→32-envpreset.js）
 // ============================================================
 
+// 从实际顶点插值地面高度，避开解析沙丘峰值与低细分可见地面之间的偏差。
+// 两块规则网格均可常数时间定位单元，无需逐帧 Raycaster 扫描几十万三角形。
+function makeGroundHeightSampler(pad, duneFar, getTerrain) {
+  function cell(mesh, offset, x, z, rotated) {
+    const p = mesh.geometry.attributes.position, ids = mesh.geometry.index;
+    for (let k = 0; k < 6; k += 3) {
+      const a = ids.getX(offset + k), b = ids.getX(offset + k + 1), c = ids.getX(offset + k + 2);
+      const ax = p.getX(a), bx = p.getX(b), cx = p.getX(c);
+      const az = rotated ? -p.getY(a) : p.getZ(a);
+      const bz = rotated ? -p.getY(b) : p.getZ(b);
+      const cz = rotated ? -p.getY(c) : p.getZ(c);
+      const det = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+      if (Math.abs(det) < 1e-12) continue;
+      const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / det;
+      const v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / det;
+      if (u < -1e-7 || v < -1e-7 || u + v > 1 + 1e-7) continue;
+      return rotated
+        ? u * p.getZ(a) + v * p.getZ(b) + (1 - u - v) * p.getZ(c) + mesh.position.y
+        : u * p.getY(a) + v * p.getY(b) + (1 - u - v) * p.getY(c) + mesh.position.y;
+    }
+    return -Infinity;
+  }
+  return (x, z) => {
+    if (getTerrain() !== 'desert') return 0;
+    let h = 0;
+    const r = Math.hypot(x, z);
+    if (pad.visible && r <= 15) {
+      const g = pad.geometry.parameters;
+      const sectors = g.thetaSegments, rings = g.phiSegments;
+      const radial = Math.min(rings - 1, Math.floor(r / g.outerRadius * rings));
+      const theta = ((Math.atan2(-z, x) + Math.PI * 2) % (Math.PI * 2));
+      const sector = Math.min(sectors - 1, Math.floor(theta / (Math.PI * 2) * sectors));
+      // 圆弧与三角形弦不同：同方位至多跨相邻一圈。
+      for (let j = Math.max(0, radial - 1); j <= Math.min(rings - 1, radial + 1); j++) {
+        h = Math.max(h, cell(pad, (j * sectors + sector) * 6, x, z, true));
+      }
+    }
+    if (duneFar.visible) {
+      const g = duneFar.geometry.parameters;
+      const ix = Math.floor((x + g.width / 2) / g.width * g.widthSegments);
+      const iz = Math.floor((z + g.height / 2) / g.height * g.heightSegments);
+      if (ix >= 0 && ix < g.widthSegments && iz >= 0 && iz < g.heightSegments) {
+        h = Math.max(h, cell(duneFar, (iz * g.widthSegments + ix) * 6, x, z, false));
+      }
+    }
+    return h;
+  };
+}
+
 function buildWorld(renderer) {
   const scene = new THREE.Scene();
 
@@ -545,11 +594,12 @@ function buildWorld(renderer) {
   // 雾的基准密度：WashFX 的 brownout 在此之上叠加，避免逐帧累积漂移
   const fogBase = { c: 0, d: 0 };
 
+  const groundHeightAt = makeGroundHeightSampler(pad, duneFar, () => terrainKey);
   return {
     scene, camera, sky, skyMat, sun, fill, rim, hemi,
     pad, lake, padMat, far, farMat, duneFar, contact, csMat,
     envScene, envGround, panels, bakeEnv, updateWater,
-    setTerrain, envKeyRef, fogBase, padPlatform,
+    setTerrain, envKeyRef, fogBase, padPlatform, groundHeightAt,
     // 阴影质量分级（闭包捕获 buildWorld 内部的 sun，确保能正确访问）
     setShadowQuality(mapSize, radius) {
       sun.shadow.mapSize.set(mapSize, mapSize);

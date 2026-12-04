@@ -169,7 +169,7 @@ function trainToastMs() {
 function trainAdvance() {
   S._train++;
   if (S._train === 4) S._trainGun0 = rig ? rig.gunAmmo : 0;   // ④ 弹药基准=进入该步时快照
-  toast('训练 ' + TRAIN_NUM[S._train - 1] + '/⑤ ' + TRAIN_STEPS[S._train - 1], trainToastMs());
+  toast('训练 ' + TRAIN_NUM[S._train - 1] + '/⑤ ' + (HOST.keyBindings ? HOST.keyBindings.formatHint(TRAIN_STEPS[S._train - 1]) : TRAIN_STEPS[S._train - 1]), trainToastMs());
 }
 function trainFinish() {
   S._train = 0;
@@ -314,6 +314,46 @@ function setMissionDifficulty(k) {
 // 判断是否挂载：该判据与 294-298 行的现行实现矛盾，且在 8 发全打光后恒为 false
 // （Hark 305dc4f 实测：第二局显示 8 发却打不出去）。现行唯一判据 = 面板勾选
 // chk-hellfire（与 V 键/装填按钮/武备面板四路同源），见函数内注释。
+function weaponReloadHint() {
+  const m = S._mission;
+  if (m) return m.variant === 'limited_ammo'
+    ? '受限弹药任务禁止补弹，请谨慎分配现有弹药'
+    : '请返回 FARP 停机坪低空稳定悬停 3 秒补给';
+  return '按 ' + (HOST.keyBindings ? HOST.keyBindings.display('reload') : 'V') + ' 装填';
+}
+function requestWeaponReload() {
+  if (!rig) return false;
+  if (S._mission) { toast('任务中不可手动装填——' + weaponReloadHint()); return false; }
+  const ck = UI('chk-hellfire');
+  rig.reload(ck ? ck.checked : true);
+  toast('弹药已装填');
+  return true;
+}
+HOST.requestWeaponReload = requestWeaponReload;
+HOST.weaponReloadHint = weaponReloadHint;
+// 发射事件独立于库存：返场补给只恢复库存，不能擦除本局射击记录。
+function recordMissionShot(weapon) {
+  const m = S._mission, pow = { gun: 1, rk: 2, hf: 3 }[weapon];
+  if (!m || m.phase !== 'active' || m.frozen || !pow) return;
+  const used = m.shotsBy || (m.shotsBy = { 1: 0, 2: 0, 3: 0 });
+  used[pow]++;
+}
+function recordMissionHit(power) {
+  const m = S._mission;
+  if (!m || m.phase !== 'active' || m.frozen) return;
+  const pow = power >= 3 ? 3 : power === 2 ? 2 : 1;
+  m.hits++;
+  const hb = m.hitsBy || (m.hitsBy = { 1: 0, 2: 0, 3: 0 });
+  hb[pow]++;
+}
+function missionAmmoUsed(m) {
+  const u = m.shotsBy;
+  // 兼容旧快照/调试注入；正常新任务从 beginMission 起都有累计记录。
+  const gun = u ? u[1] || 0 : Math.max(0, m.gun0 - rig.gunAmmo);
+  const rk = u ? u[2] || 0 : Math.max(0, m.rk0 - rig.rocketAmmo);
+  const hf = u ? u[3] || 0 : Math.max(0, m.hf0 - rig.hfAmmo);
+  return { gun, rk, hf, total: gun + rk + hf };
+}
 function applyVariantAmmo() {
   if (!rig) return;
   // 2026-10-25 复核修正：挂载与否以面板勾选为准（与 V 键/装填按钮同源）。
@@ -469,7 +509,7 @@ function completeMission() {
   m.done = true; m.phase = 'done'; m.frozen = true;
   radioSay('done');   // E2 无线电
   const el = S.time - m.t0;
-  const shots = (m.gun0 - rig.gunAmmo) + (m.rk0 - rig.rocketAmmo) + (m.hf0 - rig.hfAmmo);
+  const used = missionAmmoUsed(m), shots = used.total;
   // P3：非战斗训练关（首飞/救援）没开火 → 命中率按 100% 计，评级只看用时
   const acc = shots > 0 ? Math.round(m.hits / shots * 100) : ((MISSION_VARIANTS[m.variant] || {}).noCombat ? 100 : 0);
   const dmgLv = targets ? targets._heliDmg : 0;
@@ -519,8 +559,8 @@ function completeMission() {
     '<div class="mrow"><span>命中率</span><b>' + acc + '%</b></div>' +
     '<div class="mrow"><span>机体受损</span><b>' + dmgLv + (dmgDrop ? '（评级-降档）' : '') + '</b></div>' +
     '<div class="mrow"><span>剩余燃油</span><b>' + Math.round(fuelPct) + '%</b></div>' +
-    '<div class="mrow"><span>弹药</span><b>机炮 ' + (m.gun0 - rig.gunAmmo) +
-    ' · 火箭 ' + (m.rk0 - rig.rocketAmmo) + ' · 地狱火 ' + (m.hf0 - rig.hfAmmo) + '</b></div>' +
+    '<div class="mrow"><span>弹药</span><b>机炮 ' + used.gun +
+    ' · 火箭 ' + used.rk + ' · 地狱火 ' + used.hf + '</b></div>' +
     '<div class="mrow"><span>评级</span><b style="color:var(--accent2)">' + grade + '</b></div>' +
     detailHtml +
     '<div class="mhint">按 B 或点重试可再来一次</div>';
@@ -650,7 +690,7 @@ function completeMission() {
       damage: dmgLv, acc: acc / 100, elapsed: el, fuelPct,
       airKills: m._airKills || m._airDowns || 0,
       wallStrikes: targets && targets.canyon ? targets.canyon.strikes : 0,
-      gunUsed: m.gun0 - rig.gunAmmo, rkUsed: m.rk0 - rig.rocketAmmo,
+      gunUsed: used.gun, rkUsed: used.rk, hfUsed: used.hf,
     }, m.difficulty);
     if (r) {
       const starTxt = '★'.repeat(r.stars) + '☆'.repeat(3 - r.stars);
@@ -676,7 +716,7 @@ function _appendDebrief(m, prevBest) {
   const w = (name, used, hit) => used > 0
     ? '<i>' + name + ' 中 ' + hit + ' / 发 ' + used + '（' + Math.round(Math.min(1, hit / used) * 100) + '%）</i>'
     : '<i class="off">' + name + ' 未使用</i>';
-  const gunU = Math.max(0, m.gun0 - rig.gunAmmo), rkU = Math.max(0, m.rk0 - rig.rocketAmmo), hfU = Math.max(0, m.hf0 - rig.hfAmmo);
+  const used = missionAmmoUsed(m), gunU = used.gun, rkU = used.rk, hfU = used.hf;
   const st = arcade ? arcade.stats() : { killsBy: {}, killScore: 0 };
   const kills = Object.entries(st.killsBy).map(([k, n]) => (_KILL_NAMES[k] || k) + ' ×' + n).join(' · ') || '无';
   const as = arcade ? arcade.state() : null;
@@ -831,7 +871,7 @@ function startMission(variant, levelIdx, levelId) {
   if (targetChanged && HOST.cutsceneState && HOST.cutsceneState.cancel) {
     HOST.cutsceneState.cancel();
   }
-  S._mission = { t0: null, gun0: null, rk0: null, hf0: null, hits: 0, done: false,
+  S._mission = { t0: null, gun0: null, rk0: null, hf0: null, shotsBy: { 1: 0, 2: 0, 3: 0 }, hits: 0, done: false,
     phase: 'briefing', failedReason: null, frozen: false, variant: nextVariant,
     // Phase 18：难度快照（本局冻结；结算/超时/AA 系数均读此值，任务中切面板不改）
     difficulty: (arcade && arcade.difficulty) || 'standard',
@@ -901,6 +941,7 @@ function beginMission() {
   radioSay('start');   // E2 无线电开场
   if (m.t0 == null) m.t0 = S.time;
   if (m.gun0 == null) { m.gun0 = rig ? rig.gunAmmo : 0; m.rk0 = rig ? rig.rocketAmmo : 0; m.hf0 = rig ? rig.hfAmmo : 0; }
+  if (!m.shotsBy) m.shotsBy = { 1: 0, 2: 0, 3: 0 };
   // 任务进行中靶场必须启用（直接设状态源；不依赖 72-uibind 闭包内的 syncTargetsVis）
   if (targets) { targets.enabled = true; for (const t of targets.targets) t.group.visible = t.alive; }
   // 2026-10-19：游戏模式开打时切到作战视角（70-camera setView 内按模式取景）；FPV/过场持有镜头时不动
@@ -919,7 +960,7 @@ function retryMission() {
   // "下一关 X →"按钮与 playState.next 残留旧局状态，新局按 N 会中途跳关。
   // onLevelResult 即 syncPlayActions 的宿主出口，phase 已非 done 时会清干净。
   if (HOST.onLevelResult) HOST.onLevelResult();
-  toast('任务已重置——按 T 起飞出发');
+  toast(HOST.keyBindings ? HOST.keyBindings.formatHint('任务已重置——按 T 起飞出发') : '任务已重置——按 T 起飞出发');
 }
 
 // 2026-11-08 P2-2：帧逻辑（_tickMission / _tickMissionMaps）已拆到

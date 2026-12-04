@@ -513,6 +513,16 @@ body.fp-mode #mstick{display:none!important}
 .app-show .dev-only,.app-play .dev-only,.app-menu .dev-only{display:none}
 .app-all #btn-home{display:none}
 .know-tip{font-size:11px;color:var(--dim);margin-bottom:8px;line-height:1.5}
+.keybind-list{display:grid;grid-template-columns:1fr;gap:5px;margin:4px 0 8px}
+.keybind-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:30px;padding:4px 6px;border:1px solid var(--line);background:rgba(8,16,20,.35)}
+.keybind-label{font-size:11px;color:var(--text)}
+.keybind-key{min-width:76px;padding:4px 8px;border:1px solid var(--accent);background:rgba(60,180,170,.08);color:var(--accent);font:600 11px monospace;cursor:pointer}
+.keybind-key.pending{background:var(--accent);color:#071116}
+.keybind-key:focus-visible{outline:2px solid #fff;outline-offset:2px}
+@media (pointer:coarse){
+  .keybind-key{min-height:44px;min-width:88px;font-size:13px;touch-action:manipulation}
+  .keybind-label{font-size:13px;line-height:1.5}
+}
 #know-list{display:flex;flex-direction:column;gap:4px}
 body.photo-mode > *:not(canvas):not(#photo-exit):not(.route-bar):not(#tour-cap){visibility:hidden!important}
 .chip.pc::before{content:'';display:block;height:22px;margin:-2px -4px 5px;border-radius:2px;background:var(--th);
@@ -604,6 +614,27 @@ body.photo-mode > *:not(canvas):not(#photo-exit):not(.route-bar):not(#tour-cap){
   background:linear-gradient(180deg,rgba(9,12,12,.92),rgba(9,12,12,.84));width:250px}
 .app-play #mission-title{color:var(--mil-dim)}
 .app-play #mission-title::before{width:3px;clip-path:none;background:var(--mil)}
+/* 窄屏游戏：导航独占首行，遥测整项换行；浮层避开实际顶部高度。 */
+@media (max-width:900px){
+  .app-play #top{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:4px 8px;
+    background:linear-gradient(180deg,rgba(3,5,6,.9),rgba(3,5,6,.72))}
+  .app-play #brand{grid-column:1;grid-row:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .app-play #top-right{grid-column:2;grid-row:1;flex-shrink:0}
+  .app-play #hud{grid-column:1/-1;grid-row:2;gap:3px 10px;font-size:10px;line-height:14px}
+  .app-play #hud>span{white-space:nowrap}
+  .app-play #panel,.app-play #mission,.app-play #toast,.app-play #mode-chip,.app-play #fp-tip{top:calc(var(--top-height,80px) + 8px)}
+  .app-play #panel{max-height:calc(100vh - var(--top-height,80px) - 20px)}
+  .app-play #fp-capture{top:calc(var(--top-height,80px) + 38px)}
+}
+/* 竖屏长教练提示移到3×3操作键上方，不再挤在两摇杆之间的窄缝。 */
+@media (pointer:coarse) and (max-width:600px) and (min-height:521px){
+  .app-play #guide{width:calc(100vw - 24px);max-width:calc(100vw - 24px);bottom:382px}
+}
+/* 横屏任务卡在左上，教练提示让到其右侧并避开操作键；模式徽标放到下方空隙。 */
+@media (pointer:coarse) and (min-width:701px) and (max-height:520px){
+  .app-play #guide{left:274px;right:12px;width:auto;max-width:none;transform:none;bottom:234px}
+  .app-play #mode-chip{top:auto;bottom:58px}
+}
 
 /* ============================================================
    P2（2026-10-13）：战役地图 + 关卡简报/结算
@@ -1146,6 +1177,14 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
       <input type="range" id="fpsens" min="0.5" max="2" step="0.1" value="1"></label>
   </div>
 
+  <div class="sec" data-tab="fly play">
+    <h3>键盘操作</h3>
+    <div class="know-tip">点击按键后按下新键；Esc 取消。重复键位会被拒绝，设置保存在本机。</div>
+    <div id="keybind-list" class="keybind-list" role="list" aria-label="可自定义键盘操作"></div>
+    <button class="btn" id="btn-keybind-reset" type="button">恢复默认键位</button>
+    <div id="keybind-status" class="know-tip" role="status" aria-live="polite"></div>
+  </div>
+
   <div class="sec" data-tab="body">
     <h3>涂装</h3>
     <div class="row" id="scheme-row">
@@ -1410,27 +1449,27 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
     <tr><td>拖拽</td><td>环绕旋转</td></tr>
     <tr><td>Shift+拖拽</td><td>平移视点</td></tr>
     <tr><td>滚轮 / 双指</td><td>缩放</td></tr>
-    <tr><td>空格</td><td>启动 / 关停旋翼</td></tr>
-    <tr><td>T</td><td>起飞 / 降落</td></tr>
-    <tr><td>C</td><td>第一人称驾驶（悬停时）</td></tr>
+    <tr><td data-kb-help="rotor">空格</td><td>启动 / 关停旋翼</td></tr>
+    <tr><td data-kb-help="takeoff">T</td><td>起飞 / 降落</td></tr>
+    <tr><td data-kb-help="fpv">C</td><td>第一人称驾驶（悬停时）</td></tr>
     <tr><td>FP·鼠标</td><td>瞄准（十字线=机头）</td></tr>
-    <tr><td>FP·W/S</td><td>前进 / 后退</td></tr>
-    <tr><td>FP·A/D</td><td>左转 / 右转</td></tr>
-    <tr><td>FP·R/Q</td><td>上升 / 下降</td></tr>
-    <tr><td>FP·Z/E</td><td>左侧飞 / 右侧飞</td></tr>
+    <tr><td>FP·<span data-kb-help="forward">W</span>/<span data-kb-help="backward">S</span></td><td>前进 / 后退</td></tr>
+    <tr><td>FP·<span data-kb-help="turnLeft">A</span>/<span data-kb-help="turnRight">D</span></td><td>左转 / 右转</td></tr>
+    <tr><td>FP·<span data-kb-help="climb">R</span>/<span data-kb-help="descend">Q</span></td><td>上升 / 下降</td></tr>
+    <tr><td>FP·<span data-kb-help="strafeLeft">Z</span>/<span data-kb-help="strafeRight">E</span></td><td>左侧飞 / 右侧飞</td></tr>
     <tr><td>FP·左/右键</td><td>机炮 / 火箭</td></tr>
     <tr><td>1 – 9 0 - =</td><td>切换 12 个机位</td></tr>
-    <tr><td>G(按住)</td><td>M230 机炮连发</td></tr>
-    <tr><td>X(按住)</td><td>Hydra-70 火箭连发</td></tr>
-    <tr><td>F</td><td>发射地狱火</td></tr>
-    <tr><td>V</td><td>装填弹药</td></tr>
-    <tr><td>J</td><td>投放干扰弹（规避来袭导弹）</td></tr>
-    <tr><td>O</td><td>夜视循环（FLIR / 白热 / 黑热 / 关闭）</td></tr>
-    <tr><td>Y</td><td>发射照明弹（升空后挂伞慢落，照亮战场约 25 秒，每局 4 发）</td></tr>
+    <tr><td><span data-kb-help="gun">G</span>(按住)</td><td>M230 机炮连发</td></tr>
+    <tr><td><span data-kb-help="rocket">X</span>(按住)</td><td>Hydra-70 火箭连发</td></tr>
+    <tr><td data-kb-help="hellfire">F</td><td>发射地狱火</td></tr>
+    <tr><td data-kb-help="reload">V</td><td>装填弹药</td></tr>
+    <tr><td data-kb-help="chaff">J</td><td>投放干扰弹（规避来袭导弹）</td></tr>
+    <tr><td data-kb-help="nightVision">O</td><td>夜视循环（FLIR / 白热 / 黑热 / 关闭）</td></tr>
+    <tr><td data-kb-help="flare">Y</td><td>发射照明弹（升空后挂伞慢落，照亮战场约 25 秒，每局 4 发）</td></tr>
     <tr><td>U</td><td>引擎降功率（超温时降温，功率上限 -15%）</td></tr>
     <tr><td>N</td><td>重新上膛（武器卡壳时，3 秒）</td></tr>
     <tr><td>I</td><td>航电重启（读数失效时，2 秒全黑）</td></tr>
-    <tr><td>K</td><td>救援绞车（悬停时放下 / 收起）</td></tr>
+    <tr><td data-kb-help="hoist">K</td><td>救援绞车（悬停时放下 / 收起）</td></tr>
     <tr><td>B</td><td>重置靶场</td></tr>
     <tr><td>R</td><td>自动旋转</td></tr>
     <tr><td>L</td><td>部件标签</td></tr>
@@ -1466,7 +1505,7 @@ window.__showErr = function (msg) {
   var t = document.getElementById('load-txt');
   if (t) { t.textContent = '出错：' + msg; t.style.color = '#e0684f'; }
   var l = document.getElementById('loading');
-  if (l) l.classList.remove('done');
+  if (l) { l.dataset.error = msg; l.classList.remove('done'); }
   document.title = '错误 · AH-64E';
   // 本地优化 2026-10-30：错误态补一个"重新载入"按钮——移动端/嵌入预览里
   // 出错后停在载入层，用户没有浏览器刷新入口只能杀掉页面（幂等：只加一次）。

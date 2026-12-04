@@ -61,9 +61,11 @@ def run(pg):
     # 几帧 update、spd 加速不达标，松键即衰减，复合条件永远等不到——B1 十
     # 轮实测 4 轮挂此（帧率敏感的动作语义改为条件保持，帧率无关）
     pg.keyboard.down('w')
-    pg.wait_for_function("() => __dbg.S._stability < 0.75 && __dbg.fp.spd > 8", timeout=15000)
-    pg.keyboard.up('w')
-    st2b = pg.evaluate("(() => ({ stab: __dbg.S._stability, spd: __dbg.fp.spd }))()")
+    try:
+        pg.wait_for_function("() => __dbg.S._stability < 0.75 && __dbg.fp.spd > 8", timeout=15000)
+        st2b = pg.evaluate("(() => ({ stab: __dbg.S._stability, spd: __dbg.fp.spd }))()")
+    finally:
+        pg.keyboard.up('w')
     # 高速移动 → stability 显著下降（可感知差异：静止 1.0 → 高速 <0.75 且差 >0.25）
     assert st2b['stab'] < 0.75 and (1 - st2b['stab']) > 0.25, ('T2: FPV 高速 stability 应显著下降', st2b)
     assert st2b['spd'] > 8, ('T2: 前置——fp.spd 应已加速', st2b)
@@ -79,10 +81,12 @@ def run(pg):
     hud_lo = pg.evaluate("parseInt(document.getElementById('fp-stab').textContent)")
     assert hud_lo >= 90, ('T5: 静止 HUD 稳定度应 ≥90', hud_lo)
     pg.keyboard.down('w')
-    # 按到达标才松键（帧率无关的动作语义——固定 900ms 低帧下加速不达标）
-    pg.wait_for_function("() => parseInt(document.getElementById('fp-stab').textContent) < %d - 10" % hud_lo, timeout=15000)
-    pg.keyboard.up('w')
-    hud_hi = pg.evaluate("parseInt(document.getElementById('fp-stab').textContent)")
+    # 保持机动直到读取HUD，避免松键后的恢复帧覆盖待验证读数。
+    try:
+        pg.wait_for_function("() => parseInt(document.getElementById('fp-stab').textContent) < %d - 10" % hud_lo, timeout=15000)
+        hud_hi = pg.evaluate("parseInt(document.getElementById('fp-stab').textContent)")
+    finally:
+        pg.keyboard.up('w')
     assert hud_hi < hud_lo - 10, ('T5: 机动中 HUD 稳定度应显著下降', hud_hi, hud_lo)
     print('T5 PASS: HUD 稳定度 %d%% → %d%%' % (hud_lo, hud_hi))
 
@@ -103,14 +107,17 @@ def run(pg):
     # 高速（真实按 W 加速制造 speed>3）→ 拒绝（保持 idle + toast）
     pg.evaluate("document.getElementById('toast').textContent = ''")
     pg.keyboard.down('w')
-    # 按到达标才松键（帧率无关——固定 900ms 低帧下 spd 爬不到 8）
-    pg.wait_for_function("() => __dbg.rescue.speed > 3", timeout=15000)
-    pg.keyboard.up('w')
-    spd4 = pg.evaluate("__dbg.rescue.speed")
-    assert spd4 > 3, ('T4: 前置——rescue.speed 应 >3（高速）', spd4)
-    pg.keyboard.press('KeyK')
-    pg.wait_for_function("() => __dbg.rescue.state === 'idle'", timeout=15000)
-    st4b = pg.evaluate("(() => ({ state: __dbg.rescue.state, toast: document.getElementById('toast').textContent }))()")
+    # 实际按K及读取拒绝反馈期间仍保持高速，最后统一释放输入。
+    try:
+        pg.wait_for_function("() => __dbg.rescue.speed > 3", timeout=15000)
+        spd4 = pg.evaluate("__dbg.rescue.speed")
+        assert spd4 > 3, ('T4: 前置——rescue.speed 应 >3（高速）', spd4)
+        pg.keyboard.press('KeyK')
+        pg.wait_for_function("() => __dbg.rescue.state === 'idle'", timeout=15000)
+        st4b = pg.evaluate("(() => ({ state: __dbg.rescue.state, speed: __dbg.rescue.speed, toast: document.getElementById('toast').textContent }))()")
+        assert st4b['speed'] > 3, ('T4: 操作时必须仍处于高速', st4b)
+    finally:
+        pg.keyboard.up('w')
     assert st4b['state'] == 'idle', ('T4: 高速应拒绝部署', st4b)
     assert '绞车' in st4b['toast'], ('T4: 高速拒绝应有明确 toast', st4b)
     # 恢复低速（停键后 spd 衰减至 0）→ 可再次部署（恢复路径）

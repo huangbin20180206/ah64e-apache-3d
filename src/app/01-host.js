@@ -19,6 +19,44 @@ const UI = id => document.getElementById(id);
 
 // 运行期实例容器（各槽位由创建方注册，见对应文件的注册行）
 const HOST = {
+  // 持续输入按来源合并；设备松开只释放自己，稳态写入不分配快照。
+  makeHeldInputs(names) {
+    const sources = Object.create(null), values = Object.create(null), state = {};
+    const update = key => {
+      let on = false;
+      for (const source in sources) if (sources[source][key]) { on = true; break; }
+      values[key] = on;
+    };
+    const ensure = key => {
+      if (Object.prototype.hasOwnProperty.call(state, key)) return;
+      values[key] = false;
+      Object.defineProperty(state, key, { enumerable: true,
+        get: () => values[key], set: on => input.set('direct', key, on) });
+    };
+    const input = { state,
+      set(source, key, on) {
+        ensure(key);
+        const own = sources[source] || (sources[source] = Object.create(null));
+        on = !!on;
+        if (own[key] === on) return;
+        own[key] = on; update(key);
+      },
+      clear(source) {
+        for (const name in sources) {
+          if (source !== undefined && name !== source) continue;
+          const own = sources[name];
+          for (const key in own) if (own[key]) { own[key] = false; update(key); }
+        }
+      },
+      clearKey(key) {
+        ensure(key);
+        for (const source in sources) sources[source][key] = false;
+        values[key] = false;
+      },
+    };
+    for (const key of (names || [])) ensure(key);
+    return input;
+  },
   renderer: null,   // WebGLRenderer（70-app 顶部创建后注册）
   orbit: null,      // 环绕控制器（70-app 创建后注册；45-flight 触地复位取用）
   S: null,          // 应用状态容器（70-app 声明后注册；30-world/46-fpview/47-betty 取用）

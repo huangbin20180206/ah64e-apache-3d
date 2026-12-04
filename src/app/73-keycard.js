@@ -27,6 +27,33 @@ const _KC_MAP = {
   c: ['cam', '第一人称'], b: ['cam', '重来'], h: ['cam', '帮助'],
 };
 const _KC_ROWS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+const _KC_ACTIONS = {
+  rotor: ['up', '启动旋翼', ' '], takeoff: ['up', '起飞/降落', 't'], fpv: ['cam', '第一人称', 'c'],
+  forward: ['fly', '座舱前进', 'w'], backward: ['fly', '座舱后退', 's'],
+  turnLeft: ['fly', '左转', 'a'], turnRight: ['fly', '右转', 'd'],
+  strafeLeft: ['fly', '座舱左移', 'z'], strafeRight: ['fly', '座舱右移', 'e'],
+  climb: ['fly', '座舱上升', 'r'], descend: ['fly', '座舱下降', 'q'],
+  gun: ['wpn', '机炮', 'g'], rocket: ['wpn', '火箭', 'x'], hellfire: ['wpn', '地狱火', 'f'],
+  reload: ['wpn', '装填', 'v'], chaff: ['wpn', '干扰弹', 'j'], hoist: ['cam', '绞车', 'k'],
+  nightVision: ['cam', '夜视', 'o'], flare: ['wpn', '照明弹', 'y'],
+};
+function _kcBindingLayout() {
+  const map = Object.assign({}, _KC_MAP), extra = [];
+  const kb = HOST.keyBindings;
+  if (!kb) return { map, extra };
+  // 保留方向键和未重绑的快捷功能，再按当前动作覆盖；不展示已经解绑的旧动作。
+  for (const info of Object.values(_KC_ACTIONS)) delete map[info[2]];
+  for (const item of kb.list()) {
+    const info = _KC_ACTIONS[item.action];
+    if (!info) continue;
+    const code = item.code;
+    const cap = /^Key[A-Z]$/.test(code) ? code.slice(3).toLowerCase()
+      : code === 'Space' ? ' ' : ({ ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→' })[code];
+    if (cap) map[cap] = info.slice(0, 2);
+    else extra.push(info[1] + '：' + item.display);
+  }
+  return { map, extra };
+}
 
 let _kcEl = null;
 function _kcCss() {
@@ -43,6 +70,7 @@ function _kcCss() {
     '#keycard .kc-goal{font-size:20px;font-weight:700;margin:8px 0 4px;line-height:1.35}',
     '#keycard .kc-goal b{color:var(--accent2)}',
     '#keycard .kc-sub{font-size:13px;color:var(--dim);margin-bottom:14px}',
+    '#keycard .kc-extra{font-size:12px;color:var(--fg);line-height:1.6;margin-top:10px;overflow-wrap:anywhere}',
     '#keycard .kc-kb{display:flex;gap:22px;align-items:flex-end}',
     '#keycard .kc-rows{display:flex;flex-direction:column;gap:5px}',
     '#keycard .kc-row{display:flex;gap:5px}',
@@ -72,8 +100,8 @@ function _kcCss() {
   document.head.appendChild(s);
 }
 
-function _kcCap(k, label, cls) {
-  const m = _KC_MAP[k];
+function _kcCap(k, label, cls, map) {
+  const m = (map || _KC_MAP)[k];
   const d = document.createElement('div');
   d.className = 'kc-cap' + (m ? ' on' : '') + (cls ? ' ' + cls : '');
   if (m) d.style.background = _KC_GROUPS[m[0]].c;
@@ -118,8 +146,11 @@ function showKeycard(levelId, force) {
   box.querySelector('.kc-goal').innerHTML = '目标：<b></b>';
   box.querySelector('.kc-goal b').textContent = keycardGoal(L) || '清掉全部目标';
   const armed = !(L && (L.variant === 'train_flight' || L.variant === 'train_rescue'));
-  box.querySelector('.kc-sub').textContent = '按 T 就能起飞（旋翼会自动启动），方向键前后左右、A/D 转向' +
-    (armed ? '，机头对准目标开火。' : '。');
+  const hint = text => HOST.keyBindings ? HOST.keyBindings.formatHint(text) : text;
+  const layout = _kcBindingLayout();
+  const arrowRebound = HOST.keyBindings && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].some(code => HOST.keyBindings.actionForCode(code));
+  box.querySelector('.kc-sub').textContent = hint('按 T 就能起飞（旋翼会自动启动），' + (arrowRebound ? '未改绑的方向键移动' : '方向键前后左右') + '、A/D 转向' +
+    (armed ? '，机头对准目标开火。' : '。'));
   const kb = box.querySelector('.kc-kb');
   const rows = document.createElement('div');
   rows.className = 'kc-rows';
@@ -127,26 +158,32 @@ function showKeycard(levelId, force) {
     const row = document.createElement('div');
     row.className = 'kc-row';
     row.style.paddingLeft = (i * 16) + 'px';
-    for (const ch of r) row.appendChild(_kcCap(ch));
+    for (const ch of r) row.appendChild(_kcCap(ch, null, null, layout.map));
     rows.appendChild(row);
   });
   const sp = document.createElement('div');
   sp.className = 'kc-row';
   sp.style.paddingLeft = '86px';
-  sp.appendChild(_kcCap(' ', '空格', 'kc-space'));
+  sp.appendChild(_kcCap(' ', '空格', 'kc-space', layout.map));
   rows.appendChild(sp);
   kb.appendChild(rows);
   const ar = document.createElement('div');
   ar.className = 'kc-arrows';
   ['', '↑', '', '←', '↓', '→'].forEach(k => {
     if (!k) { ar.appendChild(document.createElement('div')); return; }
-    ar.appendChild(_kcCap(k, k));
+    ar.appendChild(_kcCap(k, k, null, layout.map));
   });
   kb.appendChild(ar);
   const ms = document.createElement('div');
   ms.className = 'kc-mouse';
   ms.innerHTML = '<div class="kc-mi"></div><div><s style="background:#7fb2ff"></s>按住拖动 转视角</div><div><s style="background:#7fb2ff"></s>滚轮 拉远拉近</div><div><s style="background:#ff7a63"></s>按 C 进第一人称后：</div><div style="padding-left:17px">左键机炮 · 右键火箭</div>';
+  const fpvHint = ms.children[3];
+  if (fpvHint) fpvHint.lastChild.textContent = hint('按 C 进第一人称后：');
   kb.appendChild(ms);
+  if (layout.extra.length) {
+    const extra = document.createElement('div'); extra.className = 'kc-extra';
+    extra.textContent = '其他按键 · ' + layout.extra.join(' · '); box.appendChild(extra);
+  }
   const leg = box.querySelector('.kc-leg');
   for (const g of Object.values(_KC_GROUPS)) {
     const s = document.createElement('span');
@@ -155,7 +192,8 @@ function showKeycard(levelId, force) {
     s.appendChild(document.createTextNode(g.n));
     leg.appendChild(s);
   }
-  box.querySelector('.kc-go').textContent = '按任意键或点一下开始 · 之后按 H 看全部按键';
+  box.querySelector('.kc-go').textContent = HOST.keyBindings && HOST.keyBindings.actionForCode('KeyH')
+    ? '按任意键或点一下开始 · 设置面板可查看全部键位' : '按任意键或点一下开始 · 之后按 H 看全部按键';
   el.appendChild(box);
   document.body.appendChild(el);
   _kcEl = el;

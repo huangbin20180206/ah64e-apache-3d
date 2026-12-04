@@ -4,12 +4,20 @@
 // 2026-10-12 自 70-app.js 拆出（纯搬移 + 帧逻辑提成具名函数，行为不变）。
 // 同前缀 70-* 文件在拓扑检查里同级（互引不算反向引用），拼接顺序按文件名。
 
+function _hudKey(action, fallback) {
+  return HOST.keyBindings && HOST.keyBindings.display ? HOST.keyBindings.display(action) || fallback : fallback;
+}
+
 function syncFlyText() {
+  const takeoffKey = _hudKey('takeoff', 'T'), fpvKey = _hudKey('fpv', 'C');
   const m = { ground: '地面', up: '起飞中', hover: '悬停', down: '降落中' };
   UI('fly-state').textContent = m[FLY.state];
   const b = UI('btn-fly');
-  b.textContent = FLY.state === 'ground' ? '起飞 (T)' : FLY.state === 'hover' ? '降落 (T)' : '飞行中…';
+  b.textContent = FLY.state === 'ground' ? '起飞 (' + takeoffKey + ')' : FLY.state === 'hover' ? '降落 (' + takeoffKey + ')' : '飞行中…';
   b.classList.toggle('on', FLY.state !== 'ground');
+  const fpButton = UI('btn-fp');
+  if (fpButton) fpButton.textContent = '第一人称 (' + fpvKey + ')';
+  S._hudTakeoffKey = takeoffKey; S._hudFpvKey = fpvKey;
 }
 
   // 电影镜头包 S2/S3：太阳屏幕投影（光晕）+ 白闪/震屏衰减 + 击毁慢动作。
@@ -136,7 +144,9 @@ function _tickModeChip() {
   else label = '展示';
   // 输入不可用原因：仅 FPV 模式且指针未锁定
   if (fpOn && !document.pointerLockElement) { label += ' · 指针未锁定'; warn = true; }
-  const nvLabel = ['OFF','FLIR','WHT','BLK'][Math.max(0,['off','flir','whitehot','blackhot'].indexOf(nightVision ? nightVision.state().mode : 'off'))] || 'OFF';
+  // 徽标只读模式标量，避免每帧复制热目标快照；旧注册对象保留兼容回退。
+  const nvMode = nightVision ? (nightVision.getMode ? nightVision.getMode() : nightVision.state().mode) : 'off';
+  const nvLabel = nvMode === 'flir' ? 'FLIR' : nvMode === 'whitehot' ? 'WHT' : nvMode === 'blackhot' ? 'BLK' : 'OFF';
   const nvEl = UI('nv-mode');
   if (nvEl && nvEl.dataset.v !== nvLabel) { nvEl.dataset.v = nvLabel; nvEl.textContent = nvLabel; nvEl.style.display = nvLabel === 'OFF' ? 'none' : ''; }
   const ch = UI('mode-chip');
@@ -198,12 +208,16 @@ function _tickHud(dt, s, rpm) {
       }
     }
     UI('hud-draw').textContent = String(composer.drawCalls || 0);
-    UI('hud-alt').textContent = (FLY.alt * U2M).toFixed(0);   // U2M（审核 2026-10-25：原为字面量 2.27）
+    // 航电失效先参与最终显示值，再统一写入缓存。若事后只覆盖 textContent，
+    // 恢复时不变的威胁/RWR 会命中旧缓存，导致占位符永远留在屏幕上。
+    const damageFx = damageSys ? damageSys.fx() : null;
+    const hudUnavailable = !!(damageFx && (damageFx.hudFail || damageFx.hudDead));
+    UI('hud-alt').textContent = hudUnavailable ? '---' : (FLY.alt * U2M).toFixed(0);   // U2M（审核 2026-10-25：原为字面量 2.27）
     // P8：威胁 HUD（节流随 0.5s 刷新块）——等级文字 + 最近受击闪红
     if (targets) {
       const t = targets._threat || 0;
       const tEl = UI('hud-threat');
-      const tTxt = ['无', '低', '中', '高'][Math.min(3, t)];
+      const tTxt = hudUnavailable ? '---' : ['无', '低', '中', '高'][Math.min(3, t)];
       if (tEl.dataset.v !== tTxt || tEl.dataset.flash !== String(t === 3)) {
         tEl.dataset.v = tTxt; tEl.dataset.flash = String(t === 3);
         tEl.textContent = tTxt;
@@ -213,7 +227,8 @@ function _tickHud(dt, s, rpm) {
     // Phase 18：分数/连击 HUD（同 0.5s 节流块；dataset 缓存只写变化）
     if (arcade) {
       const sEl = UI('hud-score');
-      if (sEl && sEl.dataset.v !== arcade.score) { sEl.dataset.v = arcade.score; sEl.textContent = String(arcade.score); }
+      const scoreTxt = String(arcade.score);   // dataset 总是字符串，保持同类型比较才会命中缓存
+      if (sEl && sEl.dataset.v !== scoreTxt) { sEl.dataset.v = scoreTxt; sEl.textContent = scoreTxt; }
       const cEl = UI('hud-combo');
       if (cEl) {
         const on = arcade.combo > 1;
@@ -231,7 +246,7 @@ function _tickHud(dt, s, rpm) {
       // Phase 22：SEAD 可读性——雷达已毁（防空致盲）时 idle 态显"压制"而非"安全"，
       // 让玩家看到 SEAD 成果（读 narrative.radarAlive，不改 81）
       const suppressed = samwar.phase === 'idle' && narrative && !narrative.radarAlive();
-      const rTxt = samwar.phase === 'launch' ? '来袭' : samwar.phase === 'lock' ? '锁定'
+      const rTxt = hudUnavailable ? '---' : samwar.phase === 'launch' ? '来袭' : samwar.phase === 'lock' ? '锁定'
         : samwar.phase === 'track' ? '扫描' : suppressed ? '压制' : '安全';
       if (rEl && rEl.dataset.v !== rTxt) {
         rEl.dataset.v = rTxt;
@@ -250,7 +265,7 @@ function _tickHud(dt, s, rpm) {
       // 本地优化 2026-10-30：原每帧调 damageSys.state()——每次新建 sys/levels/
       // events 等 5+ 个对象（~60 组/s 进新生代）。HUD 只需等级与失效窗口两个
       // 标量源：fx()（recompute 每帧字段级复写）与 levels()（持久缓存引用）。
-      const st = damageSys.fx();
+      const st = damageFx;
       const mxEl = UI('hud-mx');
       if (mxEl) {
         const L = damageSys.levels();
@@ -264,12 +279,6 @@ function _tickHud(dt, s, rpm) {
           mxEl.style.color = bl >= 3 ? 'var(--warn)' : bl >= 1 ? 'var(--accent2)' : '';
         }
       }
-      // 航电失效/重启全黑：姿态/威胁/RWR 读数写 ---（信息战语义）
-      if (st.hudFail || st.hudDead) {
-        UI('hud-alt').textContent = '---';
-        UI('hud-threat').textContent = '---';
-        const rEl2 = UI('hud-rwr'); if (rEl2) rEl2.textContent = '---';
-      }
     }
     // Phase 20：燃油 HUD（任务局显示；补给窗口内改显进度——dataset 缓存只写变化）
     if (resources) {
@@ -279,7 +288,8 @@ function _tickHud(dt, s, rpm) {
       const show = inMission ? '' : 'none';
       if (fw && fw.style.display !== show) fw.style.display = show;
       if (fb && inMission) {
-        const txt = rs.rtbOn ? '补给' + Math.round(rs.rtbP * 100) + '%' : String(Math.round(rs.fuel));
+        // 百分号由外层HUD模板统一提供，补给进度也只显示一个。
+        const txt = rs.rtbOn ? '补给' + Math.round(rs.rtbP * 100) : String(Math.round(rs.fuel));
         if (fb.dataset.v !== txt) {
           fb.dataset.v = txt;
           fb.textContent = txt;
@@ -287,15 +297,18 @@ function _tickHud(dt, s, rpm) {
         }
       }
     }
-    if (FLY.state !== S._fs) { S._fs = FLY.state; syncFlyText(); }
+    const rotorKey = _hudKey('rotor', '空格');
+    const takeoffKey = _hudKey('takeoff', 'T'), fpvKey = _hudKey('fpv', 'C');
+    // 重绑后即使飞行状态不变，按钮和提示也应在下一次 HUD 刷新时同步。
+    if (FLY.state !== S._fs || S._hudTakeoffKey !== takeoffKey || S._hudFpvKey !== fpvKey) { S._fs = FLY.state; syncFlyText(); }
     // 上下文提示条：按状态提示当前可做动作（新体验者零学习成本走完全程）
     let tip = '';
     if (fp && fp.active) tip = '';
-    else if (FLY.state === 'ground' && !S.running) tip = '按 空格 启动旋翼';
-    else if (FLY.state === 'ground' && S.spin < FLY.MIN_SPIN) tip = '旋翼加速中…转速 92% 后按 T 起飞';
-    else if (FLY.state === 'ground') tip = '按 T 起飞 · C 第一人称驾驶 · 环境切夜间看灯光';
+    else if (FLY.state === 'ground' && !S.running) tip = '按 ' + rotorKey + ' 启动旋翼';
+    else if (FLY.state === 'ground' && S.spin < FLY.MIN_SPIN) tip = '旋翼加速中…转速 92% 后按 ' + takeoffKey + ' 起飞';
+    else if (FLY.state === 'ground') tip = '按 ' + takeoffKey + ' 起飞 · ' + fpvKey + ' 第一人称驾驶 · 环境切夜间看灯光';
     else if (FLY.state === 'up') tip = '爬升中…';
-    else if (FLY.state === 'hover') tip = 'C 第一人称驾驶 · T 降落 · 切场地与环境换玩法';
+    else if (FLY.state === 'hover') tip = fpvKey + ' 第一人称驾驶 · ' + takeoffKey + ' 降落 · 切场地与环境换玩法';
     else tip = '降落中…';
     // Phase 2-A3：首访三步引导——覆盖默认提示，点击画面跳过
     // Phase 11 T2：第三步改为"导览或训练"双入口；引导结束（2→3 完成时）
@@ -309,8 +322,8 @@ function _tickHud(dt, s, rpm) {
         S._guide = 3;
         toast('首访引导完成——切到「训练」模式学习完整操作，或点击画面自由探索', 4000);
       }
-      if (S._guide === 1) tip = '① 按 空格 启动旋翼（点击画面跳过引导）';
-      else if (S._guide === 2) tip = '② 按 T 起飞至悬停';
+      if (S._guide === 1) tip = '① 按 ' + rotorKey + ' 启动旋翼（点击画面跳过引导）';
+      else if (S._guide === 2) tip = '② 按 ' + takeoffKey + ' 起飞至悬停';
       else if (S._guide === 3) tip = '③ 点右上角 ▶ 一键导览，或切到「训练」模式学习操作（点击画面跳过）';
       else tip = '';
     }
@@ -318,15 +331,15 @@ function _tickHud(dt, s, rpm) {
     // 进行中在 #guide 提示条常驻显示当前步操作（完成/跳过/切模式即消失）；
     // 与首访引导互斥（进 train 时已清 S._guide），优先级高于默认上下文提示
     if (S.mode === 'train' && S._train) {
-      tip = '训练 ' + TRAIN_NUM[S._train - 1] + '/⑤ ' + TRAIN_STEPS[S._train - 1] + '（按 Esc 跳过）';
+      tip = '训练 ' + TRAIN_NUM[S._train - 1] + '/⑤ ' + (HOST.keyBindings ? HOST.keyBindings.formatHint(TRAIN_STEPS[S._train - 1]) : TRAIN_STEPS[S._train - 1]) + '（按 Esc 跳过）';
     }
     // Q1：训练关（1-1~1-4）实时教练——按关卡状态给「第 n 步」，覆盖通用提示（73-coach）
     if (lc && !(fp && fp.active)) tip = lc;
     // polish3c：触屏展示模式没有键盘——把"按 空格 / T / C"换成面板按钮名（教练 lc 已自带触屏措辞，不再替换）
     if (_hudTouch && tip && tip !== lc) {
-      tip = tip.replace('按 空格 启动旋翼', '点面板「启动旋翼」').replace('后按 T 起飞', '后点「起飞」')
-        .replace('按 T 起飞至悬停', '点「起飞」升到悬停').replace('按 T 起飞', '点「起飞」')
-        .replace('C 第一人称驾驶', '「第一人称」驾驶').replace('T 降落', '「降落」');
+      tip = tip.replace('按 ' + rotorKey + ' 启动旋翼', '点面板「启动旋翼」').replace('后按 ' + takeoffKey + ' 起飞', '后点「起飞」')
+        .replace('按 ' + takeoffKey + ' 起飞至悬停', '点「起飞」升到悬停').replace('按 ' + takeoffKey + ' 起飞', '点「起飞」')
+        .replace(fpvKey + ' 第一人称驾驶', '「第一人称」驾驶').replace(takeoffKey + ' 降落', '「降落」');
       const pnl = document.getElementById('panel');
       if (pnl && pnl.classList.contains('hide')) tip = tip.replace('点面板「', '点右上 ☰ 打开面板，再点「');
     }

@@ -1,89 +1,192 @@
 # -*- coding: utf-8 -*-
-# 最终闭环修复八：DOF framebuffer 级像素验证（真实帧捕获）。
-# 走产品 screenshot 同帧机制（shotPending → loop render 后同帧 toDataURL → 下载），
-# 用 PIL 分析 ROI：
-#   - 焦点 ROI（机头前方目标）清晰度基本保持（方差不显著下降）
-#   - 背景 ROI（上部远景天空/远处）方差显著稳定下降（散焦生效）
-#   - 启用 DOF 后高亮像素占比不骤降（Bloom 能量代理，DOF 前置光效保留）
-import sys, os
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import pw_harness as H
+"""真实景深像素回归：受控深度层、同机位同时间、非退化样本。
+
+本文件可直接替换 tools/tests/test_dof_fb.py；FPV 接线由 test_dof.py 覆盖。
+近景和远景由真实三维平面与程序化棋盘生成，完整经过产品 Composer。
+"""
+import base64
+import io
+import json
+import math
+from pathlib import Path
+import sys
+
 from PIL import Image
 
-def grab(pg, tag):
-    """Playwright 截屏（合成层缓存当前帧，navlights/reflection 同款既定用法）"""
-    path = H.output_path('dof_%s.png' % tag)
-    pg.screenshot(path=path)
-    return Image.open(path).convert('L')
+ROOT = next(p for p in Path(__file__).resolve().parents
+            if (p / 'tools/tests/pw_harness.py').is_file())
+sys.path.insert(0, str(ROOT / 'tools/tests'))
+import pw_harness as H
 
-def roi_var(img, box):
-    crop = img.crop(box)
+
+def roi_stats(img, box):
+    """越界直接失败，禁止 PIL 用补黑像素制造测试信号。"""
+    assert len(box) == 4 and all(math.isfinite(v) for v in box), ('非法区域', box)
+    box = tuple(int(v) for v in box)
+    left, top, right, bottom = box
+    width, height = img.size
+    assert 0 <= left < right <= width and 0 <= top < bottom <= height, ('区域越界', box, img.size)
+    assert right - left >= 16 and bottom - top >= 16, ('区域过小', box)
+    crop = img.crop(box).convert('L')
     px = list(crop.getdata())
-    n = len(px)
-    s = sum(px); s2 = sum(p*p for p in px)
-    mean = s / n
-    hi = sum(1 for p in px if p > 220) / n
-    return {'var': s2/n - mean*mean, 'mean': mean, 'hi': hi}
+    w, h = crop.size
+    count = len(px)
+    mean = sum(px) / count
+    variance = sum((v - mean) ** 2 for v in px) / count
+    # 相邻像素差平方对棋盘边缘的高频变化敏感，避免只测大色块亮度差。
+    # 景深目标为半分辨率，按两像素原生采样尺度测边缘，避免亚像素相位左右结果。
+    stride = 2
+    energy = sum((px[y*w+x+stride] - px[y*w+x]) ** 2 for y in range(h) for x in range(w-stride))
+    energy += sum((px[(y+stride)*w+x] - px[y*w+x]) ** 2 for y in range(h-stride) for x in range(w))
+    energy /= h * (w - stride) + (h - stride) * w
+    # 焦点边缘用总对比度，避免半分辨率线性重采样的边缘展宽被平方误判。
+    edge = sum(abs(px[y*w+x+1] - px[y*w+x]) for y in range(h) for x in range(w-1))
+    edge += sum(abs(px[(y+1)*w+x] - px[y*w+x]) for y in range(h-1) for x in range(w))
+    edge /= h * (w - 1) + (h - 1) * w
+    bright = sum(v > 220 for v in px)
+    return {'var': variance, 'hf': energy, 'edge': edge, 'mean': mean, 'range': max(px)-min(px),
+            'hi': bright/count, 'hi_count': bright, 'pixels': count}
+
+
+def check_pair(on, off, boxes):
+    assert on.size == off.size, ('截图尺寸不同', on.size, off.size)
+    stats = {name: {'on': roi_stats(on, box), 'off': roi_stats(off, box)}
+             for name, box in boxes.items()}
+    for name in ('fg', 'bg'):
+        for state in ('on', 'off'):
+            sample = stats[name][state]
+            assert sample['range'] >= 12 and sample['var'] > 4 and sample['hf'] > 0.2, (
+                '缺少有效纹理，拒绝纯色或全黑样本', name, state, sample)
+    high_off, high_on = stats['hi']['off'], stats['hi']['on']
+    assert high_off['hi_count'] >= 32 and high_off['hi'] >= 0.01, ('缺少高亮正样本', high_off)
+    assert high_on['hi_count'] >= 16, ('开启景深后无高亮信号', high_on)
+    fg, bg = stats['fg'], stats['bg']
+    assert bg['on']['hf'] < bg['off']['hf'] * 0.75, ('背景高频能量未显著下降', bg)
+    assert bg['on']['var'] < bg['off']['var'] * 0.75, ('背景方差未显著下降', bg)
+    assert fg['on']['edge'] > fg['off']['edge'] * 0.5, ('焦点边缘对比度丢失', fg)
+    assert fg['on']['var'] > fg['off']['var'] * 0.5, ('焦点纹理过度散焦', fg)
+    assert high_on['hi'] >= high_off['hi'] * 0.5, ('高亮像素占比骤降', high_on, high_off)
+    return stats
+
+
+def must_reject(label, action):
+    try:
+        action()
+    except AssertionError:
+        return
+    raise AssertionError('反证样本被错误接受：' + label)
+
 
 def run(pg):
-    pg.wait_for_function("() => !!(window.__dbg && __dbg.apache && __dbg.fp)", timeout=60000)
-    pg.evaluate("__dbg.FLY.state='hover'; __dbg.FLY.alt=3; __dbg.FLY.fp=true; __dbg.FLY.x=0; __dbg.FLY.z=0; "
-                "__dbg.FLY.yaw=0; __dbg.FLY.pitch=0; __dbg.FLY.comp=0; __dbg.S._alt=0; __dbg.S.running=true")
-    pg.wait_for_timeout(400)
-    # 焦点目标：targets[1] 到机头前方 8u（近景）
-    pg.evaluate("__dbg.air.enabled = false")
-    pg.evaluate("""() => {
-      const t = __dbg.targets.targets[1];
-      const pos = __dbg.apache.root.position;
-      const fwd = t.pos.set(0, 0, 1).applyQuaternion(__dbg.apache.root.quaternion);
-      t.group.position.set(pos.x + fwd.x * 8, 0, pos.z + fwd.z * 8);
-      t.pos.set(t.group.position.x, 0, t.group.position.z);
-      t.alive = true; t.group.visible = true;
-      __dbg.targets.enabled = true;
+    pg.wait_for_function("() => !!(window.__dbg && __dbg.composer && __dbg.composer.copy && __dbg.W)", timeout=60000)
+    capture = pg.evaluate(r"""() => {
+      const d = __dbg, c = d.composer, r = c.renderer;
+      if (!c.dofRT || !c.sceneRT.depthTexture) throw new Error('景深资源不存在，请用正常画质运行');
+      const template = c.copy.scene.children.find(o => o.isMesh && o.geometry && o.material);
+      if (!template) throw new Error('未找到后处理平面模板');
+      const scene = new d.W.scene.constructor();
+      const camera = d.W.camera.clone();
+      camera.position.set(0, 0, 0); camera.quaternion.set(0, 0, 0, 1);
+      camera.up.set(0, 1, 0); camera.zoom = 1; camera.clearViewOffset();
+      const canvas = r.domElement, width = canvas.width, height = canvas.height;
+      camera.aspect = width / height; camera.updateProjectionMatrix(); camera.updateMatrixWorld(true);
+      const fields = ['enabled','strength','exposure','chroma','grain','vignette','flare',
+        'flash','thermal','thermalPolarity','shake','god','godOn','dof','dofOn','focus',
+        'drawCalls','_dofActive','_godActive'];
+      const saved = fields.map(key => [key, c[key], Object.prototype.hasOwnProperty.call(c, key)]);
+      const target = r.getRenderTarget(), autoClear = r.autoClear;
+      // Composer 会写 uniform，包括原地修改向量；保存值和引用，清理时一并恢复。
+      const uniformSaved = [];
+      for (const pass of ['dofPass','bright','blur','copy','final','godRays']) {
+        for (const uniform of Object.values(c[pass].mat.uniforms)) {
+          const original = uniform.value;
+          const copied = original && !original.isTexture && typeof original.clone === 'function'
+            ? original.clone() : null;
+          uniformSaved.push({ uniform, original, copied });
+        }
+      }
+      const owned = [];
+      function plane(x, z, w, h, foreground) {
+        const mesh = template.clone();
+        mesh.geometry = template.geometry.clone();
+        mesh.material = template.material.clone();
+        owned.push(mesh);
+        const material = mesh.material;
+        material.uniforms = {};
+        material.defines = {};
+        material.vertexShader = 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }';
+        material.fragmentShader = foreground
+          ? 'precision highp float; varying vec2 vUv; void main(){ float k=mod(floor(vUv.x*20.0)+floor(vUv.y*20.0),2.0); gl_FragColor=vec4(vec3(mix(0.04,0.55,k)),1.0); }'
+          : 'precision highp float; varying vec2 vUv; void main(){ float k=mod(floor(vUv.x*200.0)+floor(vUv.y*125.0),2.0); vec3 col=vec3(mix(0.04,0.35,k)); if(vUv.x>0.74 && vUv.x<0.82 && vUv.y>0.72 && vUv.y<0.80) col=vec3(8.0); gl_FragColor=vec4(col,1.0); }';
+        material.depthTest = true; material.depthWrite = true; material.transparent = false;
+        material.blending = 1; // NormalBlending：复制模板原本使用加法混合，场景平面需正常覆盖
+        material.toneMapped = false; material.needsUpdate = true;
+        mesh.position.set(x, 0, z); mesh.quaternion.set(0, 0, 0, 1); mesh.scale.set(w/2, h/2, 1);
+        mesh.visible = true; mesh.frustumCulled = false;
+        scene.add(mesh);
+        return mesh;
+      }
+      try {
+        const tangent = Math.tan(camera.fov*Math.PI/360);
+        const bgHeight = 2*tangent*140*1.03, bgWidth = bgHeight*camera.aspect;
+        plane(0, -140, bgWidth, bgHeight, false);
+        plane(-6, -30, 10, 10, true);
+        scene.updateMatrixWorld(true);
+        Object.assign(c, { enabled: true, strength: 0.62, exposure: 1,
+          chroma: 0, grain: 0, vignette: 0, flare: 0, flash: 0, thermal: 0,
+          thermalPolarity: 0, shake: 0, god: 0, godOn: false, dof: 0.85, dofOn: true, focus: 30 });
+        function screen(x, y, z) {
+          const p = camera.position.clone().set(x,y,z).project(camera);
+          if (![p.x,p.y,p.z].every(Number.isFinite) || p.z <= -1 || p.z >= 1) throw new Error('场景投影非法');
+          return [(p.x*0.5+0.5)*width, (-p.y*0.5+0.5)*height];
+        }
+        const upper = screen(-10,4,-30), lower = screen(-2,-4,-30);
+        const boxes = {
+          fg: [Math.ceil(upper[0]),Math.ceil(upper[1]),Math.floor(lower[0]),Math.floor(lower[1])],
+          bg: [Math.ceil(width*0.62),Math.ceil(height*0.42),Math.floor(width*0.90),Math.floor(height*0.76)],
+          hi: [Math.ceil(width*0.68),Math.ceil(height*0.11),Math.floor(width*0.90),Math.floor(height*0.36)]
+        };
+        // 单次 evaluate 内没有逻辑步进或 rAF 插入，时间与相机严格相同。
+        c.render(scene,camera,0);
+        if (!c._dofActive) throw new Error('景深开启路径未激活');
+        const on = canvas.toDataURL('image/png');
+        c.dofOn = false; c.render(scene,camera,0);
+        if (c._dofActive) throw new Error('景深关闭路径未退出');
+        const off = canvas.toDataURL('image/png');
+        return { on, off, boxes, diagnostics: { width,height,fov:camera.fov,aspect:camera.aspect,
+          near:camera.near,far:camera.far,focus:c.focus,foregroundDepth:30,backgroundDepth:140,
+          dofSize:[c.dofRT.width,c.dofRT.height],
+          uClear:c.dofPass.mat.uniforms.uClear.value,uFade:c.dofPass.mat.uniforms.uFade.value } };
+      } finally {
+        for (const mesh of owned) { scene.remove(mesh); mesh.geometry.dispose(); mesh.material.dispose(); }
+        for (const [key,value,exists] of saved) { if (exists) c[key]=value; else delete c[key]; }
+        for (const {uniform,original,copied} of uniformSaved) {
+          if (copied && typeof original.copy === 'function') original.copy(copied);
+          uniform.value=original;
+        }
+        r.autoClear=autoClear; r.setRenderTarget(target);
+      }
     }""")
-    pg.evaluate("__dbg.fp.toggle()")
-    pg.wait_for_function("() => __dbg.fp.active", timeout=8000)
-    pg.wait_for_function("() => __dbg.composer._dofActive", timeout=8000)
-    pg.wait_for_timeout(600)
+    images = {}
+    for state in ('on', 'off'):
+        raw = base64.b64decode(capture[state].split(',', 1)[1])
+        Path(H.output_path('dof_' + state + '.png')).write_bytes(raw)
+        images[state] = Image.open(io.BytesIO(raw)).convert('L')
+    boxes = capture['boxes']
+    print('景深场景/区域诊断：', json.dumps({'scene': capture['diagnostics'], 'boxes': boxes}, ensure_ascii=False))
+    # 反证必须由实际测量函数拒绝；同张图尤其不能冒充散焦生效。
+    must_reject('越界区域', lambda: roi_stats(images['off'], (0,0,images['off'].width+1,32)))
+    must_reject('全黑', lambda: check_pair(Image.new('L', images['off'].size,0), images['off'],boxes))
+    must_reject('纯色', lambda: check_pair(Image.new('L', images['off'].size,100), images['off'],boxes))
+    must_reject('相同图像无散焦差异', lambda: check_pair(images['off'],images['off'],boxes))
+    no_highlight = images['off'].copy()
+    no_highlight.paste(80, tuple(boxes['hi']))
+    must_reject('空高亮正样本', lambda: check_pair(images['on'],no_highlight,boxes))
+    stats = check_pair(images['on'],images['off'],boxes)
+    print('景深像素测量：', json.dumps(stats, ensure_ascii=False))
+    print('真实帧景深断言通过：背景散焦、焦点保持、高亮保留及五项反证')
 
-    # 动态 ROI（复核修复）：按投影位置计算焦点目标与背景区域，不依赖固定屏幕坐标。
-    # 焦点目标=targets[1] 世界位置投影；背景=目标上方 30%（远景地平线/基地区）
-    roi = pg.evaluate("""() => {
-      const t = __dbg.targets.targets[1];
-      const p = t.pos.clone().project(__dbg.W.camera);   // clone 实例方法，非构造器
-      const cx = (p.x * 0.5 + 0.5) * 1280, cy = (-p.y * 0.5 + 0.5) * 800;
-      const fgBox = [cx-100, cy-80, cx+100, cy+80];
-      const bgBox = [cx-140, Math.max(0, cy-240), cx+140, Math.max(0, cy-120)];
-      return { fg: fgBox, bg: bgBox };
-    }""")
-    fg = tuple(int(v) for v in roi['fg'])
-    bg = tuple(int(v) for v in roi['bg'])
-    print('动态 ROI: fg=%s bg=%s' % (fg, bg))
-    imgOn = grab(pg, 'on')
-    fgOn, bgOn = roi_var(imgOn, fg), roi_var(imgOn, bg)
-    print('DOF 开: fg var=', round(fgOn['var'],1), 'bg var=', round(bgOn['var'],1), 'hi=', round(bgOn['hi'],4))
 
-    # 关 DOF（同 FPV 机位）：dofOn=false → _dofActive=false → 无散焦
-    pg.evaluate("__dbg.composer.dofOn = false")
-    pg.wait_for_function("() => !__dbg.composer._dofActive", timeout=6000)
-    pg.wait_for_timeout(600)
-    imgOff = grab(pg, 'off')
-    fgOff, bgOff = roi_var(imgOff, fg), roi_var(imgOff, bg)
-    print('DOF 关(同机位): fg var=', round(fgOff['var'],1), 'bg var=', round(bgOff['var'],1), 'hi=', round(bgOff['hi'],4))
-    pg.evaluate("__dbg.composer.dofOn = true")   # 恢复
-    pg.wait_for_function("() => __dbg.composer._dofActive", timeout=6000)
-
-    # 断言（同机位下 DOF 开/关的真实差异）：
-    # 1) 背景 ROI 方差显著下降（散焦生效）：bg var 开 < 关 * 0.75（显著且稳定）
-    assert bgOn['var'] < bgOff['var'] * 0.75 + 0.5, ('FB: 背景散焦未生效（同机位）', bgOn, bgOff)
-    # 2) 焦点 ROI 清晰度基本保持：fg var 开 >= 关 * 0.5（焦点在景深半宽内；50% 是
-    #    允许的轻微损失上限——目标在 ±2u 景深内 coc 小，实际应 >0.6）
-    assert fgOn['var'] > fgOff['var'] * 0.5 - 0.5, ('FB: 焦点被错误散焦（同机位）', fgOn, fgOff)
-    # 3) 高亮像素占比（Bloom/太阳高光代理）必须真正断言：DOF 开启不使高亮骤降
-    #    （DOF 前置后光效叠加在已景深场景上，高亮区域应保留）
-    assert bgOn['hi'] >= bgOff['hi'] * 0.5 - 0.005, ('FB: DOF 开启后高亮(Bloom)骤降', bgOn, bgOff)
-    print('FB framebuffer 级断言 PASS（动态 ROI：背景散焦/焦点保持/高亮保留）')
-
-import pw_harness as H2
-H2.guarded_main(run, hard_timeout=240)
-print('PASS')
+if __name__ == '__main__':
+    H.guarded_main(run, hard_timeout=240)
+    print('PASS')

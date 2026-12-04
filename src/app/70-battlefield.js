@@ -5,7 +5,8 @@
 const _bfEnv = { phase: '', aliveIds: [], aliveCount: 0, totalCount: 0,
   radarAlive: true, wave: 1, playerPos: { x: 0, y: 0, z: 0 } };
 const _nvEnv = { ambient: 1, rain: 0, fog: 0, targets: [] };
-const _gpState = { connected: false, intents: [], axes: null, held: null };
+const _nvScore = {};
+const _gpState = { connected: false, intents: [], axes: null, held: null, blocked: false };
 
 function _battlefieldTargets() {
   const out = _bfEnv.aliveIds;
@@ -78,42 +79,55 @@ function _tickBattlefield(dt) {
   _battlefieldConsume();
 }
 
-function _nightVisibility(t, hp) {
+function _nightEnvironment() {
+  const P = ENV_PRESETS[S.env] || ENV_PRESETS.day;
+  _nvEnv.ambient = clamp(P.hemi / 1.4, 0, 1);
+  _nvEnv.rain = S.weather === 'storm' ? 0.8 : 0;
+  _nvEnv.fog = S.weather === 'sand' ? 0.9 : 0;
+  return _nvEnv;
+}
+
+// 热表与锁定共用描述：地面热源高 0.8u，空中目标读取真实高度，遮挡射线同源。
+function _nightTargetDesc(t, hp, out, E) {
   const p = t && t.pos ? t.pos : t;
-  if (!p) return 0;
-  const d = Math.hypot((p.x || 0) - hp.x, (p.y || 0) - hp.y, (p.z || 0) - hp.z);
+  if (!p) return null;
   const isAir = t && (t.type === 'drone' || t.type === 'balloon' || t.type === 'plane' || t.type === 'enemy');
-  return nightVision.visibility({ temp: t && t.alive !== false ? (isAir ? 64 : t.type === 'barrel' ? 38 : t.type === 'truck' ? 58 : 72) : 16,
-    dist: d, cover: 0, facing: 1 });
+  out.ref = t;
+  out.temp = t.alive !== false ? (isAir ? 64 : t.type === 'barrel' ? 38 : t.type === 'truck' ? 58 : 72) : 16;
+  out.x = p.x || 0; out.y = isAir && Number.isFinite(p.y) ? p.y : 0.8; out.z = p.z || 0;
+  out.dist = Math.hypot(out.x - hp.x, out.y - hp.y, out.z - hp.z);
+  out.ambient = E.ambient; out.rain = E.rain; out.fog = E.fog;
+  out.cover = 0; out.facing = 1;
+  if (targets && targets.town && targets.town.active)
+    out.cover = targets.town.occluded(hp.x, hp.y, hp.z, out.x, out.y, out.z) ? 1 : 0;
+  else if (targets && targets.canyon && targets.canyon.active)
+    out.cover = targets.canyon.occluded(hp.x, hp.y, hp.z, out.x, out.y, out.z) ? 1 : 0;
+  return out;
+}
+
+function _nightVisibility(t, hp) {
+  const desc = _nightTargetDesc(t, hp, _nvScore, _nightEnvironment());
+  return desc ? nightVision.visibility(desc) : 0;
 }
 
 function _tickNightVision(dt) {
   if (!nightVision) return;
-  const mode = nightVision.state().mode;
+  const mode = nightVision.getMode ? nightVision.getMode() : nightVision.state().mode;
   composer.thermal = mode === 'off' ? 0 : 1;
   composer.thermalPolarity = mode === 'blackhot' ? 1 : 0;
   if (mode === 'off') {
-    nightVision.update(dt, { targets: [] });
+    _nvEnv.targets.length = 0;
+    nightVision.update(dt, _nvEnv);
     _flirRestore();
     return;
   }
-  const P = ENV_PRESETS[S.env] || ENV_PRESETS.day;
-  const E = _nvEnv, hp = apache.root.position;
-  E.ambient = clamp(P.hemi / 1.4, 0, 1);
-  E.rain = S.weather === 'storm' ? 0.8 : 0;
-  E.fog = S.weather === 'sand' ? 0.9 : 0;
+  const E = _nightEnvironment(), hp = apache.root.position;
   E.targets.length = 0;
   if (targets) for (const t of targets.targets) {
     if (!t.group.visible) continue;
-    let cover = 0;
-    if (targets.town && targets.town.active) cover = targets.town.occluded(hp.x, hp.y, hp.z, t.pos.x, 0.8, t.pos.z) ? 1 : 0;
-    else if (targets.canyon && targets.canyon.active) cover = targets.canyon.occluded(hp.x, hp.y, hp.z, t.pos.x, 0.8, t.pos.z) ? 1 : 0;
-    E.targets.push({ ref: t, temp: t.alive ? (t.type === 'barrel' ? 38 : t.type === 'truck' ? 58 : 72) : 16,
-      x: t.pos.x, y: 0.8, z: t.pos.z,
-      dist: Math.hypot(t.pos.x - hp.x, hp.y - 0.8, t.pos.z - hp.z), cover, facing: 1 });
+    E.targets.push(_nightTargetDesc(t, hp, {}, E));
   }
-  nightVision.update(dt, E);
-  const hot = nightVision.state().hot;
+  const hot = nightVision.update(dt, E);
   if (hot.length) {
     const seen = new Set();
     for (const h of hot) if (h.ref && h.ref.group) _flirHeat(h.ref.group, 0.5 + h.heat * 1.7, seen);
@@ -129,16 +143,23 @@ function _gamepadIntent(name) {
   else if (name === 'hellfire') { if (rig) rig.launchHf(); }
   else if (name === 'flare') { if (HOST.dispenseChaff) HOST.dispenseChaff(); }
   else if (name === 'sensor') { if (HOST.cycleNightVision) HOST.cycleNightVision(); }
-  else if (name === 'cannon' && rig) { rig.gunOn = true; rig._padPulseUntil.cannon = performance.now() + 90; }
-  else if (name === 'rocket' && rig) { rig.rocketOn = true; rig._padPulseUntil.rocket = performance.now() + 120; }
+  else if (name === 'cannon' && rig) rig._padPulseUntil.cannon = performance.now() + 90;
+  else if (name === 'rocket' && rig) rig._padPulseUntil.rocket = performance.now() + 120;
 }
 
 function _tickGamepad() {
   if (!gamepad) return;
+  const blocked = document.hidden || HOST.isKeyboardInputBlocked({ target: document.activeElement });
+  if (blocked) {
+    if (!_gpState.blocked) gamepad.reset();
+    _gpState.blocked = true;
+    applyGamepad(null);
+    return;
+  }
+  _gpState.blocked = false;
   let pads = null;
   try { pads = navigator.getGamepads ? navigator.getGamepads() : null; } catch (e) { pads = null; }
   const st = gamepad.poll(pads, performance.now());
-  if (_gpState.connected && !st.connected && rig) { rig.gunOn = false; rig.rocketOn = false; }
   _gpState.connected = st.connected; _gpState.intents = st.intents;
   _gpState.axes = st.axes; _gpState.held = st.held;
   applyGamepad(st);
@@ -146,46 +167,49 @@ function _tickGamepad() {
 
 // 唯一手柄意图入口：测试可直接喂快照，运行期由 _tickGamepad 调用。
 function applyGamepad(st) {
-  // 无手柄时不能覆盖键鼠/触屏的持续输入；仅真实连接态才写入。
-  if (!st || !st.connected) return;
+  // 设备只写自己的来源；断连或菜单接管不会抹去键鼠/触屏的有效输入。
+  const input = HOST.flightInput;
+  if (!st || !st.connected || HOST.isGameplayInputBlocked()) {
+    input.clear('gamepad');
+    if (rig) {
+      rig.setTrigger('gamepad', 'gun', false); rig.setTrigger('gamepad', 'rocket', false);
+      if (rig._padPulseUntil) { rig._padPulseUntil.cannon = 0; rig._padPulseUntil.rocket = 0; }
+    }
+    return;
+  }
   const A = st.axes || { moveX: 0, moveY: 0, viewX: 0, viewY: 0, collective: 0 };
-  const move = v => { keys.arrowup = v > 0.12; keys.arrowdown = v < -0.12;
-    keys.arrowright = A.moveX > 0.12; keys.arrowleft = A.moveX < -0.12; };
-  if (fp && fp.active) {
-    keys.w = A.moveY > 0.12; keys.s = A.moveY < -0.12;
-    keys.e = A.moveX > 0.12; keys.z = A.moveX < -0.12;
-    keys.r = A.collective > 0.12; keys.q = A.collective < -0.12;
+  const fpOn = !!(fp && fp.active);
+  input.set('gamepad', 'w', fpOn && A.moveY > 0.12);
+  input.set('gamepad', 's', fpOn && A.moveY < -0.12);
+  input.set('gamepad', 'e', fpOn && A.moveX > 0.12);
+  input.set('gamepad', 'z', fpOn && A.moveX < -0.12);
+  input.set('gamepad', 'r', fpOn && A.collective > 0.12);
+  input.set('gamepad', 'q', fpOn && A.collective < -0.12);
+  input.set('gamepad', 'arrowup', !fpOn && A.moveY > 0.12);
+  input.set('gamepad', 'arrowdown', !fpOn && A.moveY < -0.12);
+  input.set('gamepad', 'arrowright', !fpOn && A.moveX > 0.12);
+  input.set('gamepad', 'arrowleft', !fpOn && A.moveX < -0.12);
+  input.set('gamepad', 'a', !fpOn && A.viewX < -0.12);
+  input.set('gamepad', 'd', !fpOn && A.viewX > 0.12);
+  if (fpOn) {
     fp.vYaw -= A.viewX * 0.045;
     fp.vPitch = clamp(fp.vPitch + A.viewY * 0.04, -1.05, 1.82);
   } else {
-    move(A.moveY);
-    keys.a = A.viewX < -0.12; keys.d = A.viewX > 0.12;
     if (FLY.state === 'hover' && Math.abs(A.collective) > 0.12)
       FLY.userAlt = clamp((FLY.userAlt != null ? FLY.userAlt : FLY.alt) + A.collective * 0.12, 2, 40);
-  }
-  if (rig) {
-    if (st.held && st.held.cannon) rig.gunOn = true;
-    else if (!st.intents || !st.intents.includes('cannon')) rig.gunOn = false;
-    if (st.held && st.held.rocket) rig.rocketOn = true;
-    else if (!st.intents || !st.intents.includes('rocket')) rig.rocketOn = false;
-  }
-  const pulses = [];
-  for (const name of (st.intents || [])) {
-    if (name === 'cannon' || name === 'rocket') pulses.push(name);
-    else _gamepadIntent(name);
   }
   // 模拟量按住由 held 通道负责；边沿只产生最短脉冲，且可被断连清理。
   if (rig) {
     const P = rig._padPulseUntil || (rig._padPulseUntil = { cannon: 0, rocket: 0 });
-    for (const name of pulses) _gamepadIntent(name);
-    if (pulses.length) {
-      const pulseNow = performance.now();
-      if (pulses.includes('cannon')) P.cannon = pulseNow + 90;
-      if (pulses.includes('rocket')) P.rocket = pulseNow + 120;
+    const epoch = HOST.inputEpoch;
+    for (const name of (st.intents || [])) {
+      _gamepadIntent(name);
+      // 退出驾驶或切换界面已经释放输入，不能再消费同一帧的旧按住态。
+      if (HOST.inputEpoch !== epoch) return;
     }
     const now = performance.now();
-    if (!(st.held && st.held.cannon) && now >= P.cannon) rig.gunOn = false;
-    if (!(st.held && st.held.rocket) && now >= P.rocket) rig.rocketOn = false;
+    rig.setTrigger('gamepad', 'gun', !!(st.held && st.held.cannon) || now < P.cannon);
+    rig.setTrigger('gamepad', 'rocket', !!(st.held && st.held.rocket) || now < P.rocket);
   }
 }
 

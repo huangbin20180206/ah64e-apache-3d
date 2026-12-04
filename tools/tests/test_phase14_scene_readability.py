@@ -129,34 +129,23 @@ def run(pg):
     pg.evaluate("""() => {
       window.__m10 = { t: [], radar: [], patrol: [], smoke: [], rot: [], done: false, n: 0 };
       const S = window.__m10;
-      function tick() {
-        const st = __dbg.narrative.state();
-        S.t.push(+__dbg.S.time.toFixed(2));
-        S.radar.push(st.radarR);
-        S.patrol.push(st.patrol.map(p => [p.x, p.z]));
-        S.smoke.push(st.smokeOpacity.slice());
-        S.rot.push(__dbg.narrative.patrol.map(p => +p.g.rotation.y.toFixed(3)));
-        S.n++;
-        if (S.n < 40) requestAnimationFrame(tick);   // 40 帧 × 采样间隔由外部 rAF 节奏决定
-        else { S.done = true; }
-      }
-      // 每 0.25s 采一次，40 次 ≈ 10s
-      const iv = setInterval(() => { if (S.done) { clearInterval(iv); } }, 250);
-      // 用 setInterval 采样（rAF 依赖渲染帧率，采样窗固定 0.25s 更均匀）
+      // 每 0.25s 采一次，40 次约 10s 墙钟时间；模拟时间可能因低帧率而更短。
       const sample = () => {
         if (S.done) return;
         const st = __dbg.narrative.state();
-        S.t.push(+__dbg.S.time.toFixed(2));
+        S.t.push(__dbg.S.time);
         S.radar.push(st.radarR);
-        S.patrol.push(st.patrol.map(p => [p.x, p.z]));
+        // state() 的 0.1u 遥测量化会在低帧率、小位移时歪曲差分切线。
+        S.patrol.push(__dbg.narrative.patrol.map(p => [p.g.position.x, p.g.position.z]));
         S.smoke.push(st.smokeOpacity.slice());
-        S.rot.push(__dbg.narrative.patrol.map(p => +p.g.rotation.y.toFixed(3)));
+        S.rot.push(__dbg.narrative.patrol.map(p => p.g.rotation.y));
         S.n++;
-        setTimeout(sample, 250);
+        if (S.n >= 40) S.done = true;
+        else setTimeout(sample, 250);
       };
       sample();
     }""")
-    pg.wait_for_function("() => window.__m10 && window.__m10.n >= 40", timeout=15000)
+    pg.wait_for_function("() => window.__m10 && window.__m10.done", timeout=15000)
     m10 = pg.evaluate("() => window.__m10")
     # 雷达持续平滑旋转（每相邻采样 |Δ|>0 且方向一致累计 >0.1）
     dr = [m10['radar'][i] - m10['radar'][i-1] for i in range(1, len(m10['radar']))]
@@ -190,7 +179,9 @@ def run(pg):
             hx, hz = math.sin(heading), math.cos(heading)
             dot = (hx*vx + hz*vz) / vl
             ang = math.acos(max(-1, min(1, dot)))
-            assert ang < 0.3, ('S6: 巡逻机机头偏离切向', pi, i, round(ang, 3))
+            assert ang < 0.3, ('S6: 巡逻机机头偏离切向', pi, i, round(ang, 3),
+                               {'simulationDeltaT': m10['t'][i] - m10['t'][i-1],
+                                'dx': vx, 'dz': vz, 'heading': heading})
     # S7 全有限
     allt = m10['t'] + [v for p in m10['patrol'] for pp in p for v in pp] + \
            [v for s in m10['smoke'] for v in s] + m10['radar'] + [v for r in m10['rot'] for v in r]

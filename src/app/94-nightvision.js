@@ -20,7 +20,7 @@
 //     单目标字段优先）}，heat > 0.02 才入表（过滤不可见），按 heat 降序。
 //     返回全新数组 + 全新条目（改返回不污染内部）；条目 ref 保持
 //     调用方对象引用（材质/锁定层凭引用找原目标）。
-//   state()：{ mode, n, hot:[{ref, heat}] } 全新快照，外部篡改不影响内部。
+//   getMode()：模式标量（HUD 热路径零分配）；state() 返回完整隔离快照。
 //
 // 确定性：全篇无 Math.random/Date/performance/clock/THREE/DOM，
 // 同输入必同输出（纯 pytest 可测；见 tools/tests_pure/test_nightvision.py）。
@@ -70,6 +70,9 @@ class NightVisionModel {
     this._hot.length = 0;
     this._t = 0;
   }
+
+  // HUD 只关心当前模式，避免为读一个字段复制整个热目标表。
+  getMode() { return this.mode; }
 
   // ---------- 可发现性（纯函数，无副作用） ----------
   // desc 字段缺失/NaN/Infinity 一律按最不利兜底；off 恒返回 0。

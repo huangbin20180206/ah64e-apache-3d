@@ -204,11 +204,14 @@ function focusPart(i) {
 function updateLauncherProgress() {
   const el = UI('ln-play-desc');
   if (!el) return;
-  let txt = '4 章 13 关 · 难度选择 · 星级与解锁';
+  // 关卡持续扩展，入口总数须与战役表使用同一数据源。
+  const levels = HOST.levels;
+  const campaign = levels ? levels.chapters.length + ' 章 ' + levels.ready().length + ' 关' : '战役关卡';
+  let txt = campaign + ' · 难度选择 · 星级与解锁';
   try {
     if (progress) {
       const t = progress.totals();
-      txt = '4 章 13 关 · 已通关 ' + t.cleared + ' / ' + t.ready + ' · ★ ' + t.stars + ' / ' + t.maxStars;
+      txt = campaign + ' · 已通关 ' + t.cleared + ' / ' + t.ready + ' · ★ ' + t.stars + ' / ' + t.maxStars;
     }
   } catch (e) {}
   el.textContent = txt;
@@ -226,6 +229,7 @@ function setAppMode(m, opts) {
   const panel = UI('panel');
   if (m !== 'play') hideLevelMap();
   if (m === 'menu') {
+    if (HOST.releaseGameplayInput) HOST.releaseGameplayInput();
     if (fp && fp.active) fp.exit();
     if (setPlay && S.mode !== 'show') setPlay('show');
     if (labelInfo) labelInfo.style.display = 'none';
@@ -298,6 +302,7 @@ function appModeInit() {
   if (home) home.onclick = () => setAppMode('menu');
   // 主菜单快捷键：1 展示 / 2 游戏 / 3 图鉴（capture 阶段拦截，避免 1/2/3 同时切机位）
   addEventListener('keydown', e => {
+    if (HOST.keyBindings && HOST.keyBindings.isCapturing()) return;
     if (appState.mode !== 'menu') return;
     if (e.key === '1' || e.key === '2') {
       e.preventDefault(); e.stopImmediatePropagation();
@@ -322,6 +327,13 @@ function appModeInit() {
   try { wd = !!navigator.webdriver; } catch (e) {}
   bindPlayUI();
   setAppMode(appModeFromUrl(location.search, location.hash, wd), { fromHash: true, level: location.hash.split('/')[1] || '' });
+  // 只在布局实际变动时更新浮层基准，不在渲染循环逐帧读取DOM。
+  const top = UI('top');
+  if (top && window.ResizeObserver) {
+    new window.ResizeObserver(() => {
+      document.documentElement.style.setProperty('--top-height', Math.ceil(top.getBoundingClientRect().bottom) + 'px');
+    }).observe(top);
+  }
   if (/^#armory/.test(location.hash) && HOST.armory) HOST.armory.open();
 }
 

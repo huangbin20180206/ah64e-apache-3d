@@ -24,9 +24,9 @@ def run(pg):
     pg.wait_for_function("() => __dbg.audio.state().musicOutputGain > 0.5", timeout=6000)
     stA = pg.evaluate("""() => ({
       padGain: __dbg.music.state().padGain, padBus: __dbg.audio.state().padBus,
-      musicOut: +__dbg.audio.state().musicOutputGain.toFixed(3),
-      master: +__dbg.audio.state().masterGain.toFixed(3),
-      windOut: +__dbg.audio.state().windOutputGain.toFixed(3)
+      musicOut: __dbg.audio.state().musicOutputGain,
+      master: __dbg.audio.state().masterGain,
+      windOut: __dbg.audio.state().windOutputGain
     })""")
     print('MB ambient:', stA)
     assert stA['padGain'] > 0.1 and stA['padBus'] == 'music', ('A: pad 未走音乐总线', stA)
@@ -48,8 +48,8 @@ def run(pg):
     pg.wait_for_function("() => __dbg.music.state().mode === 'battle'", timeout=4000)
     pg.wait_for_function("() => __dbg.music.state().beat > 0", timeout=6000)
     stB = pg.evaluate("""() => ({
-      mode: __dbg.music.state().mode, musicOut: +__dbg.audio.state().musicOutputGain.toFixed(3),
-      master: +__dbg.audio.state().masterGain.toFixed(3), bus: __dbg.audio.state().padBus
+      mode: __dbg.music.state().mode, musicOut: __dbg.audio.state().musicOutputGain,
+      master: __dbg.audio.state().masterGain, bus: __dbg.audio.state().padBus
     })""")
     print('B battle:', stB)
     assert stB['musicOut'] > 0.5, ('B: 停机 battle music 输出门未开', stB)
@@ -64,8 +64,9 @@ def run(pg):
       const s = __dbg.audio.state();
       return s.masterGain < 0.1 && s.windOutputGain < 0.1 && s.musicOutputGain < 0.1;
     }""", timeout=6000)
-    stD = pg.evaluate("""() => ({ m: +__dbg.audio.state().masterGain.toFixed(3),
-      w: +__dbg.audio.state().windOutputGain.toFixed(3), u: +__dbg.audio.state().musicOutputGain.toFixed(3) })""")
+    # 增益断言保留原始精度，不将已达标值舍入到严格边界。
+    stD = pg.evaluate("""() => ({ m: __dbg.audio.state().masterGain,
+      w: __dbg.audio.state().windOutputGain, u: __dbg.audio.state().musicOutputGain })""")
     assert stD['m'] < 0.1 and stD['w'] < 0.1 and stD['u'] < 0.1, ('D: 静音未关三类输出', stD)
     print('D 静音三类归零 OK:', stD)
 
@@ -76,8 +77,8 @@ def run(pg):
       const s = __dbg.audio.state();
       return s.musicOutputGain > 0.5 && s.masterGain < 0.1;
     }""", timeout=6000)
-    stE = pg.evaluate("""() => ({ m: +__dbg.audio.state().masterGain.toFixed(3),
-      w: +__dbg.audio.state().windOutputGain.toFixed(3), u: +__dbg.audio.state().musicOutputGain.toFixed(3) })""")
+    stE = pg.evaluate("""() => ({ m: __dbg.audio.state().masterGain,
+      w: __dbg.audio.state().windOutputGain, u: __dbg.audio.state().musicOutputGain })""")
     assert stE['u'] > 0.5, ('E: 解除静音后 music 未恢复', stE)
     assert stE['m'] < 0.1, ('E: 停机 rotor 不应恢复发声', stE)
     print('E 解除静音恢复 OK:', stE)

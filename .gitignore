@@ -50,3 +50,11 @@ docs/phase-*-prompt.md
 /*.jpg
 /*.png
 docs/ai-reviews/
+
+# 本地交付包、验收现场及临时探针（源码、测试和交付报告正常入库）
+/releases/
+/scratch/
+/artifacts/delivery-*/
+/artifacts/physics-gameplay-*/
+tools/tests/*.png
+tools/tests/*.jpg

@@ -14,15 +14,37 @@
 
 // 键位状态表（FP 移动输入用；仅记录，不拦截——FP 激活时 70-app 会
 // 屏蔽 W/R 等键在环绕模式下的旧功能，防止误触线框/自动旋转）
-const keys = {};
-addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true; });
-addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
-addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+HOST.flightInput = HOST.makeHeldInputs(['w', 's', 'a', 'd', 'z', 'e', 'r', 'q',
+  'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'g', 'x']);
+const keys = HOST.flightInput.state;
+const FP_KEY_ACTIONS = { forward: 'w', backward: 's', turnLeft: 'a', turnRight: 'd',
+  strafeLeft: 'z', strafeRight: 'e', climb: 'r', descend: 'q' };
+function fpKeyForEvent(e) {
+  if (HOST.keyBindings && HOST.keyBindings.isCapturing()) return null;
+  const action = HOST.keyBindings && HOST.keyBindings.actionForCode(e.code);
+  if (action) return FP_KEY_ACTIONS[action] || null;
+  if (HOST.keyBindings && HOST.keyBindings.isInterceptedCode(e.code)) return null;
+  return e.key ? e.key.toLowerCase() : null;
+}
+HOST.clearFPKeys = () => HOST.flightInput.clear();
+HOST.isGameplayInputBlocked = () => !!((HOST.S && HOST.S.armoryOpen)
+  || (HOST.appMode && HOST.appMode.mode === 'menu')
+  || (HOST.appMode && HOST.appMode.mapOpen)
+  || (HOST.keyBindings && HOST.keyBindings.isCapturing()));
+HOST.isKeyboardInputBlocked = e => !!(e.isComposing || e.ctrlKey || e.altKey || e.metaKey
+  || HOST.isGameplayInputBlocked()
+  || (e.target && (e.target.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName))));
+addEventListener('keydown', e => {
+  if (HOST.isKeyboardInputBlocked(e)) return;
+  const k = fpKeyForEvent(e); if (k) HOST.flightInput.set('keyboard', k, true);
+});
+addEventListener('keyup', e => { const k = fpKeyForEvent(e); if (k) HOST.flightInput.set('keyboard', k, false); });
+addEventListener('blur', () => HOST.clearFPKeys());
 // P14-A(R3)：切后台/隐藏页签时若只有 visibilitychange 而未触发 blur（移动端
 // 常见——应用切后台不派发窗口 blur），按键残留会在回前台后让 FPV 自加速。
 // 与 blur 同语义：文档隐藏时清空 keys 表（刹车语义，避免"幽灵输入"）。
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) for (const k in keys) keys[k] = false;
+  if (document.hidden) HOST.clearFPKeys();
 });
 
 // 最短角差：把目标角与当前角折到 (-π, π]，避免绕远路转向
@@ -126,14 +148,18 @@ class FPView {
           //（未被更新的请求/pointerlockchange 取代）时才清除；旧请求的迟到
           // rejection 不得删除更新的 acquisition
           if (this._plAcq === acq) this._plAcq = null;
-          toast('当前环境不支持指针锁定，可用触屏方向键或按 C 退出');
+          toast(HOST.keyBindings ? HOST.keyBindings.formatHint('当前环境不支持指针锁定，可用触屏方向键或按 C 退出') : '当前环境不支持指针锁定，可用触屏方向键或按 C 退出');
         });
       };
     }
     const bind = (id, key) => {
       const el = UI(id);
       if (!el) return;
-      const set = v => e => { e.preventDefault(); keys[key] = v; };
+      const set = v => e => {
+        e.preventDefault();
+        if (v && HOST.isGameplayInputBlocked()) return;
+        HOST.flightInput.set('fp-touch', key, v);
+      };
       el.addEventListener('pointerdown', set(true));
       el.addEventListener('pointerup', set(false));
       el.addEventListener('pointerleave', set(false));
@@ -205,7 +231,7 @@ class FPView {
     if (HOST.camSeq && HOST.camSeq.owner) return;
     if (HOST.cutsceneState && HOST.cutsceneState.isOn && HOST.cutsceneState.isOn()) return;
     if (HOST.cinemaState && HOST.cinemaState.on) return;
-    if (FLY.state !== 'hover') { toast('先起飞到悬停 (T) 再进入第一人称'); return; }
+    if (FLY.state !== 'hover') { toast(HOST.keyBindings ? HOST.keyBindings.formatHint('先起飞到悬停 (T) 再进入第一人称') : '先起飞到悬停 (T) 再进入第一人称'); return; }
     this._calmEye();
     this.vYaw = FLY.yaw; this.vPitch = 0;
     this.spd = 0; this.vy = 0; this.vSide = 0;
@@ -233,12 +259,12 @@ class FPView {
       // 已建立更新的 acquisition（重新捕获/再次 enter），旧请求的迟到 rejection
       // 不得删除它
       if (this._plAcq === acq) this._plAcq = null;
-      toast('当前环境不支持指针锁定，可用触屏方向键或按 C 退出第一人称');
+      toast(HOST.keyBindings ? HOST.keyBindings.formatHint('当前环境不支持指针锁定，可用触屏方向键或按 C 退出第一人称') : '当前环境不支持指针锁定，可用触屏方向键或按 C 退出第一人称');
     });
     this._syncCapture();
     // 进入时应用面板灵敏度设置（S.fpSens = 用户滑块倍率，默认 1）
     this.sens = 0.004 * ((HOST.S && HOST.S.fpSens) || 1);
-    toast('第一人称：鼠标瞄准 · W/S 前后 · A/D 转向 · Z/E 侧飞 · R/Q 升降 · 左键机炮 · 右键/X 火箭 · F 地狱火 · C 退出');
+    toast(HOST.keyBindings ? HOST.keyBindings.formatHint('第一人称：鼠标瞄准 · W/S 前后 · A/D 转向 · Z/E 侧飞 · R/Q 升降 · 左键机炮 · 右键/X 火箭 · F 地狱火 · C 退出') : '第一人称：鼠标瞄准 · W/S 前后 · A/D 转向 · Z/E 侧飞 · R/Q 升降 · 左键机炮 · 右键/X 火箭 · F 地狱火 · C 退出');
     // #6 方向提示：一进 FPV 就播报敌方基地相对机头的方位 + 距离——解决"不知东南
     // 西北、找不到目标"。方位角 = 基地方向与机头夹角（左/右/前/后），供玩家判断
     // 该往哪转。基地中心由 16-targets build() 写入 baseCenter（起飞前必已建好）。
@@ -284,6 +310,9 @@ class FPView {
   exit() {
     FLY.fp = false;
     this.active = false;
+    if (HOST.releaseGameplayInput) HOST.releaseGameplayInput();
+    // 无指针锁定时不会派发解锁事件，退出也必须同步释放真实武器扳机。
+    if (this.rig) { this.rig.gunOn = false; this.rig.rocketOn = false; }
     if (document.pointerLockElement) document.exitPointerLock();
     this._plAcq = null;                       // 退出即释放：下次 enter 重建新 guard
     this.orbit.enabled = true;
@@ -295,8 +324,7 @@ class FPView {
     // 残留的 true 会在下次进入 FP 时立刻自行加速。g/x（扳机键）一并清除——
     // 与 exitNormalized() 清键集对齐（P15-A 探针实证：普通 exit 漏清 g/x，
     // 与任务接管路径行为不一致）。
-    for (const k of ['w', 'a', 's', 'd', 'r', 'q', 'g', 'x', 'z', 'e']) keys[k] = false;
-    for (const k of Object.keys(keys)) keys[k] = false;
+    HOST.clearFPKeys();
     FLY.vrs = false; FLY.vrsBuffet = 0; FLY.ige = 1.0;
     this.lockD = 0; this._lastLockTarget = null; this._lastLockKey = ''; this.pitchKeys = 0;
     this._lk.mode = 'off';
@@ -366,8 +394,7 @@ class FPView {
     FLY.pitch = 0; FLY.roll = 0;
     if (HOST.S) HOST.S._alt = 0;          // 高度缓存同步（防 orbit tTarget 残留抬升）
     // 驾驶键与输入累积全清（触屏/键盘按住不放的残留）
-    for (const k of ['w', 'a', 's', 'd', 'r', 'q', 'g', 'x', 'z', 'e']) keys[k] = false;
-    for (const k of Object.keys(keys)) keys[k] = false;
+    HOST.clearFPKeys();
     FLY.vrs = false; FLY.vrsBuffet = 0; FLY.ige = 1.0;
     this.lockD = 0; this._lastLockTarget = null; this._lastLockKey = ''; this.pitchKeys = 0;
     this._lk.mode = 'off';
@@ -383,15 +410,21 @@ class FPView {
     this.orbit.fly = null;
   }
 
-  // 每帧：输入 → 姿态/速度 → FLY；相机贴眼位随机体（十字线=机头=弹道）
+  // 兼容独立调用；主循环分阶段调度，碰撞和机体同步在运动与相机之间执行。
   update(dt) {
+    this.updateFlight(dt);
+    this.updateCamera(dt);
+  }
+
+  // 每帧只积分一次：输入 → 姿态/速度 → FLY。
+  updateFlight(dt) {
     if (!this.active) return;
     // 指针锁定状态每帧对齐提示条（toast 只弹一次，提示条常驻直到恢复锁定）
     this._syncCapture();
     if (!document.pointerLockElement) {
       if (!this._relockHint) {
         this._relockHint = true;
-        toast('点击画面或"重新捕获"继续瞄准，触屏可用方向键，按 C 退出');
+        toast(HOST.keyBindings ? HOST.keyBindings.formatHint('点击画面或"重新捕获"继续瞄准，触屏可用方向键，按 C 退出') : '点击画面或"重新捕获"继续瞄准，触屏可用方向键，按 C 退出');
       }
     } else {
       this._relockHint = false;
@@ -418,16 +451,22 @@ class FPView {
     this.vYaw += yawRate * 1.1 * _pen.yawMul * _windControl * dt;
     // 拟真微气动：地面效应（IGE）与涡环状态（VRS）
     // 1. 地面效应：距地 < 4.5u 时形成气垫，阻挡旋翼下洗外泄，提供额外缓冲，悬停更平稳
-    const ige = FLY.alt < 4.5 ? 1.0 + Math.max(0, (4.5 - FLY.alt) / 4.5) * 0.35 : 1.0;
+    const terrainOn = !FLY.auto && !(HOST.routeState && HOST.routeState.on)
+      && !(HOST.cutsceneState && HOST.cutsceneState.isOn && HOST.cutsceneState.isOn());
+    const ground = terrainOn && HOST.groundHeightAt ? HOST.groundHeightAt(FLY.x, FLY.z) : 0;
+    const agl = Math.max(0, FLY.alt - ground);
+    const ige = agl < 4.5 ? 1.0 + Math.max(0, (4.5 - agl) / 4.5) * 0.35 : 1.0;
     FLY.ige = ige;
 
     // 升降：R 升 / Q 降（F 保留给地狱火，与环绕模式键位一致）
     const vyT = (k['r'] ? 1 : 0) - (k['q'] ? 1 : 0);
-    this.vy += (vyT * 6 - this.vy) * Math.min(1, dt * 3.2);
+    const dmfx = HOST.S && HOST.S._dmgFx;
+    const lift = vyT > 0 && dmfx ? dmfx.liftMul * dmfx.powerCap : 1;
+    this.vy += (vyT * 6 * lift - this.vy) * Math.min(1, dt * 3.2);
 
     // 2. 涡环状态（VRS）：低水平空速 + 大下沉率（直升机坠入自身下洗乱流导致升力骤降与振颤）
     const hSpd = Math.hypot(this.spd, this.vSide);
-    const isVRS = FLY.alt > 3.5 && this.vy < -2.6 && hSpd < 4.5;
+    const isVRS = agl > 3.5 && this.vy < -2.6 && hSpd < 4.5;
     FLY.vrs = isVRS;
     if (isVRS) {
       this.vy -= dt * 2.2;   // 升力恶化
@@ -479,8 +518,14 @@ class FPView {
     FLY.z = clamp(FLY.z + (fz * this.spd + Math.sin(FLY.yaw) * this.vSide) * dt
       + (_wind ? _wind.z * dt * 0.35 : 0), -FLY_BOUND, FLY_BOUND);
     const vyEff = this.vy < 0 ? this.vy / ige : this.vy * ige;
-    FLY.alt = clamp(FLY.alt + (vyEff - Math.sin(FLY.pitch) * this.spd) * dt, 1.2, 40);
+    // 位移后的脚下高度决定净空，避免穿过沙丘/台地；保留既有 1.2u FPV 安全下限。
+    const nextGround = terrainOn && HOST.groundHeightAt ? HOST.groundHeightAt(FLY.x, FLY.z) : 0;
+    FLY.alt = clamp(FLY.alt + (vyEff - Math.sin(FLY.pitch) * this.spd) * dt, nextGround + 1.2, 40);
+  }
 
+  // 消费碰撞处理后已同步的机体；HUD、锁定框与镜头使用同一帧状态。
+  updateCamera(dt) {
+    if (!this.active) return;
     // 相机：眼位 + 机体姿态（不加额外偏角——所见即机头）。
     // matrixWorld 要在本帧手动刷新（渲染器在 render 时才更新，直接用会滞后一帧）
     this.apache.root.updateMatrixWorld(true);

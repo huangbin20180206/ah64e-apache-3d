@@ -6,10 +6,36 @@
 
 // ---------- 载入 ----------
 const loadFill = UI('load-fill'), loadTxt = UI('load-txt'), loading = UI('loading');
+let _startupStarted = false, _startupFadeTimer = 0;
+let _startupPaintEpoch = 0;
+function invalidateStartupPaint() {
+  _startupPaintEpoch++;
+  clearTimeout(_startupFadeTimer);
+  _startupFadeTimer = 0;
+}
+function queueStartupPaint() {
+  const epoch = _startupPaintEpoch;
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (epoch === _startupPaintEpoch) finishStartupPaint();
+  }));
+}
 function prog(p, msg) {
+  // 下载、编译与双 rAF 回调都可能晚于故障到达，错误提示必须保持可见。
+  if (_ctxLost || loading.dataset.error) return;
   loadFill.style.width = (clamp(p, 0, 1) * 100).toFixed(1) + '%';
   loading.setAttribute('aria-valuenow', (clamp(p, 0, 1) * 100).toFixed(0));   // Phase 2-A6：读屏进度
   if (msg) loadTxt.textContent = msg;
+}
+function finishStartupPaint() {
+  if (!_startupStarted || _ctxLost || loading.dataset.error) return;
+  prog(1, '就绪');
+  clearTimeout(_startupFadeTimer);
+  const epoch = _startupPaintEpoch;
+  _startupFadeTimer = setTimeout(() => {
+    if (epoch !== _startupPaintEpoch) return;
+    _startupFadeTimer = 0;
+    if (!_ctxLost && !loading.dataset.error) loading.classList.add('done');
+  }, 260);
 }
 
 function boot() {
@@ -51,7 +77,7 @@ function boot() {
 
       prog(0.9, '载入美军绿蒙皮…');
       _skinCb = () => {
-        if (_skinTex) apache.setArmySkin(_skinTex); else loadTxt.textContent = '蒙皮缺失，仅低可视灰可用';
+        if (_skinTex) apache.setArmySkin(_skinTex); else prog(0.9, '蒙皮缺失，仅低可视灰可用');
         finish();
       };
       if (_skinDone) _skinCb();
@@ -165,12 +191,14 @@ function finish() {
   rig.onInfantryHit = (p) => {
     const h = infantry.bulletHit(p) || life.bulletHit(p);
     const m = S._mission;
-    if (h && m && !m.done) { const hb = m.hitsBy || (m.hitsBy = { 1: 0, 2: 0, 3: 0 }); hb[1]++; m.infHits = (m.infHits || 0) + 1; }   // P5-G4：步兵命中只进分武器统计，不改命中率口径
+    if (h && m && m.phase === 'active' && !m.frozen) { const hb = m.hitsBy || (m.hitsBy = { 1: 0, 2: 0, 3: 0 }); hb[1]++; m.infHits = (m.infHits || 0) + 1; }   // 步兵保留既有口径：只进分武器统计，不改命中率；爆炸波及不走此入口
     return h;
   };
   rig.onBlast = (x, y, z, t) => { scenery.blast(x, y, z, t); infantry.blast(x, y, z, t); life.blast(x, y, z, t); };   // 爆炸波及远景树（31-scenery）+ 步兵
   rig.onBattlefieldRumble = (strength, ms) => { if (gamepad) gamepad.rumble(strength, ms); };
   rig.onTreeHit = (p, d) => scenery.bulletHit(p, d);         // 机炮打树：飞叶/打断
+  rig.onShot = weapon => recordMissionShot(weapon);
+  rig.onEffectiveHit = power => recordMissionHit(power);
   rig.onHitMark = (isKill, kind) => {
     hitMark(isKill, kind);
     if (audio) audio.playSfx('hit', isKill ? 1.5 : 1.0);
@@ -185,13 +213,7 @@ function finish() {
   targets.onHitFx = (isKill, kind) => {
     rig.onHitMark(isKill, kind);
     rig._lastHitKind = kind || (isKill ? 'kill' : 'impact');
-    const m = S._mission;
-    if (m && !m.done) {
-      m.hits++;
-      const hb = m.hitsBy || (m.hitsBy = { 1: 0, 2: 0, 3: 0 });   // P5-G4 战报：分武器命中
-      const pw = targets._hitPow >= 3 ? 3 : targets._hitPow === 2 ? 2 : 1;
-      hb[pw]++;
-    }
+    recordMissionHit(targets._hitPow);
   };
   // P8：机体受击反馈——损伤分级 toast + 受损后果（散布惩罚/武器卡壳）在此派生
   targets.onHeliHit = (dmg, hitPos, deltaDmg) => {
@@ -285,6 +307,7 @@ function finish() {
   battlefield = HOST.makeBattlefield();
   nightVision = HOST.makeNightVision();
   gamepad = HOST.makeGamepad();
+  HOST.keyBindings = HOST.makeKeyBindings();
   HOST.battlefield = battlefield; HOST.nightVision = nightVision; HOST.gamepad = gamepad;
   // 浏览器自动播放策略：首次任意手势后启动音频上下文。
   // 两个入口都要在成功后摘掉——旧实现只摘了 pointerdown，keydown 会一直挂着，
@@ -337,12 +360,10 @@ function finish() {
     if (_go) return; _go = true;
     clearTimeout(_probeTimer);
     clearTimeout(_hardTimer);
+    _startupStarted = true;
     requestAnimationFrame(loop);
     // 第一帧画完（可能还要补编译、上传贴图）后才写"就绪"并淡出加载层，免得停在"就绪"却半天不动
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      prog(1, '就绪');
-      setTimeout(() => loading.classList.add('done'), 260);
-    }));
+    queueStartupPaint();
   };
   _hardTimer = setTimeout(_start, 12000);   // 硬兜底：无论如何都要开画
   _probeTimer = setTimeout(_start, 3000);   // 软探测：编译迟迟不就绪就别干等

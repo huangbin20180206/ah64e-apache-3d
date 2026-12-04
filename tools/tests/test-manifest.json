@@ -489,6 +489,31 @@
       "name": "test_battlefield_lifecycle",
       "pillow": false,
       "mobile": false
+    },
+    {
+      "name": "test_keybindings",
+      "pillow": false,
+      "mobile": false
+    },
+    {
+      "name": "test_hud_recovery",
+      "pillow": false,
+      "mobile": false
+    },
+    {
+      "name": "test_input_sources",
+      "pillow": false,
+      "mobile": false
+    },
+    {
+      "name": "test_physics_gameplay",
+      "pillow": false,
+      "mobile": false
+    },
+    {
+      "name": "test_gameplay_integrity",
+      "pillow": false,
+      "mobile": false
     }
   ]
 }

@@ -23,19 +23,43 @@ renderer.setClearColor(0x07090c, 1);
 // 控制台一句警告——用户只看到"卡死"。这里显式接住：阻止默认行为让浏览器
 // 有机会恢复，并把状态说清楚；恢复后 three 会重建资源，只需重新 resize。
 let _ctxLost = false;
+const _ctxError = '显卡上下文丢失，正在尝试恢复（若长时间无响应请刷新页面）';
+let _ctxTitle = '';
 canvas.addEventListener('webglcontextlost', e => {
   e.preventDefault();
   _ctxLost = true;
-  window.__showErr('显卡上下文丢失，正在尝试恢复（若长时间无响应请刷新页面）');
+  // 撤销旧淡出并废弃旧帧回调，每次恢复都只接受本次恢复后的两帧。
+  invalidateStartupPaint();
+  // 保留先前独立故障；只有自己写出的恢复提示才能在恢复事件中清除。
+  const l = UI('loading');
+  if (l && !l.dataset.error) {
+    _ctxTitle = document.title;
+    window.__showErr(_ctxError);
+  }
 }, false);
 canvas.addEventListener('webglcontextrestored', () => {
   _ctxLost = false;
-  const l = UI('loading');
-  if (l) l.classList.add('done');
+  // 丢失期间也可能完成装配并排入首帧；恢复边界必须再次废弃这些回调。
+  invalidateStartupPaint();
   resize();
+  const l = UI('loading');
+  if (!l || l.dataset.error !== _ctxError) return;
+  delete l.dataset.error;
+  const t = UI('load-txt');
+  if (t) { t.style.color = ''; t.textContent = '恢复画面…'; }
+  document.title = _ctxTitle;
+  const reload = UI('load-reload');
+  if (reload) reload.remove();
+  // 装配尚未完成时保留加载层；已经排首帧时等恢复后的真实帧再淡出。
+  if (_startupStarted) queueStartupPaint();
 }, false);
 
 const W = buildWorld(renderer);
+// 飞行、近地气动和弹道共享当前地面；峡谷隐藏沙丘后由自身地形接管。
+HOST.groundHeightAt = (x, z) => {
+  const cy = targets && targets.canyon;
+  return cy && cy.active ? cy.heightAt(x, z) : W.groundHeightAt(x, z);
+};
 const scenery = buildWorldScenery(W);   // P4c 远山/树线/湖岸/停机坪设施（31-scenery）
 const composer = new Composer(renderer, W);
 const orbit = new Orbit(W.camera, canvas);

@@ -15,6 +15,7 @@ class WeaponRig {
     this.gunAmmo = GUN.AMMO;
     this.hfAmmo = 8;
     this.rocketAmmo = ROCKET.AMMO;
+    this._triggers = HOST.makeHeldInputs(['gun', 'rocket']);
     this.gunOn = false;            // 扳机（按住连发）
     this.rocketOn = false;         // 火箭扳机（按住连发，左右巢交替）
     this.launched = new Set();     // 已离架的地狱火节点
@@ -25,6 +26,8 @@ class WeaponRig {
     this._ricochetCount = 0;
     this._lastHitKind = '';
     this.onAmmo = null;            // 弹药变化回调
+    this.onShot = null;            // 实际扣弹事件（装填不触发，用于任务累计用弹）
+    this.onEffectiveHit = null;    // 非地面目标直接命中（地面沿 targets.onHitFx 统计）
 
     this._gt = 0;                  // 机炮发射计时
     this._kick = 0;                // 炮管后坐量
@@ -188,6 +191,21 @@ class WeaponRig {
   }
 
   // 反射曳光独立池：入射弹立即消失，反射弹继续飞，不会复用原弹对象造成“隐形反转”。
+  // 各输入设备只释放自己的扳机；旧的 false 赋值仍是安全总释放。
+  get gunOn() { return this._triggers.state.gun; }
+  set gunOn(on) { if (on) this._triggers.set('direct', 'gun', true); else this._triggers.clearKey('gun'); }
+  get rocketOn() { return this._triggers.state.rocket; }
+  set rocketOn(on) { if (on) this._triggers.set('direct', 'rocket', true); else this._triggers.clearKey('rocket'); }
+  setTrigger(source, weapon, on) { this._triggers.set(source, weapon, on); }
+
+  // 弹尽判定必须等仍能造成伤害的弹体落定；烟、碎片与跳弹尾迹不延长任务。
+  hasPendingDamage() {
+    for (const t of this.tracers) if (t.m.visible && t.life > 0) return true;
+    for (const r of this.rockets) if (r.g.visible && r.life > 0) return true;
+    for (const f of this.flying) if (f.t <= 5.2) return true;
+    return false;
+  }
+
   _initRicochetFx() {
     this.ricochetTracers = [];
     const geo = new THREE.CylinderGeometry(0.022, 0.022, 0.7, 6);
@@ -358,6 +376,7 @@ class WeaponRig {
     }
   }
   _groundH(x, z) {
+    if (HOST.groundHeightAt) return HOST.groundHeightAt(x, z);
     const cv = this.targets && this.targets.canyon;
     if (cv && cv.active && cv.inZone({ x, z })) return cv.heightAt(x, z);
     if (this.terrainKey === 'desert') return Math.max(0, duneFarH(x, z));
@@ -551,6 +570,7 @@ class WeaponRig {
     if (this.gunAmmo <= 0) return;
     if (this._jam) return;   // Phase 19：武器卡壳（86-damage 状态机经 70-app 写入；undefined=falsy 零变化）
     this.gunAmmo--;
+    if (this.onShot) this.onShot('gun');
     a.root.updateMatrixWorld(true);
     const from = _W_MZL.copy(this.muzzle);
     from.x += (rnd() - 0.5) * 0.03;
@@ -645,6 +665,7 @@ class WeaponRig {
     this.launched.add(node);
     node.visible = false;
     this.hfAmmo--;
+    if (this.onShot) this.onShot('hf');
     if (this.onSfx) this.onSfx('hf');
 
     node.updateWorldMatrix(true, false);
@@ -807,6 +828,7 @@ class WeaponRig {
       r.spin = rnd(TAU);
       r.smoke = 0;
       this.rocketAmmo--;
+      if (this.onShot) this.onShot('rk');
       if (this.onSfx) this.onSfx('rocket');
       if (this.onAmmo) this.onAmmo('rk');
 
@@ -864,7 +886,7 @@ class WeaponRig {
         this._gt += 60 / GUN.RPM;
         if (this.gunAmmo <= 0) break;
       }
-      if (this.gunAmmo <= 0 && this.onToast) this.onToast('M230 弹药耗尽，按 V 装填');
+      if (this.gunAmmo <= 0 && this.onToast) this.onToast('M230 弹药耗尽，' + (HOST.weaponReloadHint ? HOST.weaponReloadHint() : '按 V 装填'));
     } else if (this.gunOn && this.gunAmmo <= 0) {
       this.gunOn = false;
     } else {
@@ -880,7 +902,7 @@ class WeaponRig {
         this._rkT += ROCKET.RIPPLE_SEC;
         if (this.rocketAmmo <= 0) break;
       }
-      if (this.rocketAmmo <= 0 && this.onToast) this.onToast('火箭耗尽，按 V 装填');
+      if (this.rocketAmmo <= 0 && this.onToast) this.onToast('火箭耗尽，' + (HOST.weaponReloadHint ? HOST.weaponReloadHint() : '按 V 装填'));
     } else if (this.rocketOn && this.rocketAmmo <= 0) {
       this.rocketOn = false;
     } else {
@@ -909,6 +931,7 @@ class WeaponRig {
       }
       // 空中目标掠过命中（无控弹道碰上气球/靶机也算，0.5u 判定余量）
       if (this.airTargets && this.airTargets.enabled && this.airTargets.hitTest(r.g.position, 2, 0.5)) {
+        if (this.onEffectiveHit) this.onEffectiveHit(2);
         if (this.onHitMark) this.onHitMark();
         this._puff(r.g.position.x, r.g.position.y, r.g.position.z,
           { color: 0xffe9a8, s0: 0.2, s1: 0.8, life: 0.2, base: 0.9, add: true });
@@ -916,6 +939,7 @@ class WeaponRig {
       }
       // Phase 20-A：敌机掠过命中（无控火箭碰上也算——威力 2 足以重创，0.5u 判定余量）
       if (this.enemyAir && this.enemyAir.enabled && this.enemyAir.hitTest(r.g.position, 2, 0.5)) {
+        if (this.onEffectiveHit) this.onEffectiveHit(2);
         if (this.onHitMark) this.onHitMark();
         this._puff(r.g.position.x, r.g.position.y, r.g.position.z,
           { color: 0xffe9a8, s0: 0.25, s1: 0.9, life: 0.22, base: 0.9, add: true });
@@ -923,6 +947,7 @@ class WeaponRig {
       }
       // Phase 21：基地设施命中（雷达/防空车/弹药库；hitTest 内按 radius 限域，只在基地扇区生效）
       if (this.narrative && this.narrative.enabled && this.narrative.hitTest(r.g.position, 2)) {
+        if (this.onEffectiveHit) this.onEffectiveHit(2);
         if (this.onHitMark) this.onHitMark();
         this.explosion(r.g.position.x, Math.max(0.4, r.g.position.y), r.g.position.z, 2);
         r.g.visible = false; _rkHit = true; break;
@@ -978,6 +1003,7 @@ class WeaponRig {
         if (this.airTargets && this.airTargets.enabled) {
           const ah = this.airTargets.hitTest(t.m.position, 1, 0.5);
           if (ah) {
+            if (this.onEffectiveHit) this.onEffectiveHit(1);
             t.m.visible = false;
             if (this.onHitMark) this.onHitMark();
             this._puff(t.m.position.x, t.m.position.y, t.m.position.z,
@@ -990,6 +1016,7 @@ class WeaponRig {
         if (this.enemyAir && this.enemyAir.enabled) {
           const eh = this.enemyAir.hitTest(t.m.position, 1, 0.5);
           if (eh) {
+            if (this.onEffectiveHit) this.onEffectiveHit(1);
             t.m.visible = false;
             if (this.onHitMark) this.onHitMark();
             this._puff(t.m.position.x, t.m.position.y, t.m.position.z,
@@ -1003,6 +1030,7 @@ class WeaponRig {
         if (this.narrative && this.narrative.enabled) {
           const nh = this.narrative.hitTest(t.m.position, 1);
           if (nh) {
+            if (this.onEffectiveHit) this.onEffectiveHit(1);
             t.m.visible = false;
             if (this.onHitMark) this.onHitMark();
             this._puff(t.m.position.x, t.m.position.y, t.m.position.z,
@@ -1114,6 +1142,7 @@ class WeaponRig {
       // 空中目标掠过命中（大威力对气球/靶机同样是毁灭性的一击）。
       // 余量 0.6：弹速 34u/s，逐帧步进 ~0.55u，零余量会在两帧间穿过小目标。
       if (this.airTargets && this.airTargets.enabled && this.airTargets.hitTest(f.g.position, 3, 0.6)) {
+        if (this.onEffectiveHit) this.onEffectiveHit(3);
         if (this.onHitMark) this.onHitMark();
         this.explosion(f.g.position.x, f.g.position.y, f.g.position.z, 3);
         this.scene.remove(f.g);
@@ -1123,6 +1152,7 @@ class WeaponRig {
       // Phase 20-A：敌机命中（地狱火 3 伤——标准 3 发击落；比例导引对规避
       // 机动敌机同样有效——导引转向率 0.95 远高于敌机机动率）
       if (this.enemyAir && this.enemyAir.enabled && this.enemyAir.hitTest(f.g.position, 3, 0.6)) {
+        if (this.onEffectiveHit) this.onEffectiveHit(3);
         if (this.onHitMark) this.onHitMark();
         this.explosion(f.g.position.x, f.g.position.y, f.g.position.z, 3);
         this.scene.remove(f.g);
@@ -1132,6 +1162,7 @@ class WeaponRig {
       // Phase 21：基地设施命中（地狱火 3 伤——雷达/弹药库一发毁、防空车一发毁；
       // hitTest 内按 radius 限域，只在基地扇区生效）
       if (this.narrative && this.narrative.enabled && this.narrative.hitTest(f.g.position, 3)) {
+        if (this.onEffectiveHit) this.onEffectiveHit(3);
         if (this.onHitMark) this.onHitMark();
         this.explosion(f.g.position.x, f.g.position.y, f.g.position.z, 3);
         this.scene.remove(f.g);

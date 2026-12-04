@@ -382,7 +382,8 @@ function _tickEnemyAir(dt) {
       }
     }
     // 玩家击落敌机 → 计分（83-arcade enemy 分+ace 成就）+ 信息流 + 电影三件套
-    if (enemyAir.killEvent) {
+    // 同帧双机被击落时须全部入账，避免下一帧续波 spawn 清掉尚未消费的战果。
+    while (enemyAir.killEvent) {
       const k = enemyAir.killEvent;
       enemyAir.killEvent = null;
       _kills++;

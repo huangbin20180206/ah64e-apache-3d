@@ -54,6 +54,7 @@ def _run_all():
             pg.goto(BASE, wait_until='domcontentloaded')
             pg.wait_for_function("() => !!(window.__dbg && __dbg.apache && __dbg.composer)", timeout=60000)
             pg.evaluate("document.querySelector('#hint-close') && document.querySelector('#hint-close').click()")
+            title_before_loss = pg.title()
 
             # context lost via WEBGL_lose_context
             pg.evaluate("""(() => {
@@ -61,10 +62,12 @@ def _run_all():
               const gl = cv.getContext('webgl2') || cv.getContext('webgl');
               const ext = gl && gl.getExtension('WEBGL_lose_context');
               if (ext) ext.loseContext();
-              window.__ctxLostProbe = {supported:!!ext, t:performance.now()};
+              window.__ctxLostProbe = {supported:!!ext, t:performance.now(), ext};
             })()""")
             pg.wait_for_function("() => document.getElementById('load-txt').textContent.indexOf('显卡上下文丢失') >= 0"
                                  " || (window.__ctxLostProbe && !window.__ctxLostProbe.supported)", timeout=15000)
+            # 跨过两帧与原260ms淡出，不能把一闪而过、随后被覆盖的错误算作成功。
+            pg.wait_for_function("() => performance.now() - window.__ctxLostProbe.t >= 600", timeout=5000)
             lost_msg = pg.evaluate("document.getElementById('load-txt').textContent")
             assert '显卡上下文丢失' in lost_msg or not pg.evaluate("window.__ctxLostProbe.supported"), ('context lost error msg missing', lost_msg)
             if not pg.evaluate("window.__ctxLostProbe.supported"):
@@ -73,23 +76,24 @@ def _run_all():
                 loading_done = pg.evaluate("document.getElementById('loading').classList.contains('done')")
                 assert not loading_done, 'loading should re-show during context lost'
 
-                # context restore → 不崩溃 + __dbg 存活
-                # （WEBGL_lose_context 的 restoreContext 在 three.js 下不保证 loading 'done'
-                #   自动恢复——three.js 需要自行重建资源；此处务实断言：恢复调用不崩溃且
-                #   __dbg 仍可访问）
+                # 丢失后getExtension可能返回null，须用丢失前保存的扩展真正触发恢复。
                 pg.evaluate("""(() => {
-                  const cv = document.getElementById('gl');
-                  const gl = cv.getContext('webgl2') || cv.getContext('webgl');
-                  if (gl) { const ext = gl.getExtension('WEBGL_lose_context'); if (ext) ext.restoreContext(); }
+                  window.__ctxLostProbe.ext.restoreContext();
                 })()""")
-                pg.wait_for_timeout(3000)
+                pg.wait_for_function("""() => { const l = document.getElementById('loading');
+                  const gl = document.getElementById('gl').getContext('webgl2');
+                  return gl && !gl.isContextLost() && !l.dataset.error && l.classList.contains('done');
+                }""", timeout=25000)
                 alive = pg.evaluate("!!window.__dbg && !!window.__dbg.S")
                 assert alive, 'app should not crash after context restore'
+                assert pg.title() == title_before_loss, ('恢复后标题仍处于错误态', pg.title())
+                assert pg.evaluate("document.getElementById('load-txt').style.color") == ''
+                assert pg.locator('#load-reload').count() == 0
                 # G-3：收集 pageerror/console.error——还原操作可能触发 setPointerCapture
                 # pageerror（合成事件已知无害），只收集还原步骤后新产生的
                 post_restore = [e for e in errs if 'setPointerCapture' not in e]
                 assert not post_restore, ('context restore 产生未预期 pageerror', post_restore[:3])
-                print('context lost/restore OK: lost msg shown, restore does not crash, __dbg alive')
+                print('context lost/restore OK: 错误跨启动回调持续可见，实际恢复后加载层/标题/样式复原')
             results.append(('context_lost_restore', 'PASS'))
         finally:
             if b:

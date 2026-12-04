@@ -47,21 +47,20 @@ def run(pg):
     assert not cleared['retainI'] and not cleared['retainW'], ('清理后保留开关残留', cleared)
     print('C1 跨波痕迹/新任务清理 OK:', life, retained, cleared)
 
-    # 通过真实 O 键入口开夜视，再击毁目标，验证关闭时材质恢复。
-    pg.evaluate("__dbg.cycleNightVision(); __dbg.cycleNightVision()")
-    pg.wait_for_function("() => __dbg.nightVision.state().mode === 'whitehot'", timeout=3000)
+    # 先记录关闭态原材质，再验证加热保留与关闭恢复，防止同帧还原的假阳性。
     # 放在目标附近，保证夜视热表确实覆盖被测材质。
     pg.evaluate("""() => {
       const t=__dbg.targets.targets.find(t=>t.alive&&t.type==='truck');
       __dbg.FLY.x=t.pos.x; __dbg.FLY.z=t.pos.z; __dbg.FLY.alt=14;
       __dbg.apache.root.position.set(t.pos.x,14,t.pos.z);
-    }""")
-    pg.evaluate("""() => {
-      __dbg.step(.7,1/30);
-      const t=__dbg.targets.targets.find(t=>t.alive&&t.type==='truck');
       const mats=new Set();
       t.group.traverse(o=>{if(o.isMesh&&o.material&&o.material.emissive)mats.add(o.material);});
       window.__nvMats=[...mats].map(m=>({m,e:m.emissive.getHex(),i:m.emissiveIntensity,map:m.emissiveMap}));
+      __dbg.cycleNightVision(); __dbg.cycleNightVision();
+      __dbg.step(.7,1/30);
+    }""")
+    assert pg.evaluate("window.__nvMats.length>0 && window.__nvMats.every(x=>x.m.emissive.getHex()===0xffffff&&x.m.emissiveIntensity>0)"), '热目标增强被同帧还原'
+    pg.evaluate("""() => {
       __dbg.nightVision.reset(); __dbg.step(.7,1/30);
     }""")
     nv = pg.evaluate("""() => ({thermal:__dbg.composer.thermal,

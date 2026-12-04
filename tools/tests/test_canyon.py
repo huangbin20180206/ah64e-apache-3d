@@ -13,7 +13,13 @@
 #      机炮打掉 2 座雷达站 → 暴露度清零且不再上涨
 #   D5 reset：伏兵/雷达站复原、擦碰计数清零
 #   D6 离开任务模式 → 峡谷撤场
+import json
+from pathlib import Path
+
+
 def run(pg):
+    page_errors = []
+    pg.on('pageerror', lambda error: page_errors.append(str(error)))
     pg.wait_for_function("() => !!(window.__dbg && __dbg.apache && __dbg.targets && __dbg.startMission && __dbg.targets.canyon)", timeout=60000)
     pg.evaluate("document.querySelector('#hint-close') && document.querySelector('#hint-close').click()")
     pg.evaluate("__dbg.S._guide = 0")
@@ -101,7 +107,29 @@ def run(pg):
       for (let i = 0; i < 90; i++) T.update(0.05, high, m);   // 2.5s 满格 + 1.2s 锁定
       out.expHigh = C.exposure; out.lockHit = !!C.hitPending;
       const hits1 = m.hits;
-      for (const rd of C.radars) for (let k = 0; k < 12 && rd.alive; k++) T.hitTest({ x: rd.x, y: rd.y + 1, z: rd.z }, 1);
+      // 真实机炮曳光走 hitTestDir；结构命中不能再次进入普通车辆伤害链。
+      out.radarShots = [];
+      out.radarTrace = [];
+      let radarDowns = 0;
+      const originalRadarDown = C.onRadarDown;
+      C.onRadarDown = function (...args) {
+        radarDowns++;
+        if (originalRadarDown) return originalRadarDown.apply(this, args);
+      };
+      try {
+        for (const rd of C.radars) {
+          let shots = 0;
+          while (shots < 9 && rd.alive) {
+            const before = m.hits;
+            T.hitTestDir({ x: rd.x, y: rd.y + 1, z: rd.z }, 1, { x: 0, y: 0, z: 1 });
+            shots++;
+            out.radarTrace.push({ radar: rd.idx, shot: shots, hp: rd.hp, alive: rd.alive,
+              hitDelta: m.hits - before, radarDowns, radarsAlive: C.radarsAlive });
+          }
+          out.radarShots.push({ shots, hp: rd.hp });
+        }
+      } finally { C.onRadarDown = originalRadarDown; }
+      out.radarDowns = radarDowns;
       out.radarsAlive = C.radarsAlive; out.radarHits = m.hits - hits1;
       out.expAfter = C.exposure;
       C.hitPending = null;
@@ -114,6 +142,7 @@ def run(pg):
       out.total = T.totalCount;
       return out; })()""")
     print('D1-5', r)
+    Path(H.output_path('canyon-hit-metrics.json')).write_text(json.dumps(r, ensure_ascii=False, indent=2), encoding='utf-8')
     assert r['maxFloor'] < 0.1, ('D1 中线谷底应为平地', r)
     assert r['plateau'] > 9, ('D1 台地应 ≥9u', r)
     assert r['north'] == 0, ('D1 出生点/基地方向必须保持平地', r)
@@ -127,6 +156,10 @@ def run(pg):
     assert r['expLow'] == 0, ('D4 崖顶以下不应暴露', r)
     assert r['expHigh'] >= 1 and r['lockHit'], ('D4 高于崖顶 4.5s 应满格并锁定命中', r)
     assert r['radarsAlive'] == 0, ('D4 机炮应能打掉雷达站', r)
+    assert r['radarHits'] == 18, ('D4 两座雷达各九发，每发只记录一次命中', r)
+    assert all(row['shots'] == 9 and abs(row['hp'] + 0.06) < 1e-9 for row in r['radarShots']), ('D4 雷达每发仅承受0.34伤害', r)
+    assert r['radarDowns'] == 2 and all(row['hitDelta'] == 1 for row in r['radarTrace']), ('D4 每座仅一次击毁回调，每发仅一次命中', r)
+    assert all(abs(row['hp'] - (3 - 0.34 * row['shot'])) < 1e-9 and row['alive'] == (row['shot'] < 9) for row in r['radarTrace']), ('D4 逐发血量与存活状态应符合九发规则', r)
     assert r['expAfter'] == 0 and r['expAfter2'] == 0, ('D4 雷达全毁后暴露应清零', r)
     assert r['resetU'] and r['resetR'] and r['total'] == 16, ('D5 reset 未复原', r)
 
@@ -134,6 +167,7 @@ def run(pg):
     pg.evaluate("document.querySelector('#mode-row [data-mode=\"show\"]').click()")
     pg.wait_for_function("() => __dbg.targets.canyon.active === false", timeout=20000)
     assert pg.evaluate("__dbg.targets.totalCount") == 10, 'D6 离开任务模式后目标应恢复 10'
+    assert not page_errors, ('峡谷回归不应产生页面异常', page_errors)
 
 
 import pw_harness as H

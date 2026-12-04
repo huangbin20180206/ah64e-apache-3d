@@ -23,7 +23,10 @@ def win(pg):
         __dbg.enemyAir.reset(); __dbg.enemyVis.clearVisual();
         const rig = __dbg.rig; m.gun0 = rig.gunAmmo; m.rk0 = rig.rocketAmmo; m.hf0 = rig.hfAmmo;
         __dbg.targets.targets.forEach(t => { if (t.alive) __dbg.targets.destroy(t, 3); });
-        m.hits = 15; rig.gunAmmo = m.gun0 - 30; })()""")
+        for (let i=0;i<30;i++) rig.shoot();
+        rig.clearTransient(); m.hits = 15; m.hitsBy = {1:15,2:0,3:0};
+        if(m.shotsBy[1]!==30||rig.gunAmmo!==m.gun0-30) throw Error('关卡场景真实发射统计不一致');
+        })()""")
     H.step_until(pg, "() => __dbg.S._mission && __dbg.S._mission.phase === 'done'", 30)
 
 
@@ -54,6 +57,7 @@ def run(pg):
 
     # L2
     win(pg)
+    assert pg.evaluate('__dbg.S._mission.shotsBy[1]===30 && __dbg.S._mission.hits===15'), 'L2: 星级场景必须为实际30发15中'
     r = pg.evaluate("""[document.querySelector('#mission-body .mstars') ? +document.querySelector('#mission-body .mstars').dataset.stars : -1,
         0, JSON.parse(localStorage.getItem('ah64_progress')).levels['2-1'],
         document.getElementById('btn-next-level').style.display, document.getElementById('btn-next-level').textContent,

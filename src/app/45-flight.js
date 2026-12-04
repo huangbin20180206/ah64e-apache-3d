@@ -5,14 +5,14 @@
 
 const FLY = {
   state: 'ground',      // ground | up | hover | down
-  alt: 0,               // 离地高度（模型单位，1u ≈ 2m）
+  alt: 0,               // 世界高度（模型单位，离地高度需减 HOST.groundHeightAt）
   x: 0, z: 0,           // 世界平移（第一人称驾驶写入；环绕模式恒 0）
   pitch: 0,             // 飞行俯仰（叠加到机体姿态上）
   yaw: 0,               // 航向（第一人称驾驶写入；环绕模式恒 0）
   roll: 0,              // 侧倾（同上）
   auto: false,          // P4b 航线自动驾驶中（75-routes）：hover 沉浮让位
   fp: false,            // 第一人称接管中：hover 沉浮让位，高度由 FP 驱动
-  userAlt: null,        // P4-A 移动端右摇杆接管的高度（null=未接管，悬停钉回 HOVER+沉浮；
+  userAlt: null,        // 悬停保持的世界高度（起飞到顶/摇杆/FPV退出时接管；
                         // 触地/FPV 退出同步——见 46-fpview exit）
   comp: 0,              // 停放俯仰带来的 root 高度补偿（地面时非零）
   vrs: false,           // 涡环状态（Vortex Ring State）失速标志
@@ -25,6 +25,11 @@ const FLY = {
 
 function flyUpdate(dt) {
   const F = FLY;
+  // 航线/过场保留规划高度所有权；普通飞行的起降基准来自同一地形采样器。
+  const terrainOn = !F.auto && !(HOST.routeState && HOST.routeState.on)
+    && !(HOST.cutsceneState && HOST.cutsceneState.isOn && HOST.cutsceneState.isOn());
+  const ground = terrainOn && HOST.groundHeightAt ? HOST.groundHeightAt(F.x, F.z) : 0;
+  const hoverAlt = ground + F.HOVER;
   // P5-A：起降姿态连续化——各状态只给出"目标俯仰"，FLY.pitch 用 damp 向目标
   // 收敛（状态切换瞬间姿态保持当前值继续过渡，不再硬跳变）。收敛速率：
   // up/down 快（爬升/进近约 1s 到位），ground 慢（触地后缓摆回停放角约 2s），
@@ -36,20 +41,22 @@ function flyUpdate(dt) {
     const _dmfx = (HOST.S && HOST.S._dmgFx) || null;
     F.alt += F.VY * (_dmfx ? _dmfx.liftMul * _dmfx.powerCap : 1) * dt;
     F.pitch += (-0.045 - F.pitch) * Math.min(1, dt * 1.8);   // 抬头姿态（连续收敛）
-    if (F.alt >= F.HOVER) {                  // 到顶转悬停
-      F.alt = F.HOVER; F.state = 'hover';
+    if (F.alt >= hoverAlt) {                 // 达到脚下地面以上的悬停高度
+      F.alt = hoverAlt; F.state = 'hover';
+      F.userAlt = hoverAlt;                 // 到顶后保持世界高度，不随横移脚下地形跳变
     }
   } else if (F.state === 'down') {
     // 两段进近：远端 1.6 u/s 平稳下降，最后 4u 收敛到 0.35 u/s 轻柔触地
-    const vy = F.alt > 4 ? 1.6 : lerp(0.35, 1.6, F.alt / 4);
+    const agl = Math.max(0, F.alt - ground);
+    const vy = agl > 4 ? 1.6 : lerp(0.35, 1.6, agl / 4);
     F.alt -= vy * dt;
     F.pitch += (0.03 - F.pitch) * Math.min(1, dt * 1.8);      // 轻微低头进近（连续收敛）
-    if (F.alt <= 0) {                        // 触地复位
-      F.alt = 0; F.state = 'ground';
-      F.x = 0; F.z = 0; F.yaw = 0; F.roll = 0;
+    if (F.alt <= ground) {                   // 原地接地；出生点复位归任务重开所有
+      F.alt = ground; F.state = 'ground';
+      F.roll = 0;
       F.userAlt = null;                     // P4-A：接地即解除摇杆高度接管
       if (HOST.orbit) {                    // Phase 1-A：经宿主取用（01-host.js）
-        HOST.orbit.tTarget.set(0, 1.25, 0.2);
+        HOST.orbit.tTarget.set(F.x, ground + 1.25, F.z + 0.2);
         HOST.orbit.target.copy(HOST.orbit.tTarget);
       }
     }
@@ -64,16 +71,16 @@ function flyUpdate(dt) {
       F.alt = F.userAlt;
       F.pitch += (0 - F.pitch) * Math.min(1, dt * 2);
     } else {
-      const t = performance.now() / 1000;
-      F.alt = F.HOVER + Math.sin(t * 0.9) * 0.12;   // 慢速沉浮
-      // 沉浮俯仰：既有 sin 微动作为目标，继续 damp 消除 up→hover 的残留跳变
-      F.pitch += (Math.sin(t * 0.45) * 0.012 - F.pitch) * Math.min(1, dt * 2);
+      // 外部交还悬停时沿用已达高度；新地形只提供安全地板，不追加整段悬停高度。
+      F.userAlt = F.alt;
+      F.pitch += (0 - F.pitch) * Math.min(1, dt * 2);
     }
   } else {
     // 地面：停放俯仰（尾轮着地的 nose-up 姿态）——触地后从进近低头缓摆回位
-    F.alt = 0;
+    F.alt = ground;
     F.pitch += (GROUND_PITCH - F.pitch) * Math.min(1, dt * 2.2);
   }
+  if (terrainOn && F.alt < ground) F.alt = ground;
   // 非第一人称或着陆/进近态强制清除涡环与地面效应残留，防止退出 FPV 或降落后 PULL UP 告警卡死
   if (F.state === 'ground' || F.state === 'down' || !F.fp) {
     F.vrs = false; F.vrsBuffet = 0; F.ige = 1.0;

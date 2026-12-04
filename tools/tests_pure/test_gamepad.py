@@ -112,7 +112,7 @@ def test_disconnect_clears():
 
 
 def test_reset_semantics():
-    """reset：按住中复位全清；复位后 A 立即可触发。"""
+    """reset：按住中复位全清；复位后 A 必须松开再按才触发。"""
     out = drive("reset")
     assert out["connected"] is False
     assert out["heldCannon"] is False
@@ -148,6 +148,54 @@ def test_rumble_fallback():
     assert out["r1"] is False
     assert out["r2"] is True
     assert out["r3"] is False
+
+
+def assert_rearm_neutral(out):
+    assert out["connected"] is True
+    assert out["intents"] == []
+    assert out["held"] == {"cannon": False, "rocket": False}
+    assert out["axes"] == {
+        "moveX": 0, "moveY": 0, "viewX": 0, "viewY": 0,
+        "lt": 0, "rt": 0, "collective": 0,
+    }
+
+
+def test_rearm_suppresses_continuous_input():
+    """复位和断连后，即使继续按住武器并偏杆，持续输出也必须中性。"""
+    for case in drive("rearm_continuous"):
+        for key in ("blocked", "repeated", "state"):
+            assert_rearm_neutral(case[key])
+
+
+def test_rearm_requires_both_sticks_centered():
+    """四根轴逐个留偏均不能重新武装；死区内回中后接收新输入。"""
+    for case in drive("rearm_axes"):
+        for key in ("blocked", "stillBlocked", "centered"):
+            assert_rearm_neutral(case[key])
+        assert case["resumed"]["intents"] == ["takeoff"]
+        assert any(value != 0 for value in case["resumed"]["axes"].values())
+
+
+def test_rearm_requires_every_button_released():
+    """未映射标准按钮和半压扳机也必须先释放，不能重新武装后串入武器。"""
+    for case in drive("rearm_buttons"):
+        assert_rearm_neutral(case["blocked"])
+        assert_rearm_neutral(case["stillBlocked"])
+        if not case.get("partialTrigger"):
+            assert_rearm_neutral(case["released"])
+            assert case["resumed"]["intents"] == ["cannon"]
+            assert case["resumed"]["held"]["cannon"] is True
+
+
+def test_rearm_snapshots_remain_isolated():
+    """poll/sample/state 的嵌套快照不能反向修改模型，输入也不保留引用。"""
+    out = drive("rearm_isolation")
+    assert_rearm_neutral(out["state"])
+    assert out["state"]["pressed"]["a"] is False
+    assert out["state"]["pressed"]["b"] is False
+    assert out["state"]["sens"] == {"move": 1, "view": 1}
+    assert out["active"]["axes"] == out["returnedAxes"]
+    assert out["active"]["held"] == {"cannon": True, "rocket": True}
 
 
 if __name__ == "__main__":

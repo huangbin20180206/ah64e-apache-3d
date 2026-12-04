@@ -123,7 +123,8 @@ def run(pg):
     # B6+：fp.spd/FLY.x 由 46-fpview.js:341 updater 每帧写——等残速收敛达标
     # （分类器真候选 L123→L125），替代固定睡 1500ms
     pg.wait_for_function("() => Math.abs(__dbg.fp.spd) < 0.5 && Math.abs(__dbg.FLY.x) < 0.5", timeout=15000)
-    beh = pg.evaluate("() => ({ spd: +__dbg.fp.spd.toFixed(3), x: +__dbg.FLY.x.toFixed(2) })")
+    # 判定使用原始值，避免0.499x舍入为0.500后违反同一个严格边界。
+    beh = pg.evaluate("() => ({ spd: __dbg.fp.spd, x: __dbg.FLY.x })")
     assert abs(beh['spd']) < 0.5 and abs(beh['x']) < 0.5, ('M3: 隐藏恢复后 FPV 不应自加速（残速应衰减）', beh)
     pg.evaluate("__dbg.fp.toggle()")
     pg.wait_for_function("() => !__dbg.fp.active", timeout=6000)

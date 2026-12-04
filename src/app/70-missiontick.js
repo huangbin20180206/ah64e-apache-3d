@@ -148,6 +148,7 @@ function _tickMission(dt) {
         // Phase 20-B：弹药耗尽失败——三类弹药全空且目标未全歼（无尽模式支持飞回 FARP 补给，不直接判负）
         else if (S._mission.phase === 'active' && resources
           && resources.ammoDry(rig ? rig.gunAmmo : 0, rig ? rig.rocketAmmo : 0, rig ? rig.hfAmmo : 0)
+          && !(rig && rig.hasPendingDamage()) && !targets.hasPendingDamage()
           && targets.aliveCount > 0) {
           if (vv === 'endless') {
             if (!S._mission._ammoHint) {

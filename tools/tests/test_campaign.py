@@ -18,18 +18,22 @@ def run(pg):
     pg.evaluate("location.reload()")
     pg.wait_for_function("() => !!(window.__dbg && __dbg.campaign && __dbg.arcade && __dbg.targets)", timeout=60000)
     pg.evaluate("document.querySelector('#hint-close') && document.querySelector('#hint-close').click()")
+    H.step(pg, 0.3)   # 真实首帧初始化火控/炮口焰相机，再调用shoot准备评级输入
 
     # ---- C1: 评级兼容（短局全绿 → S，与旧公式逐位一致——73 项保护） ----
     # 注意：destroy 注入局的 shots=0 → acc=0 → 任何评级曲线（含旧公式）都给
-    # C——S 场景必须注入真实命中输入（hits/弹药差制造 ≥50% 命中率，与
-    # mobile_mission 的真实 gunOn 同语义）。
+    # C——评级场景以真实shoot事件生成30发累计，命中固定15次；不再通过
+    # 直接扣库存模拟发射，避免与返场补给后的累计统计口径冲突。
     pg.evaluate("""(() => { __dbg.S.mode = 'mission'; __dbg.startMission('standard');
         const m = __dbg.S._mission; m.phase='active'; m.t0 = __dbg.S.time;
         const rig = __dbg.rig; m.gun0 = rig.gunAmmo; m.rk0 = rig.rocketAmmo; m.hf0 = rig.hfAmmo;
         __dbg.beginMission();
         __dbg.enemyAir.reset(); __dbg.enemyVis.clearVisual();   // 本用例不测敌机
         __dbg.targets.targets.forEach(t => { if (t.alive) __dbg.targets.destroy(t, 3); });
-        m.hits = 15; rig.gunAmmo = m.gun0 - 30; })()""")   # 注入：30 发 15 中（50%）
+        for (let i=0;i<30;i++) rig.shoot();
+        rig.clearTransient(); m.hits = 15; m.hitsBy = {1:15,2:0,3:0};
+        if(m.shotsBy[1]!==30||rig.gunAmmo!==m.gun0-30) throw Error('评级场景真实发射统计不一致');
+        })()""")   # 实际发射30发；清瞬态隔离后续命中，固定15中（50%）
     H.step_until(pg, "() => __dbg.S._mission && __dbg.S._mission.phase === 'done'", 30)
     c1 = pg.evaluate("""(() => { const b = document.getElementById('mission-body').innerHTML;
         const g = b.match(/<span>评级<\\/span><b style="color:var\\(--accent2\\)">([SABC])<\\/b>/);
@@ -37,6 +41,7 @@ def run(pg):
     assert c1['hasGrade'], ('C1: 结算应有评级行', c1)
     assert c1['grade'] == 'S', ('C1: 短局全绿应为 S（兼容旧公式）', c1)
     assert c1['fuelRow'], ('C1: 结算应有剩余燃油行', c1)
+    assert pg.evaluate('__dbg.S._mission.shotsBy[1]===30 && __dbg.S._mission.hits===15'), 'C1: 评级输入必须为实际30发15中'
     print('C1 PASS: 短局全绿 grade=S（与旧公式一致）+ 燃油行')
 
     # ---- C2: 七输入降档（燃油 <25% → S 降 A；命中输入同 C1 注入法） ----
@@ -50,7 +55,9 @@ def run(pg):
         const r = __dbg.resources; const env = { dt: 0.05, active: true, strength: 1, homeDist: 50, alt: 14, stability: 1, variant: 'standard' };
         for (let i = 0; i < 1600; i++) r.update(env);   // 同步驱动耗油到 20%（fuel<25 触发降档）
         __dbg.targets.targets.forEach(t => { if (t.alive) __dbg.targets.destroy(t, 3); });
-        m.hits = 15; rig.gunAmmo = m.gun0 - 30;
+        for (let i=0;i<30;i++) rig.shoot();
+        rig.clearTransient(); m.hits = 15; m.hitsBy = {1:15,2:0,3:0};
+        if(m.shotsBy[1]!==30||rig.gunAmmo!==m.gun0-30) throw Error('评级场景真实发射统计不一致');
         __dbg.arcade._comboMax = 1; __dbg.arcade._combo = 1; })()""")   # 注入：50% 命中 + 无连击
     H.step_until(pg, "() => __dbg.S._mission && __dbg.S._mission.phase === 'done'", 30)
     c2 = pg.evaluate("""(() => { const b = document.getElementById('mission-body').innerHTML;
@@ -69,7 +76,10 @@ def run(pg):
         const r = __dbg.resources; const env = { dt: 0.05, active: true, strength: 1, homeDist: 50, alt: 14, stability: 1, variant: 'standard' };
         for (let i = 0; i < 1600; i++) r.update(env);
         __dbg.targets.targets.forEach(t => { if (t.alive) __dbg.targets.destroy(t, 3); });   // 10 杀 → combo≥5
-        m.hits = 15; rig.gunAmmo = m.gun0 - 30; })()""")   # 注入命中，连击保留（保档生效）
+        for (let i=0;i<30;i++) rig.shoot();
+        rig.clearTransient(); m.hits = 15; m.hitsBy = {1:15,2:0,3:0};
+        if(m.shotsBy[1]!==30||rig.gunAmmo!==m.gun0-30) throw Error('评级场景真实发射统计不一致');
+        })()""")   # 固定命中，连击保留（保档生效）
     H.step_until(pg, "() => __dbg.S._mission && __dbg.S._mission.phase === 'done'", 30)
     c2b = pg.evaluate("""(() => { const b = document.getElementById('mission-body').innerHTML;
         const g = b.match(/<span>评级<\\/span><b style="color:var\\(--accent2\\)">([SABC])<\\/b>/);
@@ -100,7 +110,10 @@ def run(pg):
         __dbg.beginMission();
         __dbg.enemyAir.reset(); __dbg.enemyVis.clearVisual();
         __dbg.targets.targets.forEach(t => { if (t.alive) __dbg.targets.destroy(t, 3); });
-        m.hits = 15; rig.gunAmmo = m.gun0 - 30; })()""")   # 注入：50% 命中 → S → 解锁
+        for (let i=0;i<30;i++) rig.shoot();
+        rig.clearTransient(); m.hits = 15; m.hitsBy = {1:15,2:0,3:0};
+        if(m.shotsBy[1]!==30||rig.gunAmmo!==m.gun0-30) throw Error('评级场景真实发射统计不一致');
+        })()""")   # 实际发射累计 + 固定50%命中 → S → 解锁
     H.step_until(pg, "() => __dbg.S._mission && __dbg.S._mission.phase === 'done'", 30)
     H.step_until(pg, "() => __dbg.campaign.state().unlocked >= 2", 5)
     c5 = pg.evaluate("""(() => { const raw = localStorage.getItem('ah64_campaign');

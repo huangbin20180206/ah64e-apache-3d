@@ -466,6 +466,7 @@ function armGo(i) {
 function armOpen() {
   _armBuild();
   if (ARM.open) return;
+  if (HOST.releaseGameplayInput) HOST.releaseGameplayInput();
   ARM.open = true;
   ARM.opener = document.activeElement;
   S.armoryOpen = true;            // 70-loop：暂停 3D 渲染
@@ -508,7 +509,7 @@ addEventListener('keydown', e => {
   else if (k === ' ' || k === 'Enter') { if (e.target === ARM.el.querySelector('.arm-x')) return; e.preventDefault(); _armTypeFinish(); }
   else if (k !== 'Tab') e.preventDefault();
 }, true);
-addEventListener('keyup', e => { if (ARM.open) e.stopImmediatePropagation(); }, true);
+// 松键必须继续交给输入层，避免关闭图鉴后留下驾驶或扳机状态。
 
 HOST.armory = {
   open: armOpen,

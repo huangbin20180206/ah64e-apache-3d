@@ -251,6 +251,7 @@ function renderLevelMap() {
 function showLevelMap() {
   const box = UI('levelmap');
   if (!box) return;
+  if (HOST.releaseGameplayInput) HOST.releaseGameplayInput();
   renderLevelMap();
   box.classList.add('show');
   document.body.classList.add('lm-open');

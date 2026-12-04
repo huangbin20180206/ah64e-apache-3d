@@ -20,7 +20,7 @@ const _coachTouch = (typeof matchMedia === 'function') && matchMedia('(pointer:c
 const _CK = _coachTouch
   ? { start: '「启旋」', fly: '「起降」', gun: '按住「机炮」', rk: '按住「火箭」', hf: '「地狱火」', hoist: '「绞车」',
       move: '左摇杆', yaw: '右摇杆左右' }
-  : { start: '空格', fly: 'T', gun: '按住 G', rk: '按住 X', hf: 'F', hoist: 'K',
+  : { start: '空格', fly: 'T', gun: '按住 G', rk: '按住 X', hf: 'F', hoist: 'K', fpv: 'C', chaff: 'J',
       move: '方向键', yaw: 'A/D' };
 
 function _coachAlive(type) {
@@ -34,6 +34,15 @@ function levelCoachTip() {
   if (S.mode !== 'mission' || !S._mission || S._mission.phase !== 'active') return '';
   const v = S._mission.variant;
   const K = _CK;
+  // 设置可在任务中立即修改；教练复用同一份键位源，避免提示旧按键。
+  const kb = HOST.keyBindings;
+  if (!_coachTouch && kb) {
+    K.start = kb.display('rotor'); K.fly = kb.display('takeoff');
+    K.gun = '按住 ' + kb.display('gun'); K.rk = '按住 ' + kb.display('rocket');
+    K.hf = kb.display('hellfire'); K.hoist = kb.display('hoist');
+    K.yaw = kb.display('turnLeft') + '/' + kb.display('turnRight');
+    K.fpv = kb.display('fpv'); K.chaff = kb.display('chaff');
+  }
   const train = v === 'train_flight' || v === 'train_weapons' || v === 'train_hellfire' || v === 'train_rescue';
   if (!train) {
     // Q2：作战关（2-1 起）只给通用操作速查，替换展示模式的「切场地与环境」说法
@@ -43,10 +52,11 @@ function levelCoachTip() {
     if (FLY.state === 'ground' && S.spin < FLY.MIN_SPIN) return '旋翼加速中…按 ' + K.fly + ' 转速够了自动起飞';
     if (FLY.state === 'ground') return '按 ' + K.fly + ' 起飞';
     if (FLY.state !== 'hover') return '';
-    const chaff = (v === 'sead_strike' || v === 'finale' || v === 'canyon_run') ? (_coachTouch ? ' ·「干扰弹」躲导弹' : ' · J 干扰弹') : '';
+    const chaff = (v === 'sead_strike' || v === 'finale' || v === 'canyon_run') ? (_coachTouch ? ' ·「干扰弹」躲导弹' : ' · ' + K.chaff + ' 干扰弹') : '';
     return _coachTouch
       ? '按住「机炮」「火箭」开火 ·「地狱火」打坦克' + chaff
-      : ((fp && fp.active) ? '左键/G 机炮 · 右键/X 火箭' : 'G 机炮 · X 火箭') + ' · F 地狱火' + chaff + ' · C 第一人称 · ' + K.fly + ' 降落';
+      : ((fp && fp.active) ? '左键/' + K.gun.slice(3) + ' 机炮 · 右键/' + K.rk.slice(3) + ' 火箭' : K.gun + ' 机炮 · ' + K.rk + ' 火箭')
+        + ' · ' + K.hf + ' 地狱火' + chaff + ' · ' + K.fpv + ' 第一人称 · ' + K.fly + ' 降落';
   }
   // 共用起步两步：启动旋翼 → 起飞
   if (FLY.state === 'ground' && !S.running) return '第 1 步：按 ' + K.start + ' 启动旋翼';

@@ -88,7 +88,7 @@ def run(pg):
     pg.wait_for_function("() => __dbg.audio.state().windOutputGain > 0.5", timeout=8000)
     # 探针实测：环境总线 post-gain 真实信号电平（沙暴风声真实流动，非增益代数）
     pg.wait_for_function("() => __dbg.audio.ambientRMS() > 0.010", timeout=10000)
-    d = pg.evaluate("({wind: +__dbg.audio.state().windGain.toFixed(3), out: +__dbg.audio.state().windOutputGain.toFixed(3), bus: __dbg.audio.state().windBus, rms: +__dbg.audio.ambientRMS().toFixed(4), master: +__dbg.audio.state().masterGain.toFixed(4)})")
+    d = pg.evaluate("({wind: __dbg.audio.state().windGain, out: __dbg.audio.state().windOutputGain, bus: __dbg.audio.state().windBus, rms: __dbg.audio.ambientRMS(), master: __dbg.audio.state().masterGain})")
     print('D 停机沙暴可听 OK:', d)
     assert d['wind'] > 0.19 and d['out'] > 0.5 and d['rms'] > 0.010, ('D: 可听路径不完整', d)
     assert d['master'] < 0.05, ('D: 旋翼总线停机未归零（rotor-only 语义破坏）', d)
@@ -98,7 +98,8 @@ def run(pg):
     pg.wait_for_function("() => __dbg.audio.state().masterGain < 0.005", timeout=8000)
     pg.wait_for_function("() => __dbg.audio.ambientRMS() < 0.001", timeout=8000)
     pg.wait_for_function("() => __dbg.audio.state().windGain < 0.05", timeout=8000)
-    e = pg.evaluate("({out: +__dbg.audio.state().windOutputGain.toFixed(4), master: +__dbg.audio.state().masterGain.toFixed(4), rms: +__dbg.audio.ambientRMS().toFixed(4), wind: +__dbg.audio.state().windGain.toFixed(3)})")
+    # 原始增益/RMS参与严格阈值判断，日志不反向改变判定精度。
+    e = pg.evaluate("({out: __dbg.audio.state().windOutputGain, master: __dbg.audio.state().masterGain, rms: __dbg.audio.ambientRMS(), wind: __dbg.audio.state().windGain})")
     print('E 静音归零 OK:', e)
     assert e['out'] < 0.005 and e['master'] < 0.005 and e['rms'] < 0.001, ('E: 静音未归零', e)
     # ---- F) 解除静音（仍停机、仍沙暴）：环境风声信号恢复 ----
@@ -106,7 +107,7 @@ def run(pg):
     pg.wait_for_function("() => __dbg.audio.state().windOutputGain > 0.5", timeout=8000)
     pg.wait_for_function("() => __dbg.audio.state().windGain > 0.20", timeout=10000)
     pg.wait_for_function("() => __dbg.audio.ambientRMS() > 0.010", timeout=10000)
-    f = pg.evaluate("({out: +__dbg.audio.state().windOutputGain.toFixed(3), wind: +__dbg.audio.state().windGain.toFixed(3), rms: +__dbg.audio.ambientRMS().toFixed(4), master: +__dbg.audio.state().masterGain.toFixed(4)})")
+    f = pg.evaluate("({out: __dbg.audio.state().windOutputGain, wind: __dbg.audio.state().windGain, rms: __dbg.audio.ambientRMS(), master: __dbg.audio.state().masterGain})")
     print('F 解除静音恢复 OK:', f)
     assert f['rms'] > 0.010 and f['wind'] > 0.19, ('F: 风声未恢复', f)
     assert f['master'] < 0.05, ('F: 旋翼总线被误放开（停机放出旋翼程序音）', f)

@@ -61,6 +61,7 @@ class MobileSticks {
   _bind(base, knob, pid, st, on, move) {
     base.addEventListener('pointerdown', e => {
       e.preventDefault();
+      if (HOST.isGameplayInputBlocked()) return;
       if (this[pid] !== -1) return;      // 已有手指占用（多指隔离）
       this[pid] = e.pointerId;
       // 合成 pointerdown（无活跃指针）会在这里抛异常——真实触控不可能，
@@ -73,6 +74,7 @@ class MobileSticks {
     });
     base.addEventListener('pointermove', e => {
       if (e.pointerId !== this[pid]) return;
+      if (HOST.isGameplayInputBlocked()) { this.reset(); return; }
       e.preventDefault();
       move(e);
     });
@@ -92,7 +94,7 @@ class MobileSticks {
     knob.style.transition = '';
     knob.style.transform = '';
     st.x = 0; st.y = 0;
-    for (const k of on) keys[k] = false;
+    for (const k of on) HOST.flightInput.set('touch-stick', k, false);
     on.length = 0;
   }
 
@@ -111,8 +113,8 @@ class MobileSticks {
   // 键位增减（只动自己 on 列表里的键，避免误清键盘用户的按住态）
   _key(on, k, v) {
     const i = on.indexOf(k);
-    if (v && i < 0) { on.push(k); keys[k] = true; }
-    else if (!v && i >= 0) { on.splice(i, 1); keys[k] = false; }
+    if (v && i < 0) { on.push(k); HOST.flightInput.set('touch-stick', k, true); }
+    else if (!v && i >= 0) { on.splice(i, 1); HOST.flightInput.set('touch-stick', k, false); }
   }
 
   // 左摇杆：8 向阈值（偏移超 35% 半径即按下，双轴同过=斜向）
@@ -135,6 +137,7 @@ class MobileSticks {
   }
 
   _altStep(d) {
+    if (HOST.isGameplayInputBlocked()) return;
     // 从当前高度起算（首次接管不跳变）；下限 2u 保持明显离地
     FLY.userAlt = clamp((FLY.userAlt != null ? FLY.userAlt : FLY.alt) + d, 2, 40);
   }
@@ -156,6 +159,7 @@ class MobileSticks {
 }
 
 const mobileSticks = new MobileSticks();
+HOST.mobileSticks = mobileSticks;
 
 // __dbg 在 72-uibind 的 bindUI（GLB 载入完成）时才创建——轻量轮询挂上
 // 遥测后自清（页面正常启动必然命中；挂不上也不影响摇杆功能本身）

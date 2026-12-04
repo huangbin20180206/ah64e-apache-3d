@@ -465,8 +465,8 @@ def run(pg):
     # B3：按到达标才松键（keys 直写键表——固定 900ms 低帧下加速不达标）
     pg.evaluate("__dbg.keys['w'] = true")
     H.step_until(pg, "() => __dbg.S._stability < 0.75", 15)
-    pg.evaluate("__dbg.keys['w'] = false")
-    stab_lo = pg.evaluate("__dbg.S._stability")
+    # 达标后先在同一调用采样再松键，防止跨调用rAF已进入减速恢复。
+    stab_lo = pg.evaluate("() => { const value=__dbg.S._stability; __dbg.keys['w']=false; return value; }")
     assert stab_lo < 0.75, ('P7-2: FPV 高速 stability 应显著下降', stab_lo)
     H.step_until(pg, "() => __dbg.fp.spd < 0.5 && __dbg.S._stability > 0.9", 15)
     # P7-3: 救援速度窗口——低速部署 / 高速拒绝 / 恢复部署（速度源 loop 派生）
@@ -481,12 +481,15 @@ def run(pg):
     # B3：按到达标才松键（固定 900ms 低帧下 speed 爬不到 3）
     pg.evaluate("__dbg.keys['w'] = true")
     H.step_until(pg, "() => __dbg.rescue.speed > 3", 15)
-    pg.evaluate("__dbg.keys['w'] = false")
-    assert pg.evaluate("__dbg.rescue.speed") > 3, 'P7-3: 前置——高速 speed>3'
-    pg.evaluate("document.getElementById('toast').textContent = ''")
-    pg.keyboard.press('KeyK')
-    H.step_until(pg, "() => __dbg.rescue.state === 'idle'", 15)
-    st3 = pg.evaluate("({st:__dbg.rescue.state, toast:document.getElementById('toast').textContent})")
+    # 实际按K时仍保持高速输入，随后读取拒绝结果再释放前进键。
+    try:
+        assert pg.evaluate("__dbg.rescue.speed") > 3, 'P7-3: 前置——高速 speed>3'
+        pg.evaluate("document.getElementById('toast').textContent = ''")
+        pg.keyboard.press('KeyK')
+        st3 = pg.evaluate("({st:__dbg.rescue.state, toast:document.getElementById('toast').textContent, speed:__dbg.rescue.speed})")
+        assert st3['speed'] > 3, ('P7-3: 操作时必须仍处于高速', st3)
+    finally:
+        pg.evaluate("__dbg.keys['w'] = false")
     assert st3['st'] == 'idle' and '绞车' in st3['toast'], ('P7-3: 高速应拒绝并提示', st3)
     H.step_until(pg, "() => __dbg.rescue.speed < 3", 15)
     pg.keyboard.press('KeyK')

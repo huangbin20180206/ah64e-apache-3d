@@ -203,7 +203,8 @@ class TargetRange {
   // 先判定装甲与跳弹，再结算基础伤害和有效命中统计。
   hitTestDir(worldPos, power, dir) {
     const hit = this.hitTest(worldPos, power, dir, true);
-    if (!hit || hit.type === 'building' || hit.type === 'rock') {
+    // 峡谷雷达已由 hitStruct 完成伤害与命中回调，不能再套用车辆结算。
+    if (!hit || hit.type === 'building' || hit.type === 'rock' || hit.type === 'radar_site') {
       if (hit) { hit._ricochet = false; hit._penetrated = false; hit._reflectedDir = null; hit._effectiveHit = true; }
       return hit;
     }
@@ -851,6 +852,9 @@ class TargetRange {
       t.group.rotation.y += da * Math.min(1, dt * 3);
     }
   }
+
+  // 油桶的延迟殉爆仍可能清场，不能在爆炸队列消耗前宣判弹药耗尽。
+  hasPendingDamage() { return this._fuelBooms.length > 0; }
 
   get alerted() { return this._alert; }
 
