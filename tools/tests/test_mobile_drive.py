@@ -87,11 +87,20 @@ try:
             pg.wait_for_function("() => __dbg.FLY.userAlt !== null && __dbg.FLY.userAlt < 13.5", timeout=15000)   # B5：条件等待接管生效
             s4 = pg.evaluate("(() => ({ ua: __dbg.FLY.userAlt, alt: +__dbg.FLY.alt.toFixed(1) }))()")
             cdp.send('Input.dispatchTouchEvent', dict(type='touchEnd', touchPoints=[]))
-            pg.wait_for_function("() => __dbg.FLY.userAlt === %s" % s4['ua'], timeout=5000)   # 释放后保持（同步钉住）
-            s5 = pg.evaluate("(() => ({ ua: __dbg.FLY.userAlt, alt: +__dbg.FLY.alt.toFixed(1) }))()")
+            # 按模拟dt持续积分；松手前取样到touchEnd之间仍可能合法下降。
+            pg.wait_for_function("""() => { const r = __dbg.mobile.state().r;
+              return r.x === 0 && r.y === 0 && r.on.length === 0 && r.altitudeIntent === 0;
+            }""", timeout=5000)
+            released = pg.evaluate("({ua:__dbg.FLY.userAlt, alt:__dbg.FLY.alt, time:__dbg.S.time})")
+            advanced = H.step(pg, 0.2)
+            assert advanced >= 0.2 - 1e-9, ('释放保高必须实际推进至少0.2模拟秒', advanced)
+            s5 = pg.evaluate("({ua:__dbg.FLY.userAlt, alt:__dbg.FLY.alt, time:__dbg.S.time})")
             assert s4['ua'] is not None and s4['ua'] < 13.5, ('右摇杆下拖应接管并降低高度', s4)
             assert abs(s4['alt'] - s4['ua']) < 0.3, ('FLY.alt 应跟随 userAlt', s4)
-            assert abs(s5['ua'] - s4['ua']) < 1e-6, ('释放后 userAlt 应保持（悬停钉住）', s4, s5)
+            assert released['ua'] is not None and released['ua'] < 13.5, ('释放时下降量必须保留', released)
+            assert s5['time'] - released['time'] >= 0.2 - 1e-9, ('保高观察必须跨越0.2模拟秒', released, s5)
+            assert s5['ua'] == released['ua'], ('释放后 userAlt 应严格保持（悬停钉住）', released, s5)
+            assert abs(s5['alt'] - s5['ua']) < 0.3, ('释放后实际高度仍应跟随目标', s5)
             print('right stick descend OK: userAlt %.2f held' % s5['ua'])
 
             # E) 右摇杆左拖：keys a → FLY.yaw 左转增大
@@ -151,15 +160,28 @@ try:
             print('touchCancel + blur zeroing OK')
 
             # I) 右摇杆键盘降级：聚焦后 ↓ 应升降且不串平移键（stopPropagation 生效）
-            pg.evaluate("__dbg.FLY.z=0; __dbg.FLY.userAlt=null; __dbg.FLY.state='hover'; __dbg.S.running=true")
+            pg.evaluate("__dbg.FLY.z=0; __dbg.FLY.alt=14; __dbg.FLY.userAlt=14; __dbg.FLY.state='hover'; __dbg.S.running=true")
             pg.wait_for_timeout(300)
             pg.evaluate("document.getElementById('mstick-r').focus()")
-            pg.keyboard.press('ArrowDown')
-            pg.keyboard.press('ArrowDown')
-            pg.wait_for_timeout(300)
-            kb = pg.evaluate("(() => ({ ua: __dbg.FLY.userAlt, z: +__dbg.FLY.z.toFixed(1) }))()")
+            before_key = pg.evaluate("({ua:__dbg.FLY.userAlt, z:__dbg.FLY.z})")
+            try:
+                pg.keyboard.down('ArrowDown')
+                pg.wait_for_function("start => __dbg.FLY.userAlt <= start - 0.6", arg=before_key['ua'], timeout=15000)
+                kb = pg.evaluate("({ua:__dbg.FLY.userAlt, alt:__dbg.FLY.alt, z:__dbg.FLY.z, leak:!!__dbg.keys.arrowdown})")
+                assert before_key['ua'] - kb['ua'] >= 0.5, ('本次按住必须产生相对降高', before_key, kb)
+                assert abs(kb['alt'] - kb['ua']) < 0.3, ('键盘降高实际高度应跟随', kb)
+                assert abs(kb['z'] - before_key['z']) < 0.5 and not kb['leak'], ('右杆按键不得进入全局平移', before_key, kb)
+            finally:
+                pg.keyboard.up('ArrowDown')
             assert kb['ua'] is not None and kb['ua'] < 13.5, ('右摇杆聚焦时 ↓ 应降低 userAlt', kb)
             assert kb['z'] < 0.5, ('↓ 不应触发平移（须 stopPropagation）', kb)
+            released_key = pg.evaluate("({ua:__dbg.FLY.userAlt, z:__dbg.FLY.z, time:__dbg.S.time})")
+            advanced = H.step(pg, 0.2)
+            assert advanced >= 0.2 - 1e-9, ('键盘释放保高必须实际推进模拟', advanced)
+            held_key = pg.evaluate("({ua:__dbg.FLY.userAlt, z:__dbg.FLY.z, time:__dbg.S.time, leak:!!__dbg.keys.arrowdown})")
+            assert held_key['time'] - released_key['time'] >= 0.2 - 1e-9
+            assert held_key['ua'] == released_key['ua'], ('键盘松开后不得继续降高', released_key, held_key)
+            assert abs(held_key['z'] - released_key['z']) < 0.5 and not held_key['leak'], ('键盘释放后不得残留平移', released_key, held_key)
             pg.evaluate("document.getElementById('mstick-r').blur()")
             print('keyboard fallback OK: userAlt=%.2f, no strafe leak (z=%.1f)' % (kb['ua'], kb['z']))
 

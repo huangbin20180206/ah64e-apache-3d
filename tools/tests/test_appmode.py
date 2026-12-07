@@ -31,9 +31,22 @@ def run(pg):
     H.step(pg, 1)
     assert 'app-menu' in pg.evaluate("document.body.className")
     assert vis(pg, '#ln-show') and vis(pg, '#ln-play') and not vis(pg, '#panel') and not vis(pg, '#hud')
+    pg.wait_for_function("() => document.activeElement && document.activeElement.id === 'ln-continue'", timeout=5000)
+    # 中性焦点下检测驾驶快捷键；原生按钮聚焦时Space另有合法激活语义。
+    pg.evaluate("document.activeElement.blur()")
     pg.keyboard.press('t'); pg.keyboard.press(' '); H.step(pg, 0.5)
     st = pg.evaluate("[__dbg.S.running, __dbg.FLY.state]")
     assert st == [False, 'ground'], st
+    assert 'app-menu' in pg.evaluate("document.body.className") and pg.evaluate("location.hash") == '', '中性焦点驾驶键不得离开菜单'
+    recommended = pg.locator('#ln-continue').get_attribute('data-level')
+    assert recommended, '推荐按钮必须指向真实关卡'
+    pg.locator('#ln-continue').focus()
+    pg.keyboard.press(' ')
+    pg.wait_for_function("id => __dbg.S.app === 'play' && __dbg.S._mission && __dbg.S._mission.levelId === id", arg=recommended, timeout=5000)
+    assert pg.evaluate("location.hash") == '#play/' + recommended
+    assert pg.evaluate("[__dbg.S.running, __dbg.FLY.state]") == [False, 'ground'], '原生Space应只准备关卡、不启旋起飞'
+    pg.click('#btn-home'); H.step(pg, 0.5)
+    assert 'app-menu' in pg.evaluate("document.body.className") and pg.evaluate("location.hash") == ''
     print('M1 ok')
 
     # M2
@@ -91,7 +104,7 @@ def run(pg):
         mp.evaluate("__dbg.S._guide=0; __dbg.S._qManual=true; document.querySelector('#hint-close')?.click(); document.activeElement?.blur()")
         mp.keyboard.press('t')
         H.step_until(mp, "() => __dbg.FLY.state==='hover' && __dbg.S._mission.phase==='active'", 35, chunk=.5)
-        for width,height in [(390,844),(320,844),(600,844),(844,390)]:
+        for width,height in [(390,844),(320,844),(600,844),(844,390),(667,375)]:
             mp.set_viewport_size({'width':width,'height':height})
             # 等真实布局连续两帧，而不是依赖截图排队期间的偶然重排。
             mp.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
@@ -102,8 +115,24 @@ def run(pg):
                     mp.wait_for_function("() => {const r=document.querySelector('#panel').getBoundingClientRect();return r.x>=0&&Math.abs(r.right-(innerWidth-12))<.5}",timeout=5000)
                 else:
                     mp.wait_for_function("() => document.querySelector('#mission').getBoundingClientRect().width>0 && document.querySelector('#panel').getBoundingClientRect().x>=innerWidth",timeout=5000)
+                    mp.wait_for_function("""() => {
+                      const box=id=>document.getElementById(id).getBoundingClientRect();
+                      const bottom=Math.max(Math.ceil(box('mission').bottom),Math.ceil(box('tac-radar').bottom));
+                      return Math.abs(box('guide').y-(bottom+8))<.5;
+                    }""",timeout=5000)
                 state = mp.evaluate("""() => {
                   const rect=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom}};
+                  const visible=e=>{
+                    if(!e || !e.getClientRects().length) return false;
+                    for(let p=e;p;p=p.parentElement){
+                      const s=getComputedStyle(p);
+                      if(s.display==='none'||s.visibility==='hidden'||s.visibility==='collapse'||Number(s.opacity)===0) return false;
+                    }
+                    const r=e.getBoundingClientRect();return r.width>0&&r.height>0;
+                  };
+                  const flightBoxes=['mission','guide','tac-radar','mfire','mstick-l','mstick-r'].map(id=>{
+                    const e=document.getElementById(id);return {id,visible:visible(e),box:rect(e)};
+                  });
                   const top=document.querySelector('#top'),hud=document.querySelector('#hud');
                   const items=[...hud.children].filter(e=>getComputedStyle(e).display!=='none').map(e=>({text:e.textContent,box:rect(e)}));
                   const buttons=[...document.querySelectorAll('#top-right button')].filter(e=>getComputedStyle(e).display!=='none').map(e=>{
@@ -113,7 +142,7 @@ def run(pg):
                   return {width:innerWidth,height:innerHeight,top:rect(top),brand:rect(document.querySelector('#brand')),hud:rect(hud),items,buttons,
                     panelOpen:!document.querySelector('#panel').classList.contains('hide'),panel:rect(document.querySelector('#panel')),
                     mission:rect(document.querySelector('#mission')),guide:rect(document.querySelector('#guide')),
-                    guideText:document.querySelector('#guide').textContent,fire:rect(document.querySelector('#mfire'))};
+                    guideText:document.querySelector('#guide').textContent,fire:rect(document.querySelector('#mfire')),flightBoxes};
                 }""")
                 metrics.append(state)
                 Path(H.output_path('mobile-top-layout-metrics.json')).write_text(json.dumps(metrics,ensure_ascii=False,indent=2),encoding='utf-8')
@@ -128,9 +157,16 @@ def run(pg):
                 if not panel_open:
                     assert '第 3 步' in state['guideText'], ('M6: 真实训练教练提示未出现',state)
                     assert state['guide']['width']>=(width-25 if height>520 else 320) and state['guide']['height']<=100, ('M6: 长教练提示被挤成纵列',state)
-                    assert state['guide']['y']>=state['top']['bottom']+8 and state['guide']['bottom']<=state['fire']['y']-6, ('M6: 教练提示遮挡顶部或操作键',state)
-                    a,b=state['guide'],state['mission']
-                    assert not (a['x']<b['right'] and b['x']<a['right'] and a['y']<b['bottom'] and b['y']<a['bottom']), ('M6: 教练提示与任务卡重叠',state)
+                    assert state['guide']['y']>=state['top']['bottom']+8, ('M6: 教练提示遮挡顶部',state)
+                    visible_boxes=[item for item in state['flightBoxes'] if item['visible']]
+                    for item in visible_boxes:
+                        box=item['box']
+                        assert box['x']>=0 and box['right']<=width and box['y']>=state['top']['bottom']+8 and box['bottom']<=height, ('M6: 可见飞行控件越界或遮挡顶部',item,state)
+                    # 教练区和火控区可以左右并列；所有可见信息区/双摇杆仍须有真实二维间隔。
+                    for index,item in enumerate(visible_boxes):
+                        for other in visible_boxes[index+1:]:
+                            a,b=item['box'],other['box']
+                            assert a['right']+6<=b['x'] or b['right']+6<=a['x'] or a['bottom']+6<=b['y'] or b['bottom']+6<=a['y'], ('M6: 可见飞行控件重叠或间隔不足6px',item,other,state)
         print('M6 窄屏游戏HUD/按钮/面板避让 OK:',len(metrics),'组布局')
     finally:
         mobile.close()

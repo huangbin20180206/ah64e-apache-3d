@@ -118,6 +118,15 @@ def run(pg):
       document.dispatchEvent(new Event('visibilitychange'));
     }""")
     pg.keyboard.up('KeyW'); pg.keyboard.up('KeyR')
+    # 有活动任务时，后台自动打开暂停；恢复可见仍由玩家主动继续。
+    visible_paused = pg.evaluate("({paused:__dbg.HOST.uiSession.paused, fp:__dbg.fp.active, time:__dbg.S.time, spd:__dbg.fp.spd})")
+    assert visible_paused['paused'] and visible_paused['fp'], ('M3: 恢复可见仍应暂停且保持FPV所有权', visible_paused)
+    pg.wait_for_timeout(200)
+    frozen = pg.evaluate("({paused:__dbg.HOST.uiSession.paused, time:__dbg.S.time, spd:__dbg.fp.spd})")
+    assert frozen['paused'] and frozen['time'] == visible_paused['time'] and frozen['spd'] == visible_paused['spd'], (
+        'M3: 暂停期间时间与速度必须严格冻结', visible_paused, frozen)
+    pg.locator('#session-resume').click()
+    pg.wait_for_function("() => !__dbg.HOST.uiSession.paused", timeout=5000)
     # 速度衰减需要时间：down 期间积累的 spd 在 hidden 清键后按阻尼衰减，
     # 等 1500ms（约 30 帧）让残速收敛到接近 0 再断言（验证无"幽灵增速"）
     # B6+：fp.spd/FLY.x 由 46-fpview.js:341 updater 每帧写——等残速收敛达标

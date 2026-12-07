@@ -192,7 +192,8 @@ button:active:not(:disabled){filter:brightness(1.13)}
 @media(pointer:coarse) and (orientation:landscape){
   .app-play:not(.sortie-visible) #mission:not(.result){width:250px;
     max-height:calc(100dvh - var(--hud-top,68px) - 235px)}
-  .app-play:not(.sortie-visible) #guide{top:calc(var(--hud-mission-bottom,150px) + 8px)}
+  .app-play:not(.sortie-visible) #guide{width:320px;
+    top:calc(max(var(--hud-mission-bottom,150px),var(--hud-radar-bottom,150px)) + 8px)}
   .app-play:not(.sortie-visible) #tac-radar{left:274px;right:auto;top:calc(var(--hud-top,68px) + 8px);
     bottom:auto;width:104px;padding:3px;box-sizing:border-box}
   .app-play:not(.sortie-visible) #tac-radar-cv{width:44px;height:44px}
@@ -204,6 +205,10 @@ button:active:not(:disabled){filter:brightness(1.13)}
   .app-play:not(.sortie-visible) #sortie-feedback{left:138px;right:304px;width:auto;
     top:calc(max(var(--hud-mission-bottom,170px),var(--hud-guide-bottom,170px),var(--hud-radar-bottom,170px)) + 8px);
     bottom:60px;max-height:none}
+}
+@media(pointer:coarse) and (orientation:landscape) and (max-height:390px){
+  /* 矮横屏给教练区保留完整44px阅读高度，双杆仍保留充足触达面积。 */
+  .app-play:not(.sortie-visible) #mstick-l,.app-play:not(.sortie-visible) #mstick-r{width:104px;height:104px}
 }
 @media(pointer:coarse) and (orientation:portrait) and (max-width:600px){
   .app-play:not(.sortie-visible) #mission:not(.result){width:calc(100vw - 140px);max-height:180px;padding:7px 8px}
