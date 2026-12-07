@@ -31,6 +31,9 @@ function scnMerge(parts) {
   out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   out.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  // 本函数仅接收本轮创建的临时零件，输出已复制全部属性。
+  const owned = new Set([...gs, ...parts.map(p => p.geo)]);
+  for (const g of owned) g.dispose();
   return out;
 }
 
@@ -374,6 +377,7 @@ function buildWorldScenery(W) {
       mat.color.copy(old.material.color);
       bb.userData.place(!!S._treesMeadow);
       scene.remove(old);
+      old.geometry.dispose(); old.material.dispose();
       scene.add(bb);
       S.trees = bb;
     });
@@ -595,18 +599,21 @@ function buildWorldScenery(W) {
   const _c1 = new THREE.Color(), _c2 = new THREE.Color(), _c3 = new THREE.Color();
   // 配色随场地/时段（只在键变化时写）
   S.sync = function (terrain, env, mission) {
-    const key = terrain + '|' + env + '|' + (mission ? 1 : 0);
+    const operation = !!(HOST.S && HOST.S._mission && HOST.S._mission.deployment);
+    // 战役显隐约束在缓存早退前执行，环境切换也不能重显原点展示物。
+    if (operation) for (const name of ['hills', 'trees', 'shore', 'meadow', 'apron', 'lamps', 'padGrass']) if (S[name]) S[name].visible = false;
+    const key = terrain + '|' + env + '|' + (mission ? 1 : 0) + '|' + (operation ? 1 : 0);
     if (key === S._key) return false;
     S._key = key;
     S.resetTrees();
     const P = ENV_PRESETS[env] || ENV_PRESETS.day;
     const studio = env === 'studio';
-    S.hills.visible = !studio;
-    S.trees.visible = !studio && terrain !== 'desert';
-    S.shore.visible = !studio && terrain === 'water';
-    S.apron.visible = S.lamps.visible = terrain === 'pad' && !mission;
-    S.padGrass.visible = !studio && terrain === 'pad';
-    const meadow = terrain === 'grass';
+    S.hills.visible = !studio && !operation;
+    S.trees.visible = !studio && !operation && terrain !== 'desert';
+    S.shore.visible = !studio && !operation && terrain === 'water';
+    S.apron.visible = S.lamps.visible = terrain === 'pad' && !mission && !operation;
+    S.padGrass.visible = !studio && !operation && terrain === 'pad';
+    const meadow = terrain === 'grass' && !operation;
     if (S.meadow.visible !== meadow || S._treesMeadow === undefined) {
       S.meadow.visible = meadow;
       S.trees.userData.place(meadow);

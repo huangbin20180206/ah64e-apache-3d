@@ -232,6 +232,7 @@ class FPView {
     if (HOST.cutsceneState && HOST.cutsceneState.isOn && HOST.cutsceneState.isOn()) return;
     if (HOST.cinemaState && HOST.cinemaState.on) return;
     if (FLY.state !== 'hover') { toast(HOST.keyBindings ? HOST.keyBindings.formatHint('先起飞到悬停 (T) 再进入第一人称') : '先起飞到悬停 (T) 再进入第一人称'); return; }
+    if (HOST.sortie) HOST.sortie.stop();
     this._calmEye();
     this.vYaw = FLY.yaw; this.vPitch = 0;
     this.spd = 0; this.vy = 0; this.vSide = 0;
@@ -521,7 +522,7 @@ class FPView {
     const vyEff = this.vy < 0 ? this.vy / ige : this.vy * ige;
     // 位移后的脚下高度决定净空，避免穿过沙丘/台地；保留既有 1.2u FPV 安全下限。
     const nextGround = terrainOn && HOST.groundHeightAt ? HOST.groundHeightAt(FLY.x, FLY.z) : 0;
-    FLY.alt = clamp(FLY.alt + (vyEff - Math.sin(FLY.pitch) * this.spd) * dt, nextGround + 1.2, 40);
+    FLY.alt = clamp(FLY.alt + (vyEff - Math.sin(FLY.pitch) * this.spd) * dt, nextGround + 1.2, Math.max(40, nextGround + 40));
   }
 
   // 消费碰撞处理后已同步的机体；HUD、锁定框与镜头使用同一帧状态。
@@ -601,13 +602,15 @@ class FPView {
 
     const nvMode = HOST.nightVision ? HOST.nightVision.state().mode : 'off';
     const nvVisible = t => nvMode === 'off' || HOST.nightVisionScore(t) > 0.08;
+    const terrainVisible = t => !HOST.theater
+      || !HOST.theater.occluded(hp.x, hp.y, hp.z, t.pos.x, t.pos.y, t.pos.z);
     let airCand = null, airAngDeg = 180, airD = 1e9;
     if (this.airTargets && this.airTargets.enabled) {
       const at = this.airTargets.nearest(hp, nose, 180);
       if (at) {
         const to = at.t.pos.clone().sub(hp).normalize();
         const ang = Math.acos(Math.max(-1, Math.min(1, to.dot(nose)))) * RAD2DEG;
-        const visible = nvVisible(at.t);
+        const visible = nvVisible(at.t) && terrainVisible(at.t);
         if (visible) { airCand = at.t; airAngDeg = ang; airD = at.d; }
       }
     }
@@ -618,7 +621,7 @@ class FPView {
       if (nt) {
         const to = nt.t.pos.clone().sub(hp).normalize();
         const ang = Math.acos(Math.max(-1, Math.min(1, to.dot(nose)))) * RAD2DEG;
-        if (ang < airAngDeg && nvVisible(nt.t)) {
+        if (ang < airAngDeg && nvVisible(nt.t) && terrainVisible(nt.t)) {
           airCand = nt.t; airAngDeg = ang; airD = nt.d;
         }
       }
@@ -630,7 +633,7 @@ class FPView {
       if (et) {
         const to = et.t.pos.clone().sub(hp).normalize();
         const ang = Math.acos(Math.max(-1, Math.min(1, to.dot(nose)))) * RAD2DEG;
-        if (ang < airAngDeg && nvVisible(et.t)) {
+        if (ang < airAngDeg && nvVisible(et.t) && terrainVisible(et.t)) {
           airCand = et.t; airAngDeg = ang; airD = et.d;
         }
       }
@@ -640,7 +643,7 @@ class FPView {
     if (this.targets && this.targets.enabled) {
       const gt = this.targets.nearestAhead(hp, nose, 180);
       if (gt && nvVisible(gt)) {
-        const to = new THREE.Vector3(gt.pos.x, 0.9, gt.pos.z).sub(hp).normalize();
+        const to = new THREE.Vector3(gt.pos.x, (gt.pos.y || 0) + 0.9, gt.pos.z).sub(hp).normalize();
         const ang = Math.acos(Math.max(-1, Math.min(1, to.dot(nose)))) * RAD2DEG;
         gndCand = gt; gndAngDeg = ang; gndD = gt.pos.distanceTo(hp);
       }

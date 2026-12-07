@@ -203,9 +203,10 @@ function _frame(dt, doRender) {
       // 与 A/D 蹬舵配合构成完整悬停机动；机体姿态随平移倾斜
       // 玩法批 D：峡谷里环绕模式也要能贴地——PageUp 升 / PageDown 降（写 userAlt，
       // 与移动端右摇杆同一通道）；其他变体不响应，行为不变
-      if (targets && targets.canyon && targets.canyon.active && FLY.state === 'hover') {
+      if (((targets && targets.canyon && targets.canyon.active) || (S._mission && S._mission.deployment)) && FLY.state === 'hover') {
         const up = (keys['pageup'] ? 1 : 0) - (keys['pagedown'] ? 1 : 0);
-        if (up) FLY.userAlt = clamp((FLY.userAlt != null ? FLY.userAlt : FLY.alt) + up * 4 * dt, 2, 40);
+        const ground = HOST.groundHeightAt ? HOST.groundHeightAt(FLY.x, FLY.z) : 0;
+        if (up) FLY.userAlt = clamp((FLY.userAlt != null ? FLY.userAlt : FLY.alt) + up * 4 * dt, ground + 2, Math.max(40, ground + 40));
       }
       let mxF = 0, mzF = 0;                  // 机头系：mz 前+ / mx 右+
       if (keys['arrowup']) mzF += 1;
@@ -323,8 +324,7 @@ function _frame(dt, doRender) {
     }
     _tickMission(dt);
 
-    // 接地阴影贴片随离地高度淡出
-    W.csMat.opacity = 0.75 * (1 - smoothstep(1.2, 4.5, FLY.alt));
+    // 接地贴片由渲染前的照明同步统一按地面高度定位与淡出。
 
     // 武器特效：机炮 / 地狱火 / 烟尘 / 起降尘环
     if (rig) { rig.terrainKey = W.terrainKey; rig.update(dt, W.camera, S.time, s); }
@@ -442,6 +442,8 @@ function _frame(dt, doRender) {
   killcamUpdate(rawDt);
   radioTick(rawDt);       // E2 无线电字幕/静音/锁定检测（70-radio.js）   // E1 击毁特写：覆盖本帧相机（70-killcam.js）
   W.skyMat.uniforms.uTime.value = S.time;
+  // 最终飞行位置已确定，先更新阴影光位，再同步水面与后处理的太阳方向。
+  syncWorldLighting(W, FLY, S._mission && S._mission.deployment);
   if (W.terrainKey === 'water') W.updateWater(S.time, washfx ? washfx.strength : 0, FLY.alt, apache.root.position.x, apache.root.position.z);
 
   // 电影镜头包 S2/S3（光晕/体积光/景深/白闪/震屏）+ 慢动作 timeScale：见 70-hud.js

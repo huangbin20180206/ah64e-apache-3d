@@ -197,7 +197,7 @@ function finish() {
   rig.onBlast = (x, y, z, t) => { scenery.blast(x, y, z, t); infantry.blast(x, y, z, t); life.blast(x, y, z, t); };   // 爆炸波及远景树（31-scenery）+ 步兵
   rig.onBattlefieldRumble = (strength, ms) => { if (gamepad) gamepad.rumble(strength, ms); };
   rig.onTreeHit = (p, d) => scenery.bulletHit(p, d);         // 机炮打树：飞叶/打断
-  rig.onShot = weapon => recordMissionShot(weapon);
+  rig.onShot = weapon => { recordMissionShot(weapon); stopSortieCruise(); };
   rig.onEffectiveHit = power => recordMissionHit(power);
   rig.onHitMark = (isKill, kind) => {
     hitMark(isKill, kind);

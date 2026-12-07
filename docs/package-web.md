@@ -1,0 +1,25 @@
+# 网页交付包与独立验包
+
+工具为 tools/package_web.py，提供 create 与 verify 两个命令。它不构建、不提交源码，也不修改 dist 中的 HTML、JS、构建身份或诊断出口。
+
+先将本工具及本轮生产和测试变更提交，再运行权威完整门禁。只有本轮正式 evidence 显示 certification_valid=true、104 项全部 PASS、干净源码和运行后一致性检查通过，才执行以下命令。子集、覆盖清单、旧 HEAD、变化后的源码或 dist 均会被拒绝。
+
+~~~powershell
+py -3 tools/package_web.py create --evidence artifacts/delivery-campaign/full-gate/evidence-RUN_ID.json --name apache-web-campaign-2026-12-07 --output-dir releases --work-dir artifacts/delivery-campaign/package-check --gate-port 8674 --port 0
+~~~
+
+其中 evidence 路径必须替换为真实正式门禁 JSON；输出名和目录可自选。--gate-port 填本轮正式门禁服务端口；--port 0 自动分配另一个空闲端口，也可显式指定未占用端口。工具只绑定 127.0.0.1，不关闭任何其它服务。已有 ZIP、校验文件或验包目录不会被覆盖；失败现场保留，重跑请选择新目录和新输出名。
+
+生成内容包括 ZIP、ZIP 的 .zip.sha256、覆盖 ZIP 所有成员的 .files.sha256，以及验包目录中的 package-verification.json、smoke-result.json、smoke-observed.json、smoke.log、主菜单和实际飞行截图。ZIP 内 PACKAGE-MANIFEST.json 列出其它成员的 SHA256；外部 .files.sha256 和报告额外覆盖清单本身，避免清单自引用。只有完整验包通过才输出最终校验侧文件和 PASS 报告。
+
+包内保留 dist 产品文件，排除仅用于语法检查的 app-check.mjs；另附署名、许可、标准库本地服务脚本和启动说明。index.html 及其中 JS 与门禁构建逐字节一致。当前产品沿用内置 window.__dbg 诊断出口，工具不声称发布包已关闭诊断功能。
+
+对同一正式版本重新独立验包：
+
+~~~powershell
+py -3 tools/package_web.py verify --evidence artifacts/delivery-campaign/full-gate/evidence-RUN_ID.json --archive releases/apache-web-campaign-2026-12-07.zip --work-dir artifacts/delivery-campaign/package-recheck --gate-port 8674 --port 0
+~~~
+
+验包先检查 ZIP CRC、全部成员 SHA、独立解压结果和当前正式受测产品是否完全一致，再从独立 HTTP 服务逐文件读回哈希。精简浏览器 smoke 使用仓库统一护具，核对默认无参数主菜单和新档仅开放 1-1；随后仅为场景准备依次记录 1-1、1-2、1-3、1-4 四个训练关完成存档，并检查 2-1 已解锁及地图按钮可用。实际点击实战关卡、可见的跳过按钮和发动机按钮，以真实 T 起飞、G 开火及释放、真实巡航按钮验证积分位移并截图。启动旋翼前后检查发动机状态，避免切换按钮反向关停。页面异常、console.error、HTTP 404/其它错误、资源请求失败均使验包失败。最后重新核对 HEAD、源码、清单、dist、证据和 ZIP，防止验证期间被替换。
+
+运行依赖 Python 3、Git、PowerShell、已安装的 Playwright Chromium 及当前仓库浏览器测试依赖。PowerShell 用于完全复现正式门禁现有的 dist 遍历顺序。verify 需要保留同一提交的源码、dist 和对应正式证据，不能作为脱离受测源码的离线认证。104 是本轮默认清单数；以后权威清单正式增加时显式传 --expected-tests，实际摘要和完整测试集合仍须逐一一致。

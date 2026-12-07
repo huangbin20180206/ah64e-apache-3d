@@ -345,7 +345,8 @@ class Rescue {
   toggle(heliPos) {
     if (!this.ok || !heliPos) return;
     if (this.state === 'idle') {
-      if (heliPos.y < 2 || heliPos.y > 30) {
+      const ground = HOST.groundHeightAt ? HOST.groundHeightAt(heliPos.x, heliPos.z) : 0;
+      if (heliPos.y - ground < 2 || heliPos.y - ground > 30) {
         if (this.onToast) this.onToast('绞车作业高度 2~30u，请调整悬停高度');
         return;
       }
@@ -370,9 +371,10 @@ class Rescue {
     this._sway = (this._sway || 0) + dt;
     // 机腹吊点
     const bx = heliPos.x, by = heliPos.y - 0.9, bz = heliPos.z;
+    const ground = HOST.groundHeightAt ? HOST.groundHeightAt(bx, bz) : 0;
 
     if (this.state === 'deploying' || this.state === 'holding') {
-      const target = Math.max(0.2, by - 0.25);          // 吊钩落至离地 ~0.25
+      const target = Math.max(0.2, by - ground - 0.25);          // 吊钩落至离地 ~0.25
       this.ropeLen = Math.min(this.ropeLen + 3 * dt, target);
       // 吊钩贴地后：幸存者在 2u 内 → 自动挂接
       const hx = bx + Math.sin(this._sway * 1.4) * Math.min(0.35, this.ropeLen * 0.05);
@@ -380,7 +382,8 @@ class Rescue {
       const dx = hx - this._home.x, dz = hz - this._home.z;
       // 挂接两条件缺一不可：①绳放到底（钩贴地）②幸存者在 2u 内——
       // 否则部署第一帧（钩还在半空）就会因水平距离满足而瞬间挂接
-      if (this.ropeLen >= target - 0.01 && Math.hypot(dx, dz) < 2.0 && this.attached === false) {
+      if (this.ropeLen >= target - 0.01 && Math.hypot(dx, dz) < 2.0
+        && Math.abs(by - this.ropeLen - (this._home.y || 0)) < 1 && this.attached === false) {
         this.attached = true;
         this.state = 'lifting';
         if (this.onToast) this.onToast('幸存者已挂接——收绞车');
@@ -398,14 +401,14 @@ class Rescue {
       // 幸存者随吊钩移动
       const hx = bx + Math.sin(this._sway * 1.3) * Math.min(0.3, this.ropeLen * 0.04);
       const hz = bz + Math.cos(this._sway * 1.3) * Math.min(0.3, this.ropeLen * 0.04);
-      this.g.position.set(hx, Math.max(by - this.ropeLen - this.HANG, 0), hz);
+      this.g.position.set(hx, Math.max(by - this.ropeLen - this.HANG, ground), hz);
     } else if (this.state === 'retracting') {
       this.ropeLen = Math.max(this.ropeLen - 3 * dt, 0);
       if (this.ropeLen <= 0) { this._forceIdle(); }
     } else if (this.state === 'aboard') {
       // 送回停机坪：低空（<4u）悬停于坪心 8u 内 → 完成
       const d = Math.hypot(heliPos.x, heliPos.z);
-      if (d < 8 && heliPos.y < 4) {
+      if (d < 8 && heliPos.y - ground < 4 && (this.speed || 0) <= 3) {
         this.state = 'delivered';
         this.g.visible = this.smoke.visible = this.beacon.visible = false;
         this.hook.visible = this.rope.visible = false;
@@ -452,7 +455,7 @@ class Rescue {
     }
     // 信号烟上升 + 信标闪烁（幸存者在场且未救起时）
     if (this.smoke.visible) {
-      this.smoke.position.y = 2.4 + Math.sin(this._sway * 0.8) * 0.5;
+      this.smoke.position.y = (this._home.y || 0) + 2.4 + Math.sin(this._sway * 0.8) * 0.5;
       this.smoke.material.opacity = 0.42 + 0.16 * Math.sin(this._sway * 1.1);
       this.beacon.material.color.setHex(Math.sin(this._sway * 4) > 0 ? 0xff7038 : 0x6b2c14);
     }

@@ -114,7 +114,8 @@ class SamWarModule {
   // ---------- 主更新（每帧；env 见下方字段约定，全部只读） ----------
   // env = { dt, aaOn,                      // dt 秒；aaOn=交战门控（在反击区且离地）
   //         heli: {x,y,z, vx,vy,vz},       // 机体位置与速度（世界系，u/s）
-  //         sites: [{x,z} ×N 预分配], siteN,  // 存活发射位（plain 对象，可复用）
+  //         sites: [{id,x,y,z} ×N 预分配], siteN, // 当前合法发射器（世界坐标）
+  //         groundHeightAt?, occluded?, requireSiteValidation?, // 宿主注入地形，旧纯模块可省略
   //         aaRate, aaDmg }                // 难度系数（缺省 1）
   update(env) {
     const dt = env.dt || 0;
@@ -127,11 +128,20 @@ class SamWarModule {
       fl.t += dt;
       fl.x += fl.vx * dt; fl.y += fl.vy * dt; fl.z += fl.vz * dt;
       fl.vy -= SAMCFG.FLARE_FALL * dt;
-      if (fl.t >= SAMCFG.FLARE_LIFE || fl.y < 0.05) fl.on = false;
+      if (fl.t >= SAMCFG.FLARE_LIFE || fl.y < this._groundAt(env, fl.x, fl.z) + 0.05) fl.on = false;
     }
 
     // RWR 状态机（交战门控与 AA 同语义：脱离反击区/落地即休眠）
     const engage = !!(env.aaOn && env.siteN > 0);
+    // 发射源可能移动、被摧毁或进入掩体；锁定链每帧重新校验同一真实发射器。
+    if (env.requireSiteValidation && this.site) {
+      let current = null;
+      for (let i = 0; i < env.siteN; i++) if (env.sites[i].id === this.site.id) { current = env.sites[i]; break; }
+      if (!current) {
+        this.site = null;
+        if (this.phase === 'track' || this.phase === 'lock') { this.phase = 'idle'; this._scanT = 1.5; }
+      } else Object.assign(this.site, current);
+    }
     const rate = env.aaRate || 1;
     if (this.phase === 'idle') {
       if (engage) {
@@ -139,7 +149,7 @@ class SamWarModule {
         if (this._scanT <= 0) {
           const i = (this._rng() * env.siteN) | 0;
           const s = env.sites[Math.min(i, env.siteN - 1)];
-          this.site = { x: s.x, z: s.z };
+          this.site = { x: s.x, y: s.y, z: s.z, id: s.id };
           this.phase = 'track'; this._phaseT = SAMCFG.TRACK;
         }
       } else {
@@ -168,7 +178,7 @@ class SamWarModule {
         if (this._phaseT <= 0) {
           const i = (this._rng() * env.siteN) | 0;
           const s = env.sites[Math.min(i, env.siteN - 1)];
-          this.site = { x: s.x, z: s.z };
+          this.site = { x: s.x, y: s.y, z: s.z, id: s.id };
           this.phase = 'lock'; this._phaseT = SAMCFG.LOCK;
         }
       }
@@ -184,6 +194,7 @@ class SamWarModule {
       m.v += (SAMCFG.MSL_V - m.v) * Math.min(1, dt * SAMCFG.MSL_ACC);
 
       const hx = env.heli.x, hy = env.heli.y + 0.6, hz = env.heli.z;   // 机身中心
+      if (env.occluded && env.occluded(m.x, m.y, m.z, hx, hy, hz)) m.lost = true;
       const flLive = fl && fl.on;
 
       // 导引头跟踪（失锁/被诱骗后不再导引，直线飞到自毁/触地）：
@@ -252,6 +263,7 @@ class SamWarModule {
       let done = false;
       for (let si = 0; si < segN && !done; si++) {
         m.x += m.dx * step / segN; m.y += m.dy * step / segN; m.z += m.dz * step / segN;
+        if (m.y <= this._groundAt(env, m.x, m.z) + 0.05) { m.on = false; done = true; break; }
         if (!m.decoyed) {
           const hr = Math.hypot(m.x - hx, m.y - hy, m.z - hz);
           if (hr < SAMCFG.HIT_R) {
@@ -263,7 +275,6 @@ class SamWarModule {
         } else if (flLive && Math.hypot(m.x - fl.x, m.y - fl.y, m.z - fl.z) < 1.2) {
           m.on = false; done = true;   // 被拐到干扰弹上自毁
         }
-        if (m.y <= 0.05) { m.on = false; done = true; }   // 触地
       }
       if (!m.on) continue;
     }
@@ -272,17 +283,24 @@ class SamWarModule {
   // 发射一枚（从发射位快照；初速段朝机体当前前置点）
   _fireFrom(site, env) {
     if (!site) return;
+    const sy = Math.max(Number.isFinite(site.y) ? site.y : 0.8, this._groundAt(env, site.x, site.z) + 0.8);
+    if (env.occluded && env.occluded(site.x, sy, site.z, env.heli.x, env.heli.y + 0.6, env.heli.z)) return;
     let m = null;
     for (const c of this.missiles) if (!c.on) { m = c; break; }
     if (!m) return;
     const hx = env.heli.x, hy = env.heli.y + 0.6, hz = env.heli.z;
-    const ddx = hx - site.x, ddz = hz - site.z, ddy = hy - 0.8;
+    const ddx = hx - site.x, ddz = hz - site.z, ddy = hy - sy;
     const dd = Math.max(1e-4, Math.hypot(ddx, ddy, ddz));
     m.on = true; m.t = 0; m.v = SAMCFG.MSL_V0; m.decoyed = false; m.lost = false; m.hasLos = false;
-    m.x = site.x; m.y = 0.8; m.z = site.z;
+    m.x = site.x; m.y = sy; m.z = site.z;
     m.sx = site.x; m.sz = site.z;   // 发射阵位快照（受击来向弧 / 死因分析用）
     m.dx = ddx / dd; m.dy = ddy / dd; m.dz = ddz / dd;
     this.launchN++;
+  }
+
+  _groundAt(env, x, z) {
+    const h = env.groundHeightAt ? env.groundHeightAt(x, z) : 0;
+    return Number.isFinite(h) ? h : 0;
   }
 
   // ---------- 玩家动作：投放干扰弹（J；一次性操作，无 repeat 需求） ----------

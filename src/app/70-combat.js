@@ -7,7 +7,7 @@
 // Phase 19 scratch：SAM 威胁环境（每帧复用同一对象改写——零每帧分配纪律）
 const _swEnv = { dt: 0, aaOn: false, heli: { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 },
   sites: [], siteN: 0, aaRate: 1, aaDmg: 1 };
-for (let i = 0; i < 10; i++) _swEnv.sites.push({ x: 0, z: 0 });   // 靶标上限 10
+for (let i = 0; i < 10; i++) _swEnv.sites.push({ x: 0, y: 0.8, z: 0, id: null });
 const _swPrev = { x: 0, y: 0, z: 0, has: false };                  // 上帧机体位（速度差分）
 // Phase 20 scratch：A2A 敌机环境（87 update 喂入）+ 资源环境（89 喂入）——
 // 同一对象逐帧改写（零每帧分配纪律；_eaF 是机头向量的 THREE scratch）
@@ -220,27 +220,41 @@ function _deathFlightHtml(m, last) {
 }
 function _tickSamwar(dt) {
   // Phase 19：SAM 威胁（纯逻辑）。组装 scratch 环境 → update → 消费事件；
-  // 交战门控与 AA 同语义（靶场启用 + 离地 + 距基地 8~55u），难度系数同源。
+  // 交战按合法发射器自身的射程、可见性及真实离地高度门控。
   if (samwar) {
     const E = _swEnv, hp = apache.root.position;
     E.dt = dt;
-    const bsw = (targets && targets.enabled && targets.baseCenter)
-      ? Math.hypot(hp.x - targets.baseCenter.x, hp.z - targets.baseCenter.z) : -1;
     const inCut = !!(HOST.cutsceneState && HOST.cutsceneState.isOn && HOST.cutsceneState.isOn());
-    E.aaOn = !inCut && bsw > 8 && bsw < 55 && hp.y > 2 && !targets.passive;   // P3：训练关靶场与过场期间不还击
+    E.groundHeightAt = HOST.groundHeightAt || (() => 0);
+    E.occluded = (ax, ay, az, bx, by, bz) => !!(
+      (HOST.theater && HOST.theater.occluded(ax, ay, az, bx, by, bz))
+      || (targets && targets.town && targets.town.active && targets.town.occluded(ax, ay, az, bx, by, bz))
+      || (targets && targets.canyon && targets.canyon.active && targets.canyon.occluded(ax, ay, az, bx, by, bz)));
+    E.requireSiteValidation = true;
+    E.aaOn = !inCut && targets && targets.enabled && !targets.passive
+      && hp.y - E.groundHeightAt(hp.x, hp.z) > 2;
     E.heli.x = hp.x; E.heli.y = hp.y; E.heli.z = hp.z;
     if (_swPrev.has && dt > 1e-5) {
       E.heli.vx = (hp.x - _swPrev.x) / dt; E.heli.vy = (hp.y - _swPrev.y) / dt; E.heli.vz = (hp.z - _swPrev.z) / dt;
     } else { E.heli.vx = 0; E.heli.vy = 0; E.heli.vz = 0; }
     _swPrev.x = hp.x; _swPrev.y = hp.y; _swPrev.z = hp.z; _swPrev.has = true;
     E.siteN = 0;
-    if (targets) for (const t of targets.targets) {
-      if (t.alive && E.siteN < 10) { const s = E.sites[E.siteN++]; s.x = t.pos.x; s.z = t.pos.z; }
+    const addSite = (t, id) => {
+      if (!t.alive || t.hidden || t.benched || (t.group && !t.group.visible) || E.siteN >= E.sites.length) return;
+      const p = t.pos || (t.group && t.group.position);
+      if (!p) return;
+      const y = Math.max(Number.isFinite(p.y) ? p.y : 0, E.groundHeightAt(p.x, p.z)) + 0.8;
+      const d = Math.hypot(hp.x - p.x, hp.z - p.z);
+      if (d <= 8 || d >= 55 || E.occluded(p.x, y, p.z, hp.x, hp.y, hp.z)) return;
+      const s = E.sites[E.siteN++]; s.id = id; s.x = p.x; s.y = y; s.z = p.z;
+    };
+    if (targets) for (const t of targets.targets) if (t.samCapable || t.weapon === 'sam') addSite(t, t);
+    if (narrative && narrative.enabled && narrative.strikes) {
+      for (const t of narrative.strikes) if (t.key === 'sam') addSite(t, t);
     }
     // Phase 21 SEAD：雷达 = 防空搜索/发射机。摧毁雷达 → 致盲防空 → siteN 置 0
     // → samwar 交战门（84:134 engage=aaOn&&siteN>0）断开，转 idle（RWR 静默、
-    // 停止发射）。这是 SEAD 闭环的唯一逻辑改动；84-samwar 零改动。雷达开局存活
-    // → 既有 SAM 行为逐位不变（零回归）。
+    // 停止发射）；在飞导弹仍按物理轨迹飞行并检查真实地形。
     if (narrative && !narrative.radarAlive()) E.siteN = 0;
     const swd = arcade ? arcade.coeffs(S._mission) : null;
     E.aaRate = swd ? swd.aaRate : 1; E.aaDmg = swd ? swd.aaDmg : 1;
@@ -416,16 +430,19 @@ function _tickResources(dt) {
     R.strength = (fp && fp.active)
       ? Math.min(1, (Math.abs(fp.spd) + Math.abs(fp.vSide)) / 10 + Math.abs(fp.vy) / 4)
       : (keys['arrowup'] || keys['arrowdown'] || keys['arrowleft'] || keys['arrowright'] ? 1 : 0);
-    R.homeDist = Math.hypot(hp.x, hp.z);
+    const deployment = S._mission && S._mission.deployment;
+    // 长航程的机动油耗按实际速度归一，巡航和手动驾驶消费同一预算。
+    if (deployment && !deployment.training) R.strength = .35 * Math.min(1,
+      sortie.motion / deployment.cruiseSpeed + (fp && fp.active ? Math.abs(fp.vy) / 8 : FLY.state === 'up' ? .5 : 0));
+    const home = S._mission && S._mission.deployment && S._mission.deployment.home;
+    R.homeDist = Math.hypot(hp.x - (home ? home.x : 0), hp.z - (home ? home.z : 0));
     const needRtb = resources.fuel < 99.5 || (targets && targets._heliDmg > 0)
       || (rig && (rig.gunAmmo < 1200 || rig.rocketAmmo < 38 || rig.hfAmmo < 8));
-    // 开局地面停放且满油满弹无伤时不触发 3s 循环补给；第三人称环绕悬停回停机坪且有损耗时允许触发野战补给
+    // 补给只认真实离地高度，所有相机模式共用同一个地形基准。
     if (FLY.state === 'ground' && !needRtb) {
       R.alt = 99;
-    } else if (FLY.state === 'hover' && !(fp && fp.active) && !FLY.fp && R.homeDist < 8 && needRtb) {
-      R.alt = Math.min(FLY.alt, 2.5);
     } else {
-      R.alt = FLY.alt;
+      R.alt = Math.max(0, hp.y - (HOST.groundHeightAt ? HOST.groundHeightAt(hp.x, hp.z) : 0));
     }
     R.stability = S._stability;
     R.variant = S._mission ? S._mission.variant : 'standard';

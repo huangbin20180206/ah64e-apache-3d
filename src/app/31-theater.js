@@ -45,13 +45,16 @@ HOST.makeTheater = function (W) {
     const spec = profiles[d.profile] || profiles.outpost;
     const root = new THREE.Group(); root.name = '战区-' + d.profile;
     const A = live = { key, d, root, geometries: new Set(), materials: new Set(), textures: new Set(),
-      profile: d.profile, landmark: spec[0], hills: [], roads: 0, water: 0, assets: 0, batches: 0, grid: null };
+      profile: d.profile, landmark: spec[0], hills: [], roads: 0, water: 0, assets: 0, batches: 0, grid: null, roadSegments: [], waterAreas: [] };
     W.scene.add(root);
     const token = generation, rng = mulberry32(d.seed || 1);
     const ox = d.offset.x, oz = d.offset.z;
     const home = d.home || { x: 0, z: 0 }, rally = d.rally || { x: ox, z: oz - 70 };
     const destination = { x: d.center.x, z: d.center.z - 28 };
-    const route = [home, rally, destination];
+    // 专用峡谷南侧台地不可铺零高度直路，补给道路绕东缘进入北口。
+    const route = d.profile === 'canyon'
+      ? [home, rally, { x: ox + 150, z: oz - 150 }, { x: ox + 150, z: oz + 5 }, { x: ox, z: oz + 5 }, destination]
+      : [home, rally, { x: ox, z: oz - 80 }, destination];
     const parts = [];
     const color = hex => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
     function part(g, hex) { parts.push({ g, c: color(hex) }); }
@@ -61,9 +64,17 @@ HOST.makeTheater = function (W) {
     function road(a, b, width = 4, hex = 0x756e5c) {
       const len = Math.hypot(b.x - a.x, b.z - a.z); if (len < 0.01) return;
       box((a.x + b.x) / 2, 0.025, (a.z + b.z) / 2, width, 0.035, len, hex, Math.atan2(b.x - a.x, b.z - a.z)); A.roads++;
+      A.roadSegments.push({ a: { ...a }, b: { ...b }, width });
     }
     function segment(points, width, hex) { for (let i = 1; i < points.length; i++) road(points[i - 1], points[i], width, hex); }
     segment(route, 5.5);
+    // 与基地既有进场路在南门外衔接，不把宽路直接铺进门禁障碍。
+    road(destination, { x: ox, z: oz + 54 }, 2.4);
+    if (d.profile === 'urban') {
+      // 城镇从基地东侧绕行，北墙与南排楼之间仅留窄巷。
+      segment([destination, { x: ox + 40, z: oz + 47 }, { x: ox + 40, z: oz + 91.1 }], 2.4);
+      road({ x: ox + 40, z: oz + 91.1 }, { x: ox, z: oz + 91.1 }, 0.7);
+    }
     // 目标、救援、友军基地和补给通路严格平坦；侧翼丘陵才进入物理场。
     function protectedAt(x, z) {
       if (Math.hypot(x - home.x, z - home.z) < 25) return true;
@@ -93,6 +104,16 @@ HOST.makeTheater = function (W) {
       for (let i = 0; i < 6; i++) hill((i % 2 ? -1 : 1) * (100 + rng() * 75), -70 + i * 58, 45, 55, shape === 'low' ? 4 + rng() * 7 : 7 + rng() * 11);
     }
     function rawHeight(x, z) {
+      if (d.profile === 'canyon') {
+        // 延续专用台地边界的岩层高度，在外侧25u缓降至平原。
+        const lx = x - ox, lz = z - oz;
+        if (lz < -8 && lz > -145 && Math.abs(lx) < 145) {
+          const bx = clamp(lx, -120, 120), bz = Math.max(-120, lz);
+          const rim = (10 * (1 + 0.05 * Math.sin(bx * 0.19 + 1.1) * Math.sin(bz * 0.23)) + 0.03) * smoothstep(-11, -16.5, bz);
+          if (Math.abs(lx) >= 120 || lz <= -120) return rim * (1 - smoothstep(0, 25, Math.max(Math.abs(lx) - 120, -120 - lz)));
+          return 0;
+        }
+      }
       if (protectedAt(x, z)) return 0;
       let h = 0;
       for (const q of A.hills) {
@@ -116,32 +137,62 @@ HOST.makeTheater = function (W) {
       const k = 0.85 + rng() * 0.14 + Math.min(0.14, h / 220);
       for (let c = 0; c < 3; c++) cols[i * 3 + c] = base[c] * k;
     }
+    // 专用峡谷内挖空通用地面，防止谷底双层地面与北口深度闪烁。
+    if (d.profile === 'canyon') {
+      const ids = [];
+      for (let i = 0; i < geo.index.count; i += 3) {
+        const a = geo.index.getX(i), b = geo.index.getX(i + 1), c = geo.index.getX(i + 2);
+        const cx = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3 - ox;
+        const cz = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3 - oz;
+        if (Math.abs(cx) < 120 && cz > -120 && cz < -10) continue;
+        ids.push(a, b, c);
+      }
+      geo.setIndex(ids);
+    }
     geo.setAttribute('color', new THREE.BufferAttribute(cols, 3)); geo.computeVertexNormals();
     const terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.98 });
     const mesh = new THREE.Mesh(geo, terrainMat); mesh.receiveShadow = true; root.add(mesh);
     A.geometries.add(geo); A.materials.add(terrainMat); A.batches++;
-    A.grid = { x0, z0, nx, nz, cell, heights };
+    A.grid = { x0, z0, nx, nz, cell, heights }; A.terrainTriangles = geo.index.count / 3;
     // 地表局部水道始终在目标保护带外，不把整个任务切成水面。
+    const waterGeos = [];
     function water(x, z, w, depth, angle = 0) {
       const g = new THREE.PlaneGeometry(w, depth); g.rotateX(-PI / 2); g.rotateY(angle); g.translate(ox + x, 0.045, oz + z);
-      const m = new THREE.MeshStandardMaterial({ color: 0x386f78, roughness: 0.22, metalness: 0.26 });
-      root.add(new THREE.Mesh(g, m)); A.geometries.add(g); A.materials.add(m); A.water++; A.batches++;
+      waterGeos.push(g); A.water++;
+      A.waterAreas.push({ x: ox + x, z: oz + z, w, depth, angle });
     }
     const roadKind = spec[2];
     if (['delta', 'river', 'reservoir'].includes(roadKind)) {
       for (let i = 0; i < (roadKind === 'delta' ? 3 : 1); i++) water(roadKind === 'reservoir' ? -145 : -96 - i * 28, 20 + i * 12, roadKind === 'reservoir' ? 75 : 13 + i * 3, roadKind === 'reservoir' ? 150 : 260, roadKind === 'reservoir' ? 0 : (i - 1) * 0.15);
     }
-    const p = (x, z) => ({ x: ox + x, z: oz + z });
-    if (roadKind === 'grid') {
+    if (waterGeos.length) {
+      const pp = [], nn = [];
+      for (const input of waterGeos) {
+        const g = input.toNonIndexed(); pp.push(...g.attributes.position.array); nn.push(...g.attributes.normal.array);
+        g.dispose(); input.dispose();
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pp, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3));
+      const m = new THREE.MeshStandardMaterial({ color: 0x386f78, roughness: 0.22, metalness: 0.26 });
+      const mesh = new THREE.Mesh(g, m); mesh.name = '战区水系'; root.add(mesh);
+      A.geometries.add(g); A.materials.add(m); A.batches++;
+    }
+    // 支路位于基地南侧接敌平原，避开既有基地建筑和北侧城镇。
+    const p = (x, z) => ({ x: ox + x, z: oz - 65 + z * 0.42 });
+    if (d.profile === 'canyon') {
+      // 谷内道路交给专用路径，外部补给路停在北口。
+    } else if (roadKind === 'grid') {
       for (let i = -1; i <= 1; i++) { road(p(-43, 10 + i * 28), p(43, 10 + i * 28), 3.5); road(p(i * 30, -35), p(i * 30, 125), 3.5); }
     } else if (roadKind === 'runway') {
       road(p(-24, -95), p(-24, 135), 13, 0x454b4b); road(p(12, -90), p(12, 130), 4);
+      road(p(-24, 0), p(12, 0), 4);
       for (let i = -70; i < 125; i += 18) road(p(-24, i), p(-24, i + 8), 0.5, 0xe1dfc1);
     } else if (roadKind === 'loop' || roadKind === 'switchback') {
       segment([p(0, -75), p(40, -45), p(43, 15), p(30, 65), p(0, 115), p(-35, 65), p(-40, 0), p(0, -75)], 3.5);
       if (roadKind === 'switchback') segment([p(-40, 0), p(-50, 24), p(-26, 48), p(-48, 76), p(-20, 105)], 2.7);
     } else if (roadKind === 'rail') {
-      for (let i = -100; i < 140; i += 5) box(ox + 32, 0.06, oz + i, 5, 0.1, 0.5, 0x51473b);
+      for (let i = -100; i < 140; i += 5) { const q = p(32, i); box(q.x, 0.06, q.z, 5, 0.1, 0.5, 0x51473b); }
       for (let x of [31, 33]) road(p(x, -110), p(x, 150), 0.18, 0x8c9290);
       road(p(0, -35), p(42, -35), 4);
     } else {
@@ -188,8 +239,8 @@ HOST.makeTheater = function (W) {
       for (let i = 0; i < 7; i++) box(lx - 15 + i * 5, 0, lz + 15, 4, 2 + i % 3 * 2, 7, 0x76695a);
       asset('container', lx - 22, lz - 13, 10);
     } else if (kind === 'dock' || kind === 'bridge' || kind === 'dam') {
-      const bx = ox - 100, bz = oz + 150;
-      box(bx, 0, bz, kind === 'dam' ? 110 : 80, kind === 'dam' ? 7 : 1.2, kind === 'dock' ? 12 : 7, 0x8a8979);
+      const bx = roadKind === 'reservoir' ? ox - 145 : roadKind === 'delta' ? ox - 118 : ox - 100, bz = oz + (roadKind === 'reservoir' ? 95 : 140);
+      box(bx, 0, bz, kind === 'dam' || roadKind === 'delta' ? 110 : 80, kind === 'dam' ? 7 : 1.2, kind === 'dock' ? 12 : 7, 0x8a8979);
       for (let i = -3; i <= 3; i++) box(bx + i * 10, 0, bz, 1.8, 2.5, 8, 0x777766);
       asset('warehouse', ox - 65, oz + 165, 14);
     } else if (kind === 'hangar' || kind === 'depot' || kind === 'headquarters' || kind === 'village') {
@@ -221,6 +272,7 @@ HOST.makeTheater = function (W) {
   }
   function groundHeightAt(x, z) {
     if (!live || !live.grid) return 0;
+    if (live.profile === 'canyon' && Math.abs(x - live.d.offset.x) < 120 && z > live.d.offset.z - 120 && z < live.d.offset.z - 10) return 0;
     const g = live.grid, fx = (x - g.x0) / g.cell, fz = (z - g.z0) / g.cell;
     const ix = Math.floor(fx), iz = Math.floor(fz);
     if (ix < 0 || iz < 0 || ix >= g.nx || iz >= g.nz) return 0;
@@ -250,5 +302,5 @@ HOST.makeTheater = function (W) {
     return ev;
   }
   return { apply, groundHeightAt, occluded, collide, dispose: clear,
-    state: () => live ? { profile: live.profile, landmark: live.landmark, hills: live.hills.length, roads: live.roads, water: live.water, assets: live.assets, batches: live.batches, terrainTriangles: 18000, cacheEntries: 1 } : { profile: null, landmark: null, hills: 0, roads: 0, water: 0, assets: 0, batches: 0, cacheEntries: 0 } };
+    state: () => live ? { profile: live.profile, landmark: live.landmark, hills: live.hills.length, roads: live.roads, water: live.water, assets: live.assets, batches: live.batches, terrainTriangles: live.terrainTriangles, roadSegments: live.roadSegments.map(r => ({ ...r, a: { ...r.a }, b: { ...r.b } })), waterAreas: live.waterAreas.map(w => ({ ...w })), cacheEntries: 1 } : { profile: null, landmark: null, hills: 0, roads: 0, water: 0, assets: 0, batches: 0, cacheEntries: 0 } };
 };

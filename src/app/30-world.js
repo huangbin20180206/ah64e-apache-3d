@@ -273,7 +273,7 @@ function buildWorld(renderer) {
     // 离地衰减），签名保持与调用点一致。
     waterUniforms.uWash.value = wash || 0;
     if (hx !== undefined) waterUniforms.uHeli.value.set(hx, hz);
-    waterUniforms.uSunDir.value.copy(sun.position).normalize();
+    waterUniforms.uSunDir.value.copy(sun.position).sub(sun.target.position).normalize();
     waterUniforms.uSunCol.value.copy(sun.color);
     waterUniforms.uSunI.value = sun.intensity;
     waterUniforms.uSky.value.copy(hemi.color).multiplyScalar(hemi.intensity);

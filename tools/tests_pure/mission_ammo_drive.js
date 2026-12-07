@@ -33,11 +33,12 @@ function setup(variant = 'standard', phase = 'active') {
   vm.runInContext(src('65-weapons.js') + ';globalThis.W = WeaponRig;', c);
   c.rig.reload = c.W.prototype.reload;
   vm.runInContext(missionSrc, c);
+  vm.runInContext(src('70-sortie.js'), c);
   // 安装生产中的事件回调，避免测试自行实现射击/命中计数。
   for (const name of ['onShot', 'onEffectiveHit']) {
     const mark = '  rig.' + name + ' = ';
     const i = startSrc.indexOf(mark);
-    if (i >= 0) vm.runInContext(startSrc.slice(i, startSrc.indexOf(';', i) + 1), c);
+    if (i >= 0) vm.runInContext(startSrc.slice(i, startSrc.indexOf('\n', i)).trim(), c);
   }
   const hitStart = startSrc.indexOf('  rig.onHitMark = ');
   const hitEnd = startSrc.indexOf('  // P8：机体受击反馈', hitStart);

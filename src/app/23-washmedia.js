@@ -254,7 +254,7 @@ class GrassField {
   // 从世界光照/雾同步参数（切环境预设或场地后调用）
   syncLighting(W) {
     const u = this.uniforms;
-    u.uSun.value.copy(W.sun.position).normalize();
+    u.uSun.value.copy(W.sun.position).sub(W.sun.target.position).normalize();
     u.uSunCol.value.copy(W.sun.color);
     u.uSunI.value = W.sun.intensity * 0.34;      // 定向光强度是给 PBR 用的，这里换算成直观量级
     u.uSky.value.copy(W.hemi.color).multiplyScalar(W.hemi.intensity);

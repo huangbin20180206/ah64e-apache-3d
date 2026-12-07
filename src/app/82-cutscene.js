@@ -806,8 +806,15 @@ HOST.cutsceneState = {
 // ?nocut=1 自动化测试通道
 (function initCut() {
   if (/[?&]nocut=1/.test(location.search)) {
+    let spawnedMission = null;
     HOST.cutsceneState = {
-      maybe(key) { if (key === 'mission' && S._mission && S._mission.deployment) applyMissionSpawn(); return true; },
+      maybe(key) {
+        if (key === 'mission' && S._mission && S._mission.deployment && spawnedMission !== S._mission) {
+          spawnedMission = S._mission;
+          applyMissionSpawn();
+        }
+        return true;
+      },
       start() { return false; },
       cancel() {},
       isOn() { return false; },

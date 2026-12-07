@@ -9,6 +9,12 @@ HOST.operations = {
     const rally = so.rally ? { x: so.rally.x, z: so.rally.z }
       : { x: center.x * .76, z: center.z * .76 };
     const home = { x: 0, z: 0, alt: 0, yaw };
+    const cruiseSpeed = Math.min(36, Math.max(12, so.cruiseSpeed || 36));
+    const maneuverSpeed = 7;
+    // 固定航程额度取规划路线；悬停、绕路或补给不会继续增加评级优惠。
+    const ratingAllowance = /^train_/.test(level.variant) ? 0 : Math.ceil(
+      2 * Math.hypot(rally.x - home.x, rally.z - home.z) / cruiseSpeed
+      + Math.hypot(center.x - rally.x, center.z - rally.z) * (1 / maneuverSpeed + 1 / cruiseSpeed) + 20);
     const air = level.layout && level.layout.airAnchor;
     return { levelId: level.id, profile: sc.profile, terrain: sc.terrain || 'desert',
       seed: 12000 + level.chapter * 101 + Number(level.id.split('-')[1]) * 17,
@@ -16,7 +22,7 @@ HOST.operations = {
       airAnchor: { x: air ? air.x + offset.x : center.x, z: air ? air.z + offset.z : center.z },
       bounds: { minX: -1400, maxX: 1400, minZ: -1400, maxZ: 1600 },
       route: [{ x: 0, z: 0, alt: 26 }, { x: rally.x, z: rally.z, alt: 26 }],
-      returnRequired: !!so.returnRequired, cruiseSpeed: Math.min(36, Math.max(12, so.cruiseSpeed || 36)),
+      returnRequired: !!so.returnRequired, cruiseSpeed, maneuverSpeed, ratingAllowance,
       training: /^train_/.test(level.variant),
     };
   },

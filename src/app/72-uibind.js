@@ -616,6 +616,7 @@ function bindUI() {
   // 浏览器失焦或指针锁定丢失时可能没有对应的 keyup/mouseup，
   // 必须主动释放扳机，避免回到页面后武器继续连发。
   const releaseTriggers = () => {
+    if (HOST.sortie) HOST.sortie.stop();
     clearKeyboardInput();
     if (rig) { rig.gunOn = false; rig.rocketOn = false; }
     gunBtn.classList.remove('on');

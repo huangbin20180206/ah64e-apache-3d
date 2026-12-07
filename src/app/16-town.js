@@ -243,6 +243,7 @@ class TownDistrict {
   setOffset(offset) {
     const x = offset ? offset.x : 0, z = offset ? offset.z : 0;
     const dx = x - this._operationOffset.x, dz = z - this._operationOffset.z;
+    this.center.set(TOWN_CENTER.x + x, 0, TOWN_CENTER.z + z);
     if (!dx && !dz) return;
     if (this._built) {
       for (const child of this.group.children) { child.position.x += dx; child.position.z += dz; }

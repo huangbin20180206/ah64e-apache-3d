@@ -181,17 +181,19 @@ class TargetRange {
     let bestPref = null, bestPrefD = 1e9;
     const to = _naTo;
     for (const t of this.targets) {
-      if (!t.alive) continue;
-      to.set(t.pos.x, 0.9, t.pos.z).sub(heliPos);
+      if (!t.alive || t.hidden || t.benched || (t.group && !t.group.visible)) continue;
+      const ty = (t.pos.y || 0) + 0.9;
+      to.set(t.pos.x, ty, t.pos.z).sub(heliPos);
       const d = to.length();
       to.normalize();
       if (to.dot(nose) <= Math.cos(coneDeg * DEG)) continue;
       // 玩法批 C：楼后目标拿不到视线（锁定框/半自动瞄准/地狱火锁定一致）
       if (this.town && this.town.active &&
-        this.town.occluded(heliPos.x, heliPos.y, heliPos.z, t.pos.x, 0.9, t.pos.z)) continue;
+        this.town.occluded(heliPos.x, heliPos.y, heliPos.z, t.pos.x, ty, t.pos.z)) continue;
       // 玩法批 D：岩壁/台地后的目标同样拿不到视线
       if (this.canyon && this.canyon.active &&
-        this.canyon.occluded(heliPos.x, heliPos.y, heliPos.z, t.pos.x, 0.9, t.pos.z)) continue;
+        this.canyon.occluded(heliPos.x, heliPos.y, heliPos.z, t.pos.x, ty, t.pos.z)) continue;
+      if (HOST.theater && HOST.theater.occluded(heliPos.x, heliPos.y, heliPos.z, t.pos.x, ty, t.pos.z)) continue;
       const isPref = prefer && prefer.includes(t.type);
       if (isPref ? d < bestPrefD : d < bestD) {
         if (isPref) { bestPref = t; bestPrefD = d; }
@@ -284,7 +286,7 @@ class TargetRange {
     let best = null, bestD = 1e9;
     for (const t of this.targets) {
       if (!t.alive) continue;
-      const d = Math.hypot(worldPos.x - t.pos.x, (worldPos.y - 1.0) * 0.6, worldPos.z - t.pos.z);
+      const d = Math.hypot(worldPos.x - t.pos.x, (worldPos.y - (t.pos.y || 0) - 1.0) * 0.6, worldPos.z - t.pos.z);
       if (d < t.radius + 0.9 && d < bestD) { best = t; bestD = d; }
     }
     if (!best) return null;
@@ -344,6 +346,7 @@ class TargetRange {
       } else if (this.canyon && this.canyon.active) {
         targetCover = this.canyon.occluded(ox, oy, oz, t.pos.x, 0.8, t.pos.z) ? 0.18 : 1;
       }
+      if (HOST.theater && HOST.theater.occluded(ox, Math.max(oy, this._groundAt(x, z) + 0.8), oz, t.pos.x, (t.pos.y || 0) + 0.8, t.pos.z)) targetCover = Math.min(targetCover, 0.18);
       t.hp -= this._effDamage(power * (1 - 0.6 * d / R)) * targetCover;
       if (t.hp <= 1e-9) { t._chain = true; this.destroy(t, 2); n++; }
       else this.flashHit(t);
@@ -442,7 +445,7 @@ class TargetRange {
     if (this._dmgSmoke) this._dmgSmoke.visible = false;
     for (const tr of this._aaTracers) tr.m.visible = false;
     for (const r of this._rpgs) r.group.visible = false;
-    this._burstN = 0; this._rpgCool = 6.0;
+    this._burstN = 0; this._burstShooter = null; this._rpgCool = 6.0;
     for (const t of this.targets) {
       if (t.wreck) {
         if (this.retainWrecks) {
@@ -535,12 +538,29 @@ class TargetRange {
     if (this.onHit) this.onHit(null);
   }
 
+  canEngageTarget(t, heliPos, maxRange = Infinity) {
+    if (!t.alive || t.hidden || t.benched || t.type === 'barrel' || (t.group && !t.group.visible)) return false;
+    const p = t.pos, y = (p.y || 0) + 1;
+    if (Math.hypot(p.x - heliPos.x, p.z - heliPos.z) >= maxRange) return false;
+    for (const cover of [this.town, this.canyon, HOST.theater]) {
+      if (cover && cover.active !== false && cover.occluded && cover.occluded(p.x, y, p.z, heliPos.x, heliPos.y, heliPos.z)) return false;
+    }
+    return true;
+  }
+
+  _groundAt(x, z) { return HOST.groundHeightAt ? HOST.groundHeightAt(x, z) : 0; }
+
+  _terrainSegmentBlocked(a, b) {
+    return !!(HOST.theater && HOST.theater.occluded(a.x, a.y, a.z, b.x, b.y, b.z));
+  }
+
   // 每帧：油桶延迟殉爆 + 残骸燃烧（烟柱 + 火舌闪烁，按类型持续秒数）
   update(dt, heliPos, m = null) {
     // 敌方反击（P2-1）：基地轻武器间歇还击（曳光+散布），命中累积机体损伤。
     // 开火条件：靶场启用 + 机体离地（alt>2，地面停放不交战）+ 距基地 8~55u。
     const inCut = !!(HOST.cutsceneState && HOST.cutsceneState.isOn && HOST.cutsceneState.isOn());
-    const aaActive = this.enabled && !this.passive && !inCut && heliPos && heliPos.y > 2 && this.baseCenter;
+    const aaActive = this.enabled && !this.passive && !inCut && heliPos
+      && heliPos.y - this._groundAt(heliPos.x, heliPos.z) > 2 && this.baseCenter;
     // 2026-10-18 ASSETS3：炮塔跟踪直升机（16-targetmodels aimTurret；无 rnd，不影响种子序列）
     for (const t of this.targets) if (t.turret && t.group.visible) aimTurret(t, heliPos, dt);
     const bd = aaActive ? Math.hypot(heliPos.x - this.baseCenter.x, heliPos.z - this.baseCenter.z) : 0;
@@ -550,19 +570,20 @@ class TargetRange {
     let lsd = 0;
     if (aaActive && this._layout) {
       lsd = Infinity;
-      for (const t of this.targets) if (t.alive && !t.hidden) lsd = Math.min(lsd, Math.hypot(t.pos.x - heliPos.x, t.pos.z - heliPos.z));
+      for (const t of this.targets) if (this.canEngageTarget(t, heliPos, 42)) lsd = Math.min(lsd, Math.hypot(t.pos.x - heliPos.x, t.pos.z - heliPos.z));
     }
     if (aaActive && (this._layout ? (lsd < 42 && lsd > 5) : ((bd < 55 && bd > 8) || inCanyon))) {
       this._aaCool -= dt;
       if (this._aaCool <= 0) {
         // 玩法批 C：楼后被遮挡的伏兵不开火；正在街口探头的伏兵优先开火
-        const shooters = this.targets.filter(t => t.alive && !t.hidden &&
+        const shooters = this.targets.filter(t => this.canEngageTarget(t, heliPos) &&
           (!this._layout || Math.hypot(t.pos.x - heliPos.x, t.pos.z - heliPos.z) < 42) &&
           (!inCanyon || (t.canyon && Math.hypot(t.pos.x - heliPos.x, t.pos.z - heliPos.z) < 30)));
         const peekers = shooters.filter(t => t._peekOut);
         if (shooters.length) {
           const pool = (peekers.length && rnd() < 0.7) ? peekers : shooters;
           const sh = pool[(rnd() * pool.length) | 0];
+          this._burstShooter = sh;
           const from = sh.group.position.clone(); from.y += 1.0;
           const dist = heliPos.distanceTo(from);
           const dir = heliPos.clone().sub(from).normalize();
@@ -605,8 +626,10 @@ class TargetRange {
     if (heliPos) {
       // 连发点射弹丸逐发推进
       if (this._burstN > 0) {
+        if (this._burstShooter && !this.canEngageTarget(this._burstShooter, heliPos)) this._burstN = 0;
+        if (HOST.theater && HOST.theater.occluded(this._burstFrom.x, this._burstFrom.y, this._burstFrom.z, heliPos.x, heliPos.y, heliPos.z)) this._burstN = 0;
         this._burstT -= dt;
-        if (this._burstT <= 0) {
+        if (this._burstN > 0 && this._burstT <= 0) {
           this._burstT = 0.088;
           this._burstN--;
           const tr = this._aaTracers.find(t => !t.m.visible);
@@ -626,7 +649,9 @@ class TargetRange {
       for (const tr of this._aaTracers) {
         if (!tr.m.visible) continue;
         tr.t += dt;
+        const prev = tr.m.position.clone();
         tr.m.position.addScaledVector(tr.dir, tr.v * dt);
+        if (this._terrainSegmentBlocked(prev, tr.m.position) || tr.m.position.y <= this._groundAt(tr.m.position.x, tr.m.position.z) + 0.03) { tr.m.visible = false; continue; }
         const curDist = tr.m.position.distanceTo(heliPos);
         // 近失弹呼啸判定（距离直升机 1.0~4.2u 且未命中、已飞行一段距离）
         if (!tr.hit && !tr.flyby && curDist < 4.2 && curDist > 1.0 && tr.t > 0.08) {
@@ -653,12 +678,12 @@ class TargetRange {
         }
       }
       // 步兵掩体 RPG / 便携地空火箭发射判定（低空 alt < 28m，距基地 15~48u，冷却 8~14s）
-      if (aaActive && heliPos.y < 28 && bd > 14 && bd < 48) {
+      if (aaActive && heliPos.y - this._groundAt(heliPos.x, heliPos.z) < 28 && (this._layout || (bd > 14 && bd < 48))) {
         this._rpgCool -= dt;
         if (this._rpgCool <= 0) {
           this._rpgCool = 8.5 + rnd() * 6.0;
           const rpg = this._rpgs.find(r => !r.group.visible);
-          const shooter = this.targets.find(t => t.alive && !t.hidden && t.pos.distanceTo(heliPos) < 46);
+          const shooter = this.targets.find(t => this.canEngageTarget(t, heliPos, 46));
           if (rpg && shooter) {
             const from = shooter.group.position.clone(); from.y += 1.2;
             const dir = heliPos.clone().sub(from).normalize();
@@ -684,7 +709,13 @@ class TargetRange {
           rpg.dir.lerp(toHeli, dt * 1.6).normalize();
         }
         rpg.group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), rpg.dir);
+        const previous = rpg.group.position.clone();
         rpg.group.position.addScaledVector(rpg.dir, rpg.v * dt);
+        if (this._terrainSegmentBlocked(previous, rpg.group.position) || rpg.group.position.y <= this._groundAt(rpg.group.position.x, rpg.group.position.z) + 0.05) {
+          rpg.group.visible = false;
+          if (this.onRpgExplode) this.onRpgExplode(rpg.group.position);
+          continue;
+        }
         if (rpg.smokeT > 0.05 && this.onRpgSmoke) {
           rpg.smokeT = 0;
           const tail = rpg.group.position.clone().addScaledVector(rpg.dir, -0.6);

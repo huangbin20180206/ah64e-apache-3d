@@ -135,6 +135,8 @@ function renderLevelMap() {
   const tot = progress.totals();
   const diffs = arcade ? arcade.diffKeys() : ['standard'];
   const curDiff = (arcade && arcade.difficulty) || 'standard';
+  // 地图预览下一次出击的难度，不借用仍在进行或已结算任务的难度快照。
+  const timeoutMul = arcade ? arcade.timeoutMul({ difficulty: curDiff }) : 1;
   const isAllUnlocked = progress.isAllUnlocked ? progress.isAllUnlocked() : false;
   const saveBarHtml = '<div class="lm-savebar">' +
     '<div class="lm-sb-left">' +
@@ -166,7 +168,7 @@ function renderLevelMap() {
         : '<em class="b-star">' + _starStr(rec.stars) + '</em>';
       html += '<button class="' + cls + '" data-level="' + L.id + '"' + (open ? '' : ' aria-disabled="true"') + '>' +
         '<span class="lv-id">' + L.id + '</span><span class="lv-n">' + L.name + '</span>' + badge +
-        '<span class="lv-m">' + L.mech + (L.timeout ? ' · ' + Math.round(L.timeout / 60) + ' 分钟' : '') + '</span>' +
+        '<span class="lv-m">' + L.mech + (L.timeout ? ' · 时限 ' + fmtMissionTime(L.timeout * timeoutMul) : '') + '</span>' +
         // P5-G4：已通关显示本关最高分 / 最佳评级 / 三星条件提示
         (open && L.ready && rec.clears > 0 ? '<span class="lv-best">最高 ' + (rec.bestScore || 0) + ' · 最佳 ' + (rec.bestGrade || '—') +
           (rec.stars < 3 && L.stars ? ' · 3★需 ' + L.stars.three + ' 级' + (L.bonus && L.bonus.length ? '+' + L.bonus.map(b => b.label).join('、') : '') : '') + '</span>' : '') +
@@ -182,6 +184,7 @@ function renderLevelMap() {
     '<span class="leb-act">出击 ➔</span></button></div>' +
     '<div class="lm-foot">上一关拿到 1 颗星即解锁下一关 · 评级达标 2 星 · 再完成附加目标 3 星</div>';
   box.innerHTML = html;
+  if (HOST.operationUI) HOST.operationUI.map(box, LV, progress);
   const btnEndless = box.querySelector('.lm-endless-btn');
   if (btnEndless) {
     btnEndless.onclick = () => {
@@ -252,6 +255,7 @@ function showLevelMap() {
   const box = UI('levelmap');
   if (!box) return;
   if (HOST.releaseGameplayInput) HOST.releaseGameplayInput();
+  if (HOST.operationUI) HOST.operationUI.clear();
   renderLevelMap();
   box.classList.add('show');
   document.body.classList.add('lm-open');
@@ -280,6 +284,9 @@ function startLevel(id) {
   const wc = document.querySelector('#weather-row [data-weather="' + wk + '"]');
   if (wc && !wc.classList.contains('on')) wc.click();
   startMission(L.variant, null, id);
+  if (HOST.operationUI) {
+    HOST.operationUI.briefing(L, S._mission && S._mission.deployment);
+  }
   syncPlayActions();
   toast(L.id + ' ' + L.name + '——按 T 起飞出发');
   if (HOST.showKeycard) HOST.showKeycard(id);   // 第二轮 A：第一次进关卡弹按键图 + 一句话目标（73-keycard）

@@ -25,9 +25,10 @@ function _tickMission(dt) {
   // 两种情况：① 无任务 → 新建并进 briefing→active；② 已在 briefing（如刚
   // retry 或 startMission 后）→ 接近即视为"出发确认"，自动进入 active。
   const VTr = S._mission && MISSION_VARIANTS[S._mission.variant];
-  // P3：训练关——离地即开始（不靠接近基地触发，且需在过场未占用时）
+  // 训练及战役出动离地即开始；远距离战区不再把接近敌军当成唯一计时入口。
   const isCutOn = !!(HOST.cutsceneState && (HOST.cutsceneState.isOn ? HOST.cutsceneState.isOn() : (HOST.cutsceneState.state && HOST.cutsceneState.state().on)));
-  if (VTr && VTr.train && S._mission.phase === 'briefing' && FLY.state !== 'ground' && !isCutOn) beginMission();
+  if (S._mission && ((VTr && VTr.train) || S._mission.deployment)
+    && S._mission.phase === 'briefing' && FLY.state !== 'ground' && !isCutOn) beginMission();
   if (targets && targets.baseCenter && !S._baseFound && S.mode === 'mission' && !(VTr && VTr.train) && !isCutOn) {
     const bd = Math.hypot(apache.root.position.x - targets.baseCenter.x,
                           apache.root.position.z - targets.baseCenter.z);
@@ -67,6 +68,14 @@ function _tickMission(dt) {
     if (S._mission._t >= 0.5) {
       S._mission._t = 0;
       updateMissionPanel();
+      // 返航是同一局的最后步骤：重复复核归队门禁，不重新推进阶段或补刷敌机。
+      // 先检查仍然有效的失败条件，避免在超时/重伤后回坪被记为成功。
+      if (S._mission.returning && S._mission.phase === 'active') {
+        if ((S.time - S._mission.t0) > missionTimeout()) failMission('timeout');
+        else if (targets._heliDmg >= 12) failMission('damage');
+        else if (resources && resources.state().fuel <= 0) failMission('fuel');
+        else completeMission();
+      } else {
       // C005 制空作战：胜利与地面目标无关——**独立并列判定**（严禁并入下方
       // aliveCount===0 块，否则玩家须先清光地面才判空战胜利，违背制空本意）。
       // 同处做续波：当前波被打光（两架皆被击落——**撤离退场不算**，逃机永久
@@ -132,7 +141,7 @@ function _tickMission(dt) {
       // 目标未完成时控制流停进提示分支，时限耗尽也永不判负（任务永久悬挂，违背
       // 411 行"等救援完成或变体时限耗尽失败"的承诺）。改为独立判定块，phase 守卫
       // 防重复结算；finale/train_flight/train_rescue 分支自带判定，维持原语义跳过。
-      else if (targets.aliveCount === 0 && S._mission.variant !== 'air_superiority' && S._mission.variant !== 'endless') {
+      else if (S._mission.phase === 'active' && targets.aliveCount === 0 && S._mission.variant !== 'air_superiority' && S._mission.variant !== 'endless') {
         if (variantGoalMet(S._mission)) { completeMission(); }
         else if (S._mission.variant === 'timed_rescue') {
           if (!S._mission._rescueHint) { S._mission._rescueHint = true; toast('目标已全歼——还需完成救援：放绞车救起并送抵停机坪'); }
@@ -159,6 +168,7 @@ function _tickMission(dt) {
             failMission('ammo');
           }
         }
+      }
       }
     }
   }
@@ -211,7 +221,10 @@ function _tickMissionMaps(dt) {
       if (W.duneFar) W.duneFar.visible = false;
       const inCut = !!(HOST.cutsceneState && HOST.cutsceneState.isOn && HOST.cutsceneState.isOn());
       // 新一局/重试：停在地面时放回峡谷南端（过场期间不抢占 needSpawn）
-      if (cy.needSpawn && FLY.state === 'ground' && !inCut) {
+      if (cy.needSpawn && S._mission && S._mission.deployment) {
+        // 战役已经在友军后方落位；消费旧峡谷标记但不得传送到敌区入口。
+        cy.needSpawn = false;
+      } else if (cy.needSpawn && FLY.state === 'ground' && !inCut) {
         cy.needSpawn = false;
         FLY.x = cy.spawn.x; FLY.z = cy.spawn.z; FLY.yaw = cy.spawn.yaw; FLY.alt = 0;
       }

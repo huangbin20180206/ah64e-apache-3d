@@ -330,9 +330,44 @@ function appModeInit() {
   // 只在布局实际变动时更新浮层基准，不在渲染循环逐帧读取DOM。
   const top = UI('top');
   if (top && window.ResizeObserver) {
-    new window.ResizeObserver(() => {
-      document.documentElement.style.setProperty('--top-height', Math.ceil(top.getBoundingClientRect().bottom) + 'px');
-    }).observe(top);
+    const ids = ['top', 'sortie-nav', 'mission', 'guide', 'tac-radar'];
+    const root = document.documentElement;
+    let pending = false;
+    const schedule = () => {
+      if (pending) return;
+      pending = true;
+      requestAnimationFrame(() => {
+        pending = false;
+        const feedback = UI('sortie-feedback');
+        if (feedback) for (const id of ['radio-sub', 'farp-hud']) {
+          const el = document.getElementById(id);
+          if (el && el.parentNode !== feedback) feedback.appendChild(el);
+        }
+        // 先批量读取，再更新变量；有位置依赖时在下一帧收敛，避免观察回调内同步重排。
+        const values = [];
+        for (const id of ids) {
+          const el = UI(id); if (!el) continue;
+          const rect = el.getBoundingClientRect();
+          const key = id === 'sortie-nav' ? 'nav' : id === 'tac-radar' ? 'radar' : id;
+          values.push(['--hud-' + key + (id === 'top' ? '' : '-bottom'), Math.ceil(rect.bottom) + 'px']);
+          if (id === 'top') values.push(['--top-height', Math.ceil(rect.bottom) + 'px']);
+          if (id === 'tac-radar') {
+            values.push(['--hud-radar-right', Math.ceil(rect.right) + 'px']);
+            values.push(['--hud-radar-top', Math.floor(rect.top) + 'px']);
+          }
+        }
+        let changed = false;
+        for (const [key, value] of values) if (root.style.getPropertyValue(key) !== value) {
+          root.style.setProperty(key, value); changed = true;
+        }
+        if (changed) schedule();
+      });
+    };
+    const observer = new window.ResizeObserver(schedule);
+    for (const id of ids) { const el = UI(id); if (el) observer.observe(el); }
+    new MutationObserver(schedule).observe(document.body, { attributes: true, attributeFilter: ['class'], childList: true });
+    window.addEventListener('resize', schedule);
+    schedule();
   }
   if (/^#armory/.test(location.hash) && HOST.armory) HOST.armory.open();
 }

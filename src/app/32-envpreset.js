@@ -26,6 +26,12 @@ function applyPreset(W, renderer, key) {
   u.uSunDir.value.copy(dir);
   W.sun.position.copy(dir).multiplyScalar(18);
   W.sun.target.position.set(0, 0.6, 0);
+  // 切预设时记录新的展示光位；下一帧战区跟随仍沿此方向平移。
+  if (W._lightingFollow) {
+    const L = W._lightingFollow;
+    L.sx = W.sun.position.x; L.sy = W.sun.position.y; L.sz = W.sun.position.z;
+    L.tx = W.sun.target.position.x; L.ty = W.sun.target.position.y; L.tz = W.sun.target.position.z;
+  }
   W.sun.color.setHex(P.sunCol);
   W.sun.intensity = P.sunI;
 
@@ -76,4 +82,46 @@ function scene_fog(W, P) {
   // 记下基准密度：WashFX 的 brownout 在此之上叠加，避免逐帧累积漂移
   W.fogBase.c = c;
   W.fogBase.d = d;
+}
+
+// 战区只平移定向光，不改变光向。缓存每个世界的展示状态，稳态不创建临时对象。
+function syncWorldLighting(W, F, deployment) {
+  let L = W._lightingFollow;
+  const sc = W.sun.shadow.camera;
+  if (deployment && !L) {
+    L = W._lightingFollow = {
+      sx: W.sun.position.x, sy: W.sun.position.y, sz: W.sun.position.z,
+      tx: W.sun.target.position.x, ty: W.sun.target.position.y, tz: W.sun.target.position.z,
+      cx: W.contact.position.x, cy: W.contact.position.y, cz: W.contact.position.z,
+      yaw: W.contact.rotation.y, left: sc.left, right: sc.right, top: sc.top, bottom: sc.bottom,
+      near: sc.near, far: sc.far, following: false,
+    };
+  }
+  if (!deployment) {
+    if (L && L.following) {
+      W.sun.position.set(L.sx, L.sy, L.sz); W.sun.target.position.set(L.tx, L.ty, L.tz);
+      W.contact.position.set(L.cx, L.cy, L.cz); W.contact.rotation.y = L.yaw;
+      sc.left = L.left; sc.right = L.right; sc.top = L.top; sc.bottom = L.bottom;
+      sc.near = L.near; sc.far = L.far; sc.updateProjectionMatrix();
+      L.following = false;
+    }
+    W.csMat.opacity = 0.75 * (1 - smoothstep(1.2, 4.5, F.alt));
+    return;
+  }
+  const ground = HOST.groundHeightAt ? HOST.groundHeightAt(F.x, F.z) : 0;
+  const agl = Math.max(0, F.alt - ground);
+  const dx = L.sx - L.tx, dy = L.sy - L.ty, dz = L.sz - L.tz;
+  const length = Math.max(.001, Math.hypot(dx, dy, dz));
+  // 低角度阳光也须容纳机体到地面的整段光路，避免高度超过旧42u远裁面。
+  const distance = Math.max(64, agl / Math.max(.04, Math.abs(dy / length)) + 32);
+  W.sun.target.position.set(F.x, F.alt, F.z);
+  W.sun.position.set(F.x + dx / length * distance, F.alt + dy / length * distance, F.z + dz / length * distance);
+  const span = Math.max(16, 16 + agl * .5), far = distance * 2 + 64;
+  if (sc.right !== span || sc.far !== far) {
+    sc.left = -span; sc.right = span; sc.top = span; sc.bottom = -span;
+    sc.near = .5; sc.far = far; sc.updateProjectionMatrix();
+  }
+  W.contact.position.set(F.x, ground, F.z); W.contact.rotation.y = F.yaw;
+  W.csMat.opacity = 0.75 * (1 - smoothstep(1.2, 4.5, agl));
+  L.following = true;
 }

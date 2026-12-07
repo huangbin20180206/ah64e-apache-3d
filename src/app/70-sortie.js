@@ -1,5 +1,6 @@
 // 任务导航与可接管航线。部署是事实源，UI只显示状态；巡航逐帧积分而不瞬移。
-const sortie = { on: false, returning: false, index: 0, points: [], speed: 0, _uiT: 0, _stamp: '' };
+const sortie = { on: false, returning: false, index: 0, points: [], speed: 0,
+  motion: 0, homeStable: 0, last: null, _uiT: 0 };
 
 function applyOperationSpace(d) {
   const offset = d ? d.offset : { x: 0, z: 0 };
@@ -21,30 +22,49 @@ function applyOperationSpace(d) {
 function stopSortieCruise(reason) {
   if (!sortie.on) return;
   sortie.on = false; sortie.speed = 0; FLY.auto = false;
+  const button = UI('sortie-cruise'); if (button) button.setAttribute('aria-pressed', 'false');
   FLY.userAlt = FLY.alt; FLY.pitch = 0; FLY.roll = 0;
   if (reason) toast(reason);
 }
 function resetSortie() {
   stopSortieCruise();
-  sortie.returning = false; sortie.points.length = 0; sortie.index = 0; sortie._stamp = '';
+  sortie.returning = false; sortie.points.length = 0; sortie.index = 0;
+  sortie.motion = 0; sortie.homeStable = 0; sortie.last = null; sortie._uiT = 0;
   const el = UI('sortie-nav'); if (el) el.hidden = true;
+  document.body.classList.remove('sortie-visible');
+  if (HOST.operationUI) HOST.operationUI.clear();
+}
+function sortieHomeward(m) {
+  const d = m.deployment;
+  return !!(m.returning || (Math.hypot(FLY.x - d.home.x, FLY.z - d.home.z) > 16
+    && (m._homeRequested || m.rallyReached || (rescue && rescue.state === 'aboard'))));
+}
+function requestSortieReturn() {
+  const m = S._mission;
+  if (!m || !m.deployment || m.frozen || FLY.state !== 'hover') return;
+  stopSortieCruise();
+  m._homeRequested = true;
+  toggleSortieCruise();
 }
 function toggleSortieCruise() {
   if (sortie.on) { stopSortieCruise('已接管驾驶'); return; }
   const m = S._mission, d = m && m.deployment;
   if (!d || d.training || m.frozen) return;
   if (FLY.state !== 'hover' || S.spin < FLY.MIN_SPIN) { toast('先启动旋翼，按 T 起飞至悬停，再接通航线'); return; }
-  if (HOST.camSeq && HOST.camSeq.active) return;
+  if (HOST.isGameplayInputBlocked() || (HOST.camSeq && HOST.camSeq.owner)) return;
   if (fp && fp.active) fp.exitNormalized();
   if (m.phase === 'briefing') beginMission();
-  const homeward = !!m.returning;
+  const homeward = sortieHomeward(m);
   const goal = homeward ? d.home : d.rally;
   sortie.points = homeward
     ? [{ x: d.rally.x, z: d.rally.z, alt: 26 }, { x: d.home.x, z: d.home.z, alt: 3 }]
     : [{ x: goal.x, z: goal.z, alt: 26 }];
   // 已经处于集结点内返航时不绕飞；非战斗区内直接前往后方。
   if (homeward && Math.hypot(FLY.x, FLY.z) < Math.hypot(d.rally.x, d.rally.z) - 10) sortie.points.shift();
+  if (!homeward) m.rallyReached = false;
   sortie.index = 0; sortie.speed = 0; sortie.returning = homeward; sortie.on = true;
+  const button = UI('sortie-cruise');
+  if (button) { button.setAttribute('aria-pressed', 'true'); button.textContent = '接管驾驶'; }
   FLY.auto = true; FLY.userAlt = null;
   toast(homeward ? '返航航线接通——操纵或开火立即接管' : '前往集结点——接敌前自动脱离，操纵或开火可接管');
 }
@@ -54,25 +74,37 @@ function updateSortieCruise(dt) {
   const manual = keys['arrowup'] || keys['arrowdown'] || keys['arrowleft'] || keys['arrowright']
     || keys['a'] || keys['d'] || keys['w'] || keys['s'] || keys['z'] || keys['e']
     || keys['r'] || keys['q'] || keys['pageup'] || keys['pagedown']
-    || (rig && (rig.gunOn || rig.rkOn));
+    || (rig && (rig.gunOn || rig.rocketOn)) || FLY.userAlt != null;
   if (!d || m.frozen || FLY.state !== 'hover' || (fp && fp.active) || manual
-    || (HOST.camSeq && HOST.camSeq.active) || playState.mapOpen || S.armoryOpen) { stopSortieCruise(manual ? '航线已断开，手动驾驶' : ''); return; }
+    || (HOST.camSeq && HOST.camSeq.owner) || document.hidden || HOST.isGameplayInputBlocked()) { stopSortieCruise(manual ? '航线已断开，手动驾驶' : ''); return; }
   const p = sortie.points[sortie.index];
   if (!p) { stopSortieCruise(); return; }
   const dx = p.x - FLY.x, dz = p.z - FLY.z, dist = Math.hypot(dx, dz);
   // 最后4u降速，返航点同时完成低空稳定减速，避免掠过基地误结算。
-  const limit = Math.min(d.cruiseSpeed * (S._pen ? S._pen.speedMul : 1), Math.max(2, dist * 1.8));
+  const bearing = Math.atan2(dx, dz);
+  const turn = Math.atan2(Math.sin(bearing - FLY.yaw), Math.cos(bearing - FLY.yaw));
+  FLY.yaw += clamp(turn, -.9 * dt, .9 * dt);
+  const groundAt = (x, z) => HOST.groundHeightAt ? HOST.groundHeightAt(x, z) : 0;
+  const ground = groundAt(FLY.x, FLY.z);
+  let ahead = ground;
+  for (const n of [12, 36, 72]) {
+    const f = Math.min(n, dist) / Math.max(.001, dist);
+    ahead = Math.max(ahead, groundAt(FLY.x + dx * f, FLY.z + dz * f));
+  }
+  // 先爬升再跨越高地，避免用瞬间抬高机体掩盖穿山；接近终点时缓慢降到医疗点。
+  const desired = Math.max(ground, ahead) + (p.alt < 4 && dist < 16 ? 3 : 26);
+  const climb = clamp((FLY.alt - ahead - 3) / 12, 0, 1);
+  const limit = Math.min(d.cruiseSpeed * (S._pen ? S._pen.speedMul : 1), Math.max(.4, dist * 1.4))
+    * Math.max(0, Math.cos(turn)) * (p.alt < 4 && dist < 16 ? 1 : climb);
   sortie.speed += (limit - sortie.speed) * Math.min(1, dt * .85);
   const step = Math.min(dist, sortie.speed * dt);
-  if (dist > .05) { FLY.x += dx / dist * step; FLY.z += dz / dist * step; FLY.yaw = Math.atan2(dx, dz); }
-  const ground = HOST.groundHeightAt ? HOST.groundHeightAt(FLY.x, FLY.z) : 0;
-  const look = HOST.groundHeightAt ? HOST.groundHeightAt(FLY.x + dx / Math.max(1, dist) * 16, FLY.z + dz / Math.max(1, dist) * 16) : 0;
-  const desired = Math.max(ground, look) + (p.alt < 4 && dist < 16 ? 3 : p.alt < 4 ? 26 : p.alt);
+  if (dist > .05) { FLY.x += dx / dist * step; FLY.z += dz / dist * step; }
   FLY.alt += clamp(desired - FLY.alt, -4 * dt, 7 * dt);
-  FLY.alt = Math.max(ground + 2.5, FLY.alt); FLY.pitch = -.05 * Math.min(1, sortie.speed / 36);
+  FLY.pitch = -.05 * Math.min(1, sortie.speed / 36);
   if (dist < .6 && Math.abs(FLY.alt - desired) < .8) {
     if (++sortie.index >= sortie.points.length) {
       FLY.x = p.x; FLY.z = p.z;
+      if (sortie.returning) m._homeRequested = false;
       stopSortieCruise(sortie.returning ? '已回到友军坪上空，按 T 降落' : '到达集结点，请观察地形后手动进入战区');
       if (!sortie.returning) m.rallyReached = true;
     }
@@ -81,32 +113,51 @@ function updateSortieCruise(dt) {
 function sortieAwaitReturn(m) {
   const d = m.deployment;
   if (!d || !d.returnRequired) return false;
-  const ground = HOST.groundHeightAt ? HOST.groundHeightAt(FLY.x, FLY.z) : 0;
-  if (Math.hypot(FLY.x - d.home.x, FLY.z - d.home.z) < 8 && FLY.alt - ground < 4
-    && FLY.state !== 'up' && (!sortie.on || sortie.speed < 3)) return false;
   if (!m.returning) {
-    m.returning = true;
+    m.returning = true; m.objectivesAt = S.time; sortie.homeStable = 0;
     stopSortieCruise();
     toast('作战目标完成——返回友军起降区后记录战果');
     radioSay('done');
   }
-  return true;
+  return sortie.homeStable < 1.5;
 }
 function updateSortieNav(dt) {
+  const m = S._mission, d = m && m.deployment;
+  sortie.motion = sortie.last && dt > 0 ? Math.hypot(FLY.x - sortie.last.x, FLY.z - sortie.last.z) / dt : 0;
+  if (!sortie.last) sortie.last = { x: FLY.x, z: FLY.z };
+  sortie.last.x = FLY.x; sortie.last.z = FLY.z;
+  if (d && !d.training) {
+    if (Math.hypot(FLY.x - d.rally.x, FLY.z - d.rally.z) < 12
+      || Math.hypot(FLY.x - d.center.x, FLY.z - d.center.z) < 260) m.rallyReached = true;
+    const ground = HOST.groundHeightAt ? HOST.groundHeightAt(FLY.x, FLY.z) : 0;
+    const safe = m.returning && Math.hypot(FLY.x - d.home.x, FLY.z - d.home.z) < 8
+      && FLY.alt - ground < 4 && FLY.state !== 'up' && sortie.motion < 3
+      && (!sortie.on || sortie.speed < 3);
+    sortie.homeStable = safe ? sortie.homeStable + dt : 0;
+  }
   sortie._uiT += dt; if (sortie._uiT < .15) return; sortie._uiT = 0;
-  const box = UI('sortie-nav'), m = S._mission, d = m && m.deployment;
+  const box = UI('sortie-nav');
   if (!box) return;
   const show = !!(d && !d.training && !m.frozen && S.app === 'play' && !playState.mapOpen);
+  document.body.classList.toggle('sortie-visible', show);
   box.hidden = !show; if (!show) return;
-  const point = m.returning ? d.home : m.rallyReached ? d.center : d.rally;
-  const dist = Math.hypot(FLY.x - point.x, FLY.z - point.z) * 2.27;
-  const name = m.returning ? '返航 · 友军起降区' : m.rallyReached ? '接敌 · 目标区域' : '出发 · 前进集结点';
+  const homeward = sortie.on ? sortie.returning : sortieHomeward(m);
+  const passenger = rescue && rescue.state === 'aboard';
+  const point = homeward && (m.returning || m._homeRequested || passenger || sortie.on) ? d.home : m.rallyReached ? d.center : d.rally;
+  const dist = Math.hypot(FLY.x - point.x, FLY.z - point.z) * U2M;
+  const name = point === d.home ? passenger ? '送返 · 医疗点' : '返航 · 友军起降区' : m.rallyReached ? '接敌 · 目标区域' : '出发 · 前进集结点';
   const text = name + '  ' + (dist >= 1000 ? (dist / 1000).toFixed(2) + ' km' : Math.round(dist) + ' m');
   const value = UI('sortie-status'); if (value && value.textContent !== text) value.textContent = text;
   const button = UI('sortie-cruise');
   if (button) {
-    button.disabled = FLY.state !== 'hover' || S.spin < FLY.MIN_SPIN || (!m.returning && m.rallyReached && !sortie.on);
-    button.textContent = sortie.on ? '接管驾驶' : m.returning ? '沿航线返航' : m.rallyReached ? '手动进入战区' : '航线巡航';
+    button.disabled = !sortie.on && (FLY.state !== 'hover' || S.spin < FLY.MIN_SPIN);
+    button.setAttribute('aria-pressed', String(sortie.on));
+    button.textContent = sortie.on ? '接管驾驶' : homeward ? passenger ? '送返医疗点' : m.returning ? '沿航线返航' : '返航补给' : '航线巡航';
   }
+  const back = UI('sortie-return');
+  if (back) back.disabled = FLY.state !== 'hover' || S.spin < FLY.MIN_SPIN
+    || Math.hypot(FLY.x - d.home.x, FLY.z - d.home.z) < 16
+    || (sortie.on && sortie.returning);
 }
-HOST.sortie = { toggle: toggleSortieCruise, stop: stopSortieCruise, reset: resetSortie, state: () => ({ on: sortie.on, index: sortie.index, speed: sortie.speed }) };
+HOST.sortie = { toggle: toggleSortieCruise, returnHome: requestSortieReturn, stop: stopSortieCruise, reset: resetSortie,
+  state: () => ({ on: sortie.on, returning: sortie.returning, index: sortie.index, speed: sortie.speed, homeStable: sortie.homeStable }) };

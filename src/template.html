@@ -1035,6 +1035,139 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
   box-shadow: 0 4px 22px rgba(95, 208, 168, 0.55);
   transform: translateY(-1px);
 }
+/* 晨星走廊：故事留在可展开档案和任务卡，飞行中只显示位置与下一站。 */
+.lm-operation-lead{max-width:1180px;margin:0 auto 18px;color:#a6b9ad;font-size:13px;line-height:1.7}
+.lm-lv .lv-location{grid-column:1/-1;color:#a6b9ad;font-size:11px;line-height:1.5;margin-top:3px}
+.lm-story-detail{margin:-3px 0 12px;padding:0 12px 7px;border-left:2px solid rgba(159,212,184,.2);color:#bdcbc2;font-size:12px;line-height:1.65}
+.lm-story-detail summary{cursor:pointer;padding:7px 0;color:#9fd4b8;min-height:32px;box-sizing:border-box}
+.lm-story-detail summary:focus-visible{outline:1px solid #f0c46a;outline-offset:3px}
+.lm-story-detail p{margin:3px 0 8px;overflow-wrap:anywhere}
+.operation-story{padding:2px 0 9px;margin:0 0 8px;border-bottom:1px solid rgba(159,212,184,.2);font-family:var(--sans);line-height:1.65}
+.operation-kicker{font-family:var(--mono);font-size:10px;letter-spacing:.12em;color:#9fd4b8}
+.operation-place{font-size:11px;color:#b8c8bd;margin:3px 0 5px}
+.operation-story p{font-size:12px;margin:4px 0;overflow-wrap:anywhere}
+.operation-situation,.operation-outcome{color:#e2ebe5}
+.operation-handoff{color:#edcd8f}
+.operation-route{font-size:10px;color:#98ac9f;margin-top:7px;line-height:1.6}
+#sortie-nav[hidden]{display:none!important}
+#sortie-nav{position:fixed;left:50%;transform:translateX(-50%);top:calc(var(--top-height,44px) + 8px);z-index:23;display:flex;align-items:center;gap:12px;width:min(360px,calc(100vw - 600px));box-sizing:border-box;padding:7px 9px 7px 12px;border-left:2px solid #9fd4b8;border-bottom:1px solid rgba(159,212,184,.24);background:rgba(8,15,12,.88);color:#e0eae3;pointer-events:none;min-height:58px}
+.sortie-readout{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.sortie-location{font-size:10px;color:#96b2a2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sortie-status{font:11px/1.5 var(--mono);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#sortie-cruise{pointer-events:auto;flex:0 0 100px;min-height:44px;padding:6px;border:1px solid rgba(159,212,184,.55);border-radius:3px;background:#14291f;color:#dff1e6;font:12px var(--sans);cursor:pointer;touch-action:manipulation}
+#sortie-cruise:hover:not(:disabled){background:#244b37;border-color:#d4efdf}
+#sortie-cruise:active:not(:disabled){background:#366c50}
+#sortie-cruise:focus-visible{outline:2px solid #f0c46a;outline-offset:3px}
+#sortie-cruise:disabled{color:#83968a;border-color:#394b40;background:#131d17;cursor:default}
+#sortie-return{pointer-events:auto;flex:0 0 44px;min-height:44px;padding:4px;border:1px solid #687463;border-radius:3px;background:#172119;color:#d8e5db;cursor:pointer;touch-action:manipulation}
+#sortie-return:disabled{opacity:.45;cursor:default}
+#sortie-return:focus-visible{outline:2px solid #f0c46a;outline-offset:2px}
+/* 航线条占据顶部反馈区时，把短提示留在下一行。 */
+.app-play.sortie-visible #toast{top:calc(var(--top-height,44px) + 88px);max-width:min(480px,calc(100vw - 32px));box-sizing:border-box}
+.app-menu #sortie-nav,.app-show #sortie-nav,.lm-open #sortie-nav{display:none!important}
+@media(max-width:1000px){
+  #sortie-nav{left:auto;right:12px;transform:none;width:280px}
+  .sortie-visible #mode-chip{display:none}
+  #panel:not(.hide) ~ #sortie-nav{display:none!important}
+}
+@media(max-width:600px) and (min-height:521px){
+  #sortie-nav{left:12px;right:12px;width:auto;top:calc(var(--top-height,80px) + 8px + env(safe-area-inset-top,0px))}
+  .app-play.sortie-visible #mission{top:calc(var(--top-height,80px) + 82px + env(safe-area-inset-top,0px));max-height:max(100px,calc(100dvh - var(--top-height,80px) - 480px));overflow-y:auto}
+}
+@media(pointer:coarse) and (max-height:520px){
+  #sortie-nav{right:calc(12px + env(safe-area-inset-right,0px));width:260px;top:calc(var(--top-height,68px) + 8px);gap:7px;padding:4px 7px;min-height:52px}
+  #sortie-cruise{flex-basis:90px}
+  .sortie-visible #guide{left:274px;right:12px;top:calc(var(--top-height,68px) + 74px);bottom:auto;width:auto;max-width:none;transform:none;font-size:10px;max-height:34px;overflow:hidden}
+}
+@media(max-width:600px) and (max-height:520px){
+  #sortie-nav{width:calc(100vw - 284px);min-width:190px;gap:5px}
+  .app-play.sortie-visible #mission{width:220px}
+  #sortie-status{font-size:10px}
+}
+@media(max-width:480px) and (max-height:520px){
+  #sortie-nav{left:12px;right:12px;width:auto;min-width:0}
+  .app-play.sortie-visible #mission{top:calc(var(--top-height,80px) + 76px);max-height:100px;overflow-y:auto}
+  .sortie-visible #guide{display:none}
+}
+@media(pointer:coarse){.lm-story-detail summary{min-height:44px;display:flex;align-items:center}}
+/* 出动 HUD 以实际边界排布：顶部换行、提示变长和朝向切换共用同一安全间隔。 */
+.app-play.sortie-visible #sortie-nav{top:calc(var(--hud-top,85px) + 8px)}
+.app-play.sortie-visible #mission{top:calc(var(--hud-top,50px) + 8px)}
+.app-play.sortie-visible #guide{display:block;left:12px;right:auto;
+  top:auto;bottom:calc(100dvh - var(--hud-radar-top,540px) + 12px);transform:none;max-width:calc(100vw - 210px);box-sizing:border-box}
+#sortie-feedback{pointer-events:none}
+@media(pointer:coarse) and (orientation:landscape){
+  .app-play.sortie-visible #mission{top:calc(var(--hud-top,68px) + 8px);
+    max-height:calc(100dvh - var(--hud-top,68px) - 235px);min-height:72px;
+    overflow-y:auto;pointer-events:auto;touch-action:pan-y}
+  .app-play.sortie-visible #guide{left:12px;right:auto;width:250px;max-width:none;
+    top:calc(var(--hud-mission-bottom,150px) + 8px);bottom:auto;max-height:none;overflow:visible;
+    font-size:11px;line-height:1.4;padding:5px 8px}
+  .app-play.sortie-visible #mfire{bottom:48px;gap:6px}
+  .app-play.sortie-visible #mfire button{height:44px}
+  .app-play.sortie-visible #mstick-l,.app-play.sortie-visible #mstick-r{bottom:48px}
+  .app-play.sortie-visible #tac-radar{left:274px;top:calc(var(--hud-top,68px) + 8px);bottom:auto;width:104px;padding:3px;box-sizing:border-box}
+  .app-play.sortie-visible #tac-radar-cv{width:44px;height:44px}
+  .app-play.sortie-visible #tac-radar .tr-head{font-size:8px;line-height:1.1;margin-bottom:2px}
+  .app-play.sortie-visible #tac-radar-info{font-size:9px}
+  .app-play.sortie-visible #toast{left:274px;right:284px;transform:none;max-width:none;width:auto;
+    top:calc(var(--hud-top,68px) + 8px);max-height:calc(var(--hud-nav-bottom,135px) - var(--hud-top,68px) - 8px);
+    overflow-y:auto;pointer-events:auto;padding:5px 6px;font-size:11px;line-height:1.4}
+  .app-play.sortie-visible #sortie-feedback{left:138px;right:304px;top:calc(max(var(--hud-mission-bottom,170px),var(--hud-guide-bottom,170px)) + 8px);bottom:60px}
+}
+@media(pointer:coarse) and (orientation:portrait) and (max-width:600px){
+  .app-play.sortie-visible #sortie-nav{left:12px;right:12px;width:auto;min-width:0;gap:7px;padding:6px 7px;min-height:58px}
+  .app-play.sortie-visible #sortie-cruise{flex-basis:90px}
+  .app-play.sortie-visible #mission{top:calc(var(--hud-nav-bottom,160px) + 8px);
+    width:calc(100vw - 140px);max-height:180px;min-height:0;box-sizing:border-box;
+    padding:7px 8px;overflow-y:auto;pointer-events:auto;touch-action:pan-y}
+  .app-play.sortie-visible #tac-radar{left:auto;right:12px;bottom:auto;
+    top:calc(var(--hud-nav-bottom,160px) + 8px);width:104px;padding:5px;box-sizing:border-box}
+  .app-play.sortie-visible #tac-radar-cv{width:80px;height:80px}
+  .app-play.sortie-visible #tac-radar .tr-head{font-size:9px;line-height:1.2;gap:3px}
+  .app-play.sortie-visible #tac-radar-info{font-size:10px}
+  .app-play.sortie-visible #guide{left:12px;right:12px;top:calc(max(var(--hud-mission-bottom,300px),var(--hud-radar-bottom,300px)) + 8px);
+    bottom:auto;width:auto;max-width:none;max-height:none;overflow:visible;transform:none;
+    padding:5px 8px;font-size:11px;line-height:1.4;text-align:left}
+  .app-play.sortie-visible #toast{left:12px;right:12px;transform:none;max-width:none;width:auto;
+    top:calc(var(--hud-guide-bottom,350px) + 8px);padding:6px 8px;font-size:12px;line-height:1.4}
+  .app-play.sortie-visible #mfire{max-height:none;overflow:visible;left:50%;right:auto;transform:translateX(-50%);bottom:60px;grid-template-columns:repeat(5,48px);gap:6px}
+  .app-play.sortie-visible #mfire button{height:44px}
+  .app-play.sortie-visible #mstick-l,.app-play.sortie-visible #mstick-r{bottom:166px;width:88px;height:88px}
+  .app-play.sortie-visible #fp-touch{bottom:166px;grid-template-columns:repeat(2,44px);grid-template-rows:repeat(2,44px)}
+  .app-play.sortie-visible #fp-touch-w{grid-column:1;grid-row:1}
+  .app-play.sortie-visible #fp-touch-s{grid-column:1;grid-row:2}
+  .app-play.sortie-visible #fp-touch-a{grid-column:2;grid-row:1}
+  .app-play.sortie-visible #fp-touch-d{grid-column:2;grid-row:2}
+  .app-play.sortie-visible #fp-touch-rq{bottom:166px;flex-direction:column}
+}
+@media(pointer:coarse) and (orientation:portrait) and (max-width:600px) and (max-height:650px){
+  .app-play.sortie-visible #mission{max-height:104px;font-size:10.5px;line-height:1.5}
+  .app-play.sortie-visible #mission-difficulties{margin-bottom:3px;flex-wrap:nowrap}
+  .app-play.sortie-visible #mission-difficulties .chip{min-width:0;padding:2px 3px;font-size:10px}
+  .app-play.sortie-visible #mission-difficulties .chip::before{display:none}
+  .app-play.sortie-visible #mstick-l,.app-play.sortie-visible #mstick-r{width:56px;height:56px;bottom:162px}
+  .app-play.sortie-visible #toast{left:78px;right:78px;max-height:70px;overflow-y:auto;pointer-events:auto}
+}
+@media(pointer:coarse){
+  .app-play.sortie-visible #sortie-feedback{position:fixed;z-index:32;overflow-y:auto;overscroll-behavior:contain;
+    scrollbar-width:thin;pointer-events:auto;touch-action:pan-y;display:flex;flex-direction:column;gap:5px}
+  .app-play.sortie-visible #sortie-feedback::before{content:'行动消息 · 上下滑动';position:sticky;top:0;
+    padding:3px 5px;font:10px var(--sans);background:#12231d;color:#a2bcaf;z-index:1}
+  .app-play.sortie-visible #sortie-feedback #toast,
+  .app-play.sortie-visible #sortie-feedback #farp-hud,
+  .app-play.sortie-visible #sortie-feedback #radio-sub{position:static;left:auto;right:auto;top:auto;bottom:auto;
+    transform:none;width:auto;min-width:0;max-width:none;max-height:none;box-sizing:border-box;
+    flex-shrink:0;padding:5px 7px;font-size:11px;line-height:1.4;margin:0}
+  .app-play.sortie-visible #sortie-feedback #toast:not(.show),
+  .app-play.sortie-visible #sortie-feedback #radio-sub:not(.on){display:none}
+}
+@media(pointer:coarse) and (orientation:portrait) and (max-width:600px){
+  .app-play.sortie-visible #sortie-feedback{left:112px;right:112px;top:calc(var(--hud-guide-bottom,350px) + 8px);bottom:162px}
+}
+@media(pointer:coarse) and (orientation:portrait) and (max-width:600px) and (max-height:650px){
+  .app-play.sortie-visible #sortie-feedback{left:78px;right:78px;bottom:162px}
+}
 </style>
 </head>
 <body>
@@ -1319,6 +1452,12 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
 
 <div id="labels" aria-hidden="true"></div>
 <div id="label-info" role="status" aria-live="polite" title="点击收起解说"></div>
+<!-- 航线状态由70-sortie更新，按钮只发出巡航意图。 -->
+<nav id="sortie-nav" aria-label="出动航线" hidden>
+  <div class="sortie-readout"><span class="sortie-location"></span><span id="sortie-status">等待起飞</span></div>
+  <button id="sortie-cruise" type="button" disabled>航线巡航</button>
+  <button id="sortie-return" type="button" disabled aria-label="提前返航补给或撤离" title="提前返航补给或撤离">返航</button>
+</nav>
 <div id="mission" role="region" aria-label="任务面板">
   <div id="mission-title">作战简报</div>
   <!-- Phase 20-D：战役关卡链（前关达 B 解锁下一关；选中关卡进入对应变体×难度） -->
@@ -1441,7 +1580,7 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
   <button id="mf-hoist">绞车</button><button id="mf-chaff">干扰弹</button><button id="mf-flare">照明弹</button>
 </div>
 <div id="views"></div>
-<div id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+<aside id="sortie-feedback" aria-label="行动消息，可上下滑动"><div id="toast" role="status" aria-live="polite" aria-atomic="true"></div></aside>
 
 <div id="hint" role="dialog" aria-modal="false" aria-label="操作说明">
   <h4>操作说明</h4>

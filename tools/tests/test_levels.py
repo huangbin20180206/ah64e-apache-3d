@@ -19,7 +19,13 @@ def load(pg, hash_=''):
 
 
 def win(pg):
-    pg.evaluate("""(() => { const m = __dbg.S._mission; __dbg.beginMission();
+    clears_before = pg.evaluate("__dbg.progress.rec(__dbg.S._mission.levelId).clears")
+    assert_safe_departure(pg)
+    pg.evaluate("""(() => { const d=__dbg.S._mission.deployment,F=__dbg.FLY;
+        F.state='hover';F.x=d.rally.x;F.z=d.rally.z;F.alt=14;F.userAlt=14;__dbg.S.running=true; })()""")
+    H.step(pg, 0.6)
+    assert pg.evaluate("__dbg.S._mission.phase === 'active'")
+    pg.evaluate("""(() => { const m = __dbg.S._mission;
         __dbg.enemyAir.reset(); __dbg.enemyVis.clearVisual();
         const rig = __dbg.rig; m.gun0 = rig.gunAmmo; m.rk0 = rig.rocketAmmo; m.hf0 = rig.hfAmmo;
         __dbg.targets.targets.forEach(t => { if (t.alive) __dbg.targets.destroy(t, 3); });
@@ -27,7 +33,43 @@ def win(pg):
         rig.clearTransient(); m.hits = 15; m.hitsBy = {1:15,2:0,3:0};
         if(m.shotsBy[1]!==30||rig.gunAmmo!==m.gun0-30) throw Error('关卡场景真实发射统计不一致');
         })()""")
-    H.step_until(pg, "() => __dbg.S._mission && __dbg.S._mission.phase === 'done'", 30)
+    return_and_record(pg, clears_before)
+
+
+
+def assert_safe_departure(pg):
+    safety = pg.evaluate("""(() => { const m = __dbg.S._mission, d = m.deployment, F = __dbg.FLY;
+        if (!d) return null;
+        window.__deploymentProgressBefore=localStorage.getItem('ah64_progress');
+        const level=__dbg.HOST.levels.byId(m.levelId);
+        const units=__dbg.HOST.operations.units((level.layout && level.layout.units)||[],d.offset);
+        const rallyClear=units.length ? Math.min(...units.map(u=>__dbg.HOST.operations.clearance(u,d.rally))) : Math.hypot(d.center.x-d.rally.x,d.center.z-d.rally.z)-60;
+        const nearest = Math.min(...__dbg.targets.targets.filter(t => t.alive).map(t => Math.hypot(t.pos.x-d.home.x,t.pos.z-d.home.z)));
+        return [Math.hypot(F.x-d.home.x,F.z-d.home.z), nearest,
+            Math.hypot(d.center.x-d.home.x,d.center.z-d.home.z), m.phase, rallyClear]; })()""")
+    assert safety and safety[0] < 1 and safety[1] > 600 and safety[2] > 800 and safety[3] == 'briefing' and safety[4] >= 180, safety
+    return safety
+
+
+def return_and_record(pg, clears_before):
+    # 先在安全集结点等待真实目标完成帧；返航前不得提前写通关数。
+    H.step_until(pg, "() => __dbg.S._mission.phase === 'active' && __dbg.S._mission.returning", 12)
+    before = pg.evaluate("""(() => { const m = __dbg.S._mission; return [m.phase, m.frozen,
+        __dbg.progress.rec(m.levelId).clears, __dbg.HOST.sortie.state().homeStable]; })()""")
+    assert before[0:3] == ['active', False, clears_before] and before[3] < 1.5, before
+    assert pg.evaluate("localStorage.getItem('ah64_progress') === window.__deploymentProgressBefore"), '返航前不得改写存档'
+    assert pg.evaluate("!document.querySelector('#mission-body .mstars')"), '归队前不能出现结算星级'
+    pg.evaluate("""(() => { const d = __dbg.S._mission.deployment, F = __dbg.FLY;
+        __dbg.HOST.sortie.stop(); F.x=d.home.x; F.z=d.home.z; F.state='ground';
+        F.alt=0; F.userAlt=null; F.auto=false; F.pitch=0; F.roll=0; })()""")
+    H.step(pg, 0.7)
+    early = pg.evaluate("[__dbg.S._mission.phase, __dbg.progress.rec(__dbg.S._mission.levelId).clears, __dbg.HOST.sortie.state().homeStable]")
+    assert early[0:2] == ['active', clears_before] and early[2] < 1.5, early
+    H.step_until(pg, "() => __dbg.S._mission.phase === 'done'", 6, chunk=0.2)
+    final = pg.evaluate("[__dbg.progress.rec(__dbg.S._mission.levelId).clears, __dbg.HOST.sortie.state().homeStable]")
+    assert final[0] == clears_before + 1 and final[1] >= 1.5, final
+    H.step(pg, 0.8)
+    assert pg.evaluate("__dbg.progress.rec(__dbg.S._mission.levelId).clears") == clears_before + 1, '结算必须只记档一次'
 
 
 def run(pg):

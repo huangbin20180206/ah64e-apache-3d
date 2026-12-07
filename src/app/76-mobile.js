@@ -138,8 +138,10 @@ class MobileSticks {
 
   _altStep(d) {
     if (HOST.isGameplayInputBlocked()) return;
+    if (d && HOST.sortie) HOST.sortie.stop();
     // 从当前高度起算（首次接管不跳变）；下限 2u 保持明显离地
-    FLY.userAlt = clamp((FLY.userAlt != null ? FLY.userAlt : FLY.alt) + d, 2, 40);
+    const ground = HOST.groundHeightAt ? HOST.groundHeightAt(FLY.x, FLY.z) : 0;
+    FLY.userAlt = clamp((FLY.userAlt != null ? FLY.userAlt : FLY.alt) + d, ground + 2, Math.max(40, ground + 40));
   }
 
   // 触控取消/失焦/页面隐藏的总清零

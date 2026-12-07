@@ -225,6 +225,7 @@
  },
  "16-targetprops.js": {
   "provides": [
+   "_loadPropModels",
    "placeRangeProps",
    "placeTownProps",
    "skinTownBuilding"
@@ -353,6 +354,9 @@
    "16-targetprops.js": [
     "placeTownProps",
     "skinTownBuilding"
+   ],
+   "01-host.js": [
+    "HOST"
    ]
   }
  },
@@ -694,17 +698,39 @@
    ],
    "20-scene.js": [
     "ENV_PRESETS"
+   ],
+   "01-host.js": [
+    "HOST"
+   ]
+  }
+ },
+ "31-theater.js": {
+  "provides": [],
+  "depends": {
+   "16-targetprops.js": [
+    "_loadPropModels"
+   ],
+   "00-utils.js": [
+    "PI",
+    "clamp",
+    "mulberry32",
+    "smoothstep"
+   ],
+   "01-host.js": [
+    "HOST"
    ]
   }
  },
  "32-envpreset.js": {
   "provides": [
    "applyPreset",
-   "scene_fog"
+   "scene_fog",
+   "syncWorldLighting"
   ],
   "depends": {
    "00-utils.js": [
-    "clamp"
+    "clamp",
+    "smoothstep"
    ],
    "15-terrain.js": [
     "DUNE_BASE",
@@ -715,6 +741,9 @@
    "20-scene.js": [
     "ENV_PRESETS",
     "sunVector"
+   ],
+   "01-host.js": [
+    "HOST"
    ]
   }
  },
@@ -792,6 +821,7 @@
   "depends": {
    "00-utils.js": [
     "PI",
+    "RAD2DEG",
     "clamp",
     "rnd"
    ],
@@ -836,6 +866,9 @@
     "mergeGeos",
     "vcKit",
     "vcMat"
+   ],
+   "01-host.js": [
+    "HOST"
    ]
   }
  },
@@ -901,6 +934,31 @@
    ]
   }
  },
+ "64-weapontex.js": {
+  "provides": [
+   "HF_FWD",
+   "SMOKE_TINT",
+   "_HF_TO",
+   "_SMOKE_C",
+   "_W_AIM",
+   "_W_DIR",
+   "_W_MZL",
+   "_W_SPREAD",
+   "_W_TO",
+   "_W_TUR",
+   "_W_TUR2",
+   "makeGlowTex",
+   "makeSmokeTex"
+  ],
+  "depends": {
+   "00-utils.js": [
+    "TAU",
+    "canvas2d",
+    "mulberry32",
+    "tex"
+   ]
+  }
+ },
  "65-weapons.js": {
   "provides": [
    "WeaponRig"
@@ -908,6 +966,7 @@
   "depends": {
    "00-utils.js": [
     "PI",
+    "RAD2DEG",
     "TAU",
     "canvas2d",
     "mulberry32",
@@ -942,6 +1001,17 @@
     "_W_TUR2",
     "makeGlowTex",
     "makeSmokeTex"
+   ]
+  }
+ },
+ "69-operations.js": {
+  "provides": [],
+  "depends": {
+   "05-config.js": [
+    "BASE_C"
+   ],
+   "01-host.js": [
+    "HOST"
    ]
   }
  },
@@ -1036,6 +1106,41 @@
    ]
   }
  },
+ "70-appmode.js": {
+  "provides": [
+   "appModeInit",
+   "appState",
+   "setShowTab"
+  ],
+  "depends": {
+   "01-host.js": [
+    "HOST",
+    "UI"
+   ],
+   "33-knowcards.js": [
+    "KNOW_CARDS"
+   ],
+   "70-app.js": [
+    "S",
+    "apache",
+    "campaign",
+    "fp",
+    "orbit",
+    "progress"
+   ],
+   "70-labels.js": [
+    "LABELS",
+    "labelInfo"
+   ],
+   "70-play.js": [
+    "bindPlayUI",
+    "hideLevelMap",
+    "playState",
+    "showLevelMap",
+    "startLevel"
+   ]
+  }
+ },
  "70-battlefield.js": {
   "provides": [
    "_tickBattlefield",
@@ -1084,41 +1189,6 @@
     "NIGHT",
     "_flirHeat",
     "_flirRestore"
-   ]
-  }
- },
- "70-appmode.js": {
-  "provides": [
-   "appModeInit",
-   "appState",
-   "setShowTab"
-  ],
-  "depends": {
-   "01-host.js": [
-    "HOST",
-    "UI"
-   ],
-   "33-knowcards.js": [
-    "KNOW_CARDS"
-   ],
-   "70-app.js": [
-    "S",
-    "apache",
-    "campaign",
-    "fp",
-    "orbit",
-    "progress"
-   ],
-   "70-labels.js": [
-    "LABELS",
-    "labelInfo"
-   ],
-   "70-play.js": [
-    "bindPlayUI",
-    "hideLevelMap",
-    "playState",
-    "showLevelMap",
-    "startLevel"
    ]
   }
  },
@@ -1212,6 +1282,9 @@
    ],
    "70-radio.js": [
     "radioSay"
+   ],
+   "70-sortie.js": [
+    "sortie"
    ]
   }
  },
@@ -1445,6 +1518,15 @@
    "70-missiontick.js": [
     "_tickMission",
     "_tickMissionMaps"
+   ],
+   "70-sortie.js": [
+    "sortie",
+    "stopSortieCruise",
+    "updateSortieCruise",
+    "updateSortieNav"
+   ],
+   "32-envpreset.js": [
+    "syncWorldLighting"
    ]
   }
  },
@@ -1549,6 +1631,70 @@
    ],
    "70-radio.js": [
     "radioSay"
+   ],
+   "70-sortie.js": [
+    "applyOperationSpace",
+    "resetSortie",
+    "sortieAwaitReturn",
+    "stopSortieCruise"
+   ]
+  }
+ },
+ "70-missiontick.js": {
+  "provides": [
+   "_tickMission",
+   "_tickMissionMaps"
+  ],
+  "depends": {
+   "70-mission.js": [
+    "MISSION_VARIANTS",
+    "_airSupAnchor",
+    "_airWaveCleared",
+    "_tickFinale",
+    "_tickLevelThreat",
+    "beginMission",
+    "completeMission",
+    "failMission",
+    "missionTimeout",
+    "showMissionBriefing",
+    "trainAdvance",
+    "trainFinish",
+    "updateMissionPanel",
+    "variantGoalMet"
+   ],
+   "70-app.js": [
+    "S",
+    "W",
+    "air",
+    "apache",
+    "arcade",
+    "course",
+    "enemyAir",
+    "fp",
+    "infantry",
+    "narrative",
+    "rescue",
+    "resources",
+    "rig",
+    "targets",
+    "updateTargetHUD"
+   ],
+   "47-betty.js": [
+    "betty"
+   ],
+   "16-valley.js": [
+    "CANYON_HOVER"
+   ],
+   "45-flight.js": [
+    "FLY"
+   ],
+   "01-host.js": [
+    "HOST",
+    "UI",
+    "toast"
+   ],
+   "70-radio.js": [
+    "radioSay"
    ]
   }
  },
@@ -1593,6 +1739,15 @@
    ]
   }
  },
+ "70-operationui.js": {
+  "provides": [],
+  "depends": {
+   "01-host.js": [
+    "HOST",
+    "UI"
+   ]
+  }
+ },
  "70-play.js": {
   "provides": [
    "bindPlayUI",
@@ -1613,6 +1768,7 @@
     "progress"
    ],
    "70-mission.js": [
+    "fmtMissionTime",
     "startMission"
    ]
   }
@@ -1633,6 +1789,55 @@
    ],
    "70-appmode.js": [
     "appState"
+   ]
+  }
+ },
+ "70-sortie.js": {
+  "provides": [
+   "applyOperationSpace",
+   "resetSortie",
+   "sortie",
+   "sortieAwaitReturn",
+   "stopSortieCruise",
+   "updateSortieCruise",
+   "updateSortieNav"
+  ],
+  "depends": {
+   "70-mission.js": [
+    "beginMission"
+   ],
+   "00-utils.js": [
+    "clamp"
+   ],
+   "45-flight.js": [
+    "FLY"
+   ],
+   "70-app.js": [
+    "S",
+    "W",
+    "fp",
+    "narrative",
+    "rescue",
+    "rig",
+    "scenery",
+    "targets"
+   ],
+   "01-host.js": [
+    "HOST",
+    "UI",
+    "toast"
+   ],
+   "46-fpview.js": [
+    "keys"
+   ],
+   "70-play.js": [
+    "playState"
+   ],
+   "70-radio.js": [
+    "radioSay"
+   ],
+   "05-config.js": [
+    "U2M"
    ]
   }
  },
@@ -1793,6 +1998,9 @@
    "70-mission.js": [
     "recordMissionHit",
     "recordMissionShot"
+   ],
+   "70-sortie.js": [
+    "stopSortieCruise"
    ]
   }
  },
@@ -2383,64 +2591,6 @@
    ]
   }
  },
- "70-missiontick.js": {
-  "provides": [
-   "_tickMission",
-   "_tickMissionMaps"
-  ],
-  "depends": {
-   "70-mission.js": [
-    "MISSION_VARIANTS",
-    "_airSupAnchor",
-    "_airWaveCleared",
-    "_tickFinale",
-    "_tickLevelThreat",
-    "beginMission",
-    "completeMission",
-    "failMission",
-    "missionTimeout",
-    "showMissionBriefing",
-    "trainAdvance",
-    "trainFinish",
-    "updateMissionPanel",
-    "variantGoalMet"
-   ],
-   "70-app.js": [
-    "S",
-    "W",
-    "air",
-    "apache",
-    "arcade",
-    "course",
-    "enemyAir",
-    "fp",
-    "infantry",
-    "narrative",
-    "rescue",
-    "resources",
-    "rig",
-    "targets",
-    "updateTargetHUD"
-   ],
-   "47-betty.js": [
-    "betty"
-   ],
-   "16-valley.js": [
-    "CANYON_HOVER"
-   ],
-   "45-flight.js": [
-    "FLY"
-   ],
-   "01-host.js": [
-    "HOST",
-    "UI",
-    "toast"
-   ],
-   "70-radio.js": [
-    "radioSay"
-   ]
-  }
- },
  "93-battlefield.js": {
   "provides": [
    "BattlefieldModel"
@@ -2478,31 +2628,6 @@
   "depends": {
    "01-host.js": [
     "HOST"
-   ]
-  }
- },
- "64-weapontex.js": {
-  "provides": [
-   "HF_FWD",
-   "SMOKE_TINT",
-   "_HF_TO",
-   "_SMOKE_C",
-   "_W_AIM",
-   "_W_DIR",
-   "_W_MZL",
-   "_W_SPREAD",
-   "_W_TO",
-   "_W_TUR",
-   "_W_TUR2",
-   "makeGlowTex",
-   "makeSmokeTex"
-  ],
-  "depends": {
-   "00-utils.js": [
-    "TAU",
-    "canvas2d",
-    "mulberry32",
-    "tex"
    ]
   }
  }

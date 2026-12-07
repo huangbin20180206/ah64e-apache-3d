@@ -246,7 +246,7 @@ class WeaponRig {
       if (!r.m.visible) continue;
       r.t += dt;
       if (r.t >= r.life) { r.m.visible = false; continue; }
-      r.m.position.addScaledVector(r.dir, 150 * dt);
+      if (this._terrainAdvanceBlocked(r.m.position, r.dir, 150 * dt)) { r.m.visible = false; continue; }
       r.m.scale.setScalar(Math.max(0.05, 1 - r.t / r.life));
     }
   }
@@ -381,6 +381,17 @@ class WeaponRig {
     if (cv && cv.active && cv.inZone({ x, z })) return cv.heightAt(x, z);
     if (this.terrainKey === 'desert') return Math.max(0, duneFarH(x, z));
     return 0;
+  }
+  _clearTerrainSight(from, to) {
+    return !(HOST.theater && HOST.theater.occluded(from.x, from.y, from.z, to.x, to.y, to.z));
+  }
+
+  // 每个弹道切片先判山体，再判目标，避免山坡另一侧的目标先吃到伤害。
+  _terrainAdvanceBlocked(position, dir, distance) {
+    const x = position.x, y = position.y, z = position.z;
+    position.addScaledVector(dir, distance);
+    return position.y <= this._groundH(position.x, position.z) + 0.03
+      || !!(HOST.theater && HOST.theater.occluded(x, y, z, position.x, position.y, position.z));
   }
   _crater(x, z, size) {
     if (this.terrainKey === 'water') return;
@@ -592,18 +603,18 @@ class WeaponRig {
       // 起飞悬停后无人机在下方，炮塔下俯即可打。游戏关卡仍是 14° 十字线软锁，不变。
       const at = (HOST.S && HOST.S.app === 'show')
         ? this._turretAir(from) : this.airTargets.nearest(from, dir, 14);
-      if (at) { aim = _W_AIM.copy(at.t.pos); aimD = at.d; aimAir = true; }
+      if (at && this._clearTerrainSight(from, at.t.pos)) { aim = _W_AIM.copy(at.t.pos); aimD = at.d; aimAir = true; }
     }
     // Phase 20-A：A2A 敌机同台竞争软锁（锥角放宽到 30°——敌机更远更大，
     // 与无人机同优先级取近；airTargets 未命中时才轮到它）
     if (!aimAir && this.enemyAir && this.enemyAir.enabled) {
       const et = this.enemyAir.nearest(from, dir, 30);
-      if (et) { aim = _W_AIM.copy(et.t.pos); aimD = et.d; aimAir = true; }
+      if (et && this._clearTerrainSight(from, et.t.pos)) { aim = _W_AIM.copy(et.t.pos); aimD = et.d; aimAir = true; }
     }
     // 空中巡逻无人机竞争软锁
     if (!aimAir && this.narrative && this.narrative.enabled && this.narrative.nearest) {
       const nt = this.narrative.nearest(from, dir, 30);
-      if (nt) { aim = _W_AIM.copy(nt.t.pos); aimD = nt.d; aimAir = true; }
+      if (nt && this._clearTerrainSight(from, nt.t.pos)) { aim = _W_AIM.copy(nt.t.pos); aimD = nt.d; aimAir = true; }
     }
     if (!aimAir && this.targets && this.targets.enabled) {
       // P16 验收修复：地面导引从 ['truck','barrel'] 扩入 'tank'——悬停平射时
@@ -612,7 +623,7 @@ class WeaponRig {
       //（用户验收实测）。命中表现保持钢芯弹跳弹火花（未穿甲观感），伤害
       // 1/发（现有数值模型不变，坦克 hp2 两发击毁）。
       const tgt = this.targets.nearestAhead(a.root.position, dir, 60, ['truck', 'barrel', 'tank']);
-      if (tgt) { aim = _W_AIM.set(tgt.pos.x, 0.9, tgt.pos.z); aimD = aim.distanceTo(from); }
+      if (tgt) { aim = _W_AIM.set(tgt.pos.x, (tgt.pos.y || 0) + 0.9, tgt.pos.z); aimD = aim.distanceTo(from); }
     }
     if (aim) {
       const to = aim.sub(from).normalize();
@@ -678,7 +689,7 @@ class WeaponRig {
     // 的既有语义（曾试过用相机朝向做锁定轴，但环绕相机永远正对机体，
     // 投影轴会退化成零向量——谁也锁不上，已回退）。
     // 空中优先判优仍保留离地高度逻辑（贴地打装甲、升空打飞行目标）。
-    const airborne = a.root.position.y > 4;
+    const airborne = a.root.position.y - this._groundH(a.root.position.x, a.root.position.z) > 4;
     const lockDir = dir;
     let tgtRef = null, tgtAir = false, aimP = null, bestAng = 1e9;
     // 视线在水平线以上（机头平飞或仰视，或处于空中且明显瞄准空域）
@@ -687,7 +698,7 @@ class WeaponRig {
     // 对空火控锥放宽至 32°（容错提升）。当视线朝上或空中瞄准时优先锁定空中目标（无人机/巡飞弹/敌机）
     if (this.airTargets && this.airTargets.enabled && (airborne || lookingUp || !this.targets || !this.targets.enabled)) {
       const at = this.airTargets.nearest(c, lockDir, 32);
-      if (at) {
+      if (at && this._clearTerrainSight(c, at.t.pos)) {
         const to = at.t.pos.clone().sub(c).normalize();
         const ang = Math.acos(Math.max(-1, Math.min(1, to.dot(lockDir))));
         if (ang < bestAng) {
@@ -701,7 +712,7 @@ class WeaponRig {
     // Phase 20-A：A2A 敌机参与角偏移竞争
     if (this.enemyAir && this.enemyAir.enabled && (airborne || lookingUp || !this.targets || !this.targets.enabled)) {
       const et = this.enemyAir.nearest(c, lockDir, 32);
-      if (et) {
+      if (et && this._clearTerrainSight(c, et.t.pos)) {
         const to = et.t.pos.clone().sub(c).normalize();
         const ang = Math.acos(Math.max(-1, Math.min(1, to.dot(lockDir))));
         if (ang < bestAng) {
@@ -715,7 +726,7 @@ class WeaponRig {
     // 空中巡逻无人机参与地狱火锁定角偏移竞争
     if (this.narrative && this.narrative.enabled && this.narrative.nearest && (airborne || lookingUp || !this.targets || !this.targets.enabled)) {
       const nt = this.narrative.nearest(c, lockDir, 32);
-      if (nt) {
+      if (nt && this._clearTerrainSight(c, nt.t.pos)) {
         const to = nt.t.pos.clone().sub(c).normalize();
         const ang = Math.acos(Math.max(-1, Math.min(1, to.dot(lockDir))));
         if (ang < bestAng) {
@@ -733,7 +744,7 @@ class WeaponRig {
     if (this.targets && this.targets.enabled && (!lookingUp || !tgtRef)) {
       const tgt = this.targets.nearestAhead(a.root.position, lockDir, 30, ['tank']);
       if (tgt) {
-        const gAim = new THREE.Vector3(tgt.pos.x, 0.9, tgt.pos.z);
+        const gAim = new THREE.Vector3(tgt.pos.x, (tgt.pos.y || 0) + 0.9, tgt.pos.z);
         const to = gAim.clone().sub(a.root.position).normalize();
         const gAng = Math.acos(Math.max(-1, Math.min(1, to.dot(lockDir))));
         if (!tgtRef || (!lookingUp && gAng < bestAng)) {
@@ -922,7 +933,10 @@ class WeaponRig {
       const _rkLen = r.vel * dt, _rkN = Math.max(1, Math.ceil(_rkLen / 1.5));
       let _rkHit = false;
       for (let _k = 0; _k < _rkN && !_rkHit; _k++) {
-      r.g.position.addScaledVector(r.dir, _rkLen / _rkN);
+      if (this._terrainAdvanceBlocked(r.g.position, r.dir, _rkLen / _rkN)) {
+        this.explosion(r.g.position.x, this._groundH(r.g.position.x, r.g.position.z) + 0.1, r.g.position.z, 2);
+        r.g.visible = false; _rkHit = true; break;
+      }
       // 命中检测：火箭威力中（卡车/油桶一发，装甲车两发）
       if (this.targets && this.targets.hitTest(r.g.position, 2, r.dir)) {
         if (this.onHitMark) this.onHitMark(true);
@@ -998,7 +1012,7 @@ class WeaponRig {
       const segN = Math.min(12, Math.max(1, Math.ceil(stepLen / 0.8)));
       let consumed = false;
       for (let si = 0; si < segN && !consumed; si++) {
-        t.m.position.addScaledVector(t.dir, stepLen / segN);
+        if (this._terrainAdvanceBlocked(t.m.position, t.dir, stepLen / segN)) { t.m.visible = false; consumed = true; break; }
         // 空中目标命中（机炮对空：无人机/靶机/气球气球皮，0.5u 容错余量提升命中手感）
         if (this.airTargets && this.airTargets.enabled) {
           const ah = this.airTargets.hitTest(t.m.position, 1, 0.5);
@@ -1116,12 +1130,13 @@ class WeaponRig {
       f.t += dt;
       // 比例导引：激光/雷达持续修正航向（目标存活时每秒收敛 ~90%，
       // 弹道先直飞后弧线追目标——被其他火力击毁的目标自动转入直飞）
-      if (f.tgt && f.tgt.alive) {
+      if (f.tgt && f.tgt.alive && this._clearTerrainSight(f.g.position,
+        { x: f.tgt.pos.x, y: f.air ? f.tgt.pos.y : (f.tgt.pos.y || 0) + 0.9, z: f.tgt.pos.z })) {
         // 地面靶标的 pos.y 是底座（0），要抬到车体中线 0.9；空中目标的 pos
         // 本身就是实时世界坐标，直接用——照抄 0.9 会把导弹一路压向地面。
         const p = f.tgt.pos;
         const to = (f.air ? _HF_TO.set(p.x, p.y, p.z)
-                          : _HF_TO.set(p.x, 0.9, p.z)).sub(f.g.position).normalize();
+                          : _HF_TO.set(p.x, (p.y || 0) + 0.9, p.z)).sub(f.g.position).normalize();
         f.dir.lerp(to, Math.min(1, dt * 4.5)).normalize();   // phys1：弹速提高后导引加快，转弯半径不变大
       }
       // phys1：AGM-114 实弹约 425m/s（1.3 倍音速）≈187u/s；取 150u/s（约 340m/s），
@@ -1130,7 +1145,10 @@ class WeaponRig {
       const _hfLen = f.v * dt, _hfN = Math.max(1, Math.ceil(_hfLen / 1.5));
       let _hfHit = false;
       for (let _k = 0; _k < _hfN && !_hfHit; _k++) {
-      f.g.position.addScaledVector(f.dir, _hfLen / _hfN);
+      if (this._terrainAdvanceBlocked(f.g.position, f.dir, _hfLen / _hfN)) {
+        this.explosion(f.g.position.x, this._groundH(f.g.position.x, f.g.position.z) + 0.1, f.g.position.z, 3);
+        this.scene.remove(f.g); this.flying.splice(i, 1); _hfHit = true; break;
+      }
       // 命中检测：地狱火威力大（一发毁任何地面靶标）
       if (this.targets && this.targets.hitTest(f.g.position, 3, f.dir)) {
         if (this.onHitMark) this.onHitMark(true);

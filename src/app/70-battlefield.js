@@ -102,6 +102,8 @@ function _nightTargetDesc(t, hp, out, E) {
     out.cover = targets.town.occluded(hp.x, hp.y, hp.z, out.x, out.y, out.z) ? 1 : 0;
   else if (targets && targets.canyon && targets.canyon.active)
     out.cover = targets.canyon.occluded(hp.x, hp.y, hp.z, out.x, out.y, out.z) ? 1 : 0;
+  if (!out.cover && HOST.theater)
+    out.cover = HOST.theater.occluded(hp.x, hp.y, hp.z, out.x, out.y, out.z) ? 1 : 0;
   return out;
 }
 
@@ -195,8 +197,11 @@ function applyGamepad(st) {
     fp.vYaw -= A.viewX * 0.045;
     fp.vPitch = clamp(fp.vPitch + A.viewY * 0.04, -1.05, 1.82);
   } else {
-    if (FLY.state === 'hover' && Math.abs(A.collective) > 0.12)
-      FLY.userAlt = clamp((FLY.userAlt != null ? FLY.userAlt : FLY.alt) + A.collective * 0.12, 2, 40);
+    if (FLY.state === 'hover' && Math.abs(A.collective) > 0.12) {
+      if (HOST.sortie) HOST.sortie.stop();
+      const ground = HOST.groundHeightAt ? HOST.groundHeightAt(FLY.x, FLY.z) : 0;
+      FLY.userAlt = clamp((FLY.userAlt != null ? FLY.userAlt : FLY.alt) + A.collective * 0.12, ground + 2, Math.max(40, ground + 40));
+    }
   }
   // 模拟量按住由 held 通道负责；边沿只产生最短脉冲，且可被断连清理。
   if (rig) {

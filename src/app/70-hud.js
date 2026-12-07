@@ -31,7 +31,7 @@ const _ssD = new THREE.Vector3();
 function _smokeSunOcc() {
   if (!targets || !targets.enabled || !W.sun) return 0;
   const C = W.camera.position;
-  _ssD.copy(W.sun.position).normalize();
+  _ssD.copy(W.sun.position).sub(W.sun.target.position).normalize();
   const hx = _ssD.x, hz = _ssD.z, h2 = hx * hx + hz * hz;
   if (h2 < 1e-4) return 0;
   let occ = 0;
@@ -57,7 +57,7 @@ function _tickPostFx(rawDt) {
   if (S._flash > 0) S._flash = Math.max(0, S._flash - rawDt * 2.2);
   if (S._shake > 0) S._shake = Math.max(0, S._shake - rawDt * 2.8);
   // 太阳方向（世界）投影到屏幕：屏内才有光晕（强度随预设天空太阳强度）
-  _v.copy(W.sun.position).normalize().multiplyScalar(300).add(W.camera.position).project(W.camera);
+  _v.copy(W.sun.position).sub(W.sun.target.position).normalize().multiplyScalar(300).add(W.camera.position).project(W.camera);
   composer.sunPos.set(_v.x * 0.5 + 0.5, _v.y * 0.5 + 0.5);
   const onScreen = _v.z < 1 && composer.sunPos.x > -0.15 && composer.sunPos.x < 1.15
                 && composer.sunPos.y > -0.15 && composer.sunPos.y < 1.15;
