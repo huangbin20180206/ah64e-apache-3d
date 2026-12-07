@@ -122,6 +122,9 @@ def run(pg):
     html = pg.evaluate("document.getElementById('mission-body').innerHTML")
     assert '死亡复盘' in html and '高度' in html and '速度' in html, ('失败复盘缺飞行信息', html)
     assert '建议' in html and '高度' in html, ('失败复盘缺建议', html)
+    # 完整战报默认折叠；截图须通过真实summary入口展示死亡复盘。
+    pg.locator('#mission-body details.mission-report > summary').click()
+    assert pg.locator('#mission-body .p5-death').is_visible(), '死亡复盘展开后必须可见'
     pg.screenshot(path=H.output_path('shot_debrief.jpg'), type='jpeg', quality=90)
     print('B4 死亡复盘 OK')
 

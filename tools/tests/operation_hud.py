@@ -36,7 +36,9 @@ def prepare(pg):
       // 布局截图固定真实字幕的展示窗口，避免GPU截图耗时消耗短台词寿命。
       // 无线电自然淡出由独立test_radio检查；保留字幕内容、几何和命中断言。
       B.HOST.radio.hideT=120;}""")
-    pg.keyboard.press('Escape')
+    # 已显式关闭帮助与键位卡；驾驶态Esc会新开暂停，不能作为通用清理键。
+    pg.wait_for_function('() => !__dbg.HOST.uiSession.paused', timeout=5000)
+    assert pg.evaluate('!__dbg.HOST.uiSession.paused'), 'HUD验收必须处于模拟运行态'
     if not pg.locator('#panel').evaluate("el => el.classList.contains('hide')"):
         pg.locator('#btn-panel').click()
     H.step(pg,.7)

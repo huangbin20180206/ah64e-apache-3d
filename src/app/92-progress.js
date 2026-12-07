@@ -22,13 +22,28 @@ const _PG_RANK = { S: 0, A: 1, B: 2, C: 3 };
 class ProgressModule {
   constructor(opts = {}) {
     this.L = opts.levels || HOST.levels;
-    this.storage = opts.storage !== undefined ? opts.storage
-      : (typeof globalThis !== 'undefined' ? globalThis.localStorage : undefined);
+    this._storageState = { state: 'session', message: '尚无本地存档；首次战果后自动保存' };
+    try {
+      this.storage = opts.storage !== undefined ? opts.storage
+        : (typeof globalThis !== 'undefined' ? globalThis.localStorage : undefined);
+    } catch (e) {
+      this.storage = null;
+      this._storageState = { state: 'error', message: '浏览器存储不可用；进度仅保留在本次会话，请导出备份' };
+    }
+    if ((!this.storage || typeof this.storage.setItem !== 'function') && this._storageState.state !== 'error') {
+      this._storageState = { state: 'session', message: '本地存储不可用；进度仅保留在本次会话，请导出备份' };
+    }
     this.last = null;                  // 最近一次 record() 结果（结算面板读）
     this._load();
   }
   _fresh() { return { schema_version: PROGRESS_SCHEMA, levels: {}, extraUnlocked: [], migratedFrom: null, allUnlocked: false }; }
-  _get(k) { try { return this.storage && this.storage.getItem ? this.storage.getItem(k) : null; } catch (e) { return null; } }
+  _get(k) {
+    try { return this.storage && this.storage.getItem ? this.storage.getItem(k) : null; }
+    catch (e) {
+      this._storageState = { state: 'error', message: '本地存档读取失败；请导入备份或导出当前会话进度' };
+      return null;
+    }
+  }
   _sanitize(raw) {
     const out = this._fresh();
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
@@ -83,6 +98,11 @@ class ProgressModule {
       let raw = null;
       try { raw = JSON.parse(s); } catch (e) { raw = null; }
       this._mem = this._sanitize(raw);
+      if (raw && raw.schema_version === PROGRESS_SCHEMA && this._storageState.state !== 'error') {
+        this._storageState = { state: 'saved', message: '已读取本地存档；战果将自动保存' };
+      } else if (this._storageState.state !== 'error') {
+        this._storageState = { state: 'session', message: '旧存档无法读取；当前为新会话，首次战果后自动保存' };
+      }
       return;
     }
     // 无 v2 档：尝试从 v1 迁移（一次性，写回 v2）
@@ -92,9 +112,18 @@ class ProgressModule {
     if (v1) this._persist();
   }
   _persist() {
-    try { if (this.storage && this.storage.setItem) this.storage.setItem(PROGRESS_KEY, JSON.stringify(this._mem)); }
-    catch (e) { /* 内存降级 */ }
+    try {
+      if (!this.storage || typeof this.storage.setItem !== 'function') {
+        this._storageState = { state: 'session', message: '本地存储不可用；进度仅保留在本次会话，请导出备份' };
+        return;
+      }
+      this.storage.setItem(PROGRESS_KEY, JSON.stringify(this._mem));
+      this._storageState = { state: 'saved', message: '本地自动存档：已保存当前进度' };
+    } catch (e) {
+      this._storageState = { state: 'error', message: '本地写入失败；进度仅保留在本次会话，请立即导出备份' };
+    }
   }
+  storageState() { return Object.assign({}, this._storageState); }
   rec(id) { return this._mem.levels[id] || { stars: 0, bestGrade: '', bestScore: 0, clears: 0, diff: '' }; }
   isUnlocked(id) {
     const L = this.L.byId(id);

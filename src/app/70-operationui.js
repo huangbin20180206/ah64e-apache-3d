@@ -82,25 +82,25 @@ const operationUI = (() => {
     const heading = box.querySelector('.lm-t');
     if (heading) heading.textContent = '晨星走廊';
     const lead = node('p', 'lm-operation-lead', '恢复南部机场至北部山口的补给与撤离通道。沿行动路线推进，每次出击从友军后方开始。');
-    const cols = box.querySelector('.lm-cols');
-    if (cols) cols.before(lead);
+    const workspace = box.querySelector('.lm-workspace') || box.querySelector('.lm-cols');
+    if (workspace) workspace.before(lead);
     for (const card of box.querySelectorAll('.lm-lv')) {
       const level = levels.byId(card.dataset.level);
       if (!level || !level.story) continue;
       card.appendChild(node('span', 'lv-location', level.story.location + ' · ' + level.story.time));
-      const details = node('details', 'lm-story-detail');
-      const summary = node('summary', '', level.id + ' 行动档案');
-      details.appendChild(summary);
-      details.appendChild(node('p', '', level.story.situation));
-      const record = records.rec(level.id);
-      if (record && record.clears > 0) {
-        details.appendChild(node('p', 'operation-outcome', '已达成 · ' + level.story.outcome));
-        details.appendChild(node('p', 'operation-handoff', '接续 · ' + level.story.handoff));
-      }
-      // 档案只是阅读入口，出击仍经过原按钮与存档门禁。
-      card.after(details);
     }
   }
-  return { briefing, result, clear, bindNavigation, map };
+  function preview(box, level, record) {
+    const story = block(level, 'preview');
+    if (!story) return;
+    story.querySelector('.operation-place').classList.add('lm-preview-place');
+    // 行动后果只有真实通关后可阅读，预览不会提前揭露后续剧情。
+    if (record && record.clears > 0) {
+      story.appendChild(node('p', 'operation-outcome', '已达成 · ' + level.story.outcome));
+      story.appendChild(node('p', 'operation-handoff', '接续 · ' + level.story.handoff));
+    }
+    box.appendChild(story);
+  }
+  return { briefing, result, clear, bindNavigation, map, preview };
 })();
 HOST.operationUI = operationUI;

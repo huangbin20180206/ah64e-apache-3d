@@ -33,6 +33,7 @@ class MobileSticks {
     this._lk = { x: 0, y: 0 };  // knob 当前偏移（遥测/归中判断）
     this._rk = { x: 0, y: 0 };
     this._lOn = []; this._rOn = [];  // 因摇杆而按下的键（释放只清自己的）
+    this._altIntent = 0; this._altKeys = new Set();
     this._bind(this.l, this.lk, '_pl', this._lk, this._lOn, e => this._lMove(e));
     this._bind(this.r, this.rk, '_pr', this._rk, this._rOn, e => this._rMove(e));
     // 键盘降级入口：右摇杆聚焦时 ↑↓=升降（拦截冒泡，防全局键表误记平移）
@@ -40,9 +41,17 @@ class MobileSticks {
     this.r.addEventListener('keydown', e => {
       if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         e.preventDefault(); e.stopPropagation();
-        this._altStep(e.key === 'ArrowUp' ? 0.8 : -0.8);
+        if (this._blocked()) return;
+        if (e.repeat && !this._altKeys.has(e.key)) return;
+        this._altKeys.add(e.key);
       }
     });
+    this.r.addEventListener('keyup', e => {
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault(); e.stopPropagation(); this._altKeys.delete(e.key);
+      }
+    });
+    this.r.addEventListener('blur', () => this.reset());
     // 失焦/页面隐藏：触摸屏没有配对的 keyup/pointerup，必须主动清零
     addEventListener('blur', () => this.reset());
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.reset(); });
@@ -61,7 +70,7 @@ class MobileSticks {
   _bind(base, knob, pid, st, on, move) {
     base.addEventListener('pointerdown', e => {
       e.preventDefault();
-      if (HOST.isGameplayInputBlocked()) return;
+      if (this._blocked() || (e.button !== undefined && e.button !== 0)) return;
       if (this[pid] !== -1) return;      // 已有手指占用（多指隔离）
       this[pid] = e.pointerId;
       // 合成 pointerdown（无活跃指针）会在这里抛异常——真实触控不可能，
@@ -74,7 +83,7 @@ class MobileSticks {
     });
     base.addEventListener('pointermove', e => {
       if (e.pointerId !== this[pid]) return;
-      if (HOST.isGameplayInputBlocked()) { this.reset(); return; }
+      if (this._blocked()) { this.reset(); return; }
       e.preventDefault();
       move(e);
     });
@@ -89,7 +98,10 @@ class MobileSticks {
 
   // 释放：清自己按下的键 + knob/遥测归中（60ms 缓动由 CSS transition 承担）
   _rel(base, knob, pid, st, on) {
+    const pointer = this[pid];
     this[pid] = -1;
+    if (pid === '_pr') this._altIntent = 0;
+    try { if (pointer !== -1 && base.hasPointerCapture(pointer)) base.releasePointerCapture(pointer); } catch (_) {}
     base.classList.remove('on');
     knob.style.transition = '';
     knob.style.transform = '';
@@ -127,17 +139,30 @@ class MobileSticks {
     this._key(this._lOn, 'arrowright', dx > T);
   }
 
-  // 右摇杆：X=偏航（a/d 蹬舵同通路）Y=升降（userAlt 事件驱动增量）
+  // 右摇杆：事件只记录升降意图，实际高度按模拟时间积分。
   _rMove(e) {
     const [dx, dy] = this._off(this.r, this.rk, this._rk, e);
     const T = this.R * 0.35;
     this._key(this._rOn, 'a', dx < -T);
     this._key(this._rOn, 'd', dx > T);
-    if (FLY.state === 'hover' && !FLY.fp) this._altStep(-dy * 0.05);
+    this._altIntent = -dy / this.R;
+  }
+
+  _blocked() {
+    return !!((HOST.uiSession && HOST.uiSession.paused) || HOST.isGameplayInputBlocked());
+  }
+
+  // 主模拟帧调用；move 频率不参与速度，松手保留 userAlt。
+  update(dt) {
+    if (this._blocked()) { this.reset(); return; }
+    if (!(dt > 0) || !Number.isFinite(dt) || FLY.state !== 'hover' || FLY.fp) return;
+    const keyboard = Number(this._altKeys.has('ArrowUp')) - Number(this._altKeys.has('ArrowDown'));
+    const intent = clamp(this._altIntent + keyboard, -1, 1);
+    if (intent) this._altStep(intent * 8 * dt);
   }
 
   _altStep(d) {
-    if (HOST.isGameplayInputBlocked()) return;
+    if (this._blocked()) return;
     if (d && HOST.sortie) HOST.sortie.stop();
     // 从当前高度起算（首次接管不跳变）；下限 2u 保持明显离地
     const ground = HOST.groundHeightAt ? HOST.groundHeightAt(FLY.x, FLY.z) : 0;
@@ -146,6 +171,7 @@ class MobileSticks {
 
   // 触控取消/失焦/页面隐藏的总清零
   reset() {
+    this._altKeys.clear();
     this._rel(this.l, this.lk, '_pl', this._lk, this._lOn);
     this._rel(this.r, this.rk, '_pr', this._rk, this._rOn);
   }
@@ -154,7 +180,7 @@ class MobileSticks {
   state() {
     return {
       l: { x: this._lk.x, y: this._lk.y, on: this._lOn.slice() },
-      r: { x: this._rk.x, y: this._rk.y, on: this._rOn.slice() },
+      r: { x: this._rk.x, y: this._rk.y, on: this._rOn.slice(), altitudeIntent: this._altIntent },
       userAlt: FLY.userAlt, fpMode: document.body.classList.contains('fp-mode'),
     };
   }

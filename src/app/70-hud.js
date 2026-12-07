@@ -157,23 +157,12 @@ function _tickModeChip() {
   }
 }
 
-function _tickHud(dt, s, rpm) {
-  // HUD：RPM 变化超过 1 才刷 DOM
-  const ri = Math.round(rpm);
-  if (ri !== S._rpmShown) {
-    S._rpmShown = ri;
-    UI('hud-rpm').textContent = String(ri);
-    UI('rpm').textContent = String(ri);
-    UI('rotor-pct').textContent = (s * 100).toFixed(0);
-    UI('rotor-fill').style.width = (s * 100).toFixed(1) + '%';
-  }
-  // 武器弹药读数（变化才刷 DOM）
-  if (rig) {
-    if (rig.gunAmmo !== S._ga) { S._ga = rig.gunAmmo; UI('v-gun').textContent = String(rig.gunAmmo); }
-    if (rig.rocketAmmo !== S._rk) { S._rk = rig.rocketAmmo; UI('v-rk').textContent = String(rig.rocketAmmo); }
-    if (rig.hfAmmo !== S._ha) { S._ha = rig.hfAmmo; UI('v-hf').textContent = String(rig.hfAmmo); }
-  }
-  S._fa++; S._ft += dt;
+// 真实渲染墙钟独立于模拟 dt；诊断 step 从不调用此采样器。
+function _resetRenderTiming() { S._fa = 0; S._ft = 0; S._slow = 0; S._up = 0; }
+function _tickRenderFps(renderDt) {
+  if (!Number.isFinite(renderDt) || renderDt <= 0) return;
+  if (S._fpsApp !== S.app) { _resetRenderTiming(); S._fpsApp = S.app; }
+  S._fa = (S._fa || 0) + 1; S._ft = (S._ft || 0) + renderDt;
   if (S._ft >= 0.5) {
     const fps = S._fa / S._ft;
     UI('hud-fps').textContent = fps.toFixed(0);
@@ -183,7 +172,7 @@ function _tickHud(dt, s, rpm) {
     //   （降档/切场景/切环境/手动选画质时置 10 ≈ 5s，防止切换瞬间的短暂掉帧误触）
     //   用户手动选过档位或勾选"停用自动降档"后彻底让位
     // P4e 自动画质：逐档 低0.75 ↔ 正常1 ↔ 高1.5。降一档后把上限压到降档前的下一档（_qCeil），防止来回跳
-    if (!S._qManual && !S._qAutoOff) {
+    if (S.app !== 'menu' && !S._qManual && !S._qAutoOff) {
       S._qCool = Math.max(0, S._qCool - 1);   // 冷却倒计时（切场景/环境/画质后短暂豁免）
       S._slow = fps < 38 ? (S._slow || 0) + 1 : 0;
       S._up = fps > 55 ? (S._up || 0) + 1 : 0;
@@ -207,6 +196,28 @@ function _tickHud(dt, s, rpm) {
         toast('电脑跑得很顺，已自动调高画质');
       }
     }
+    S._fa = 0; S._ft = 0;
+  }
+}
+
+function _tickHud(dt, s, rpm) {
+  // HUD：RPM 变化超过 1 才刷 DOM
+  const ri = Math.round(rpm);
+  if (ri !== S._rpmShown) {
+    S._rpmShown = ri;
+    UI('hud-rpm').textContent = String(ri);
+    UI('rpm').textContent = String(ri);
+    UI('rotor-pct').textContent = (s * 100).toFixed(0);
+    UI('rotor-fill').style.width = (s * 100).toFixed(1) + '%';
+  }
+  // 武器弹药读数（变化才刷 DOM）
+  if (rig) {
+    if (rig.gunAmmo !== S._ga) { S._ga = rig.gunAmmo; UI('v-gun').textContent = String(rig.gunAmmo); }
+    if (rig.rocketAmmo !== S._rk) { S._rk = rig.rocketAmmo; UI('v-rk').textContent = String(rig.rocketAmmo); }
+    if (rig.hfAmmo !== S._ha) { S._ha = rig.hfAmmo; UI('v-hf').textContent = String(rig.hfAmmo); }
+  }
+  S._hudTime = (S._hudTime || 0) + dt;
+  if (S._hudTime >= 0.5) {
     UI('hud-draw').textContent = String(composer.drawCalls || 0);
     // 航电失效先参与最终显示值，再统一写入缓存。若事后只覆盖 textContent，
     // 恢复时不变的威胁/RWR 会命中旧缓存，导致占位符永远留在屏幕上。
@@ -345,7 +356,7 @@ function _tickHud(dt, s, rpm) {
     }
     const gEl = UI('guide');
     if (gEl.dataset.tip !== tip) { gEl.dataset.tip = tip; gEl.textContent = tip; gEl.style.opacity = tip ? 1 : 0; }
-    S._fa = 0; S._ft = 0;
+    S._hudTime = 0;
   }
 }
 

@@ -50,6 +50,9 @@ class NightVisionModel {
     this.cfg = Object.assign({}, NIGHTVISION_CFG, opts.cfg || {});  // 参数可注入（纯 pytest 可测）
     this.mode = 'off';
     this._hot = [];   // 当前热目标强度表 [{ ref, heat }]
+    this._hotPool = [];
+    this._desc = {};
+    this._heatOrder = (a, b) => b.heat - a.heat;
     this._t = 0;      // 累计驱动时长（确定性累加，非时钟）
   }
 
@@ -62,12 +65,14 @@ class NightVisionModel {
   setMode(m) {
     this.mode = NIGHTVISION_MODES.includes(m) ? m : 'off';
     this._hot.length = 0;   // 模式切换无残留：热表清零
+    this._hotPool.length = 0;
     return this.mode;
   }
 
   reset() {
     this.mode = 'off';
     this._hot.length = 0;
+    this._hotPool.length = 0;
     this._t = 0;
   }
 
@@ -105,27 +110,34 @@ class NightVisionModel {
   // ---------- 主更新：产出热目标强度列表 ----------
   // ctx = { targets: [...], ambient/rain/fog }（共享环境；单目标同名字段优先）
   update(dt, ctx) {
+    return this.updateFast(dt, ctx).map(e => ({ ref: e.ref, heat: e.heat }));
+  }
+
+  // 内部逐帧通道：返回值仅供接线层同步消费，不作为公开隔离快照。
+  updateFast(dt, ctx) {
     if (Number.isFinite(dt) && dt > 0) this._t += dt;
     this._hot.length = 0;
-    if (this.mode === 'off') return [];
+    if (this.mode === 'off') return this._hot;
     const c = (ctx && typeof ctx === 'object') ? ctx : {};
     const list = Array.isArray(c.targets) ? c.targets : [];
     for (const t of list) {
       if (!t || typeof t !== 'object') continue;
-      const heat = this.visibility({
-        temp: t.temp, dist: t.dist,
-        x: t.x, y: t.y, z: t.z, pos: t.pos,
-        ambient: t.ambient !== undefined ? t.ambient : c.ambient,
-        rain: t.rain !== undefined ? t.rain : c.rain,
-        fog: t.fog !== undefined ? t.fog : c.fog,
-        cover: t.cover, facing: t.facing,
-      });
+      const d = this._desc;
+      d.temp = t.temp; d.dist = t.dist; d.x = t.x; d.y = t.y; d.z = t.z; d.pos = t.pos;
+      d.ambient = t.ambient !== undefined ? t.ambient : c.ambient;
+      d.rain = t.rain !== undefined ? t.rain : c.rain;
+      d.fog = t.fog !== undefined ? t.fog : c.fog;
+      d.cover = t.cover; d.facing = t.facing;
+      const heat = this.visibility(d);
       if (heat > this.cfg.HOT_MIN) {
-        this._hot.push({ ref: t.ref !== undefined ? t.ref : t, heat });
+        const i = this._hot.length;
+        const entry = this._hotPool[i] || (this._hotPool[i] = { ref: null, heat: 0 });
+        entry.ref = t.ref !== undefined ? t.ref : t; entry.heat = heat;
+        this._hot.push(entry);
       }
     }
-    this._hot.sort((a, b) => b.heat - a.heat);   // 确定性排序：强度降序
-    return this._hot.map(e => ({ ref: e.ref, heat: e.heat }));
+    this._hot.sort(this._heatOrder);   // 确定性排序：强度降序
+    return this._hot;
   }
 
   // ---------- 只读遥测（__dbg / 测试断言一律读此状态源） ----------

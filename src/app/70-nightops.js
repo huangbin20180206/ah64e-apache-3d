@@ -10,7 +10,7 @@
 // 同前缀 70-* 互为同级，可直接用 70-app 的 composer/targets/infantry/air/enemyVis/narrative。
 // ============================================================
 
-const NIGHT = { flir: false, scan: 0, mats: new Map(), flares: 4, fl: null };
+const NIGHT = { flir: false, scan: 0, mats: new Map(), materialCache: new WeakMap(), flares: 4, fl: null };
 
 function _flirCss() {
   if (document.getElementById('p5-flir-css')) return;
@@ -50,26 +50,54 @@ function cycleNightVision() {
 }
 HOST.cycleNightVision = cycleNightVision;
 
-function _flirHeat(obj, heat, seen) {
-  if (!obj) return;
+// 缓存材质去重结果；每次校验节点子项及材质身份，模型/材质被替换立即重建。
+function _flirMaterials(obj) {
+  let cache = NIGHT.materialCache.get(obj);
+  let valid = !!cache;
+  if (cache) for (const n of cache.nodes) {
+    const children = n.object.children || [];
+    if (children.length !== n.children.length || n.material !== n.object.material) { valid = false; break; }
+    for (let i = 0; i < children.length; i++) if (children[i] !== n.children[i]) { valid = false; break; }
+    if (!valid) break;
+    if (Array.isArray(n.material)) {
+      if (n.material.length !== n.materials.length) { valid = false; break; }
+      for (let i = 0; i < n.material.length; i++) if (n.material[i] !== n.materials[i]) { valid = false; break; }
+      if (!valid) break;
+    }
+  }
+  if (valid) return cache.materials;
+  cache = { nodes: [], materials: [] };
+  const unique = new Set();
   obj.traverse(o => {
+    cache.nodes.push({ object: o, children: (o.children || []).slice(), material: o.material,
+      materials: Array.isArray(o.material) ? o.material.slice() : null });
     if (!o.isMesh || !o.material) return;
-    const ms = Array.isArray(o.material) ? o.material : [o.material];
-    for (const m of ms) {
-      if (!m || !m.emissive || seen.has(m)) continue;
-      seen.add(m);
-      if (m.userData._bk === undefined) m.userData._bk = m.emissive.getHex();   // 16-targets flashHit 的还原值先记原色
-      if (!NIGHT.mats.has(m)) NIGHT.mats.set(m, { e: m.emissive.getHex(), i: m.emissiveIntensity, map: m.emissiveMap || null });
-      m.emissive.setRGB(1, 1, 1);
-      // 贴图有无改变 shader 分支；只在真正切换时重编，稳定热帧只改 uniform。
-      if (m.emissiveMap) { m.emissiveMap = null; m.needsUpdate = true; }
-      m.emissiveIntensity = heat;
+    const materials = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of materials) if (m && m.emissive && !unique.has(m)) {
+      unique.add(m); cache.materials.push(m);
     }
   });
+  NIGHT.materialCache.set(obj, cache);
+  return cache.materials;
+}
+
+function _flirHeat(obj, heat, seen) {
+  if (!obj) return;
+  for (const m of _flirMaterials(obj)) {
+    if (!m || !m.emissive || seen.has(m)) continue;
+    seen.add(m);
+    if (m.userData._bk === undefined) m.userData._bk = m.emissive.getHex();   // 16-targets flashHit 的还原值先记原色
+    if (!NIGHT.mats.has(m)) NIGHT.mats.set(m, { e: m.emissive.getHex(), i: m.emissiveIntensity, map: m.emissiveMap || null });
+    m.emissive.setRGB(1, 1, 1);
+    // 贴图有无改变 shader 分支；只在真正切换时重编，稳定热帧只改 uniform。
+    if (m.emissiveMap) { m.emissiveMap = null; m.needsUpdate = true; }
+    m.emissiveIntensity = heat;
+  }
 }
 
 function _flirRestore(keep) {
-  const restore = (m, b) => {
+  for (const [m, b] of NIGHT.mats) {
+    if (keep && keep.has(m)) continue;
     // 传感器与命中闪烁共用 _bk；只恢复仍属于自己的白色热态，避免覆盖后续命中反馈。
     if (m.emissive.getHex() === 0xffffff) {
       m.emissive.setHex(b.e);
@@ -77,10 +105,6 @@ function _flirRestore(keep) {
     }
     // 命中闪烁可接管颜色；夜视移除的贴图仍须独立归还，避免退出后丢贴图。
     if (m.emissiveMap === null && b.map) { m.emissiveMap = b.map; m.needsUpdate = true; }
-  };
-  for (const [m, b] of NIGHT.mats) {
-    if (keep && keep.has(m)) continue;
-    restore(m, b);
     NIGHT.mats.delete(m);
   }
 }

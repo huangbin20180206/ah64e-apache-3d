@@ -40,6 +40,7 @@ const cutscene = {
   t: 0,
   raf: 0,
   last: 0,
+  sessionBlocked: false,
   bars: null,
   sub: null,
   preset: null,
@@ -346,6 +347,7 @@ function cutStart(key) {
 
   cutscene.on = true;
   cutscene.t = 0;
+  cutscene.sessionBlocked = !!document.hidden || !!(HOST.uiSession && HOST.uiSession.paused);
   cutscene.last = performance.now();
   cutscene.preset = key;
   cutscene.reason = 'start=' + key;
@@ -481,6 +483,14 @@ function cutEnd(skipped) {
 // 帧循环
 function cutTick(now) {
   if (!cutscene.on) return;
+  if (document.hidden || (HOST.uiSession && HOST.uiSession.paused)) {
+    cutscene.last = now; cutscene.sessionBlocked = true;
+    cutscene.raf = requestAnimationFrame(cutTick); return;
+  }
+  if (cutscene.sessionBlocked) {
+    cutscene.last = now; cutscene.sessionBlocked = false;
+    cutscene.raf = requestAnimationFrame(cutTick); return;
+  }
   const dt = Math.min(0.05, (now - cutscene.last) / 1000 || 0.016);
   cutscene.last = now;
   cutscene.t += dt;
@@ -663,9 +673,13 @@ function cutTick(now) {
   cutscene.raf = requestAnimationFrame(cutTick);
 }
 
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && cutscene.on) { cutscene.last = performance.now(); cutscene.sessionBlocked = true; }
+});
+
 // 键盘与交互事件监听
 addEventListener('keydown', e => {
-  if (!cutscene.on) return;
+  if (!cutscene.on || (HOST.uiSession && HOST.uiSession.paused)) return;
 
   // 弹窗状态下：
   if (cutscene.step === 'prompt') {
@@ -737,7 +751,7 @@ addEventListener('keydown', e => {
 }, true);
 
 addEventListener('pointerdown', e => {
-  if (!cutscene.on) return;
+  if (!cutscene.on || (HOST.uiSession && HOST.uiSession.paused)) return;
   // 点击导览卡片控制按钮或任务准备弹窗内部由按钮自身处理
   const tourCard = document.querySelector('#briefing-tour .briefing-card');
   if (tourCard && tourCard.contains(e.target)) return;

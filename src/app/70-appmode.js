@@ -203,7 +203,6 @@ function focusPart(i) {
 
 function updateLauncherProgress() {
   const el = UI('ln-play-desc');
-  if (!el) return;
   // 关卡持续扩展，入口总数须与战役表使用同一数据源。
   const levels = HOST.levels;
   const campaign = levels ? levels.chapters.length + ' 章 ' + levels.ready().length + ' 关' : '战役关卡';
@@ -214,13 +213,35 @@ function updateLauncherProgress() {
       txt = campaign + ' · 已通关 ' + t.cleared + ' / ' + t.ready + ' · ★ ' + t.stars + ' / ' + t.maxStars;
     }
   } catch (e) {}
-  el.textContent = txt;
+  if (el) el.textContent = txt;
+  const recommended = recommendedLevel(levels, progress);
+  const total = progress && progress.totals();
+  const complete = total && total.cleared === total.ready;
+  const fields = {
+    'ln-recommend-kicker': complete ? '重返战区 · 提升战果' : total && total.cleared ? '继续晨星走廊' : '从这里开始',
+    'ln-recommend-title': recommended ? recommended.id + ' · ' + recommended.name : '战役准备中',
+    'ln-recommend-place': recommended && recommended.story ? recommended.story.location + ' · ' + recommended.story.time : '',
+    'ln-recommend-desc': recommended ? recommended.intro || recommended.mech : '请从任务地图查看行动。',
+  };
+  for (const [id, text] of Object.entries(fields)) { const field = UI(id); if (field) field.textContent = text; }
+  const button = UI('ln-continue');
+  if (button) {
+    button.disabled = !recommended;
+    button.dataset.level = recommended ? recommended.id : '';
+    button.textContent = complete ? total.stars < total.maxStars ? '准备三星挑战 →' : '重返战区 →'
+      : total && total.cleared ? '继续战役 →' : '准备首次飞行 →';
+  }
 }
 
 function setAppMode(m, opts) {
   if (APP_MODES.indexOf(m) < 0) return false;
   const o = opts || {};
   const prev = appState.mode;
+  if (m === 'menu' && prev !== 'menu') {
+    appState.menuView = { dist: orbit.tDist, theta: orbit.tTheta, phi: orbit.tPhi };
+  } else if (prev === 'menu' && m !== 'menu' && appState.menuView) {
+    orbit.tDist = appState.menuView.dist; orbit.tTheta = appState.menuView.theta; orbit.tPhi = appState.menuView.phi;
+  }
   appState.mode = m;
   S.app = m;
   const b = document.body;
@@ -230,12 +251,22 @@ function setAppMode(m, opts) {
   if (m !== 'play') hideLevelMap();
   if (m === 'menu') {
     if (HOST.releaseGameplayInput) HOST.releaseGameplayInput();
+    // 先交还各序列持有的飞行/相机，再设置菜单机位，避免退出恢复覆盖菜单构图。
+    if (HOST.routeStop) HOST.routeStop(true);
+    if (HOST.tourState && HOST.tourState.stop) HOST.tourState.stop();
+    if (HOST.cinemaState && HOST.cinemaState.cancel) HOST.cinemaState.cancel();
+    if (HOST.cutsceneState && HOST.cutsceneState.cancel) HOST.cutsceneState.cancel();
     if (fp && fp.active) fp.exit();
     if (setPlay && S.mode !== 'show') setPlay('show');
     if (labelInfo) labelInfo.style.display = 'none';
-    orbit.auto = true;
+    orbit.auto = !S._reducedMotion;
+    orbit.tDist = 40; orbit.tTheta = 0.78; orbit.tPhi = 1.15;
     updateLauncherProgress();
-    setTimeout(() => { const c = UI('ln-show'); if (c && appState.mode === 'menu') c.focus(); }, 0);
+    setTimeout(() => {
+      const primary = UI('ln-continue');
+      const c = primary && !primary.disabled ? primary : UI('ln-play');
+      if (c && appState.mode === 'menu') c.focus();
+    }, 0);
   } else if (m === 'show') {
     if (setPlay && S.mode !== 'show') setPlay('show');
     if (prev === 'menu') orbit.auto = !!(UI('chk-auto') && UI('chk-auto').checked);
@@ -296,12 +327,18 @@ function appModeInit() {
   for (const c of document.querySelectorAll('#launcher .ln-card')) {
     c.onclick = () => (c.dataset.go === 'armory' ? HOST.armory && HOST.armory.open() : setAppMode(c.dataset.go));
   }
+  const continueButton = UI('ln-continue');
+  if (continueButton) continueButton.onclick = () => {
+    const level = recommendedLevel(HOST.levels, progress);
+    if (level) setAppMode('play', { level: level.id });
+  };
   const ab = UI('btn-armory');
   if (ab) ab.onclick = () => HOST.armory && HOST.armory.open();
   const home = UI('btn-home');
   if (home) home.onclick = () => setAppMode('menu');
   // 主菜单快捷键：1 展示 / 2 游戏 / 3 图鉴（capture 阶段拦截，避免 1/2/3 同时切机位）
   addEventListener('keydown', e => {
+    if (e.target && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))) return;
     if (HOST.keyBindings && HOST.keyBindings.isCapturing()) return;
     if (appState.mode !== 'menu') return;
     if (e.key === '1' || e.key === '2') {

@@ -207,9 +207,11 @@ def run(pg):
     print('C exitNormalized 后 keyState 快照:', st_k)
     assert not (residue_keys & {'w', 'a', 's', 'd', 'r', 'q', 'z', 'e'}), (
         'C: exitNormalized 未清按键（keyState 残留 true——删除清键循环必触发本条）', st_k)
-    # 跳过 startMission 触发的 mission cutscene（避免干扰行为佐证阶段的相机）
-    pg.keyboard.press('Escape')
+    # 同轮startMission可能不重播；只有真实活动过场才用Esc退出，避免误开暂停。
+    if pg.evaluate('__dbg.cutsceneState.on'):
+        pg.keyboard.press('Escape')
     pg.wait_for_function("() => !__dbg.cutsceneState.on", timeout=5000)
+    assert pg.evaluate('!__dbg.HOST.uiSession.paused'), '无输入漂移佐证必须运行模拟'
     # 行为佐证（可靠可观测行为）：重进 FPV 不按键不自加速——若清键循环缺失，
     # 残留 true 会经 update() 驱动 spd 冲高
     pg.evaluate("__dbg.FLY.state='hover'; __dbg.FLY.alt=14; __dbg.FLY.fp=true; __dbg.FLY.x=0; __dbg.FLY.z=0; "

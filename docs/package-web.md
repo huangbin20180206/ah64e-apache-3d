@@ -2,6 +2,16 @@
 
 工具为 tools/package_web.py，提供 create 与 verify 两个命令。它不构建、不提交源码，也不修改 dist 中的 HTML、JS、构建身份或诊断出口。
 
+2026-12-07 产品升级的权威清单已增加到105项，必须显式传入
+`--expected-tests 105`。使用本轮正式证据和新输出名，例如：
+
+~~~powershell
+uv run --with playwright python scratch/package_windows_ps.py create --evidence artifacts/product-upgrade/full-gate/evidence-RUN_ID.json --name apache-web-product-upgrade-2026-12-07 --output-dir releases --work-dir artifacts/product-upgrade/package-check --expected-tests 105 --gate-port 8677 --port 0
+~~~
+
+将 RUN_ID 替换为该次完整认证的实际编号。PowerShell适配的原因和内容见本文末尾；
+旧版战役交付的104项记录及以下旧命令保留作历史参考。
+
 先将本工具及本轮生产和测试变更提交，再运行权威完整门禁。只有本轮正式 evidence 显示 certification_valid=true、104 项全部 PASS、干净源码和运行后一致性检查通过，才执行以下命令。子集、覆盖清单、旧 HEAD、变化后的源码或 dist 均会被拒绝。
 
 ~~~powershell

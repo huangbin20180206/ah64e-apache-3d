@@ -6,11 +6,12 @@
 // 用户任何 canvas 按下 / Esc / 再点按钮 = 立即交还控制权。
 // ============================================================
 
-const tour = { on: false, paused: false, t: 0, idx: 0, raf: 0, last: 0, cap: null, btn: null, pbtn: null, nbtn: null };
+const tour = { on: false, paused: false, sessionBlocked: false, t: 0, idx: 0, raf: 0, last: 0, cap: null, btn: null, pbtn: null, nbtn: null };
 // P2-B4：经 HOST 正向注册导览状态（72-uibind 的 __dbg 经 HOST.tourState 读取，
 // 避免 72 引用 74 符号的反向引用——槽名 tourState 刻意避开顶层符号名 tour，
 // 拓扑检查器按标识符扫描，getter 键/属性名与 74 顶层 const 同名会被判反向）
 HOST.tourState = tour;
+HOST.tourState.stop = () => tourStop(true);
 
 function tourCap(txt) {
   if (!tour.cap) {
@@ -72,6 +73,15 @@ function clickTerrain(k) { const el = document.querySelector('#terrain-row [data
 
 function tourTick(ts) {
   if (!tour.on) return;
+  // 会话暂停/后台冻结整条导览；恢复首帧只重置时基，不追赶停留时长。
+  if (document.hidden || (HOST.uiSession && HOST.uiSession.paused)) {
+    tour.last = ts; tour.sessionBlocked = true;
+    tour.raf = requestAnimationFrame(tourTick); return;
+  }
+  if (tour.sessionBlocked) {
+    tour.last = ts; tour.sessionBlocked = false;
+    tour.raf = requestAnimationFrame(tourTick); return;
+  }
   // P2-B4：暂停时只同步时间基准（恢复时 dt 从 0 起算），时间/环绕/步骤
   // 全部冻结——评审可以停在某一幕看细节；场景本身保持活着（场景保留语义）
   if (tour.paused) { tour.last = ts; tour.raf = requestAnimationFrame(tourTick); return; }
@@ -98,7 +108,8 @@ function tourStart() {
     apache.setExplode(0);
     orbit.tTarget.set(0, 1.1, 0);
   } catch (e) {}
-  tour.on = true; tour.paused = false; tour.t = 0; tour.idx = 0; tour.steps = tourSteps(); tour.last = performance.now();
+  tour.on = true; tour.paused = false; tour.sessionBlocked = !!document.hidden || !!(HOST.uiSession && HOST.uiSession.paused);
+  tour.t = 0; tour.idx = 0; tour.steps = tourSteps(); tour.last = performance.now();
   tour.btn.textContent = '■'; tour.btn.classList.add('on');
   if (tour.xbtn) tour.xbtn.style.display = 'inline-block';   // 显式出口常驻
   cineChrome(true);
@@ -171,6 +182,11 @@ function tourNext() {
   syncTourCtl();
 }
 
+// 后台可能完全没有 rAF，必须在隐藏事件记录阻塞，保证返回时也丢弃首帧。
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && tour.on) { tour.last = performance.now(); tour.sessionBlocked = true; }
+});
+
 // —— 自含 UI：并入右上角图标按钮排（与面板开关/帮助并列，永不与面板重叠）——
 (function tourUI() {
   const host = document.getElementById('top-right');
@@ -226,7 +242,15 @@ function tourNext() {
   document.body.appendChild(n);
   tour.nbtn = n;
   // 观众接管：任何画面按下 / Esc 停止导览（交还控制权就是傻瓜化的另一半）
-  addEventListener('keydown', e => { if (e.code === 'Escape') tourStop(); }, true);
+  addEventListener('keydown', e => {
+    if ((HOST.uiSession && HOST.uiSession.paused) || (HOST.keyBindings && HOST.keyBindings.isCapturing())) return;
+    if (e.code === 'Escape' && tour.on) {
+      e.preventDefault(); e.stopImmediatePropagation(); tourStop();
+    }
+  }, true);
   const cv = document.querySelector('canvas');
-  if (cv) cv.addEventListener('pointerdown', () => tourStop(), { capture: true });
+  if (cv) cv.addEventListener('pointerdown', () => {
+    if (HOST.uiSession && HOST.uiSession.paused) return;
+    tourStop();
+  }, { capture: true });
 })();

@@ -422,7 +422,10 @@ function bindUI() {
     if (HOST.mobileSticks) HOST.mobileSticks.reset();
     if (HOST.mobileFire) HOST.mobileFire.reset();
     if (HOST.clearFPKeys) HOST.clearFPKeys();
-    if (fp) fp.pitchKeys = 0;
+    if (fp) {
+      fp.pitchKeys = 0;
+      if (fp.cursor) fp.cursor.on = false;
+    }
     if (rig) { rig.gunOn = false; rig.rocketOn = false; }
   };
   addEventListener('focusin', e => { if (HOST.isKeyboardInputBlocked(e)) clearKeyboardInput(); });
@@ -636,7 +639,7 @@ function bindUI() {
 
   // 第一人称：指针锁定下的鼠标输入（移动=瞄准，按住左右键=机炮/火箭扳机）
   addEventListener('mousemove', e => {
-    if (!fp || !fp.active) return;
+    if (!fp || !fp.active || HOST.isGameplayInputBlocked()) return;
     if (document.pointerLockElement) { fp.mouse(e.movementX, e.movementY); return; }
     // 2026-10-14 备用瞄准：环境不支持指针锁定时，按光标相对画面中心的偏移瞄准
     const r = canvas.getBoundingClientRect();

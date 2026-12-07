@@ -128,6 +128,7 @@ const HOST = {
 let toastT = null;
 // 可选第二参 ms：默认 2000ms；训练/引导类提示用更长停留（T4：reduced-motion 时 8s）
 function toast(msg, ms) {
+  if (HOST.notifications) HOST.notifications.record(msg);
   const t = UI('toast');
   if (!t) return;
   t.textContent = msg;
@@ -135,3 +136,81 @@ function toast(msg, ms) {
   clearTimeout(toastT);
   toastT = setTimeout(() => t.classList.remove('show'), ms || 2000);
 }
+
+// 短提示保持即时响应，历史采用有界记录，避免新操作被旧消息排队延迟。
+HOST.notifications = (() => {
+  const entries = [], listeners = new Set();
+  let serial = 0;
+  return {
+    record(message) {
+      const text = String(message || '').trim();
+      if (!text) return;
+      const last = entries[entries.length - 1], now = Date.now();
+      if (last && last.text === text && now - last.time < 5000) {
+        last.count++; last.time = now;
+      } else {
+        entries.push({ id: ++serial, text, count: 1, time: now });
+        if (entries.length > 32) entries.shift();
+      }
+      for (const listener of listeners) listener();
+    },
+    list() { return entries.map(entry => Object.assign({}, entry)); },
+    subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
+  };
+})();
+
+// 对话框只管理焦点和键盘边界；模拟暂停由会话层统一派生。
+HOST.dialogs = (() => {
+  const stack = [];
+  const visible = el => !!(el && el.isConnected && !el.closest('[hidden],[inert]') && el.getClientRects().length
+    && getComputedStyle(el).visibility !== 'hidden');
+  const controls = root => Array.from(root.querySelectorAll(
+    'button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex="0"]'
+  )).filter(el => visible(el) && el.getAttribute('aria-disabled') !== 'true');
+  const focus = (entry, preferred) => {
+    const el = visible(preferred) ? preferred : controls(entry.root)[0];
+    if (el) el.focus({ preventScroll: true });
+    else { entry.root.tabIndex = -1; entry.root.focus({ preventScroll: true }); }
+  };
+  const api = {
+    open(root, options) {
+      if (!root) return;
+      const existing = stack.find(entry => entry.root === root);
+      if (existing) return;
+      const entry = { root, options: options || {}, previous: document.activeElement };
+      stack.push(entry);
+      root.setAttribute('aria-modal', 'true');
+      if (HOST.releaseGameplayInput) HOST.releaseGameplayInput();
+      queueMicrotask(() => { if (stack[stack.length - 1] === entry) focus(entry, entry.options.initialFocus); });
+    },
+    close(root) {
+      const i = stack.findIndex(entry => entry.root === root);
+      if (i < 0) return;
+      const entry = stack[i], wasTop = i === stack.length - 1;
+      stack.splice(i, 1);
+      if (!wasTop) return;
+      const parent = stack[stack.length - 1];
+      const target = entry.previous;
+      if (parent) focus(parent, parent.root.contains(target) ? target : null);
+      else if (visible(target)) target.focus({ preventScroll: true });
+      else if (visible(entry.options.returnFocus)) entry.options.returnFocus.focus({ preventScroll: true });
+    },
+    top() { return stack.length ? stack[stack.length - 1].root : null; },
+  };
+  if (typeof addEventListener === 'function') addEventListener('keydown', e => {
+    const entry = stack[stack.length - 1];
+    if (!entry || !visible(entry.root)) return;
+    if (HOST.keyBindings && HOST.keyBindings.isCapturing()) return;
+    if (e.key === 'Escape' && entry.options.onClose) {
+      e.preventDefault(); e.stopImmediatePropagation(); entry.options.onClose(); return;
+    }
+    if (e.key !== 'Tab') return;
+    const items = controls(entry.root);
+    const index = items.indexOf(document.activeElement);
+    if (!items.length) { e.preventDefault(); focus(entry); return; }
+    if (index < 0 || (!e.shiftKey && index === items.length - 1) || (e.shiftKey && index === 0)) {
+      e.preventDefault(); (e.shiftKey ? items[items.length - 1] : items[0]).focus();
+    }
+  }, true);
+  return api;
+})();

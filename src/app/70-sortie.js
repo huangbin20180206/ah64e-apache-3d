@@ -1,6 +1,7 @@
 // 任务导航与可接管航线。部署是事实源，UI只显示状态；巡航逐帧积分而不瞬移。
 const sortie = { on: false, returning: false, index: 0, points: [], speed: 0,
   motion: 0, homeStable: 0, last: null, _uiT: 0 };
+const SORTIE_HOME_REQUIRED = 1.5;
 
 function applyOperationSpace(d) {
   const offset = d ? d.offset : { x: 0, z: 0 };
@@ -119,7 +120,29 @@ function sortieAwaitReturn(m) {
     toast('作战目标完成——返回友军起降区后记录战果');
     radioSay('done');
   }
-  return sortie.homeStable < 1.5;
+  return sortie.homeStable < SORTIE_HOME_REQUIRED;
+}
+// 导航提示与完成门禁共同读取，边界继续严格使用 <8u / <4u / <3u。
+function checkSortieHome(m) {
+  const d = m && m.deployment;
+  if (!d || d.training) return null;
+  const ground = HOST.groundHeightAt ? HOST.groundHeightAt(FLY.x, FLY.z) : 0;
+  const distance = Math.hypot(FLY.x - d.home.x, FLY.z - d.home.z);
+  const agl = FLY.alt - ground;
+  const speed = Math.max(sortie.motion, sortie.on ? sortie.speed : 0);
+  const reason = !(distance < 8) ? 'outside' : !(agl < 4) ? 'altitude'
+    : FLY.state === 'up' ? 'takeoff' : !(speed < 3) ? 'speed' : 'stable';
+  return { reason, distance, agl, speed, stable: sortie.homeStable, required: SORTIE_HOME_REQUIRED,
+    ready: !!m.returning && reason === 'stable' };
+}
+function sortieHomeGuidance(home) {
+  if (!home) return '';
+  if (home.reason === 'outside') return '飞入友军起降区（距坪心小于 ' + (8 * U2M).toFixed(1) + ' m）';
+  if (home.reason === 'altitude') return '降至离地 ' + (4 * U2M).toFixed(1) + ' m 以下（当前 ' + (home.agl * U2M).toFixed(1) + ' m）';
+  if (home.reason === 'speed') return '减速至 ' + (3 * U2M).toFixed(1) + ' m/s 以下（当前 ' + (home.speed * U2M).toFixed(1) + ' m/s）';
+  if (home.reason === 'takeoff') return '等待起飞动作结束，保持低空稳定';
+  const shown = Math.floor(Math.min(home.required, home.stable) * 10) / 10;
+  return '保持稳定 ' + shown.toFixed(1) + '/' + home.required.toFixed(1) + ' 秒';
 }
 function updateSortieNav(dt) {
   const m = S._mission, d = m && m.deployment;
@@ -129,11 +152,8 @@ function updateSortieNav(dt) {
   if (d && !d.training) {
     if (Math.hypot(FLY.x - d.rally.x, FLY.z - d.rally.z) < 12
       || Math.hypot(FLY.x - d.center.x, FLY.z - d.center.z) < 260) m.rallyReached = true;
-    const ground = HOST.groundHeightAt ? HOST.groundHeightAt(FLY.x, FLY.z) : 0;
-    const safe = m.returning && Math.hypot(FLY.x - d.home.x, FLY.z - d.home.z) < 8
-      && FLY.alt - ground < 4 && FLY.state !== 'up' && sortie.motion < 3
-      && (!sortie.on || sortie.speed < 3);
-    sortie.homeStable = safe ? sortie.homeStable + dt : 0;
+    const home = checkSortieHome(m);
+    sortie.homeStable = home.ready ? sortie.homeStable + dt : 0;
   }
   sortie._uiT += dt; if (sortie._uiT < .15) return; sortie._uiT = 0;
   const box = UI('sortie-nav');
@@ -146,7 +166,8 @@ function updateSortieNav(dt) {
   const point = homeward && (m.returning || m._homeRequested || passenger || sortie.on) ? d.home : m.rallyReached ? d.center : d.rally;
   const dist = Math.hypot(FLY.x - point.x, FLY.z - point.z) * U2M;
   const name = point === d.home ? passenger ? '送返 · 医疗点' : '返航 · 友军起降区' : m.rallyReached ? '接敌 · 目标区域' : '出发 · 前进集结点';
-  const text = name + '  ' + (dist >= 1000 ? (dist / 1000).toFixed(2) + ' km' : Math.round(dist) + ' m');
+  const text = name + '  ' + (dist >= 1000 ? (dist / 1000).toFixed(2) + ' km' : Math.round(dist) + ' m')
+    + (m.returning ? ' · ' + sortieHomeGuidance(checkSortieHome(m)) : '');
   const value = UI('sortie-status'); if (value && value.textContent !== text) value.textContent = text;
   const button = UI('sortie-cruise');
   if (button) {
@@ -160,4 +181,6 @@ function updateSortieNav(dt) {
     || (sortie.on && sortie.returning);
 }
 HOST.sortie = { toggle: toggleSortieCruise, returnHome: requestSortieReturn, stop: stopSortieCruise, reset: resetSortie,
-  state: () => ({ on: sortie.on, returning: sortie.returning, index: sortie.index, speed: sortie.speed, homeStable: sortie.homeStable }) };
+  homeGuidance: () => sortieHomeGuidance(checkSortieHome(S._mission)),
+  state: () => ({ on: sortie.on, returning: sortie.returning, index: sortie.index, speed: sortie.speed, homeStable: sortie.homeStable,
+    homeCheck: checkSortieHome(S._mission) }) };

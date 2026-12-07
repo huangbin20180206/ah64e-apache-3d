@@ -1,9 +1,16 @@
 # AH-64E 阿帕奇 · 交互式 3D 展示页
 
+**2026-12-07 产品体验升级：验收中。** 菜单推荐、战役工作台、暂停与操纵反馈、
+结果复盘和运行调度已集成，完整验收尚未结束。最新 `npm test` 为374项通过，
+9组产品浏览器专项通过；本轮完整门禁、验包与交付报告待补齐。
+设计见 [产品升级设计](docs/superpowers/specs/2026-12-07-product-upgrade-design.md)，
+执行状态见 [实施计划](docs/superpowers/plans/2026-12-07-product-upgrade.md)，
+实现范围见 [本轮变更](CHANGES-2026-12-07-product-upgrade.md)。下方历史交付结果不作为本轮证明。
+
 零依赖单文件 HTML 产品：three.js + GLTFLoader + 全部应用代码打进一个 `dist/index.html`，
 无打包器、无 npm 依赖、无外部 CDN 请求（GLB/蒙皮保持外部文件流式下载）。
 
-当前网页版交付记录见 [DELIVERY-2026-12-04-physics-gameplay.md](DELIVERY-2026-12-04-physics-gameplay.md)：
+2026-12-04历史交付记录见 [DELIVERY-2026-12-04-physics-gameplay.md](DELIVERY-2026-12-04-physics-gameplay.md)：
 294项纯逻辑、103项完整浏览器及独立解压包9项检查通过，304份源文件前后一致。
 部署包为本地 `releases/apache-web-2026-12-04-physics-gameplay.zip`；ZIP、截图及原始日志留在本地，
 GitHub 保存源码、测试和交付报告。验收执行于未提交工作树，原始记录
@@ -19,7 +26,7 @@ MIT，内嵌 wasm ~29KB）由 build.mjs 内联并统一注入 `THREE.GLTFLoader`
 ## 快速开始
 
 ```bash
-# 构建（src/app/*.js 按数字前缀排序拼接 → dist/index.html）
+# 构建（src/app/*.js 按数字前缀拼接，src/styles/product.css 内联 → dist/index.html）
 node build.mjs
 
 # 语法体检（build 特意输出 app-check.mjs 供此命令）

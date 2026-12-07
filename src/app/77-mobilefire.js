@@ -16,33 +16,71 @@
 class MobileFire {
   constructor() {
     this.el = UI('mfire');
-    this._held = new Map();     // pointerId → 释放函数（按住类按键）
+    this._held = new Map();     // 按钮 id → 释放函数；每个按钮只认领一个指针。
+    this._taps = [];
+    const blocked = () => !!((HOST.uiSession && HOST.uiSession.paused) || HOST.isGameplayInputBlocked());
     const tap = (id, fn) => {
       const b = UI(id);
+      this._taps.push(b);
       b.addEventListener('pointerdown', e => {
-        e.preventDefault();
-        if (HOST.isGameplayInputBlocked()) return;
-        b.classList.add('on'); fn();
+        if (blocked()) { e.preventDefault(); return; }
+        b.classList.add('on');
+      });
+      // 动作只由原生 click 执行一次，保留键盘与辅助技术的按钮激活。
+      b.addEventListener('click', e => { if (blocked()) { e.preventDefault(); return; } fn(); });
+      for (const type of ['keydown', 'keyup']) b.addEventListener(type, e => {
+        if (e.key !== ' ' && e.key !== 'Enter') return;
+        e.stopPropagation();
+        // 保留首次原生激活，长按产生的重复事件不得重复启停或发射。
+        if (type === 'keydown' && e.repeat) e.preventDefault();
       });
       const off = () => b.classList.remove('on');
-      b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('pointerleave', off);
+      for (const type of ['pointerup', 'pointercancel', 'pointerleave', 'lostpointercapture', 'blur']) b.addEventListener(type, off);
     };
     const hold = (id, on, offFn) => {
       const b = UI(id);
-      const rel = e => { if (!this._held.has(e.pointerId)) return; this._held.get(e.pointerId)(); this._held.delete(e.pointerId); };
+      let pointer = null, pointerOn = false, keyboardOn = false;
+      const heldKeys = new Set();
+      const sync = () => {
+        const p = pointer !== null, k = heldKeys.size > 0;
+        if (p !== pointerOn) { pointerOn = p; (p ? on : offFn)('touch'); }
+        if (k !== keyboardOn) { keyboardOn = k; (k ? on : offFn)('touch-keyboard'); }
+        b.classList.toggle('on', p || k); b.setAttribute('aria-pressed', String(p || k));
+        if (p || k) this._held.set(id, reset); else this._held.delete(id);
+      };
+      const releasePointer = () => {
+        const old = pointer; pointer = null;
+        try { if (old !== null && b.hasPointerCapture(old)) b.releasePointerCapture(old); } catch (_) {}
+      };
+      const reset = () => { releasePointer(); heldKeys.clear(); sync(); };
+      const rel = e => { if (e.pointerId !== pointer) return; releasePointer(); sync(); };
       b.addEventListener('pointerdown', e => {
         e.preventDefault();
-        if (HOST.isGameplayInputBlocked()) return;
+        if (blocked() || pointer !== null || (e.button !== undefined && e.button !== 0)) return;
+        pointer = e.pointerId;
         try { b.setPointerCapture(e.pointerId); } catch (_) {}
-        on(); b.classList.add('on');
-        this._held.set(e.pointerId, () => { offFn(); b.classList.remove('on'); });
+        sync();
       });
       b.addEventListener('pointerup', rel); b.addEventListener('pointercancel', rel); b.addEventListener('lostpointercapture', rel);
+      b.addEventListener('keydown', e => {
+        if (e.key !== ' ' && e.key !== 'Enter') return;
+        e.preventDefault(); e.stopPropagation();
+        if (blocked()) return;
+        if (e.repeat && !heldKeys.has(e.key)) return;
+        heldKeys.add(e.key); sync();
+      });
+      b.addEventListener('keyup', e => {
+        if (e.key !== ' ' && e.key !== 'Enter') return;
+        e.preventDefault(); e.stopPropagation(); heldKeys.delete(e.key); sync();
+      });
+      b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); });
+      b.addEventListener('blur', reset);
+      b.setAttribute('aria-pressed', 'false');
     };
     tap('mf-start', () => UI('btn-start').click());
     tap('mf-fly', () => { if (fp && fp.active) fp.exit(); UI('btn-fly').click(); });
-    hold('mf-gun', () => { if (rig) rig.setTrigger('touch', 'gun', true); }, () => { if (rig) rig.setTrigger('touch', 'gun', false); });
-    hold('mf-rk', () => { if (rig) rig.setTrigger('touch', 'rocket', true); }, () => { if (rig) rig.setTrigger('touch', 'rocket', false); });
+    hold('mf-gun', source => { if (rig) rig.setTrigger(source, 'gun', true); }, source => { if (rig) rig.setTrigger(source, 'gun', false); });
+    hold('mf-rk', source => { if (rig) rig.setTrigger(source, 'rocket', true); }, source => { if (rig) rig.setTrigger(source, 'rocket', false); });
     tap('mf-hf', () => { if (rig && !rig.launchHf()) toast('地狱火已打完或未挂载'); });
     tap('mf-hoist', actHoist);
     tap('mf-chaff', actChaff);
@@ -53,7 +91,11 @@ class MobileFire {
     addEventListener('blur', all);
     document.addEventListener('visibilitychange', () => { if (document.hidden) all(); });
   }
-  reset() { for (const f of this._held.values()) f(); this._held.clear(); }
+  reset() {
+    for (const f of this._held.values()) f();
+    this._held.clear();
+    for (const b of this._taps) b.classList.remove('on');
+  }
   state() { return { held: this._held.size, gun: !!(rig && rig.gunOn), rocket: !!(rig && rig.rocketOn) }; }
 }
 

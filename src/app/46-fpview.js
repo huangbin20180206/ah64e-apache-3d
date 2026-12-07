@@ -28,6 +28,7 @@ function fpKeyForEvent(e) {
 }
 HOST.clearFPKeys = () => HOST.flightInput.clear();
 HOST.isGameplayInputBlocked = () => !!((HOST.S && HOST.S.armoryOpen)
+  || (HOST.uiSession && HOST.uiSession.paused)
   || (HOST.appMode && HOST.appMode.mode === 'menu')
   || (HOST.appMode && HOST.appMode.mapOpen)
   || (HOST.keyBindings && HOST.keyBindings.isCapturing()));
@@ -81,6 +82,8 @@ class FPView {
     this._up = new THREE.Vector3();
     this._look = new THREE.Vector3();
     this._nose = new THREE.Vector3();
+    this._lockTo = new THREE.Vector3();
+    this._hudValues = {};
     // 锁定框/方位箭头的 DOM 写入缓存：这段代码每帧执行，逐帧写同值的
     // style.left/top 也会触发样式重算与合成，悬停不动时纯属浪费。
     // 只记上次真正写进 DOM 的整数像素与显隐态，变化才写。
@@ -526,6 +529,14 @@ class FPView {
   }
 
   // 消费碰撞处理后已同步的机体；HUD、锁定框与镜头使用同一帧状态。
+  _writeReadout(id, text, color = null) {
+    const old = this._hudValues[id] || (this._hudValues[id] = { text: null, color: null });
+    if (old.text === text && (color === null || old.color === color)) return;
+    const el = UI(id);
+    if (old.text !== text) { el.textContent = text; old.text = text; }
+    if (color !== null && old.color !== color) { el.style.color = color; old.color = color; }
+  }
+
   updateCamera(dt) {
     if (!this.active) return;
     // 相机：眼位 + 机体姿态（不加额外偏角——所见即机头）。
@@ -542,7 +553,7 @@ class FPView {
     const gSwayY = (-this.spd * 0.003 + (FLY.vrsBuffet || 0) * 0.04);
     eye.x += gSwayX;
     eye.y += gSwayY;
-    this.apache.root.localToWorld(eye);
+    eye.applyMatrix4(this.apache.root.matrixWorld);
     cam.position.copy(eye);
     // 相机沿机头 +Z 看；Three 相机自身视线是 -Z，不能直接复制机体四元数。
     // 用机体前向与机体上向构造姿态，同时保留转向/俯仰/侧倾。
@@ -564,43 +575,39 @@ class FPView {
     this._hudT = (this._hudT || 0) + dt;
     if (this._hudT > 0.15) {
       this._hudT = 0;
-      UI('fp-spd').textContent = (this.spd * U2M * 3.6).toFixed(0);   // U2M：1 单位 = 2.27 米（u→m→km/h）
-      UI('fp-alt').textContent = (FLY.alt * U2M).toFixed(0);          // U2M（审核 2026-10-25：原为字面量 2.27）
-      UI('fp-hdg').textContent = (((FLY.yaw * 180 / Math.PI) % 360 + 360) % 360).toFixed(0).padStart(3, '0');
+      this._writeReadout('fp-spd', (this.spd * U2M * 3.6).toFixed(0));
+      this._writeReadout('fp-alt', (FLY.alt * U2M).toFixed(0));
+      this._writeReadout('fp-hdg', (((FLY.yaw * 180 / Math.PI) % 360 + 360) % 360).toFixed(0).padStart(3, '0'));
       // P7：稳定度读数（由 70-app loop 派生写入 S._stability；悬停=100%，机动中下降）
       const stab = (HOST.S && HOST.S._stability != null) ? Math.round(HOST.S._stability * 100) : 100;
-      UI('fp-stab').textContent = String(stab);
+      this._writeReadout('fp-stab', String(stab));
       this._gpws();
       // 弹药面板：低于 20% 标红闪（初始量 gun 1200/rk 38/hf 8）
       if (this.rig) {
         const low = (v, full) => v < full * 0.2 ? 'var(--warn)' : '';
-        const am = UI('fp-am'), ar = UI('fp-ar'), ah = UI('fp-ah');
-        am.textContent = String(this.rig.gunAmmo);
-        ar.textContent = String(this.rig.rocketAmmo);
-        ah.textContent = String(this.rig.hfAmmo);
-        am.style.color = low(this.rig.gunAmmo, 1200) ? 'var(--warn)' : '';
-        ar.style.color = low(this.rig.rocketAmmo, 38) ? 'var(--warn)' : '';
-        ah.style.color = low(this.rig.hfAmmo, 8) ? 'var(--warn)' : '';
+        this._writeReadout('fp-am', String(this.rig.gunAmmo), low(this.rig.gunAmmo, 1200));
+        this._writeReadout('fp-ar', String(this.rig.rocketAmmo), low(this.rig.rocketAmmo, 38));
+        this._writeReadout('fp-ah', String(this.rig.hfAmmo), low(this.rig.hfAmmo, 8));
       }
     }
 
     // —— 目标指示：火控锥内目标（地面+空中智能优选）投影跟随 ——
-    this.updateLockHud(dt);
+    this.updateLockHud(dt, true);
   }
 
   // 目标锁定框与屏外方位箭头更新（FPV 与第三人称火控通用）
-  updateLockHud(dt) {
+  updateLockHud(dt, matrixReady = false) {
     void dt;
     // 发现/锁定分级规范：
     // 全向取视野内最近目标；若在视野内但超出武器火控锥（空 32°/地 30°），
     // 显示虚线框及“转向捕获 / 未锁定”指示；进入有效火控锥后转为实线绿色锁定框并提示建议武器。
     let lock = null, lockD = 1e9, lockAngDeg = 180;
-    this.apache.root.updateMatrixWorld(true);
+    if (!matrixReady) this.apache.root.updateMatrixWorld(true);
     const nose = this._nose.set(0, 0, 1).applyQuaternion(this.apache.root.quaternion);
     const hp = this.apache.root.position;
     const lookingUp = nose.y > -0.05;
 
-    const nvMode = HOST.nightVision ? HOST.nightVision.state().mode : 'off';
+    const nvMode = HOST.nightVision ? HOST.nightVision.getMode() : 'off';
     const nvVisible = t => nvMode === 'off' || HOST.nightVisionScore(t) > 0.08;
     const terrainVisible = t => !HOST.theater
       || !HOST.theater.occluded(hp.x, hp.y, hp.z, t.pos.x, t.pos.y, t.pos.z);
@@ -608,7 +615,7 @@ class FPView {
     if (this.airTargets && this.airTargets.enabled) {
       const at = this.airTargets.nearest(hp, nose, 180);
       if (at) {
-        const to = at.t.pos.clone().sub(hp).normalize();
+        const to = this._lockTo.copy(at.t.pos).sub(hp).normalize();
         const ang = Math.acos(Math.max(-1, Math.min(1, to.dot(nose)))) * RAD2DEG;
         const visible = nvVisible(at.t) && terrainVisible(at.t);
         if (visible) { airCand = at.t; airAngDeg = ang; airD = at.d; }
@@ -619,7 +626,7 @@ class FPView {
     if (nr && nr.enabled && nr.nearest) {
       const nt = nr.nearest(hp, nose, 180);
       if (nt) {
-        const to = nt.t.pos.clone().sub(hp).normalize();
+        const to = this._lockTo.copy(nt.t.pos).sub(hp).normalize();
         const ang = Math.acos(Math.max(-1, Math.min(1, to.dot(nose)))) * RAD2DEG;
         if (ang < airAngDeg && nvVisible(nt.t) && terrainVisible(nt.t)) {
           airCand = nt.t; airAngDeg = ang; airD = nt.d;
@@ -631,7 +638,7 @@ class FPView {
     if (this.enemyAir && this.enemyAir.enabled) {
       const et = this.enemyAir.nearest(hp, nose, 180);
       if (et) {
-        const to = et.t.pos.clone().sub(hp).normalize();
+        const to = this._lockTo.copy(et.t.pos).sub(hp).normalize();
         const ang = Math.acos(Math.max(-1, Math.min(1, to.dot(nose)))) * RAD2DEG;
         if (ang < airAngDeg && nvVisible(et.t) && terrainVisible(et.t)) {
           airCand = et.t; airAngDeg = ang; airD = et.d;

@@ -283,13 +283,17 @@ function setMissionVariant(k) {
 // Phase 18：难度 chip（仅简报阶段可选；与变体 chip 同渲染/同数据源模式）。
 // 难度存 arcade.difficulty，startMission 快照进 S._mission.difficulty 冻结本局；
 // 非简报阶段点击 = 选择"下一局生效"（面板 briefing 态 class 已 gate pointer-events）
-function renderDiffChips() {
+function renderDiffChips(focusDiff) {
   const row = UI('mission-difficulties'); if (!row) return;
   if (!arcade) return;                  // 工厂槽未就绪（finish 前）不渲染
   const cur = arcade.difficulty || 'standard';
+  const hadFocus = document.activeElement && row.contains(document.activeElement);
+  const restore = hadFocus && (focusDiff || document.activeElement.dataset.diff);
+  const keys = arcade.diffKeys();
   row.innerHTML = '';
-  for (const k of (arcade ? arcade.diffKeys() : ['standard'])) {
-    const c = document.createElement('div');
+  for (const k of keys) {
+    const c = document.createElement('button');
+    c.type = 'button';
     c.className = 'chip' + (k === cur ? ' on' : '');
     c.dataset.diff = k;
     c.setAttribute('role', 'radio');
@@ -299,6 +303,12 @@ function renderDiffChips() {
     c.textContent = arcade.diffName(k);
     c.tabIndex = 0;
     c.addEventListener('keydown', e => {
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault(); e.stopPropagation();
+        const next = (keys.indexOf(k) + (e.key === 'ArrowRight' ? 1 : -1) + keys.length) % keys.length;
+        setMissionDifficulty(keys[next]);
+        return;
+      }
       if (e.key !== 'Enter' && e.key !== ' ') return;
       e.preventDefault(); e.stopPropagation();
       c.click();
@@ -306,12 +316,16 @@ function renderDiffChips() {
     c.onclick = () => setMissionDifficulty(k);
     row.appendChild(c);
   }
+  if (restore) {
+    const next = [...row.children].find(chip => chip.dataset.diff === restore);
+    if (next) next.focus({ preventScroll: true });
+  }
 }
 function setMissionDifficulty(k) {
   if (!arcade || !arcade.setDifficulty(k)) return;
   const m = S._mission;
   if (m && m.phase === 'briefing' && !m.frozen) m.difficulty = k;   // 简报中即时快照本局
-  renderDiffChips();
+  renderDiffChips(k);
   toast('难度：' + arcade.diffName(k) + (m && m.phase === 'briefing' ? '（本局生效）' : '（下一局生效）'));
 }
 // 受限弹药：机炮/火箭减半（地狱火不变）。先恢复满弹再按变体减半——
@@ -646,8 +660,8 @@ function completeMission() {
         g.font = '20px sans-serif'; g.fillStyle = '#7f8f78'; g.fillText('huangbin20180206.github.io/ah64e-apache-3d', 420, 440);
         return c;
       };
-      const row = document.createElement('div'); row.className = 'mhint'; row.style.pointerEvents = 'auto';
-      const mk = (txt, fn) => { const a = document.createElement('span'); a.className = 'chip'; a.textContent = txt; a.style.cssText = 'margin-right:8px;cursor:pointer;pointer-events:auto'; a.onclick = fn; row.appendChild(a); return a; };
+      const row = document.createElement('div'); row.className = 'mhint mission-share'; row.style.pointerEvents = 'auto';
+      const mk = (txt, fn) => { const button = _missionActionButton(txt, fn); row.appendChild(button); return button; };
       // 审核 2026-10-25 修复 BUG-2：旧实现把 navigator.clipboard.write 放在 canvas.toBlob 的
       // 异步回调里 —— toBlob 回调已脱离用户手势的同步调用栈，Chrome 会直接拒写
       // （NotAllowedError: Document is not focused），于是"复制战绩图"点了永远只显示
@@ -728,6 +742,56 @@ function completeMission() {
     if (HOST.onLevelResult) HOST.onLevelResult(r);
   }
   if (HOST.operationUI) HOST.operationUI.result(LV);
+  _presentMissionResult(m, { grade, elapsed: el });
+}
+
+function _missionActionButton(text, action) {
+  const button = document.createElement('button');
+  button.type = 'button'; button.className = 'chip'; button.textContent = text;
+  button.onclick = event => { event.stopPropagation(); action(); };
+  return button;
+}
+// 结果页只重新组织既有展示节点；评级、记档及宿主回调已在调用前完成。
+function _presentMissionResult(m, options) {
+  const body = UI('mission-body');
+  if (!body || !body.replaceChildren) return;
+  const node = (tag, cls, text) => {
+    const element = document.createElement(tag);
+    element.className = cls;
+    if (text != null) element.textContent = String(text);
+    return element;
+  };
+  const summary = node('section', 'mission-summary');
+  summary.setAttribute('aria-label', '本次行动摘要');
+  summary.appendChild(node('strong', 'mission-result-status', m.phase === 'failed' ? '行动未完成' : '行动完成 · 战果已结算'));
+  const metrics = node('dl', 'mission-result-metrics');
+  const values = options.grade ? [['评级', options.grade], ['总分', arcade ? arcade.score : 0], ['用时', fmtMissionTime(options.elapsed)]]
+    : [['结果', '失败'], ['已摧毁', targets ? (targets.totalCount - targets.aliveCount) + '/' + targets.totalCount : '—'], ['用时', fmtMissionTime(options.elapsed)]];
+  for (const [label, value] of values) {
+    const metric = node('div', 'mission-metric');
+    metric.appendChild(node('dt', '', label)); metric.appendChild(node('dd', '', value)); metrics.appendChild(metric);
+  }
+  summary.appendChild(metrics);
+  if (options.reason) summary.appendChild(node('p', 'mission-result-reason', options.reason));
+  const actions = body.querySelector('.mact');
+  const share = body.querySelector('.mission-share');
+  const report = node('details', 'mission-report');
+  report.appendChild(node('summary', '', '展开完整战报与行动后果'));
+  // 移动原节点以保留星级、附加目标、战报和所有既有回归选择器。
+  for (const child of [...body.children]) {
+    if (child === actions || child === share) continue;
+    if (child.classList.contains('mstars') || child.classList.contains('mobj')
+      || (child.classList.contains('mhint') && child.textContent.startsWith('已解锁'))) summary.appendChild(child);
+    else report.appendChild(child);
+  }
+  body.replaceChildren(summary);
+  if (actions) body.appendChild(actions);
+  if (share) body.appendChild(share);
+  body.appendChild(report);
+  body.scrollTop = 0;
+  // 实际滚动容器是任务面板；简报已滚动时，结算仍从主操作开始展示。
+  const panel = UI('mission');
+  if (panel) panel.scrollTop = 0;
 }
 
 // ---- P5-G4 战报（2026-10-16）：结算面板末尾追加——分武器命中、击毁明细、中弹次数、
@@ -824,6 +888,7 @@ function failMission(reason) {
   if (LVf) UI('mission-title').textContent = LVf.id + ' · ' + LVf.name + ' — 失败';
   if (HOST.operationUI) HOST.operationUI.result(LVf, { failed: true });
   if (LVf && HOST.onLevelResult) HOST.onLevelResult(null);
+  _presentMissionResult(m, { elapsed: el, reason: reasonTxt });
 }
 // P6：任务模式显式入口——标准起点（沙漠+正午+地面）+ 清全部任务相关状态。
 // Phase 11 C1：startMission(variant) 接受变体参数（standard/timed_rescue/limited_ammo），

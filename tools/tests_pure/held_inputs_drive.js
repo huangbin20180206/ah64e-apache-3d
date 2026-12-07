@@ -4,7 +4,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const root = path.resolve(__dirname, '../..');
-const ctx = vm.createContext({ document: {}, setTimeout, clearTimeout });
+const ctx = vm.createContext({ document: {}, addEventListener() {}, setTimeout, clearTimeout });
 vm.runInContext(fs.readFileSync(path.join(root, 'src/app/01-host.js'), 'utf8') + '\nthis.HOST = HOST;', ctx);
 const make = ctx.HOST.makeHeldInputs;
 assert.equal(typeof make, 'function', '宿主必须提供多源持续输入合并');

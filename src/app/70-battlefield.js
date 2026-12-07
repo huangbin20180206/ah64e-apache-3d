@@ -6,6 +6,8 @@ const _bfEnv = { phase: '', aliveIds: [], aliveCount: 0, totalCount: 0,
   radarAlive: true, wave: 1, playerPos: { x: 0, y: 0, z: 0 } };
 const _nvEnv = { ambient: 1, rain: 0, fog: 0, targets: [] };
 const _nvScore = {};
+const _nvDescriptors = new WeakMap();
+const _nvSeen = new Set();
 const _gpState = { connected: false, intents: [], axes: null, held: null, blocked: false };
 
 function _battlefieldTargets() {
@@ -119,7 +121,7 @@ function _tickNightVision(dt) {
   composer.thermalPolarity = mode === 'blackhot' ? 1 : 0;
   if (mode === 'off') {
     _nvEnv.targets.length = 0;
-    nightVision.update(dt, _nvEnv);
+    nightVision.updateFast(dt, _nvEnv);
     _flirRestore();
     return;
   }
@@ -127,11 +129,13 @@ function _tickNightVision(dt) {
   E.targets.length = 0;
   if (targets) for (const t of targets.targets) {
     if (!t.group.visible) continue;
-    E.targets.push(_nightTargetDesc(t, hp, {}, E));
+    let desc = _nvDescriptors.get(t);
+    if (!desc) { desc = {}; _nvDescriptors.set(t, desc); }
+    E.targets.push(_nightTargetDesc(t, hp, desc, E));
   }
-  const hot = nightVision.update(dt, E);
+  const hot = nightVision.updateFast(dt, E);
   if (hot.length) {
-    const seen = new Set();
+    const seen = _nvSeen; seen.clear();
     for (const h of hot) if (h.ref && h.ref.group) _flirHeat(h.ref.group, 0.5 + h.heat * 1.7, seen);
     _flirRestore(seen);
   } else {

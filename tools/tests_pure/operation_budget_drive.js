@@ -23,6 +23,8 @@ function setup(id = '2-2', deployed = true, search = '') {
     fp: null, keys: {}, rescue: { state: 'delivered' }, course: null, air: null,
     narrative: null, infantry: null, damageSys: null, betty: null, music: null, audio: null,
     document: { body: { classList: { remove: noop, add: noop } }, head: { appendChild: noop },
+      // 过场注册后台可见性清理；本夹具不派发文档生命周期事件。
+      addEventListener: noop,
       getElementById: () => ({}), createElement(tag) {
         if (tag === 'style') return {};
         throw Error('测试不创建画布');

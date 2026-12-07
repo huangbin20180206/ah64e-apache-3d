@@ -1168,6 +1168,7 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
 @media(pointer:coarse) and (orientation:portrait) and (max-width:600px) and (max-height:650px){
   .app-play.sortie-visible #sortie-feedback{left:78px;right:78px;bottom:162px}
 }
+/*__PRODUCT_STYLES__*/
 </style>
 </head>
 <body>
@@ -1186,8 +1187,17 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
   <div id="ln-brand">
     <div class="ln-k">AH-64E APACHE GUARDIAN</div>
     <div class="ln-t">阿帕奇</div>
-    <div class="ln-s">攻击直升机 · 三维交互平台</div>
+    <div class="ln-s">晨星走廊 · 连续行动战役</div>
   </div>
+  <section class="ln-recommend" aria-label="推荐行动">
+    <div class="ln-recommend-top"><span class="ui-eyebrow" id="ln-recommend-kicker">下一次行动</span><span class="ui-ready"><i></i>机组就绪</span></div>
+    <h1 id="ln-recommend-title">准备首飞</h1>
+    <div id="ln-recommend-place">南部机场 · 第一日</div>
+    <p id="ln-recommend-desc">从首次起飞开始，沿晨星走廊推进你的行动。</p>
+    <button id="ln-continue" type="button" class="ui-primary">准备任务 <span aria-hidden="true">↗</span></button>
+    <div class="ln-motto"><span>01 / 05</span> 训练 · 防线 · 纵深 · 精英 · 远征</div>
+  </section>
+  <div class="ln-aircraft-note" aria-hidden="true"><span>机型识别 / 001</span><b>AH–64E</b><span>双发 · 串列座舱 · 长弓雷达</span><i></i><span>由后方出动，带机组平安归来。</span></div>
   <div id="ln-cards">
     <button class="ln-card" id="ln-show" data-go="show">
       <span class="ln-idx">01</span>
@@ -1207,7 +1217,7 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
       <span class="ln-idx">03</span>
       <span class="ln-name">图鉴</span>
       <span class="ln-en">ARMORY</span>
-      <span class="ln-desc">结构与武器 · 真实照片 · 转盘浏览（不吃显卡）</span>
+      <span class="ln-desc">结构与武器 · 真实照片 · 装备转盘</span>
       <span class="ln-go">打开 →</span>
     </button>
   </div>
@@ -1241,6 +1251,7 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
   <div id="top-right">
     <!-- P1：返回主菜单（展示/游戏两侧共用；legacy 全功能模式隐藏） -->
     <button class="iconbtn" id="btn-home" title="主菜单" aria-label="返回主菜单">⌂</button>
+    <button class="iconbtn" id="btn-pause" type="button" title="暂停与设置 (Esc)" aria-label="暂停与设置" aria-expanded="false" aria-controls="pause-dialog">Ⅱ</button>
     <button class="iconbtn" id="btn-help" tabindex="6" title="帮助 (H)" aria-label="帮助与键位说明 (H)" aria-expanded="false">?</button>
     <!-- P18：成就面板按钮（A 键，H 键位不动；动态渲染 #arcade 抽屉） -->
     <button class="iconbtn g-only" id="btn-arcade" tabindex="7" title="成就 (A)" aria-label="成就面板 (A)" aria-expanded="false">★</button>
@@ -1468,6 +1479,26 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
 </div>
 <!-- P2：战役地图（70-play 动态渲染） -->
 <div id="levelmap" role="dialog" aria-modal="true" aria-label="战役地图"></div>
+
+<section id="pause-dialog" role="dialog" aria-modal="true" aria-labelledby="session-title" hidden>
+  <div class="session-shell">
+    <header class="session-head"><div><span class="ui-eyebrow">机组休整 / SESSION</span><h2 id="session-title">暂停与设置</h2><p id="session-state">行动已暂停</p></div><button id="session-close" type="button" class="ui-close" aria-label="关闭暂停并继续">×</button></header>
+    <div class="session-content">
+      <div class="session-main">
+        <button id="session-resume" type="button" class="ui-primary">继续行动 <span aria-hidden="true">↗</span></button>
+        <p class="session-tip">暂停时停止飞行、交战与任务计时。继续后由你重新接管操纵。</p>
+        <fieldset class="session-settings"><legend>画面与声音</legend>
+          <label for="session-quality">显示画质<select id="session-quality"><option value="auto">自动 · 推荐</option><option value="0.75">流畅</option><option value="1">标准</option><option value="1.5">精细</option></select></label>
+          <label class="session-check" for="session-audio"><span>环境与战斗音效</span><input id="session-audio" type="checkbox" checked></label>
+          <label class="session-check" for="session-motion"><span>降低动态效果<small>减少震屏、闪光与镜头晃动</small></span><input id="session-motion" type="checkbox"></label>
+        </fieldset>
+        <nav class="session-actions" aria-label="暂停操作"><button id="session-help" type="button">操作说明 <span>?</span></button><button id="session-map" type="button">战役地图 <span>↗</span></button><button id="session-home" type="button">返回主菜单 <span>⌂</span></button></nav>
+      </div>
+      <section class="session-log" aria-labelledby="session-log-title"><div class="session-log-head"><h3 id="session-log-title">行动消息</h3><span>本次会话 · 最近32条</span></div><ol id="session-messages"></ol></section>
+    </div>
+    <footer class="session-footer"><span>ESC 继续 · TAB 切换操作</span><span>AH-64E / 晨星走廊</span></footer>
+  </div>
+</section>
 
 <!-- 战役存档与演练特权管理弹窗 -->
 <div id="save-modal" class="save-modal" role="dialog" aria-modal="true" aria-label="战役存档管理" style="display:none">

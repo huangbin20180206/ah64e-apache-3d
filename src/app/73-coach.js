@@ -43,6 +43,10 @@ function levelCoachTip() {
     K.yaw = kb.display('turnLeft') + '/' + kb.display('turnRight');
     K.fpv = kb.display('fpv'); K.chaff = kb.display('chaff');
   }
+  // 返航阶段优先解释真实稳定门禁，避免仍提示攻击已经完成的目标。
+  if (S._mission.returning && HOST.sortie && HOST.sortie.homeGuidance) {
+    return '作战目标完成 · ' + HOST.sortie.homeGuidance();
+  }
   const train = v === 'train_flight' || v === 'train_weapons' || v === 'train_hellfire' || v === 'train_rescue';
   if (!train) {
     // Q2：作战关（2-1 起）只给通用操作速查，替换展示模式的「切场地与环境」说法

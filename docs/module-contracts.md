@@ -1,5 +1,9 @@
 # 模块契约（module contracts）
 
+2026-12-07 产品工作台接口：HOST.notifications 保存最多32条去重消息；HOST.dialogs 管理嵌套焦点；70-sessionui 注册 HOST.uiSession（paused/sync/open/resume），地图、存档和帮助与暂停窗口共同冻结模拟。70-play 提供推荐关卡，70-appmode 提供进度刷新；70-hud 提供实际渲染间隔采样和恢复重置。HOST.mobileSticks.update(dt) 在飞行积分前执行；sortie.homeGuidance 与 homeCheck 同源；夜视内部 updateFast 复用热表，公开 update/state 仍返回独立快照。
+
+进入菜单时，70-appmode 依次调用 HOST.routeStop(true)、HOST.tourState.stop()、HOST.cinemaState.cancel() 和 HOST.cutsceneState.cancel()，经各序列自身出口取消 rAF 并交还飞行/相机，之后设置菜单机位。78-cinematic 注册的 HOST.cinemaState.cancel() 等价于静默跳过 cineEnd(true)，重复取消无副作用。主循环通过隐藏事件记录时钟阻塞，恢复第一帧仅重置时基；显式诊断 step 仍允许后台同步推进，会话 paused 时不推进。会话 Escape 为训练 S._train 的原跳过路径让位。
+
 2026-12-04 物理/玩法接口：W.groundHeightAt(x,z) 对可见沙丘网格做单元定位与三角插值，70-app 注册 HOST.groundHeightAt 并在峡谷启用时转交其地形。45/46/65 共用世界Y基准；FLY.userAlt 为悬停保持的世界高度。FPView.updateFlight(dt) 在碰撞前只积分一次，updateCamera(dt) 在机体同步后、武器前执行；update(dt) 保留独立调用兼容。武器 hasPendingDamage() 与靶场同名方法供弹尽结算读取。onShot 与 onEffectiveHit 经70-start连接任务累计，地面仍由原onHitFx入口。requestWeaponReload / weaponReloadHint 是所有设备的装填规则入口；任务内只允许既有FARP补给。
 
 2026-12-03 宿主接口补充：`updateLauncherProgress()` 经 `HOST.levels.chapters` / `ready()` 生成入口章节与关卡数；键位模型新增 `consumeCode()` / `releaseCode()` / `isConsumedCode()`，由输入捕获层隔离同一次设键长按，状态不写入持久化映射。
@@ -1110,7 +1114,8 @@
   "provides": [
    "appModeInit",
    "appState",
-   "setShowTab"
+   "setShowTab",
+   "updateLauncherProgress"
   ],
   "depends": {
    "01-host.js": [
@@ -1137,7 +1142,8 @@
     "hideLevelMap",
     "playState",
     "showLevelMap",
-    "startLevel"
+    "startLevel",
+    "recommendedLevel"
    ]
   }
  },
@@ -1295,7 +1301,9 @@
    "_tickPostFx",
    "syncFlyText",
    "updateFarpHud",
-   "updateTacticalRadar"
+   "updateTacticalRadar",
+   "_resetRenderTiming",
+   "_tickRenderFps"
   ],
   "depends": {
    "05-config.js": [
@@ -1500,7 +1508,9 @@
     "_tickPostFx",
     "syncFlyText",
     "updateFarpHud",
-    "updateTacticalRadar"
+    "updateTacticalRadar",
+    "_resetRenderTiming",
+    "_tickRenderFps"
    ],
    "70-killcam.js": [
     "KC",
@@ -1754,7 +1764,8 @@
    "hideLevelMap",
    "playState",
    "showLevelMap",
-   "startLevel"
+   "startLevel",
+   "recommendedLevel"
   ],
   "depends": {
    "01-host.js": [
@@ -1770,6 +1781,9 @@
    "70-mission.js": [
     "fmtMissionTime",
     "startMission"
+   ],
+   "70-appmode.js": [
+    "updateLauncherProgress"
    ]
   }
  },
@@ -1789,6 +1803,16 @@
    ],
    "70-appmode.js": [
     "appState"
+   ]
+  }
+ },
+ "70-sessionui.js": {
+  "provides": [],
+  "depends": {
+   "01-host.js": [
+    "HOST",
+    "UI",
+    "toast"
    ]
   }
  },
@@ -2877,7 +2901,7 @@
 
 - **提供**: clickEnv, clickTerrain, syncTourCtl, tour, tourCap, tourGo, tourKey, tourNext, tourStart, tourSteps, tourStop, tourTick, tourTogglePause
 - **依赖**: 70-app.js（S, apache, orbit）；45-flight.js（FLY）；01-host.js（HOST）
-- **调用时机**: 一键导览：72-uibind 导览按钮/合成键 tourKey 启动，rAF 驱动 tourTick，Esc/点按交还控制权；暂停/跳段按钮（P2-B4）与状态经 HOST.tourState 供 __dbg 读取。
+- **调用时机**: 一键导览：72-uibind 导览按钮/合成键 tourKey 启动，rAF 驱动 tourTick，Esc/点按交还控制权；暂停/跳段按钮（P2-B4）与状态经 HOST.tourState 供 __dbg 读取。HOST.tourState.stop() 经 tourStop(true) 静默停止，供进入菜单使用，重复停止无副作用。
 
 ## 76-mobile.js
 
@@ -2926,8 +2950,8 @@
 
 - `01-host.js` 提供 `HOST.makeHeldInputs(names)`，其 `state` 对象身份稳定；`set(source,key,on)` 仅变更指定来源，`clear(source)` 只清该设备，`clear()` 和 `clearKey(key)` 为全来源释放。直接写 `state` 兼容旧驱动，归入 `direct` 来源。
 - `46-fpview.js` 装配 `HOST.flightInput` 并提供旧 `keys` 只读消费通路；键盘、FP触屏、移动触杆、手柄分别使用 `keyboard`、`fp-touch`、`touch-stick`、`gamepad` 来源。`65-weapons.js` 的 `setTrigger(source,weapon,on)` 保持同一合并规则；兼容属性 `gunOn/rocketOn=false` 明确为全来源安全释放。
-- `72-uibind.js` 注册 `HOST.releaseGameplayInput()`；该函数增加 `HOST.inputEpoch`，清理持续驾驶、扳机、手柄重新武装/脉冲、移动触杆与射击按钮内部持有状态。菜单、战役地图、图鉴、设键、失焦/隐藏和FP退出使用这条统一通路。
-- `HOST.isGameplayInputBlocked()` 判定菜单/地图/图鉴/设键隔离，`HOST.isKeyboardInputBlocked(e)` 另加文本焦点、输入法和系统组合键保护。触杆与触屏射击也必须检查游戏隔离；释放事件始终允许清理。
+- `72-uibind.js` 注册 `HOST.releaseGameplayInput()`；该函数增加 `HOST.inputEpoch`，清理持续驾驶、扳机、手柄重新武装/脉冲、移动触杆与射击按钮内部持有状态，并关闭 fp.cursor.on；保留 FP 转向惯性。菜单、战役地图、图鉴、设键、失焦/隐藏和FP退出使用这条统一通路。
+- `HOST.isGameplayInputBlocked()` 判定菜单/地图/图鉴/设键与会话暂停隔离，`HOST.isKeyboardInputBlocked(e)` 另加文本焦点、输入法和系统组合键保护。触杆、触屏射击与 mousemove 的锁定/备用瞄准均检查游戏隔离；释放事件始终允许清理。
 - `70-battlefield.js` 的手柄消费逐条检查 `inputEpoch`；任何离散意图触发输入释放后立即放弃同一快照余下动作与held，避免FP退出后重新开火。手柄未连接只释放自身来源；未武装状态仅保留连接与pressed遥测，所有轴、held及intents中性。重新武装须所有按钮/模拟扳机/摇杆同时回中。
 - 夜视热表与锁定评分共用 `_nightEnvironment()` / `_nightTargetDesc()`，天气缺省采用晴朗值，地面热源高度0.8u、空中目标使用真实高度，并统一城镇/峡谷遮挡。评分复用临时对象，热表消费 `update()` 返回值。
 - 热材质只恢复不在当前热集合的对象；`emissiveMap` 确实改变时才设 `needsUpdate`。关闭、目标移除或命中闪烁接管时归还贴图，命中颜色不被恢复覆盖。生命周期测试先记录夜视关闭态，确保热高亮不是同帧被错误还原。

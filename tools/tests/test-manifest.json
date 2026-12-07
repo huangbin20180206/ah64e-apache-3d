@@ -519,6 +519,11 @@
       "name": "test_operations",
       "pillow": false,
       "mobile": false
+    },
+    {
+      "name": "test_product_upgrade",
+      "pillow": false,
+      "mobile": false
     }
   ]
 }

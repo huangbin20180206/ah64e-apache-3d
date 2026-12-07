@@ -8,10 +8,11 @@
 // 复用 orbit 的缓动参数直写（tTarget/tPhi/tDist/tTheta），不加第二套相机。
 // ============================================================
 
-const cinema = { on: false, t: 0, raf: 0, last: 0, bars: null, sub: null, style: null };
+const cinema = { on: false, t: 0, raf: 0, last: 0, sessionBlocked: false, bars: null, sub: null, style: null };
 
 // Phase 14-A：cinema 状态对象注册进 HOST（01-host modeState 只读取用，无反向引用）
 HOST.cinemaState = cinema;
+HOST.cinemaState.cancel = () => cineEnd(true);
 
 // 开场关键帧：目标点 / 极角 / 距离 / 方位角（orbit 缓动参数直写）
 const CINE_KF = [
@@ -56,6 +57,7 @@ function cineStart() {
     HOST.fp.exit();
   }
   cinema.on = true; cinema.t = 0;
+  cinema.sessionBlocked = !!document.hidden || !!(HOST.uiSession && HOST.uiSession.paused);
   cinema.last = performance.now();
   // 开场期间静默首访引导（-1 占位：loop 的 guide 分支对 -1 落入空 tip）
   S._guide = -1;
@@ -96,6 +98,14 @@ function cineEnd(skipped) {
 
 function cineTick(now) {
   if (!cinema.on) return;
+  if (document.hidden || (HOST.uiSession && HOST.uiSession.paused)) {
+    cinema.last = now; cinema.sessionBlocked = true;
+    cinema.raf = requestAnimationFrame(cineTick); return;
+  }
+  if (cinema.sessionBlocked) {
+    cinema.last = now; cinema.sessionBlocked = false;
+    cinema.raf = requestAnimationFrame(cineTick); return;
+  }
   // 2026-11-09：rAF 帧开始时间戳可能早于 cineStart() 帧内取的 performance.now()，
   // 首帧 now-last 为负会让 cinema.t 回退到负值，关键帧插值倒退、字幕时间轴延后。
   // 加下界钳制（只防回退，不改变正常帧的上界 0.05）。
@@ -130,19 +140,23 @@ function cineTick(now) {
   cinema.raf = requestAnimationFrame(cineTick);
 }
 
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && cinema.on) { cinema.last = performance.now(); cinema.sessionBlocked = true; }
+});
+
 // —— 跳过：Esc / 点击画面 / 任意键（capture 阶段，先于功能键路由）——
 // 最终闭环修复（输入穿透）：跳过事件必须被消费（preventDefault +
 // stopImmediatePropagation），否则同一事件继续进入全局输入逻辑——空格
 // 同时启停旋翼、C 同时切换 FPV、T 同时起降、pointerdown 被 Orbit 接收
 // 取消返回镜头。仅在过场激活时拦截，非过场状态零干预。
 addEventListener('keydown', e => {
-  if (!cinema.on) return;
+  if (!cinema.on || (HOST.uiSession && HOST.uiSession.paused)) return;
   e.preventDefault();
   e.stopImmediatePropagation();
   cineEnd(true);
 }, true);
 addEventListener('pointerdown', e => {
-  if (!cinema.on) return;
+  if (!cinema.on || (HOST.uiSession && HOST.uiSession.paused)) return;
   e.preventDefault();
   e.stopImmediatePropagation();
   cineEnd(true);

@@ -217,6 +217,11 @@ for (const [name, js] of [['three', three.js], ['loader', loaderJs], ['app', app
 }
 
 let html = read(path.join(SRC, 'template.html'));
+// 产品界面样式单独维护，交付时仍内联，保持零外部样式请求。
+const productStyles = read(path.join(SRC, 'styles', 'product.css'));
+if (/<\/style/i.test(productStyles)) throw new Error('产品样式中含有闭合style标签');
+if (!html.includes('/*__PRODUCT_STYLES__*/')) throw new Error('template.html 缺少产品样式占位符');
+html = html.replace('/*__PRODUCT_STYLES__*/', () => productStyles);
 for (const [mark, js] of [['/*__THREE__*/', three.js], ['/*__LOADER__*/', loaderJs], ['/*__APP__*/', appJs]]) {
   if (!html.includes(mark)) throw new Error('template.html 缺少占位符 ' + mark);
   html = html.replace(mark, () => js);

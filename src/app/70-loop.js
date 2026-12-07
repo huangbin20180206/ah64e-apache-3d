@@ -4,21 +4,37 @@
 // 2026-10-12 自 70-app.js 拆出（纯搬移 + 帧逻辑提成具名函数，行为不变）。
 // 同前缀 70-* 文件在拓扑检查里同级（互引不算反向引用），拼接顺序按文件名。
 
-const clock = { last: performance.now() / 1000 };
+const clock = { last: performance.now() / 1000, renderLast: null, blocked: false };
+// 后台可能完全没有 rAF；在隐藏事件记录阻塞，恢复首帧只刷新时钟。
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) return;
+  clock.last = performance.now() / 1000;
+  clock.renderLast = null;
+  clock.blocked = true;
+  _resetRenderTiming();
+});
 const _afCanyonOn = { halfWidth: 5, amp: 1.8, segments: _cvSeg };
 const _afCanyonOff = { amp: 0, segments: null };
 
 function loop() {
   requestAnimationFrame(loop);
-  // 上下文丢失期间所有 GL 调用都是空转，跳过整帧（含 composer.render）
-  if (_ctxLost) { clock.last = performance.now() / 1000; return; }
-  // 装备图鉴（71-armory）全屏打开时 3D 被完全盖住：整帧暂停，省电、不占显卡
-  if (S.armoryOpen) { clock.last = performance.now() / 1000; return; }
   const now = performance.now() / 1000;
+  // 上下文丢失期间所有 GL 调用都是空转，跳过整帧（含 composer.render）
+  if (_ctxLost || document.hidden || (HOST.uiSession && HOST.uiSession.paused) || S.armoryOpen) {
+    clock.last = now; clock.renderLast = null; clock.blocked = true;
+    _resetRenderTiming();
+    return;
+  }
+  // 装备图鉴（71-armory）全屏打开时 3D 被完全盖住：整帧暂停，省电、不占显卡
+  if (clock.blocked) { clock.last = now; clock.blocked = false; return; }
+  // 菜单仅驱动三十次必要画面；累计真实间隔，保持环绕动画速度。
+  if (S.app === 'menu' && now - clock.last < 1 / 30 - 0.001) return;
   let dt = now - clock.last;
+  const renderDt = clock.renderLast === null ? null : now - clock.renderLast;
   clock.last = now;
+  clock.renderLast = now;
   dt = Math.min(dt, 0.05);          // 切标签页回来时不要一次跳一大步
-  _frame(dt, true);
+  _frame(dt, true, renderDt);
 }
 
 // 测试步进（2026-10-12 批 E）：同步推进 sec 秒游戏时间，每步 h 秒，跳过 GPU 渲染。
@@ -29,12 +45,14 @@ function loop() {
 function stepFrames(sec, h = 1 / 30, until = null) {
   let t = 0;
   while (t < sec - 1e-9) {
+    if (HOST.uiSession && HOST.uiSession.paused) break;
     const d = Math.min(h, sec - t);
     _frame(d, false);
     t += d;
     if (until && until()) break;
   }
   clock.last = performance.now() / 1000;
+  clock.renderLast = null;
   return t;
 }
 
@@ -75,7 +93,8 @@ function _panelWant(w) {
   return want;
 }
 
-function _frame(dt, doRender) {
+function _frame(dt, doRender, renderDt = null) {
+  if (HOST.uiSession && HOST.uiSession.paused) return;
   const rawDt = dt;                 // 慢动作会缩放 dt，白闪/震屏衰减用原始值
   // E1（2026-10-19）：慢动作真正作用于整帧模拟。此前 timeScale 在帧末才乘到 dt，
   // 只影响 HUD，世界并没有变慢。webdriver 下不缩放（保旧测试时间推进不变）。
@@ -146,6 +165,7 @@ function _frame(dt, doRender) {
     _tickNightVision(dt);
     _tickGamepad();
     updateSortieCruise(dt);
+    if (HOST.mobileSticks && HOST.mobileSticks.update) HOST.mobileSticks.update(dt);
     flyUpdate(dt);
     if (fp && fp.active) fp.updateFlight(dt);
     // 机体姿态 = 飞行俯仰 + 高转速下的毫米级高频微颤（幅度收敛，避免拖拉机感）
@@ -388,7 +408,9 @@ function _frame(dt, doRender) {
     if (refl) refl.update(apache.root, S.time);
     // 程序化旋翼音效（转速+下洗驱动音量/音高）
     if (audio) {
-      audio.cockpit = { speed: fp && fp.active ? Math.hypot(fp.spd, fp.vSide) : 0, gust: _afWind.gust || 0 };
+      const cockpit = audio.cockpit || (audio.cockpit = { speed: 0, gust: 0 });
+      cockpit.speed = fp && fp.active ? Math.hypot(fp.spd, fp.vSide) : 0;
+      cockpit.gust = _afWind.gust || 0;
       audio.update(s, washfx ? washfx.strength : 0, dt);
     }
     // Phase 13-M4：动态天气（沙暴 fog/沙尘粒子/天空橙化、雷暴闪电+雷声）
@@ -451,11 +473,15 @@ function _frame(dt, doRender) {
 
   if (doRender) { composer.render(W.scene, W.camera, S.time); updateLabels(); }
 
-  _tickModeChip();     // P14-B+E 模式/输入状态徽标（70-hud.js）
-
-  _tickHud(rawDt, s, rpm);   // RPM/弹药/FPS/自动降档/首访引导（70-hud.js）；FPS 读数/降档用真实时钟（慢动作期间不误判）
-  updateTacticalRadar(rawDt); // 长弓 AN/APG-78 全向战术雷达
-  updateFarpHud();           // FARP 前线补给与抢修指引条
+  if (doRender) _tickRenderFps(renderDt);
+  if (S.app !== 'menu') {
+    _tickModeChip();
+    _tickHud(rawDt, s, rpm);
+    if (S.app !== 'show' && !S._photo) {
+      updateTacticalRadar(rawDt);
+      updateFarpHud();
+    }
+  }
 
   // NaN 兜底：任何一环算出 NaN 都会污染 FLY 状态并静默黑屏。
   // NaN !== NaN 恒真，用这个特性廉价自检；触发即复位（外部系统写坏状态时的最后防线）

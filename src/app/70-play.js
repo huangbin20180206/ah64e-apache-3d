@@ -10,13 +10,49 @@
 // 同前缀 70-*：互引不算反向引用；appModeInit（70-appmode）调用 showLevelMap。
 // ============================================================
 
-const playState = { mapOpen: false, lastLevel: null };
+const playState = { mapOpen: false, lastLevel: null, query: '', chapter: '', status: 'all', preview: '' };
 
 function _starStr(n) { return '★'.repeat(n) + '☆'.repeat(3 - n); }
 
-function closeSaveModal() {
+// 推荐与筛选只读取关卡和真实战果，绝不改变解锁或启动任务。
+function recommendedLevel(levels, records) {
+  if (!levels || !records) return null;
+  const available = levels.ready().filter(level => records.isUnlocked(level.id));
+  return available.find(level => records.rec(level.id).stars === 0)
+    || available.find(level => records.rec(level.id).stars < 3) || available[0] || null;
+}
+function levelMatchesWorkspace(level, state, levels, records) {
+  if (state.chapter && String(level.chapter) !== String(state.chapter)) return false;
+  const record = records.rec(level.id);
+  const available = level.ready && records.isUnlocked(level.id);
+  if (state.status === 'available' && !available) return false;
+  if (state.status === 'uncleared' && (!level.ready || record.stars > 0)) return false;
+  if (state.status === 'stars' && (!available || record.stars >= 3)) return false;
+  const chapter = levels.chapters.find(item => item.n === level.chapter);
+  const story = level.story || {};
+  const haystack = [level.id, level.name, level.mech, chapter && chapter.name, story.location, story.time,
+    story.situation, ...(level.objectives || []).map(item => item.label)].join(' ').toLocaleLowerCase();
+  return String(state.query || '').trim().toLocaleLowerCase().split(/\s+/).every(term => haystack.includes(term));
+}
+function _playNode(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text != null) node.textContent = String(text);
+  return node;
+}
+function syncStorageStatus() {
+  const status = document.querySelector('#levelmap .lm-sb-status');
+  if (!status || !progress) return;
+  const storage = progress.storageState ? progress.storageState() : { state: 'session', message: '当前会话进度可导出备份' };
+  status.dataset.state = storage.state;
+  status.textContent = storage.message;
+}
+
+function closeSaveModal(fromDialog) {
   const m = UI('save-modal');
   if (m) m.style.display = 'none';
+  if (m && HOST.dialogs && !fromDialog) HOST.dialogs.close(m);
+  if (HOST.uiSession) HOST.uiSession.sync();
 }
 
 function openSaveModal(mode) {
@@ -126,11 +162,23 @@ function openSaveModal(mode) {
   }
 
   modal.style.display = 'flex';
+  if (HOST.dialogs) HOST.dialogs.open(modal, { initialFocus: text,
+    returnFocus: UI('levelmap') && UI('levelmap').querySelector('#lm-search'), onClose: () => closeSaveModal(true) });
+  else text.focus();
+  if (HOST.uiSession) HOST.uiSession.sync();
 }
 
 function renderLevelMap() {
   const box = UI('levelmap');
   if (!box || !HOST.levels || !progress) return;
+  const active = box.contains(document.activeElement) ? document.activeElement : null;
+  const focusKey = active && { id: active.id, level: active.dataset.level, preview: active.dataset.preview,
+    diff: active.dataset.diff, chapter: active.dataset.chapter, cls: active.className };
+  const scroll = box.scrollTop;
+  const oldCols = box.querySelector('.lm-cols');
+  const listScroll = oldCols ? oldCols.scrollTop : 0;
+  const oldPreview = box.querySelector('.lm-preview');
+  const previewScroll = oldPreview ? oldPreview.scrollTop : 0;
   const LV = HOST.levels;
   const tot = progress.totals();
   const diffs = arcade ? arcade.diffKeys() : ['standard'];
@@ -140,7 +188,7 @@ function renderLevelMap() {
   const isAllUnlocked = progress.isAllUnlocked ? progress.isAllUnlocked() : false;
   const saveBarHtml = '<div class="lm-savebar">' +
     '<div class="lm-sb-left">' +
-    '<span class="lm-sb-status"><i class="lm-sb-dot"></i>本地自动存档: 正常 (已实时持久化)</span>' +
+    '<span class="lm-sb-status" role="status"></span>' +
     '<span class="lm-sb-tip">换浏览器/清除缓存可导出备份；支持一键开启演练特权自由选关</span>' +
     '</div>' +
     '<div class="lm-sb-actions">' +
@@ -157,34 +205,64 @@ function renderLevelMap() {
       (k === curDiff) + '">' + (arcade ? arcade.diffName(k) : k) + '</button>').join('') + '</div>' +
     '<button class="lm-close" aria-label="关闭战役地图">×</button></div>' +
     saveBarHtml +
-    '<div class="lm-cols">';
+    '<div class="lm-tools"><label for="lm-search">搜索行动<input id="lm-search" type="search" placeholder="任务名、地点、目标或编号" autocomplete="off"></label>' +
+    '<label for="lm-status">任务状态<select id="lm-status"><option value="all">全部任务</option><option value="available">可出击</option>' +
+    '<option value="uncleared">未通关</option><option value="stars">三星挑战</option></select></label><button type="button" class="lm-clear">清空条件</button>' +
+    '<span id="lm-count" role="status" aria-live="polite"></span></div><nav class="lm-chapters" aria-label="战役章节">' +
+    '<button type="button" class="lm-chapter" data-chapter="">全部章节</button>' +
+    LV.chapters.map(ch => '<button type="button" class="lm-chapter" data-chapter="' + ch.n + '">' + ch.name + '</button>').join('') +
+    '</nav><div class="lm-workspace"><div class="lm-cols">';
   for (const ch of LV.chapters) {
-    html += '<div class="lm-ch"><div class="lm-chh"><i>0' + ch.n + '</i>' + ch.name + '<span>' + ch.en + '</span></div>';
+    html += '<div class="lm-ch" data-chapter="' + ch.n + '"><div class="lm-chh"><i>0' + ch.n + '</i>' + ch.name + '<span>' + ch.en + '</span></div>';
     for (const L of LV.list.filter(x => x.chapter === ch.n)) {
       const rec = progress.rec(L.id);
       const open = progress.isUnlocked(L.id);
       const cls = 'lm-lv' + (L.ready ? '' : ' wip') + (open ? '' : ' locked') + (playState.lastLevel === L.id ? ' cur' : '');
       const badge = !L.ready ? '<em class="b-wip">制作中</em>' : !open ? '<em class="b-lock">未解锁</em>'
         : '<em class="b-star">' + _starStr(rec.stars) + '</em>';
-      html += '<button class="' + cls + '" data-level="' + L.id + '"' + (open ? '' : ' aria-disabled="true"') + '>' +
+      html += '<div class="lm-entry" data-level="' + L.id + '"><button type="button" class="' + cls + '" data-level="' + L.id + '"' + (open ? '' : ' aria-disabled="true"') + '>' +
         '<span class="lv-id">' + L.id + '</span><span class="lv-n">' + L.name + '</span>' + badge +
         '<span class="lv-m">' + L.mech + (L.timeout ? ' · 时限 ' + fmtMissionTime(L.timeout * timeoutMul) : '') + '</span>' +
         // P5-G4：已通关显示本关最高分 / 最佳评级 / 三星条件提示
         (open && L.ready && rec.clears > 0 ? '<span class="lv-best">最高 ' + (rec.bestScore || 0) + ' · 最佳 ' + (rec.bestGrade || '—') +
           (rec.stars < 3 && L.stars ? ' · 3★需 ' + L.stars.three + ' 级' + (L.bonus && L.bonus.length ? '+' + L.bonus.map(b => b.label).join('、') : '') : '') + '</span>' : '') +
-        '</button>';
+        '</button><button type="button" class="lm-preview-btn" data-preview="' + L.id + '" aria-label="预览 ' + L.id + ' ' + L.name + '">行动预览</button></div>';
     }
     html += '</div>';
   }
-  html += '</div>' +
+  html += '<div class="lm-empty" hidden><b>没有符合条件的行动</b><p>试试其他地点、章节或任务状态，或清空筛选条件。</p><button type="button" class="lm-empty-clear">显示全部任务</button></div></div>' +
+    '<aside class="lm-preview" aria-label="行动预览"></aside></div>' +
     '<div class="lm-endless-wrap">' +
     '<button class="lm-endless-btn" >' +
     '<span class="leb-tag">SPECIAL OP</span>' +
-    '<div class="leb-main"><b>战区无尽生存 · ENDLESS DEFENSE</b><span>动态多波次攻防 · 海陆空协同协同进犯 · 支持前线 FARP 野战停机坪补给与抢修</span></div>' +
+    '<div class="leb-main"><b>战区无尽生存 · ENDLESS DEFENSE</b><span>动态多波次攻防 · 海陆空协同进犯 · 支持前线 FARP 野战停机坪补给与抢修</span></div>' +
     '<span class="leb-act">出击 ➔</span></button></div>' +
     '<div class="lm-foot">上一关拿到 1 颗星即解锁下一关 · 评级达标 2 星 · 再完成附加目标 3 星</div>';
   box.innerHTML = html;
+  syncStorageStatus();
+  updateLauncherProgress();
   if (HOST.operationUI) HOST.operationUI.map(box, LV, progress);
+  const search = box.querySelector('#lm-search');
+  const status = box.querySelector('#lm-status');
+  search.value = playState.query;
+  status.value = playState.status;
+  search.oninput = () => { playState.query = search.value; filterLevelMap(); };
+  status.onchange = () => { playState.status = status.value; filterLevelMap(); };
+  const clear = () => {
+    playState.query = ''; playState.chapter = ''; playState.status = 'all';
+    search.value = ''; status.value = 'all'; filterLevelMap(); search.focus({ preventScroll: true });
+  };
+  box.querySelector('.lm-clear').onclick = clear;
+  box.querySelector('.lm-empty-clear').onclick = clear;
+  for (const button of box.querySelectorAll('.lm-chapter')) button.onclick = () => {
+    playState.chapter = button.dataset.chapter; filterLevelMap();
+  };
+  for (const button of box.querySelectorAll('.lm-preview-btn')) button.onclick = () => {
+    playState.preview = button.dataset.preview; renderLevelPreview();
+  };
+  if (!LV.byId(playState.preview)) playState.preview = (recommendedLevel(LV, progress) || LV.list[0] || {}).id || '';
+  filterLevelMap();
+  renderLevelPreview();
   const btnEndless = box.querySelector('.lm-endless-btn');
   if (btnEndless) {
     btnEndless.onclick = () => {
@@ -195,20 +273,6 @@ function renderLevelMap() {
       // "下一关 X →"按钮与 playState.next 残留，局中按 N 会丢弃当前无尽局跳关
       syncPlayActions();
     };
-  }
-  if (!document.getElementById('p5-endless-css')) {
-    const s = document.createElement('style'); s.id = 'p5-endless-css';
-    s.textContent = '.lm-endless-wrap{padding:10px 20px 0}.lm-endless-btn{width:100%;display:flex;align-items:center;gap:14px;padding:12px 18px;background:linear-gradient(90deg,rgba(255,165,0,.15),rgba(255,80,0,.08));border:1px solid rgba(255,180,60,.4);border-radius:6px;color:#fff;cursor:pointer;text-align:left;transition:all .2s ease}' +
-      '.lm-endless-btn:hover{background:linear-gradient(90deg,rgba(255,165,0,.25),rgba(255,80,0,.18));border-color:#ffa500;box-shadow:0 0 16px rgba(255,165,0,.35)}' +
-      '.leb-tag{background:#ff9800;color:#000;font-size:10px;font-weight:700;padding:2px 6px;border-radius:3px;letter-spacing:1px}' +
-      '.leb-main{flex:1}.leb-main b{display:block;font-size:14px;letter-spacing:1px;color:#ffe082}.leb-main span{font-size:11px;opacity:.75}' +
-      '.leb-act{font-size:13px;font-weight:700;color:#ffd54f;padding:4px 10px;border:1px solid rgba(255,213,79,.4);border-radius:4px}';
-    document.head.appendChild(s);
-  }
-  if (!document.getElementById('p5-lvbest-css')) {
-    const s = document.createElement('style'); s.id = 'p5-lvbest-css';
-    s.textContent = '.lm-lv .lv-best{display:block;grid-column:1/-1;font-size:11px;opacity:.72;margin-top:2px;color:var(--accent2,#ffd27a)}';
-    document.head.appendChild(s);
   }
   for (const b of box.querySelectorAll('.lm-lv')) {
     b.onclick = () => {
@@ -249,6 +313,67 @@ function renderLevelMap() {
     };
   }
   const c = box.querySelector('.lm-close'); if (c) c.onclick = () => hideLevelMap();
+  // 难度、存档和演练模式会重建地图；恢复同一操作控件及两个滚动容器。
+  if (focusKey) {
+    const candidates = [...box.querySelectorAll('button,input,select,textarea')];
+    const target = candidates.find(node => focusKey.id ? node.id === focusKey.id
+      : focusKey.level ? node.classList.contains('lm-lv') && node.dataset.level === focusKey.level
+      : focusKey.preview ? node.dataset.preview === focusKey.preview
+      : focusKey.diff ? node.dataset.diff === focusKey.diff
+      : focusKey.chapter != null ? node.classList.contains('lm-chapter') && node.dataset.chapter === focusKey.chapter
+      : node.className === focusKey.cls);
+    (target && !target.closest('[hidden]') ? target : search).focus({ preventScroll: true });
+  }
+  box.scrollTop = scroll;
+  box.querySelector('.lm-cols').scrollTop = listScroll;
+  box.querySelector('.lm-preview').scrollTop = previewScroll;
+}
+
+function filterLevelMap() {
+  const box = UI('levelmap');
+  if (!box || !HOST.levels || !progress) return;
+  let count = 0;
+  for (const entry of box.querySelectorAll('.lm-entry')) {
+    const level = HOST.levels.byId(entry.dataset.level);
+    entry.hidden = !levelMatchesWorkspace(level, playState, HOST.levels, progress);
+    if (!entry.hidden) count++;
+  }
+  for (const chapter of box.querySelectorAll('.lm-ch')) chapter.hidden = !chapter.querySelector('.lm-entry:not([hidden])');
+  for (const button of box.querySelectorAll('.lm-chapter')) {
+    const selected = button.dataset.chapter === String(playState.chapter);
+    button.classList.toggle('on', selected); button.setAttribute('aria-pressed', String(selected));
+  }
+  box.querySelector('#lm-count').textContent = '显示 ' + count + ' / ' + HOST.levels.list.length + ' 个任务';
+  box.querySelector('.lm-empty').hidden = count !== 0;
+}
+function renderLevelPreview() {
+  const box = UI('levelmap');
+  const preview = box && box.querySelector('.lm-preview');
+  const level = HOST.levels && HOST.levels.byId(playState.preview);
+  if (!preview || !level || !progress) return;
+  const record = progress.rec(level.id);
+  const unlocked = progress.isUnlocked(level.id);
+  const previous = HOST.levels.prevReady(level.id);
+  const difficulty = arcade ? arcade.diffName(arcade.difficulty) : '标准';
+  const timeout = level.timeout * (arcade ? arcade.timeoutMul({ difficulty: arcade.difficulty }) : 1);
+  preview.replaceChildren();
+  preview.appendChild(_playNode('div', 'operation-kicker', '行动预览 / ' + level.id));
+  preview.appendChild(_playNode('h2', 'lm-preview-title', level.name));
+  if (HOST.operationUI && HOST.operationUI.preview) HOST.operationUI.preview(preview, level, record);
+  preview.appendChild(_playNode('p', 'lm-preview-mech', level.mech + ' · ' + difficulty + (timeout ? ' · 时限 ' + fmtMissionTime(timeout) : '')));
+  const objectives = _playNode('ul', 'lm-preview-objectives');
+  for (const objective of level.objectives || []) objectives.appendChild(_playNode('li', '', objective.label));
+  preview.appendChild(objectives);
+  preview.appendChild(_playNode('p', 'lm-preview-unlock', !level.ready ? '任务制作中' : unlocked ? '已解锁 · 可准备出击'
+    : '解锁条件：' + (previous ? previous.id + ' ' + previous.name + ' 获得至少 1 颗星' : '完成前置任务')));
+  preview.appendChild(_playNode('p', 'lm-preview-best', record.clears > 0 ? '已通关 ' + record.clears + ' 次 · ' + _starStr(record.stars)
+    + ' · 最高 ' + record.bestScore + ' · 最佳 ' + (record.bestGrade || '—') : '尚无通关战果'));
+  if (level.stars) preview.appendChild(_playNode('p', 'lm-preview-stars', '三星条件：' + level.stars.three + ' 级'
+    + (level.bonus && level.bonus.length ? '；' + level.bonus.map(item => item.label).join('；') : '')));
+  const start = _playNode('button', 'lm-preview-start', unlocked ? '准备 ' + level.id + ' · ' + level.name : '任务尚未解锁');
+  start.type = 'button'; start.disabled = !unlocked || !level.ready; start.onclick = () => startLevel(level.id);
+  preview.appendChild(start);
+  for (const button of box.querySelectorAll('.lm-preview-btn')) button.setAttribute('aria-pressed', String(button.dataset.preview === level.id));
 }
 
 function showLevelMap() {
@@ -261,13 +386,18 @@ function showLevelMap() {
   document.body.classList.add('lm-open');
   playState.mapOpen = true;
   const f = box.querySelector('.lm-lv:not(.locked):not(.wip)');
-  if (f) setTimeout(() => f.focus(), 0);
+  if (HOST.dialogs) HOST.dialogs.open(box, { initialFocus: box.querySelector('#lm-search') || f,
+    returnFocus: UI('btn-pause') || UI('btn-levelmap'), onClose: () => hideLevelMap(true) });
+  else if (f) f.focus();
+  if (HOST.uiSession) HOST.uiSession.sync();
 }
-function hideLevelMap() {
+function hideLevelMap(fromDialog) {
   const box = UI('levelmap');
   if (box) box.classList.remove('show');
   document.body.classList.remove('lm-open');
   playState.mapOpen = false;
+  if (box && HOST.dialogs && !fromDialog) HOST.dialogs.close(box);
+  if (HOST.uiSession) HOST.uiSession.sync();
 }
 
 // 关卡入口：场景 → 玩法模式 → startMission(variant, null, id)
@@ -284,9 +414,7 @@ function startLevel(id) {
   const wc = document.querySelector('#weather-row [data-weather="' + wk + '"]');
   if (wc && !wc.classList.contains('on')) wc.click();
   startMission(L.variant, null, id);
-  if (HOST.operationUI) {
-    HOST.operationUI.briefing(L, S._mission && S._mission.deployment);
-  }
+  // 简报由startMission中的renderBriefing统一呈现，避免重复重建故事节点。
   syncPlayActions();
   toast(L.id + ' ' + L.name + '——按 T 起飞出发');
   if (HOST.showKeycard) HOST.showKeycard(id);   // 第二轮 A：第一次进关卡弹按键图 + 一句话目标（73-keycard）
@@ -319,9 +447,9 @@ function syncResultActions(next) {
   const bar = document.createElement('div');
   bar.className = 'mact';
   const mk = (id, txt, fn, primary) => {
-    const b = document.createElement('div');
+    const b = document.createElement('button');
     b.className = 'chip' + (primary ? ' on' : '');
-    b.id = id; b.tabIndex = 0; b.setAttribute('role', 'button');
+    b.id = id; b.type = 'button';
     b.textContent = txt;
     b.onclick = (e) => { e.stopPropagation(); fn(); };
     bar.appendChild(b);
@@ -342,8 +470,13 @@ function bindPlayUI() {
   const _missionBusy = () => { const m = S._mission; return !!(m && (m.phase === 'briefing' || m.phase === 'active')); };
   if (nx) nx.onclick = () => { if (_missionBusy()) return; const r = progress && progress.last; if (r && r.next) startLevel(r.next); };
   addEventListener('keydown', e => {
+    const target = e.target;
+    const editing = target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+    // 文本编辑与原生控件的键盘行为必须先到达目标，再在气泡阶段拦住驾驶逻辑。
+    if (editing) return;
     // N：结算后直接进入下一关（仅当下一关已解锁且结算卡显示了按钮）
-    if (!playState.mapOpen && (e.key === 'n' || e.key === 'N') && playState.next && !_missionBusy() && !e.ctrlKey && !e.metaKey) {
+    if (!playState.mapOpen && (e.key === 'n' || e.key === 'N') && playState.next && !_missionBusy()
+      && !HOST.isKeyboardInputBlocked(e) && !(HOST.dialogs && HOST.dialogs.top())) {
       const t = e.target;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;
       e.preventDefault(); e.stopImmediatePropagation();
@@ -352,13 +485,19 @@ function bindPlayUI() {
     }
     const sm = UI('save-modal');
     if (sm && sm.style.display && sm.style.display !== 'none') {
-      if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closeSaveModal(); return; }
+      if (e.key === 'Escape' && !HOST.dialogs) { e.preventDefault(); e.stopImmediatePropagation(); closeSaveModal(); return; }
+      if (HOST.dialogs && (e.key === 'Escape' || e.key === 'Tab')) return;
       e.stopImmediatePropagation();
       return;
     }
     if (!playState.mapOpen) return;
-    if (e.key === 'Escape') { e.stopImmediatePropagation(); hideLevelMap(); }
+    if (e.key === 'Escape' && !HOST.dialogs) { e.stopImmediatePropagation(); hideLevelMap(); }
     // 地图打开时吞掉驾驶/开火/机位键（按钮自身的回车/空格激活不受影响：未 preventDefault）
     else if (e.key === ' ' || /^[-=a-z0-9]$/i.test(e.key)) e.stopImmediatePropagation();
   }, true);
+  for (const element of [UI('levelmap'), UI('save-modal')]) if (element) {
+    for (const event of ['keydown', 'keyup']) element.addEventListener(event, e => {
+      if (e.key !== 'Escape' && e.key !== 'Tab') e.stopPropagation();
+    });
+  }
 }
