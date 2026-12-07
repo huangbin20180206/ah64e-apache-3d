@@ -52,10 +52,30 @@ def source_fingerprint():
     return sha(''.join(sha((ROOT / name).read_bytes()) for name in names).encode('utf-8'))
 
 
+def fingerprint_shell():
+    # Windows 正式门禁使用5.1，仅对子进程清理继承自7的模块路径。
+    windows = sys.platform == 'win32'
+    candidates = ('powershell', 'pwsh') if windows else ('pwsh', 'powershell')
+    shell = next((path for name in candidates if (path := shutil.which(name))), None)
+    require(shell, '需要 PowerShell，以复现正式门禁 dist-tree 指纹顺序')
+    env = os.environ.copy()
+    if windows and Path(shell).stem.lower() == 'powershell':
+        for key in list(env):
+            if key.lower() == 'psmodulepath':
+                del env[key]
+    return shell, env
+
+
+def expected_test_count(explicit=None):
+    names = [entry['name'] for entry in load_json(ROOT / 'tools/tests/test-manifest.json')['tests']]
+    require(names and len(names) == len(set(names)), '权威清单必须非空且测试名唯一')
+    require(explicit is None or explicit == len(names), '--expected-tests 与当前权威清单数量不一致')
+    return len(names)
+
+
 def dist_fingerprint():
     # 正式门禁依赖 PowerShell Get-ChildItem 的实际遍历顺序，禁止改成另一种排序。
-    shell = shutil.which('pwsh') or shutil.which('powershell')
-    require(shell, '需要 PowerShell，以复现正式门禁 dist-tree 指纹顺序')
+    shell, env = fingerprint_shell()
     script = r'''param([string]$Dist)
 $ErrorActionPreference = 'Stop'
 $b = [Text.StringBuilder]::new()
@@ -72,7 +92,7 @@ $hash = (Get-FileHash -InputStream ([IO.MemoryStream]::new($bytes)) -Algorithm S
     with tempfile.TemporaryDirectory(prefix='apache-package-fingerprint-') as tmp:
         path = Path(tmp) / 'fingerprint.ps1'
         path.write_text(script, encoding='utf-8-sig')
-        raw = subprocess.check_output([shell, '-NoProfile', '-File', str(path), '-Dist', str(ROOT / 'dist')])
+        raw = subprocess.check_output([shell, '-NoProfile', '-File', str(path), '-Dist', str(ROOT / 'dist')], env=env)
     return json.loads(raw.decode('utf-8-sig'))
 
 
@@ -331,7 +351,7 @@ def main():
     for mode in ('create','verify'):
         p = modes.add_parser(mode,help='生成交付包并独立验包' if mode=='create' else '重新独立验证已有交付包')
         p.add_argument('--evidence',type=Path,required=True,help='正式门禁 evidence-*.json')
-        p.add_argument('--expected-tests',type=int,default=104,help='权威清单预期测试数（本轮104）')
+        p.add_argument('--expected-tests',type=int,default=None,help='显式校验权威清单测试数；默认读取当前清单')
         p.add_argument('--port',type=int,default=0,help='独立HTTP端口，0自动选择')
         p.add_argument('--gate-port',type=int,default=int(os.environ.get('APACHE_TEST_PORT','8642')))
         p.add_argument('--work-dir',type=Path,help='全新验包目录，不允许覆盖')
@@ -349,7 +369,8 @@ def main():
         smoke_child(args.base,args.work_dir,json.loads(args.identity))
         return 0
     require(0 <= args.port <= 65535 and 0 < args.gate_port <= 65535, '端口不合法')
-    gate, runtime, identity, evidence_sha = validate_gate(args.evidence,args.expected_tests)
+    expected_tests = expected_test_count(args.expected_tests)
+    gate, runtime, identity, evidence_sha = validate_gate(args.evidence,expected_tests)
     if args.command == 'create':
         reserved = {'CON','PRN','AUX','NUL',*[f'COM{i}' for i in range(1,10)],*[f'LPT{i}' for i in range(1,10)]}
         require(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,100}',args.name)
@@ -375,7 +396,7 @@ def main():
         manifest, hashes, preview = check_archive(archive,work,runtime,gate,identity,evidence_sha)
         served = verify_http_browser(preview,hashes,work,identity,args.port,args.gate_port)
         # 验包期间任何源/产物/门禁证据改变均撤销交付PASS。
-        gate_after,runtime_after,identity_after,evidence_after = validate_gate(args.evidence,args.expected_tests)
+        gate_after,runtime_after,identity_after,evidence_after = validate_gate(args.evidence,expected_tests)
         require(gate_after==gate and runtime_after==runtime and identity_after==identity and evidence_after==evidence_sha,
                 '验包期间源码、构建或门禁证据发生改变')
         archive_sha = sha(archive.read_bytes())

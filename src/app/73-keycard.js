@@ -5,7 +5,7 @@
 // 帮助面板里。做法：第一次进入任何关卡时，屏幕中央弹一张"键盘图"：
 //   · 用到的键在键盘上按用途上色（起降 / 飞行 / 武器 / 视角），键帽下写两三个字；
 //   · 顶上一句话写本关目标（关卡表 layout.goal，没有就用目标清单连起来）；
-//   · 按任意键或点一下就关，之后不再自动弹（localStorage ah64_keycard）。
+//   · 按行动键或点击开始按钮关闭，保留滚动阅读；之后不再自动弹。
 // 只做电脑端：触屏（pointer:coarse）不弹。自动化（webdriver）默认不弹，?keycard=1 强制。
 // 卡片打开期间吞掉按键/点击（捕获阶段，早于 82 过场与 72 全局键位），避免关卡片的那一下
 // 同时启动旋翼或跳过过场。经 HOST.showKeycard 由 70-play.startLevel 调用（拓扑：低编号不直接引用）。
@@ -65,15 +65,16 @@ function _kcCss() {
     '  background:rgba(4,6,8,.55);backdrop-filter:blur(2px);opacity:0;transition:opacity .25s}',
     '#keycard.show{opacity:1}',
     '#keycard .kc-box{background:rgba(12,16,21,.94);border:1px solid rgba(159,212,184,.25);border-radius:10px;',
-    '  padding:20px 26px 16px;max-width:min(760px,94vw);box-shadow:0 18px 60px rgba(0,0,0,.55);color:var(--fg)}',
+    '  padding:20px 26px 16px;width:min(980px,94vw);max-width:94vw;max-height:calc(100dvh - 24px);box-sizing:border-box;',
+    '  overflow:auto;overscroll-behavior:contain;touch-action:pan-y;box-shadow:0 18px 60px rgba(0,0,0,.55);color:var(--fg)}',
     '#keycard .kc-k{font:600 11px/1 var(--mono);letter-spacing:.2em;color:var(--mil-dim,#6f8a7d)}',
     '#keycard .kc-goal{font-size:20px;font-weight:700;margin:8px 0 4px;line-height:1.35}',
     '#keycard .kc-goal b{color:var(--accent2)}',
     '#keycard .kc-sub{font-size:13px;color:var(--dim);margin-bottom:14px}',
     '#keycard .kc-extra{font-size:12px;color:var(--fg);line-height:1.6;margin-top:10px;overflow-wrap:anywhere}',
-    '#keycard .kc-kb{display:flex;gap:22px;align-items:flex-end}',
+    '#keycard .kc-kb{display:flex;gap:22px;align-items:flex-end;flex-wrap:wrap;min-width:0}',
     '#keycard .kc-rows{display:flex;flex-direction:column;gap:5px}',
-    '#keycard .kc-row{display:flex;gap:5px}',
+    '#keycard .kc-row{display:flex;gap:5px;flex-wrap:wrap}',
     '#keycard .kc-cap{width:44px;height:50px;border-radius:5px;border:1px solid rgba(255,255,255,.08);',
     '  background:rgba(255,255,255,.03);display:flex;flex-direction:column;align-items:center;justify-content:flex-start;',
     '  padding-top:6px;box-sizing:border-box;color:rgba(232,237,242,.22);font:600 15px/1 var(--mono)}',
@@ -95,6 +96,10 @@ function _kcCss() {
     '#keycard .kc-leg s{text-decoration:none;width:10px;height:10px;border-radius:2px;display:inline-block}',
     '#keycard .kc-go{margin-top:14px;text-align:center;font-size:13px;color:var(--accent);letter-spacing:.06em;',
     '  animation:kcBlink 1.6s ease-in-out infinite}',
+    '#keycard .kc-dismiss{display:block;margin:10px auto 0;padding:10px 20px;font:inherit;color:var(--fg);background:#193e39;border:1px solid var(--accent);border-radius:6px;cursor:pointer}',
+    '#keycard .kc-box:focus-visible,#keycard .kc-dismiss:focus-visible{outline:2px solid var(--accent);outline-offset:2px}',
+    '@media(max-width:760px){#keycard .kc-box{padding:16px}#keycard .kc-kb{align-items:flex-start}#keycard .kc-rows{width:100%}#keycard .kc-row{padding-left:0!important}#keycard .kc-goal{font-size:18px}}',
+    '@media(prefers-reduced-motion:reduce){#keycard{transition:none}#keycard .kc-go{animation:none}}',
     '@keyframes kcBlink{50%{opacity:.45}}',
   ].join('\n');
   document.head.appendChild(s);
@@ -141,6 +146,8 @@ function showKeycard(levelId, force) {
   el.setAttribute('aria-label', '按键图');
   const box = document.createElement('div');
   box.className = 'kc-box';
+  box.tabIndex = 0;
+  box.setAttribute('aria-label', '按键说明，可用方向键或翻页键滚动');
   box.innerHTML = '<div class="kc-k"></div><div class="kc-goal"></div><div class="kc-sub"></div><div class="kc-kb"></div><div class="kc-leg"></div><div class="kc-go"></div>';
   box.querySelector('.kc-k').textContent = (L ? L.id + ' ' + L.name + ' · ' : '') + '第一次飞？看这一张就够';
   box.querySelector('.kc-goal').innerHTML = '目标：<b></b>';
@@ -193,27 +200,46 @@ function showKeycard(levelId, force) {
     leg.appendChild(s);
   }
   box.querySelector('.kc-go').textContent = HOST.keyBindings && HOST.keyBindings.actionForCode('KeyH')
-    ? '按任意键或点一下开始 · 设置面板可查看全部键位' : '按任意键或点一下开始 · 之后按 H 看全部按键';
+    ? '上下滚动读完说明 · 设置面板可查看全部键位' : '上下滚动读完说明 · 之后按 H 看全部按键';
+  const dismiss = document.createElement('button');
+  dismiss.type = 'button'; dismiss.className = 'kc-dismiss'; dismiss.textContent = '开始行动';
+  box.appendChild(dismiss);
   el.appendChild(box);
   document.body.appendChild(el);
   _kcEl = el;
+  box.focus({ preventScroll: true });
   requestAnimationFrame(() => el.classList.add('show'));
   return true;
 }
 
-// 卡片打开时吞掉第一下按键/点击（捕获阶段注册早于 82 过场与 72 全局键位）
+// 阅读与滚动保留原生行为，其余输入不透传到关卡。
 addEventListener('keydown', e => {
   if (!_kcEl) return;
   if (e.key === 'Shift' || e.key === 'Control' || e.key === 'Alt' || e.key === 'Meta') return;
-  e.preventDefault();
   e.stopImmediatePropagation();
+  if (e.key === 'Tab') {
+    e.preventDefault();
+    const box = _kcEl.querySelector('.kc-box'), button = _kcEl.querySelector('.kc-dismiss');
+    (document.activeElement === button ? box : button).focus({ preventScroll: true });
+    return;
+  }
+  if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(e.key)) return;
+  e.preventDefault();
+  // 沿用设键捕获的整次物理按压消费，直到公共keyup释放，防止G/X长按穿透。
+  if (HOST.keyBindings) HOST.keyBindings.consumeCode(e.code);
   _kcClose();
 }, true);
 addEventListener('pointerdown', e => {
   if (!_kcEl) return;
-  e.preventDefault();
   e.stopImmediatePropagation();
-  _kcClose();
+}, true);
+addEventListener('click', e => {
+  if (!_kcEl) return;
+  e.stopImmediatePropagation();
+  if (e.target === _kcEl || e.target.closest('.kc-dismiss')) {
+    e.preventDefault();
+    _kcClose();
+  }
 }, true);
 
 HOST.showKeycard = showKeycard;

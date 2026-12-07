@@ -84,17 +84,16 @@ function openSaveModal(mode) {
 
     if (btnCopy) {
       btnCopy.onclick = () => {
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(text.value).then(() => toast('✅ 存档代码已复制到剪贴板！')).catch(() => {
-            text.select();
-            document.execCommand('copy');
-            toast('✅ 存档代码已复制！');
-          });
-        } else {
+        const fallback = () => {
+          text.focus({ preventScroll: true });
           text.select();
-          document.execCommand('copy');
-          toast('✅ 存档代码已复制！');
-        }
+          let copied = false;
+          try { copied = document.execCommand('copy') === true; } catch (_) { /* 保留选区供手动复制。 */ }
+          toast(copied ? '✅ 存档代码已复制！' : '自动复制失败，请手动复制已选中的存档代码');
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          return navigator.clipboard.writeText(text.value).then(() => toast('✅ 存档代码已复制到剪贴板！')).catch(fallback);
+        } else fallback();
       };
     }
     if (btnDownload) {
@@ -259,6 +258,7 @@ function renderLevelMap() {
   };
   for (const button of box.querySelectorAll('.lm-preview-btn')) button.onclick = () => {
     playState.preview = button.dataset.preview; renderLevelPreview();
+    revealLevelPreview(box);
   };
   if (!LV.byId(playState.preview)) playState.preview = (recommendedLevel(LV, progress) || LV.list[0] || {}).id || '';
   filterLevelMap();
@@ -345,6 +345,15 @@ function filterLevelMap() {
   }
   box.querySelector('#lm-count').textContent = '显示 ' + count + ' / ' + HOST.levels.list.length + ' 个任务';
   box.querySelector('.lm-empty').hidden = count !== 0;
+}
+// 只响应主动预览；筛选、难度及存档重绘保持原滚动和焦点。媒体条件与产品样式单列断点一致。
+function revealLevelPreview(box) {
+  if (typeof matchMedia !== 'function' || !matchMedia('(max-width:720px)').matches) return;
+  const heading = box.querySelector('.lm-preview-title');
+  if (!heading) return;
+  heading.tabIndex = -1;
+  heading.focus({ preventScroll: true });
+  heading.scrollIntoView({ block: 'start', behavior: 'auto' });
 }
 function renderLevelPreview() {
   const box = UI('levelmap');

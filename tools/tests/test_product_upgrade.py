@@ -485,6 +485,203 @@ def test_photo_and_next_shortcuts(pg):
     print('PU09 摄影Escape单次退出、暂停及嵌套帮助隔离N、恢复后N仅启动一次通过', flush=True)
 
 
+def test_preview_reveal(pg):
+    load_fresh(pg)
+    pg.locator('#ln-play').click()
+    pg.wait_for_function("() => __dbg.HOST.appMode.mapOpen")
+    for width, height in [(390, 844), (667, 375)]:
+        pg.set_viewport_size({'width': width, 'height': height})
+        pg.locator('#levelmap [data-preview="5-5"]').click()
+        pg.wait_for_function("""() => { const h=document.querySelector('.lm-preview-title'),r=h.getBoundingClientRect();
+            return document.activeElement===h && r.top>=0 && r.bottom<=innerHeight; }""")
+        assert '5-5' in pg.locator('.lm-preview').inner_text()
+        pg.screenshot(path=H.output_path(f'pu10-preview-{width}x{height}.png'))
+    pg.set_viewport_size({'width': 1280, 'height': 800})
+    preview = pg.locator('#levelmap [data-preview="5-4"]')
+    preview.scroll_into_view_if_needed()
+    scroll = pg.locator('#levelmap').evaluate('(node) => node.scrollTop')
+    preview.click()
+    assert pg.locator('#levelmap').evaluate('(node) => node.scrollTop') == scroll, '桌面主动预览改变地图滚动'
+    assert preview.evaluate('(node) => document.activeElement===node'), '桌面预览抢走按钮焦点'
+    pg.locator('#levelmap .lm-close').focus()
+    pg.keyboard.press('Control+Home')
+    pg.wait_for_function("() => document.querySelector('#levelmap').scrollTop===0")
+    pg.locator('#lm-search').focus()
+    pg.mouse.move(600, 650)
+    pg.mouse.wheel(0, 80)
+    pg.wait_for_function("() => document.querySelector('#levelmap').scrollTop>0")
+    scroll = pg.locator('#levelmap').evaluate('(node) => node.scrollTop')
+    # 空白搜索触发真实input和原筛选路径，保持全部节点，避免内容收缩自然夹紧滚动。
+    pg.keyboard.type(' ')
+    assert pg.locator('#levelmap').evaluate('(node) => node.scrollTop') == scroll, '筛选重新定位了地图'
+    assert pg.locator('#lm-search').evaluate('(node) => document.activeElement===node')
+    print('PU10 双窄屏末章主动预览可见与焦点、桌面及筛选滚动保持通过', flush=True)
+
+
+def test_copy_feedback(pg):
+    pg.locator('#levelmap .lm-sb-export').click()
+    pg.wait_for_function("() => __dbg.HOST.dialogs.top()===document.querySelector('#save-modal')")
+    # 只替换浏览器边界依赖，生产onclick仍由真实click执行；完整恢复原属性描述符。
+    pg.evaluate("""() => {
+        const clip=Object.getOwnPropertyDescriptor(navigator,'clipboard');
+        const command=Object.getOwnPropertyDescriptor(document,'execCommand');
+        window.__qaRestoreCopy=()=>{
+            if(clip) Object.defineProperty(navigator,'clipboard',clip); else delete navigator.clipboard;
+            if(command) Object.defineProperty(document,'execCommand',command); else delete document.execCommand;
+        };
+    }""")
+    try:
+        for api, fallback, success in [('success', 'false', True), ('reject', 'false', False),
+                                       ('reject', 'throw', False), ('reject', 'true', True),
+                                       ('missing', 'false', False)]:
+            pg.evaluate("""mode => {
+                window.__qaCopyCalls={api:0,fallback:0};
+                Object.defineProperty(navigator,'clipboard',{configurable:true,value:mode.api==='missing'?undefined:{
+                    writeText(){window.__qaCopyCalls.api++;return mode.api==='success'?Promise.resolve():Promise.reject(Error('验收拒绝'));}
+                }});
+                Object.defineProperty(document,'execCommand',{configurable:true,value(){
+                    window.__qaCopyCalls.fallback++; if(mode.fallback==='throw')throw Error('验收异常'); return mode.fallback==='true';
+                }});
+                document.querySelector('#toast').textContent='等待本次复制反馈';
+            }""", {'api': api, 'fallback': fallback})
+            pg.locator('#sm-btn-copy').click()
+            pg.wait_for_function("() => document.querySelector('#toast').textContent!=='等待本次复制反馈'")
+            result = pg.evaluate("""() => {const t=document.querySelector('#sm-text');return {
+                message:document.querySelector('#toast').textContent,focused:document.activeElement===t,
+                start:t.selectionStart,end:t.selectionEnd,length:t.value.length,calls:window.__qaCopyCalls};}""")
+            assert ('已复制' in result['message']) is success, result
+            assert ('手动复制' in result['message']) is not success, result
+            assert result['calls']=={'api': 0 if api=='missing' else 1, 'fallback': 0 if api=='success' else 1}
+            if not success:
+                assert result['focused'] and result['start']==0 and result['end']==result['length']>0, result
+    finally:
+        pg.evaluate('window.__qaRestoreCopy()')
+    pg.keyboard.press('Escape')
+    print('PU11 真实复制点击的API成功、拒绝、回退false/异常/成功与选区保留通过', flush=True)
+
+
+def orbit_targets(pg):
+    return pg.evaluate("({theta:__dbg.orbit.tTheta,phi:__dbg.orbit.tPhi,dist:__dbg.orbit.tDist,target:__dbg.orbit.tTarget.toArray()})")
+
+
+def test_knowledge_and_orbit_pause(pg):
+    load_fresh(pg)
+    pg.locator('#ln-show').click()
+    pg.locator('#ptabs [data-tab="know"]').click()
+    pg.locator('#know-list .kcard').first.click()
+    pg.wait_for_function('() => __dbg.HOST.appMode.know===0 && !!__dbg.orbit.fly')
+    pg.locator('#btn-pause').click()
+    pg.wait_for_function('() => __dbg.HOST.uiSession.paused')
+    snapshot = "({know:__dbg.HOST.appMode.know,explode:document.querySelector('#explode').value,orbit:[__dbg.orbit.tTheta,__dbg.orbit.tPhi,__dbg.orbit.tDist,...__dbg.orbit.tTarget.toArray()]})"
+    before = pg.evaluate(snapshot)
+    pg.locator('#session-quality').focus()
+    pg.keyboard.press('Home')
+    pg.keyboard.press('ArrowDown')
+    pg.keyboard.press('ArrowLeft')
+    pg.keyboard.press('ArrowRight')
+    assert pg.evaluate(snapshot)==before, '暂停画质select的原生方向键穿透到知识导航'
+    assert pg.locator('#session-quality').input_value()!='auto', '画质select原生键盘选择未工作'
+    pg.locator('#session-resume').click()
+    pg.wait_for_function('() => !__dbg.HOST.uiSession.paused')
+    pg.keyboard.press('ArrowRight')
+    pg.wait_for_function('() => __dbg.HOST.appMode.know===1')
+    # 知识聚焦尚在飞行时，真实返回菜单必须接管动画和菜单目标。
+    assert pg.evaluate('!!__dbg.orbit.fly')
+    pg.locator('#btn-home').click()
+    pg.wait_for_function("() => __dbg.S.app==='menu' && !__dbg.orbit.fly && __dbg.orbit.tDist===40 && __dbg.orbit.auto")
+    pg.locator('#ln-show').click()
+    pg.locator('#ptabs [data-tab="fly"]').click()
+    # 画布右下区域避让控制面板；mousedown产生真实pointer capture。
+    pg.mouse.move(700, 500)
+    pg.mouse.down()
+    try:
+        pg.wait_for_function('() => __dbg.orbit._ptr.size===1')
+        pointer = pg.evaluate('Array.from(__dbg.orbit._ptr.keys())[0]')
+        assert pg.locator('#gl').evaluate('(node,id)=>node.hasPointerCapture(id)', pointer)
+        pg.keyboard.press('Escape')
+        pg.wait_for_function('() => __dbg.HOST.uiSession.paused')
+        assert pg.evaluate('__dbg.orbit._ptr.size===0 && __dbg.orbit._last===null && __dbg.orbit._pinch===0')
+        assert not pg.locator('#gl').evaluate('(node,id)=>node.hasPointerCapture(id)', pointer)
+        paused = orbit_targets(pg)
+        pg.mouse.move(1160, 730)
+        pg.mouse.wheel(0, 120)
+        assert orbit_targets(pg)==paused, '暂停期间鼠标或滚轮积累了Orbit目标'
+    finally:
+        pg.mouse.up()
+    pg.locator('#session-resume').click()
+    pg.wait_for_function('() => !__dbg.HOST.uiSession.paused')
+    resumed = orbit_targets(pg)
+    pg.mouse.move(700, 500)
+    assert orbit_targets(pg)==resumed, '恢复后的未按下移动重新接通旧拖拽'
+    pg.mouse.down()
+    try:
+        pg.mouse.move(770, 525, steps=3)
+        assert orbit_targets(pg)!=resumed, '恢复后新手势无法拖拽'
+    finally:
+        pg.mouse.up()
+    print('PU12 知识暂停导航隔离、原生select、恢复翻页、菜单接管与Orbit捕获释放通过', flush=True)
+
+
+def test_narrow_keycard():
+    context = H.browser.new_context(viewport={'width': 320, 'height': 568}, has_touch=False)
+    pg = context.new_page()
+    errors = []
+    pg.on('pageerror', lambda error: errors.append(str(error)))
+    pg.on('console', lambda message: errors.append(message.text) if message.type=='error' else None)
+    try:
+        for width, height, close in [(320, 568, 'button'), (667, 375, 'Enter')]:
+            pg.set_viewport_size({'width': width, 'height': height})
+            pg.goto(H.BASE+'/?launch=1&nocine=1&nocut=1&keycard=1', wait_until='domcontentloaded')
+            pg.wait_for_function(READY, timeout=90000)
+            assert pg.evaluate("matchMedia('(pointer:fine)').matches")
+            pg.evaluate("localStorage.removeItem('ah64_keycard')")
+            pg.locator('#ln-continue').click()
+            pg.wait_for_function("() => __dbg.HOST.keycardOpen() && document.querySelector('#keycard').classList.contains('show')")
+            pg.wait_for_function("() => Number(getComputedStyle(document.querySelector('#keycard')).opacity)>=0.99")
+            assert pg.evaluate("""() => {const b=document.querySelector('#keycard .kc-box'),r=b.getBoundingClientRect();
+                return r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight
+                    && b.scrollWidth<=b.clientWidth+1 && document.documentElement.scrollWidth<=innerWidth;}"""), '首次键位卡横向溢出'
+            pg.screenshot(path=H.output_path(f'pu13-keycard-{width}x{height}-top.png'))
+            pg.keyboard.press('PageDown')
+            pg.wait_for_function("() => document.querySelector('#keycard .kc-box').scrollTop>0")
+            pg.keyboard.press('End')
+            pg.wait_for_function("() => {const b=document.querySelector('#keycard .kc-box');return b.scrollTop+b.clientHeight>=b.scrollHeight-2;}")
+            pg.screenshot(path=H.output_path(f'pu13-keycard-{width}x{height}-bottom.png'))
+            for key in ['ArrowDown', 'ArrowUp', 'PageUp', 'End', 'Space', 'Home']:
+                pg.keyboard.press(key)
+                assert pg.evaluate('__dbg.HOST.keycardOpen()'), key+'误关闭阅读卡'
+            assert not pg.evaluate('__dbg.S.running'), '阅读按键透传到旋翼'
+            if close=='button':
+                pg.locator('#keycard .kc-dismiss').click()
+            else:
+                pg.keyboard.press('Enter')
+            pg.wait_for_function('() => !__dbg.HOST.keycardOpen()')
+            assert not pg.evaluate('__dbg.S.running'), '关闭键位卡的输入透传到旋翼'
+            # 只准备再次显示卡片，关闭与重复keydown均由真实键盘产生。
+            pg.evaluate("__dbg.HOST.releaseGameplayInput(); __dbg.HOST.showKeycard('1-1',true)")
+            pg.wait_for_function('() => __dbg.HOST.keycardOpen()')
+            pg.keyboard.down('g')
+            try:
+                pg.wait_for_function('() => !__dbg.HOST.keycardOpen()')
+                assert not pg.evaluate('__dbg.rig.gunOn'), '关闭键位卡的G首次按下开火'
+                for _ in range(2):
+                    pg.keyboard.down('g')
+                    assert not pg.evaluate('__dbg.rig.gunOn'), '关闭键位卡的G重复按下穿透开火'
+            finally:
+                pg.keyboard.up('g')
+            assert not pg.evaluate('__dbg.rig.gunOn'), '关闭卡片的整次G按压释放前后应保持停火'
+            pg.keyboard.down('g')
+            try:
+                assert pg.evaluate('__dbg.rig.gunOn'), '松开后的新G按压未恢复武器输入'
+            finally:
+                pg.keyboard.up('g')
+            assert not pg.evaluate('__dbg.rig.gunOn'), '新G按压释放后未停火'
+        assert not errors, errors
+        print('PU13 fine pointer双窄屏键位卡布局留图、阅读不误关、关闭G整次按压隔离与新按压恢复通过', flush=True)
+    finally:
+        context.close()
+
+
 def run(pg):
     test_workspace(pg)
     test_pause_and_settings(pg)
@@ -495,6 +692,10 @@ def run(pg):
     test_storage_failure_recovery(pg)
     test_fpv_pause_mouse(pg)
     test_photo_and_next_shortcuts(pg)
+    test_preview_reveal(pg)
+    test_copy_feedback(pg)
+    test_knowledge_and_orbit_pause(pg)
+    test_narrow_keycard()
 
 
 if __name__ == '__main__':

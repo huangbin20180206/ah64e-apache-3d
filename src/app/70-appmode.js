@@ -65,7 +65,8 @@ if (!window._knowKeyBound) {
   window._knowKeyBound = true;
   addEventListener('keydown', e => {
     if (appState.mode !== 'show' || appState.tab !== 'know' || appState.know < 0) return;
-    if (e.target && /input|textarea/i.test(e.target.tagName)) return;
+    if ((HOST.uiSession && HOST.uiSession.paused) || (HOST.dialogs && HOST.dialogs.top())) return;
+    if (e.target && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/i.test(e.target.tagName))) return;
     if (e.key === 'ArrowLeft' || e.key === '[') {
       e.preventDefault();
       focusKnow((appState.know - 1 + KNOW_CARDS.length) % KNOW_CARDS.length);
@@ -259,6 +260,8 @@ function setAppMode(m, opts) {
     if (fp && fp.active) fp.exit();
     if (setPlay && S.mode !== 'show') setPlay('show');
     if (labelInfo) labelInfo.style.display = 'none';
+    // 菜单接管镜头前取消原聚焦动画，避免后续帧覆写菜单机位。
+    orbit.fly = null;
     orbit.auto = !S._reducedMotion;
     orbit.tDist = 40; orbit.tTheta = 0.78; orbit.tPhi = 1.15;
     updateLauncherProgress();

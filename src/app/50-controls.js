@@ -29,12 +29,28 @@ class Orbit {
     this._bind();
   }
 
+  get enabled() { return this._enabled; }
+  set enabled(value) {
+    this._enabled = !!value;
+    if (!this._enabled) this.releaseInput();
+  }
+
+  // 先清状态再归还捕获，兼容同步派发的 lostpointercapture；保留程序机位和缩放。
+  releaseInput() {
+    const ids = [...this._ptr.keys()];
+    this._ptr.clear(); this._last = null; this._pinch = 0;
+    for (const id of ids) {
+      try { if (this.dom.hasPointerCapture(id)) this.dom.releasePointerCapture(id); } catch (_) {}
+    }
+  }
+
   _bind() {
     const d = this.dom;
+    const blocked = () => !this.enabled || !!(HOST.uiSession && HOST.uiSession.paused);
     d.style.touchAction = 'none';
     d.addEventListener('pointerdown', e => {
-      if (!this.enabled) return;
-      d.setPointerCapture(e.pointerId);
+      if (blocked()) { this.releaseInput(); return; }
+      try { d.setPointerCapture(e.pointerId); } catch (_) {}
       this._ptr.set(e.pointerId, { x: e.clientX, y: e.clientY, btn: e.button });
       this._last = { x: e.clientX, y: e.clientY };
       if (this._ptr.size === 2) this._pinch = this._pinchDist();
@@ -42,6 +58,7 @@ class Orbit {
       this.fly = null;
     });
     d.addEventListener('pointermove', e => {
+      if (blocked()) { this.releaseInput(); return; }
       if (!this._ptr.has(e.pointerId)) return;
       const p = this._ptr.get(e.pointerId);
       const dx = e.clientX - p.x, dy = e.clientY - p.y;
@@ -63,18 +80,20 @@ class Orbit {
     const up = e => {
       this._ptr.delete(e.pointerId);
       if (this._ptr.size < 2) this._pinch = 0;
+      if (!this._ptr.size) this._last = null;
     };
     d.addEventListener('pointerup', up);
     d.addEventListener('pointercancel', up);
     d.addEventListener('lostpointercapture', up);
     d.addEventListener('wheel', e => {
-      if (!this.enabled) return;
+      if (blocked()) { this.releaseInput(); return; }
       e.preventDefault();
       this.zoom(Math.exp(clamp(e.deltaY, -120, 120) * 0.0011));
       this.auto = false;
       this.fly = null;
     }, { passive: false });
     d.addEventListener('contextmenu', e => e.preventDefault());
+    if (typeof addEventListener === 'function') addEventListener('blur', () => this.releaseInput());
   }
 
   _pinchDist() {

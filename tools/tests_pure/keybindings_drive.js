@@ -60,12 +60,13 @@ function inputHarness() {
   const addEventListener = (name, fn, capture) => { (handlers[name] ||= []).push({ fn, capture: !!capture }); };
   const fp = { active: true, pitchKeys: 0 }, rig = { gunOn: false, rocketOn: false,
     setTrigger(source, weapon, on) { this[weapon + 'On'] = on; } };
+  const orbit = { releases: 0, releaseInput() { this.releases++; } };
   const envHost = { keyBindings: HOST.makeKeyBindings({ storage: store }), makeHeldInputs: HOST.makeHeldInputs };
   const fpSource = fs.readFileSync(path.join(__dirname, '..', '..', 'src/app/46-fpview.js'), 'utf8');
   const keys = new Function('HOST', 'addEventListener', 'document', fpSource.slice(fpSource.indexOf('HOST.flightInput ='), fpSource.indexOf('// 最短角差')) + '\nreturn keys;')(envHost, addEventListener, document);
   const uiSource = fs.readFileSync(path.join(__dirname, '..', '..', 'src/app/72-uibind.js'), 'utf8');
   const start = uiSource.indexOf('  // PC 键位：'), end = uiSource.indexOf('  // 第一人称：指针锁定');
-  new Function('HOST', 'UI', 'document', 'addEventListener', 'fp', 'rig', 'VIEWS', 'toast', 'gunBtn', 'rkBtn', 'gamepad', uiSource.slice(start, end))(envHost, UI, document, addEventListener, fp, rig, [], () => {}, element(), element(), null);
+  new Function('HOST', 'UI', 'document', 'addEventListener', 'fp', 'rig', 'VIEWS', 'toast', 'gunBtn', 'rkBtn', 'gamepad', 'orbit', uiSource.slice(start, end))(envHost, UI, document, addEventListener, fp, rig, [], () => {}, element(), element(), null, orbit);
   const pitchStart = uiSource.indexOf('  const _pitchKey ='), pitchEnd = uiSource.indexOf("  addEventListener('mousedown'", pitchStart);
   new Function('HOST', 'fp', 'addEventListener', uiSource.slice(pitchStart, pitchEnd))(envHost, fp, addEventListener);
   const emit = (name, args = {}) => {
@@ -73,7 +74,7 @@ function inputHarness() {
     for (const listener of [...(handlers[name] || [])].sort((a,b) => b.capture - a.capture)) { listener.fn(event); if (event.stopped) break; }
   };
   const capture = action => UI('keybind-list').querySelector('[data-keybinding="' + action + '"]').onclick();
-  return { emit, capture, keys, rig, fp, model: envHost.keyBindings, focus: () => focused, UI };
+  return { emit, capture, keys, rig, fp, orbit, model: envHost.keyBindings, focus: () => focused, UI };
 }
 if (test === 'input-focus') {
   const h = inputHarness(); h.emit('keydown', { target: { tagName: 'INPUT' } }); const text = !!h.keys.w;
@@ -108,7 +109,10 @@ if (test === 'input-focus') {
   up('KeyP', 'p'); press('KeyP', 'p'); const freshFlight = !!h.keys.w; up('KeyP', 'p');
   h.capture('gun'); press('KeyG', 'g'); h.UI('btn-keybind-reset').onclick();
   press('KeyG', 'g', true); const afterReset = h.rig.gunOn; up('KeyG', 'g');
-  h.capture('gun'); press('KeyM', 'm'); h.emit('blur'); press('KeyM', 'm', true); const afterBlur = h.rig.gunOn;
+  h.capture('gun'); press('KeyM', 'm'); const releasesBeforeBlur = h.orbit.releases;
+  h.emit('blur');
+  require('assert').strictEqual(h.orbit.releases, releasesBeforeBlur + 1, '公共失焦释放必须清理环绕手势');
+  press('KeyM', 'm', true); const afterBlur = h.rig.gunOn;
   // 失焦时可能收不到 keyup；下一次非重复 keydown 代表新的物理按压。
   press('KeyM', 'm'); const freshAfterBlur = h.rig.gunOn; up('KeyM', 'm');
   h.capture('gun'); press('Escape', 'Escape'); press('KeyM', 'm'); const afterCancel = h.rig.gunOn; up('KeyM', 'm');

@@ -621,6 +621,7 @@ function bindUI() {
   const releaseTriggers = () => {
     if (HOST.sortie) HOST.sortie.stop();
     clearKeyboardInput();
+    if (orbit && orbit.releaseInput) orbit.releaseInput();
     if (rig) { rig.gunOn = false; rig.rocketOn = false; }
     gunBtn.classList.remove('on');
     rkBtn.classList.remove('on');
