@@ -54,12 +54,12 @@ function makeGroundHeightSampler(pad, duneFar, getTerrain) {
 function buildWorld(renderer) {
   const scene = new THREE.Scene();
 
-  const camera = new THREE.PerspectiveCamera(34, 1, 0.05, 2000);
+  const camera = new THREE.PerspectiveCamera(34, 1, 0.05, 6000);
   camera.position.set(7.5, 3.4, 9.5);
 
-  // ---- 天空球：半径 900，永远最先画，不写深度 ----
+  // ---- 天空球：半径 4500，覆盖远程战区，永远最先画，不写深度 ----
   const skyMat = skyMaterial();
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(900, 48, 32), skyMat);
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(4500, 48, 32), skyMat);
   sky.renderOrder = -100;
   sky.frustumCulled = false;
   scene.add(sky);
@@ -299,7 +299,7 @@ function buildWorld(renderer) {
   const farMat = new THREE.MeshStandardMaterial({
     map: farBase, roughness: 0.96, metalness: 0.0,
   });
-  const far = new THREE.Mesh(new THREE.CircleGeometry(600, 64), farMat);
+  const far = new THREE.Mesh(new THREE.CircleGeometry(2200, 64), farMat);
   far.rotation.x = -PI / 2;
   far.position.y = GROUND_Y - 0.012;
   scene.add(far);
@@ -404,10 +404,10 @@ function buildWorld(renderer) {
         // farTex 独立一份 repeat，避免修改近景 map 的采样状态。
         const farTex = made.map.clone();
         farTex.needsUpdate = true;
-        farTex.repeat.setScalar(made.map.repeat.x * 40);
+        farTex.repeat.setScalar(made.map.repeat.x * (2200 / 15));
         // —— P30：r=15 盘界"固定纹路"根治（消融定案见下）——
-        // RingGeometry(0,15) 与 CircleGeometry(600) 的 UV 都把各自直径映到
-        // 0..1，repeat×40 恰使盘内外 texel 密度一致（同 tile 尺寸），但常数
+        // RingGeometry(0,15) 与 CircleGeometry(2200) 的 UV 都把各自直径映到
+        // 0..1，repeat×(2200/15) 保持盘内外 texel 密度一致（同 tile 尺寸），但常数
         // 项差 (F−P)/2 个 tile → far 相对 pad 错开半 tile，贴图内容在 r=15
         // 圆周跳变；更关键的是 pad 有 normalMap 微凹凸而 far 没有——两侧
         // 光照响应不同，远距俯瞰就是一圈"浅黄绿色带"（用户实测：草地上
@@ -416,14 +416,14 @@ function buildWorld(renderer) {
         // offset=−(F−P)/2 使采样坐标逐点相等，farNormal 同图 clone 同式对齐，
         // 接缝两侧内容与微凹凸光照严格连续。同图 clone 非新增资产、零 draw。
         const P = made.map.repeat.x;
-        farTex.offset.set(-(P * 40 - P) / 2, -(P * 40 - P) / 2);
+        farTex.offset.set(-(P * (2200 / 15) - P) / 2, -(P * (2200 / 15) - P) / 2);
         let farNormal = null;
         if (made.normalMap) {
           const PN = made.normalMap.repeat.x;
           farNormal = made.normalMap.clone();
           farNormal.needsUpdate = true;
-          farNormal.repeat.setScalar(PN * 40);
-          farNormal.offset.set(-(PN * 40 - PN) / 2, -(PN * 40 - PN) / 2);
+          farNormal.repeat.setScalar(PN * (2200 / 15));
+          farNormal.offset.set(-(PN * (2200 / 15) - PN) / 2, -(PN * (2200 / 15) - PN) / 2);
         }
         maps = { ...made, farTex, farNormal };
         terrainMaps.set(key, maps);

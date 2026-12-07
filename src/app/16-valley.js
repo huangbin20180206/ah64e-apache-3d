@@ -80,6 +80,8 @@ function canyonMask(z) { return smoothstep(-11, -16.5, z); }
 
 // 唯一高度源
 function canyonHeight(x, z) {
+  // 解析地形必须与有限网格覆盖一致，不能让后方基地落在无限台地里。
+  if (x < -120 || x > 120 || z < -120 || z > -8) return 0;
   const m = canyonMask(z);
   if (m <= 0) return 0;
   const n = canyonNearest(x, z);
@@ -106,6 +108,7 @@ class CanyonRun {
     this.scene = scene;
     this.range = range;
     this.active = false;
+    this.offset = { x: 0, z: 0 };
     this.units = [];
     this.radars = [];
     this.exposure = 0;            // 0~1 雷达暴露度
@@ -126,11 +129,51 @@ class CanyonRun {
     this._locked = false;
   }
 
-  heightAt(x, z) { return canyonHeight(x, z); }
+  heightAt(x, z) { return canyonHeight(x - this.offset.x, z - this.offset.z); }
   get pathLength() { return _cvLen; }
-  pointAt(f) { return canyonPointAt(f); }
+  pointAt(f) {
+    const p = canyonPointAt(f);
+    p.x += this.offset.x; p.z += this.offset.z;
+    return p;
+  }
   // 是否在峡谷区（台地覆盖范围内）
-  inZone(p) { return !!p && canyonMask(p.z) > 0.5 && Math.abs(p.x) < 62; }
+  inZone(p) {
+    if (!p) return false;
+    const x = p.x - this.offset.x, z = p.z - this.offset.z;
+    return z >= -120 && z <= -8 && canyonMask(z) > 0.5 && Math.abs(x) < 62;
+  }
+
+  // 以差值迁移可重复复用的地图，所有运行态与复位快照使用同一世界偏移。
+  setOffset(offset = {}) {
+    const x = Number.isFinite(offset.x) ? offset.x : 0;
+    const z = Number.isFinite(offset.z) ? offset.z : 0;
+    const dx = x - this.offset.x, dz = z - this.offset.z;
+    if (!dx && !dz) return;
+    this.offset = { x, z };
+    this.spawn.x = CANYON_PATH[0][0] + x;
+    this.spawn.z = CANYON_PATH[0][1] + z;
+    if (this.mesh) { this.mesh.position.x += dx; this.mesh.position.z += dz; }
+    for (const t of this.units) {
+      t.group.position.x += dx; t.group.position.z += dz;
+      t.pos.x += dx; t.pos.z += dz;
+      t.home.x += dx; t.home.z += dz;
+      const m = t.mov;
+      if (m) {
+        if (Number.isFinite(m.cx)) m.cx += dx;
+        if (Number.isFinite(m.cz)) m.cz += dz;
+        if (m.entry) m.entry = [m.entry[0] + dx, m.entry[1] + dz];
+        if (m.loop) m.loop = m.loop.map(p => [p[0] + dx, p[1] + dz]);
+      }
+      if (t.wreck) { t.wreck.position.x += dx; t.wreck.position.z += dz; }
+    }
+    for (const r of this.radars) {
+      r.x += dx; r.z += dz;
+      r.group.position.x += dx; r.group.position.z += dz;
+    }
+    for (const s of this._smokes || []) { s.sp.position.x += dx; s.sp.position.z += dz; }
+    this._px = null; this._pz = null;
+    this.hitPending = null;
+  }
 
   _build() {
     if (this._built) return;
@@ -226,6 +269,10 @@ class CanyonRun {
       this.radars.push({ type: 'radar_site', label: '崖顶雷达站', idx: i, group: g, dish, base,
         x: best.x, y: best.h, z: best.z, w: 2.6, d: 2.0, h: 3.0, hp: 3, hp0: 3, alive: true });
     });
+    // 首次构建用局部坐标生成网格及物件，再一次性应用提前设置的任务偏移。
+    const offset = this.offset;
+    this.offset = { x: 0, z: 0 };
+    this.setOffset(offset);
   }
 
   setActive(on) {
@@ -288,8 +335,7 @@ class CanyonRun {
       const u = i / n;
       if (u * L < 0.6 || (1 - u) * L < 0.6) continue;
       const x = ax + dx * u, y = ay + dy * u, z = az + dz * u;
-      if (canyonMask(z) <= 0) continue;
-      if (canyonHeight(x, z) > y + 0.05) return true;
+      if (this.heightAt(x, z) > y + 0.05) return true;
     }
     return false;
   }
@@ -304,7 +350,7 @@ class CanyonRun {
       this.damageRadar(r, CANYON_RDMG[power] || power);
       return r;
     }
-    const h = canyonHeight(p.x, p.z);
+    const h = this.heightAt(p.x, p.z);
     if (h > 0.25 && p.y < h) return CANYON_ROCK;
     return null;
   }
@@ -342,7 +388,7 @@ class CanyonRun {
       let m = 0;
       for (let k = 0; k < 8; k++) {
         const a = k * PI / 4;
-        const h = canyonHeight(x + Math.cos(a) * CANYON_ROTOR_R, z + Math.sin(a) * CANYON_ROTOR_R);
+        const h = this.heightAt(x + Math.cos(a) * CANYON_ROTOR_R, z + Math.sin(a) * CANYON_ROTOR_R);
         if (h > m) m = h;
       }
       return m;
@@ -363,7 +409,7 @@ class CanyonRun {
         } else ev = 'scrape';
       }
     }
-    const hc = canyonHeight(F.x, F.z);
+    const hc = this.heightAt(F.x, F.z);
     if (F.alt < hc) F.alt = hc;                   // 机体不进地面（台地上 = 着陆）
     this._px = F.x; this._pz = F.z;
     return ev;
@@ -375,7 +421,7 @@ class CanyonRun {
   //   ahead  前方 3/6/9u 处旋翼盘最小净空 u（机头方向 + 左右各 3u 采样；负 = 会擦壁）
   //   warn   0 安全 / 1 注意（净空 <1.5u）/ 2 拉起（6u 内净空 <0.4u）
   probe(F, out) {
-    out.agl = F.alt - canyonHeight(F.x, F.z);
+    out.agl = F.alt - this.heightAt(F.x, F.z);
     out.rimGap = CANYON_RIM - F.alt;
     const fx = Math.sin(F.yaw), fz = Math.cos(F.yaw);
     const top = F.alt + CANYON_ROTOR_Y;
@@ -383,7 +429,7 @@ class CanyonRun {
     for (const d of [3, 6, 9]) {
       for (const lat of [-CANYON_ROTOR_R, 0, CANYON_ROTOR_R]) {
         const x = F.x + fx * d + fz * lat, z = F.z + fz * d - fx * lat;
-        const c = top - canyonHeight(x, z);
+        const c = top - this.heightAt(x, z);
         if (c < minC) minC = c;
         if (d <= 6 && c < near) near = c;
       }

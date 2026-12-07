@@ -56,5 +56,6 @@ docs/ai-reviews/
 /scratch/
 /artifacts/delivery-*/
 /artifacts/physics-gameplay-*/
+/artifacts/campaign-redesign/
 tools/tests/*.png
 tools/tests/*.jpg

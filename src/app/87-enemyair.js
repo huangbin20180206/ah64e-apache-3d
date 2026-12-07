@@ -99,6 +99,7 @@ class EnemyAirModule {
     this.units = [_enemyUnit(0), _enemyUnit(1)];
     this.active = false;         // 任务局门控（spawn 置 true）
     this.anchor = { x: 0, z: 42 };   // 巡逻锚（任务锚点；spawn 传入）
+    this.bounds = null;
     this.hitPending = null;      // 敌机→玩家命中事件（消费后置 null）
     // opt1（2026-10-20）：killEvent 改为事件队列——同一帧连毁两个时第二个不再被覆盖丢分。
     // 对外语义不变：读 killEvent = 队首（无则 null）；消费方写 null = 出队一个；写对象 = 入队。
@@ -123,18 +124,24 @@ class EnemyAirModule {
   spawn(anchor) {
     this.active = true;
     this.anchor = { x: anchor ? anchor.x : 0, z: anchor ? anchor.z : 42 };
+    // 新战区以任务边界和锚点共同限定活动域，旧展示保留原有边界。
+    const d = HOST.S && HOST.S._mission && HOST.S._mission.deployment;
+    this.bounds = d && d.bounds ? { ...d.bounds } : null;
     this.hitPending = null;
     this._kq.length = 0;          // 清空击落事件队列
     this.fireEvent = null;
     this._time = 0;               // 时钟清零（记忆时间戳系复位）
     this._sharedOk = false; this._sharedT = -99;
-    const r = ENEMYCFG.PATROL_R, h = ENEMYCFG.PATROL_H;
+    const h = ENEMYCFG.PATROL_H;
     for (const u of this.units) {
       u.on = true;
       u.ang = u.i * ENEMYCFG.WING_DPH;
-      u.x = this.anchor.x + Math.cos(u.ang) * (r + u.i * 4);
-      u.z = this.anchor.z + Math.sin(u.ang) * (r + u.i * 4);
+      const r = this._patrolRadius(u);
+      u.x = this.anchor.x + Math.cos(u.ang) * r;
+      u.z = this.anchor.z + Math.sin(u.ang) * r;
       u.y = h + u.i * ENEMYCFG.WING_DH;
+      if (this.bounds) this._clampPos(u);
+      else this._keepAboveGround(u);
       u.phase = 'patrol'; u.pt = 0;
       u.hp = ENEMYCFG.HP; u.dmg = 0; u.kills = 0;
       u.gunN = ENEMYCFG.GUN_N; u.rkN = ENEMYCFG.RK_N;
@@ -224,6 +231,7 @@ class EnemyAirModule {
     for (const u of this.units) {
       if (!u.on || u.phase === 'down') continue;
       this._updateUnit(u, env, dt);
+      this._keepAboveGround(u);
     }
   }
 
@@ -245,10 +253,10 @@ class EnemyAirModule {
 
     if (u.phase === 'patrol') {
       u.ang += C.PATROL_W * dt;
-      const r = C.PATROL_R + u.i * 4;
-      u.x = this.anchor.x + Math.cos(u.ang) * r;
-      u.z = this.anchor.z + Math.sin(u.ang) * r;
-      u.y = C.PATROL_H + u.i * C.WING_DH;
+      const r = this._patrolRadius(u);
+      // 从搜索/攻击返回巡逻时以飞行速度接入环线，不能按半径投影瞬移。
+      this._advanceToward(u, this.anchor.x + Math.cos(u.ang) * r,
+        C.PATROL_H + u.i * C.WING_DH, this.anchor.z + Math.sin(u.ang) * r, dt, false);
       this._facePatrol(u);
       // 索敌：视距 + 视锥（巡逻机头向为轴）——若处于安全期/停机坪停放，保持警戒巡逻不主动攻击
       if (!env.safe && dist < C.VISION) {
@@ -391,25 +399,49 @@ class EnemyAirModule {
       u.hx /= hl; u.hy /= hl; u.hz /= hl;
       const dA = Math.hypot(u.x - this.anchor.x, u.z - this.anchor.z);
       if (dA > C.EXIT_R) u.on = false;
+      const b = this.bounds;
+      if (b && (u.x < b.minX || u.x > b.maxX || u.z < b.minZ || u.z > b.maxZ)) u.on = false;
       return;
     }
   }
 
+  _patrolRadius(u) {
+    const r = ENEMYCFG.PATROL_R + u.i * 4;
+    if (!this.bounds) return r;
+    const b = this.bounds, a = this.anchor;
+    return Math.max(0, Math.min(r, a.x - b.minX, b.maxX - a.x, a.z - b.minZ, b.maxZ - a.z));
+  }
   _clampPos(u) {
+    if (this.bounds) {
+      const r = Math.max(ENEMYCFG.EXIT_R + 20, ENEMYCFG.PATROL_R + 24);
+      const b = this.bounds;
+      const minX = Math.max(b.minX, this.anchor.x - r), maxX = Math.min(b.maxX, this.anchor.x + r);
+      const minZ = Math.max(b.minZ, this.anchor.z - r), maxZ = Math.min(b.maxZ, this.anchor.z + r);
+      u.x = Math.max(minX, Math.min(maxX, u.x));
+      u.z = Math.max(minZ, Math.min(maxZ, u.z));
+      this._keepAboveGround(u);
+      return;
+    }
     // 基地锚点外推（BASE_C.z=75 / endless=80）时按真实活动域(160u)限幅，防 search/attack/evade 瞬间拉回 60u 造成闪烁瞬移
     const r = (Math.abs(this.anchor.x) > 45 || Math.abs(this.anchor.z) > 45)
       ? Math.max(160, Math.hypot(this.anchor.x, this.anchor.z) + ENEMYCFG.PATROL_R + 20)
       : ENEMYCFG.CLAMP_R;
     u.x = Math.max(-r, Math.min(r, u.x));
     u.z = Math.max(-r, Math.min(r, u.z));
+    this._keepAboveGround(u);
+  }
+  _keepAboveGround(u) {
+    if (!HOST.groundHeightAt) return;
+    const h = HOST.groundHeightAt(u.x, u.z);
+    if (Number.isFinite(h)) u.y = Math.max(u.y, h + 4);
   }
   _advance(u, dt) { this._advanceToward(u, u.x + u.hx * 8, u.y + u.hy * 8, u.z + u.hz * 8, dt); }
-  _advanceToward(u, tx, ty, tz, dt) {
+  _advanceToward(u, tx, ty, tz, dt, clampPosition = true) {
     const dx = tx - u.x, dy = ty - u.y, dz = tz - u.z;
     const l = Math.max(1e-4, Math.hypot(dx, dy, dz));
     const s = Math.min(l, ENEMYCFG.SPEED * dt);
     u.x += dx / l * s; u.y += dy / l * s; u.z += dz / l * s;
-    this._clampPos(u);
+    if (clampPosition || this.bounds) this._clampPos(u);
   }
 
   // 开火（rateMul：attack=1 / evade=0.5）：命中概率 = 基础 × 距离衰减 × 玩家稳定度因子

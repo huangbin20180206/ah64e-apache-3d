@@ -217,6 +217,7 @@ class AirTargets {
 
   // 机炮瞄准：锥角内最近的空中目标（返回 {t, d} 或 null）
   nearest(from, dir, coneDeg = 42) {
+    if (this._combatHidden()) return null;
     let best = null, bestD = 1e9;
     const v = _atV;
     for (const t of this.list) {
@@ -234,6 +235,7 @@ class AirTargets {
   // margin：额外判定余量。制导武器每帧步进大（地狱火 34u/s ≈ 0.55u/帧），
   // 无人机半径只有 0.85，零余量时高速弹体常常在两帧之间"穿过"目标球。
   hitTest(pos, dmg, margin = 0) {
+    if (this._combatHidden()) return null;
     for (const t of this.list) {
       if (!t.alive || t.off) continue;
       if (pos.distanceTo(t.pos) > t.radius + margin) continue;
@@ -265,18 +267,22 @@ class AirTargets {
     if (this.onKill) this.onKill(t.label, t.type);  // 统一击杀计数+信息流（label+type；P18 计分取 type）
   }
 
+  // 训练靶机与战斗敌机分开管理；布局的 noAir 不再漏掉近坪训练物。
+  _combatHidden() {
+    const m = HOST.S && HOST.S._mission;
+    return !!(m && m.variant && !/^train/.test(m.variant));
+  }
+
   update(dt, time, heliPos = null) {
     // 2026-10-19 游戏线复查：红黄条纹热气球是靶场/训练道具，实战关卡里飘在敌方基地上空不合理。
-    // 实战任务（非 train_* 变体）期间隐藏且不可锁定/命中；无人机与沙赫德巡飞弹保留（战场上合理）。
+    // 全部训练物在实战任务中退出锁定、命中与运动；展示及训练保留原位置。
     const M = HOST.S && HOST.S._mission;
     const combat = !!(M && M.variant && !/^train/.test(M.variant));
     for (const t of this.list) {
       const g = t.g;
-      if (t.type === 'balloon') {
-        t.off = combat && t.alive;
-        if (t.off) { g.visible = false; continue; }
-        if (t.alive) g.visible = true;
-      }
+      t.off = combat;
+      if (combat) { g.visible = false; t.kamikaze = false; continue; }
+      if (t.alive) g.visible = true;
       if (t.alive) {
         // —— 常规机动 ——
         if (t.type === 'drone') {

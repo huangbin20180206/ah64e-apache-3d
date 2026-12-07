@@ -58,9 +58,12 @@ const W = buildWorld(renderer);
 // 飞行、近地气动和弹道共享当前地面；峡谷隐藏沙丘后由自身地形接管。
 HOST.groundHeightAt = (x, z) => {
   const cy = targets && targets.canyon;
-  return cy && cy.active ? cy.heightAt(x, z) : W.groundHeightAt(x, z);
+  const base = W.groundHeightAt(x, z);
+  const theater = HOST.theater ? HOST.theater.groundHeightAt(x, z) : 0;
+  return Math.max(base, theater, cy && cy.active ? cy.heightAt(x, z) : 0);
 };
 const scenery = buildWorldScenery(W);   // P4c 远山/树线/湖岸/停机坪设施（31-scenery）
+HOST.theater = HOST.makeTheater(W);
 const composer = new Composer(renderer, W);
 const orbit = new Orbit(W.camera, canvas);
 const airflow = new AirflowModel({ intensity: 0 });   // 展示/训练零影响，实战任务按场景开启

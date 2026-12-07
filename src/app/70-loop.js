@@ -145,6 +145,7 @@ function _frame(dt, doRender) {
     _tickBattlefield(dt);
     _tickNightVision(dt);
     _tickGamepad();
+    updateSortieCruise(dt);
     flyUpdate(dt);
     if (fp && fp.active) fp.updateFlight(dt);
     // 机体姿态 = 飞行俯仰 + 高转速下的毫米级高频微颤（幅度收敛，避免拖拉机感）
@@ -190,10 +191,11 @@ function _frame(dt, doRender) {
       S._leanR = lerp(S._leanR || 0, 0, damp(0.10, dt));
     }
     const _windControl = 1 / (1 + Math.hypot(_afWind.x, _afWind.z) * 0.055 + (_afWind.gust || 0) * 0.12);
-    if ((!fp || !fp.active) && S.running && FLY.state !== 'ground') {
+    if ((!fp || !fp.active) && S.running && FLY.state !== 'ground' && !sortie.on) {
       if (Math.hypot(_afWind.x, _afWind.z) > 0.001) {
-        FLY.x = clamp(FLY.x + _afWind.x * dt * 0.35, -FLY_BOUND, FLY_BOUND);
-        FLY.z = clamp(FLY.z + _afWind.z * dt * 0.35, -FLY_BOUND, FLY_BOUND);
+        const bounds = S._mission && S._mission.deployment && S._mission.deployment.bounds;
+        FLY.x = clamp(FLY.x + _afWind.x * dt * 0.35, bounds ? bounds.minX : -FLY_BOUND, bounds ? bounds.maxX : FLY_BOUND);
+        FLY.z = clamp(FLY.z + _afWind.z * dt * 0.35, bounds ? bounds.minZ : -FLY_BOUND, bounds ? bounds.maxZ : FLY_BOUND);
       }
       if (keys['a']) FLY.yaw += 0.9 * (S._pen ? S._pen.yawMul : 1) * _windControl * dt;    // 左转（战损降航向响应）
       if (keys['d']) FLY.yaw -= 0.9 * (S._pen ? S._pen.yawMul : 1) * _windControl * dt;    // 右转
@@ -213,8 +215,9 @@ function _frame(dt, doRender) {
       if (mxF || mzF) {
         const fs = Math.sin(FLY.yaw), fc = Math.cos(FLY.yaw);
         const sp = 7 * (S._pen ? S._pen.speedMul : 1) * dt;   // 战损降平移速度（表引用）
-        FLY.x = clamp(FLY.x + (mzF * fs - mxF * fc) * sp, -FLY_BOUND, FLY_BOUND);
-        FLY.z = clamp(FLY.z + (mzF * fc + mxF * fs) * sp, -FLY_BOUND, FLY_BOUND);
+        const bounds = S._mission && S._mission.deployment && S._mission.deployment.bounds;
+        FLY.x = clamp(FLY.x + (mzF * fs - mxF * fc) * sp, bounds ? bounds.minX : -FLY_BOUND, bounds ? bounds.maxX : FLY_BOUND);
+        FLY.z = clamp(FLY.z + (mzF * fc + mxF * fs) * sp, bounds ? bounds.minZ : -FLY_BOUND, bounds ? bounds.maxZ : FLY_BOUND);
         S._leanP = lerp(S._leanP || 0, mzF * 0.10, damp(0.10, dt));   // 前飞低头
         S._leanR = lerp(S._leanR || 0, -mxF * 0.10, damp(0.10, dt));  // 侧飞压坡度
       } else {
@@ -226,6 +229,15 @@ function _frame(dt, doRender) {
     // 松舵后回平。真实直升机压坡度转弯的视觉核心。
     const yawRate = (FLY.yaw - yawBefore) / Math.max(dt, 1e-4);
     S._bankR = lerp(S._bankR || 0, clamp(-yawRate * 0.25, -0.22, 0.22), damp(0.10, dt));
+    if (HOST.theater && !(HOST.camSeq && HOST.camSeq.active)) {
+      const impact = HOST.theater.collide(FLY, dt);
+      if (impact === 'strike' && targets && FLY.state !== 'ground') {
+        targets._heliDmg += 1; targets._threatHitFlash = 2;
+        S._shake = Math.max(S._shake || 0, .5); stopSortieCruise();
+        toast('旋翼擦碰山体——拉升或绕行');
+      }
+    }
+    updateSortieNav(dt);
     // 欧拉序 YXZ（航向→俯仰→滚转）：yaw≠0 时 pitch/roll 仍绕机体轴——
     // 默认 XYZ 序在转向后会把俯仰变成滚转（蹬舵转向+侧倾的配套修正）
     apache.root.rotation.order = 'YXZ';

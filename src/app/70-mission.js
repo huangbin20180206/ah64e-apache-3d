@@ -506,6 +506,7 @@ function completeMission() {
   const m = S._mission;
   if (!m || m.frozen) return;                    // 冻结/已结算不重复
   if (!variantGoalMet(m)) return;                // 变体附加目标未达成（与 loop 判定共用同一函数）
+  if (sortieAwaitReturn(m)) return;
   m.done = true; m.phase = 'done'; m.frozen = true;
   radioSay('done');   // E2 无线电
   const el = S.time - m.t0;
@@ -812,6 +813,8 @@ function failMission(reason) {
 // 由 72-uibind 经 HOST.resetScenario 调用（守拓扑：72 高编号可直接引用 70-* 的同级函数，
 // 但走 HOST 更稳，避免将来 70-mission 重命名时静默失联）。
 function resetScenarioState() {
+  resetSortie();
+  applyOperationSpace(null);
   if (rig) { rig.retainImpacts = false; rig.clearImpacts(); }
   if (targets) {
     targets.retainWrecks = false;
@@ -840,13 +843,17 @@ function startMission(variant, levelIdx, levelId) {
   // 裸 fp.exit 会残留 camera.up 旋转、驾驶速度与高度缓存，下一帧 FPV 改写
   // 高度/相机与任务复位/过场竞争。规范化完成才启动任务过场。
   if (fp && fp.active) fp.exitNormalized();
+  const operationLevel = levelId && HOST.levels ? HOST.levels.byId(levelId) : null;
+  const deployment = HOST.operations.make(operationLevel);
   // P6 修复批：先固定任务场地（desert），再以最终 W.terrainKey 初始化救援——
   // 旧实现先 rescue.setTerrain(旧场地键) 再切 desert，救援生成依赖 loop 的
   // _rescueTerr 检测在下一帧间接修复（从 pad/grass/water 启动时幸存者/烟/信标
   // 不会立即可见）。顺序：切场地 → 用最终键初始化救援 → 同步 _rescueTerr。
-  if (W.setTerrain) W.setTerrain('desert');      // 任务场地固定沙漠（靶场+救援同场）
-  if (washfx) washfx.setMedium('sand');
-  if (audio) audio.setMedium('sand');
+  const surface = deployment ? deployment.terrain : 'desert';
+  if (W.setTerrain) W.setTerrain(surface);
+  const medium = surface === 'grass' ? 'grass' : surface === 'water' ? 'spray' : surface === 'pad' ? 'dust' : 'sand';
+  if (washfx) washfx.setMedium(medium);
+  if (audio) audio.setMedium(medium);
   const tk = W.terrainKey;                        // 最终场地键（desert）
   S._rescueTerr = tk;                             // 同步救援场地检测，防下帧重复触发
   // 清任务相关状态：靶场/空中目标复位、武器瞬态清空、救援重生成、HUD/击毁计数清零
@@ -878,7 +885,8 @@ function startMission(variant, levelIdx, levelId) {
     // Phase 20-D：战役关卡序号（null=自由局不入档）
     levelIdx: nextIdx,
     // P2：游戏模式关卡 id（91-levels；null=非关卡局）。结算按它记星级（92-progress）
-    levelId: nextId };
+    levelId: nextId, deployment };
+  applyOperationSpace(deployment);
   // Phase 18：本局计分/连击/成就状态清零（最高分与跨局变体记录保留）
   if (arcade) arcade.onMissionStart();
   S._baseFound = false;
@@ -901,14 +909,15 @@ function startMission(variant, levelIdx, levelId) {
   // P3c：关卡独立布场 / 救援点 / 威胁（数据在 91-levels 的 level.layout）
   const LVd = S._mission.levelId && HOST.levels ? HOST.levels.byId(S._mission.levelId) : null;
   const LO = LVd && LVd.layout;
-  if (LO && LO.units && targets) targets.applyLayout(LO.units);
-  if (LO && LO.rescueAt) _placeRescue(LO.rescueAt.x, LO.rescueAt.z);
+  if (LO && LO.units && targets) targets.applyLayout(deployment ? HOST.operations.units(LO.units, deployment.offset) : LO.units);
+  if (LO && LO.rescueAt) _placeRescue(LO.rescueAt.x + (deployment ? deployment.offset.x : 0), LO.rescueAt.z + (deployment ? deployment.offset.z : 0));
+  else if (deployment && !deployment.training) _placeRescue(deployment.offset.x + 26, deployment.offset.z - 14);
   if (enemyAir && targets && targets.baseCenter && !(VT && (VT.train || VT.noAirStart)) && !(LO && LO.noAir)) {
     // C005：锚点快照进 mission——制空作战续波必须用与首波同一锚点（无尽模式推后至 z=80 外空域）
     if (S._mission.variant === 'endless') {
       S._mission._airAnchor = { x: 0, z: 80 };
     } else {
-      S._mission._airAnchor = (LO && LO.airAnchor) ? { x: LO.airAnchor.x, z: LO.airAnchor.z }
+      S._mission._airAnchor = deployment ? { ...deployment.airAnchor } : (LO && LO.airAnchor) ? { x: LO.airAnchor.x, z: LO.airAnchor.z }
         : { x: targets.baseCenter.x, z: targets.baseCenter.z };   // P3c：关卡可移出基地
     }
     enemyAir.spawn(S._mission._airAnchor);

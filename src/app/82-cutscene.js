@@ -80,6 +80,12 @@ const cutscene = {
 // 计算各关卡出生成像与进场坐标
 function computeMissionCoords() {
   const m = S._mission || {};
+  // 战役始终从真实友军停机坪出发；目标导览只拥有相机，不拥有投送位置。
+  if (m.deployment && m.deployment.home) {
+    const h = m.deployment.home;
+    const home = { x: h.x, z: h.z, alt: h.alt ?? 0, yaw: h.yaw ?? 0 };
+    return { base: { ...home }, ingress: { ...home, isHome: true } };
+  }
   const levelId = m.levelId;
   const variant = m.variant || 'standard';
 
@@ -131,6 +137,12 @@ function computeMissionCoords() {
 // 快速就位直升机
 function applyMissionSpawn() {
   const m = S._mission || {};
+  if (m.deployment && m.deployment.home) {
+    const h = computeMissionCoords().ingress;
+    FLY.state = 'ground'; FLY.alt = h.alt; FLY.x = h.x; FLY.z = h.z; FLY.yaw = h.yaw;
+    FLY.pitch = 0; FLY.roll = 0; FLY.userAlt = null; FLY.auto = false; FLY.fp = false;
+    return;
+  }
   if (m.levelId === '1-1' || m.variant === 'train_flight' || m.variant === 'endless') {
     FLY.state = 'ground'; FLY.alt = 0; FLY.x = 0; FLY.z = 0; FLY.yaw = 0;
     FLY.pitch = 0; FLY.roll = 0;
@@ -253,6 +265,15 @@ function startTransitIngress() {
   const m = S._mission || {};
   const levelId = m.levelId;
 
+  if (m.deployment) {
+    applyMissionSpawn();
+    cutEnd(false);
+    beginMission();
+    setView(0);
+    toast('已在友军停机坪待命——按 T 起飞，沿任务航线前往战区');
+    return;
+  }
+
   // 1-1 训练关与无尽模式：直接停机坪起飞
   if (levelId === '1-1' || m.variant === 'train_flight' || m.variant === 'endless') {
     FLY.state = 'ground'; FLY.alt = 0; FLY.x = 0; FLY.z = 0; FLY.yaw = 0;
@@ -289,6 +310,13 @@ function startTransitIngress() {
 
 // 抵达任务空域，交接控制权
 function finishTransitIngress() {
+  if (S._mission && S._mission.deployment) {
+    applyMissionSpawn();
+    cutEnd(false);
+    beginMission();
+    setView(0);
+    return;
+  }
   const coords = computeMissionCoords();
   const iPos = cutscene.ingressPos || coords.ingress;
   FLY.state = 'hover';
@@ -779,7 +807,7 @@ HOST.cutsceneState = {
 (function initCut() {
   if (/[?&]nocut=1/.test(location.search)) {
     HOST.cutsceneState = {
-      maybe() { return true; },
+      maybe(key) { if (key === 'mission' && S._mission && S._mission.deployment) applyMissionSpawn(); return true; },
       start() { return false; },
       cancel() {},
       isOn() { return false; },

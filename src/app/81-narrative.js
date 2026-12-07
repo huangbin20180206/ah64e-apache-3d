@@ -17,6 +17,7 @@
 
 class NarrativeFX {
   constructor(scene, W) {
+    this._operationOffset = { x: 0, z: 0 };
     this.scene = scene;
     this.W = W;
     this.enabled = true;
@@ -428,6 +429,17 @@ class NarrativeFX {
     this.group.visible = this.enabled;
   }
 
+  setOffset(offset) {
+    const x = offset ? offset.x : 0, z = offset ? offset.z : 0;
+    const dx = x - this._operationOffset.x, dz = z - this._operationOffset.z;
+    if (!dx && !dz) return;
+    // 子组原来直接保存世界坐标，保持这一契约，命中/残骸无需另算父级变换。
+    for (const child of this.group.children) { child.position.x += dx; child.position.z += dz; }
+    for (const s of this.strikes) { s.pos.x += dx; s.pos.z += dz; }
+    for (const p of this.patrol) { p.pos.x += dx; p.pos.z += dz; }
+    this._operationOffset.x = x; this._operationOffset.z = z;
+  }
+
   // 与靶场显隐联动（湖面/禁用靶标时基地叙事一并隐藏）
   syncEnabled(on) {
     this.enabled = !!on;
@@ -783,7 +795,8 @@ class NarrativeFX {
       b.sp.material.opacity = 0.55 + 0.45 * Math.sin(time * 2.4 + b.ph);
     }
     // 巡逻编队：绕基地环形轨道（r=18, h=12），2 机相位差 π
-    const bc = BASE_C;
+    const bc = this._operationCenter || (this._operationCenter = { x: 0, z: 0 });
+    bc.x = BASE_C.x + this._operationOffset.x; bc.z = BASE_C.z + this._operationOffset.z;
     for (let i = 0; i < this.patrol.length; i++) {
       const p = this.patrol[i];
       if (p.crashed) {

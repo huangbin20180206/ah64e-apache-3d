@@ -1,0 +1,254 @@
+// 战区布景：单活动实例，地形、视线和旋翼共用实际网格高度。
+// 依赖：00-utils、01-host、05-config、16-targetprops、30-world。
+HOST.makeTheater = function (W) {
+  const profiles = {
+    outpost: ['边境哨站', 'ridge', 'fork', 'tower', 0x92714d],
+    delta: ['三角洲渡口', 'islands', 'delta', 'dock', 0x54764e],
+    mine: ['露天矿场', 'terrace', 'switchback', 'crane', 0x716659],
+    pass: ['高山垭口', 'pass', 'bend', 'gate', 0x72766d],
+    airfield: ['草原机场', 'low', 'runway', 'hangar', 0x647348],
+    quarry: ['采石场', 'terrace', 'loop', 'crane', 0x918477],
+    riverbed: ['干河床', 'banks', 'bend', 'bridge', 0x9a8665],
+    meadow: ['草甸营地', 'low', 'fork', 'camp', 0x6b804d],
+    saltflat: ['盐湖平原', 'islands', 'straight', 'mast', 0xb2b09a],
+    mesa: ['孤峰台地', 'mesa', 'loop', 'tower', 0x9b7555],
+    river: ['河谷桥头', 'banks', 'river', 'bridge', 0x687b50],
+    urban: ['城镇外围', 'low', 'grid', 'village', 0x827865],
+    canyon: ['峡谷入口', 'canyon', 'straight', 'gate', 0x9c7051],
+    rail: ['铁路枢纽', 'ridge', 'rail', 'depot', 0x817458],
+    headquarters: ['指挥基地', 'low', 'grid', 'headquarters', 0x747d57],
+    badlands: ['侵蚀荒原', 'badlands', 'switchback', 'mast', 0x92674d],
+    reservoir: ['水库大坝', 'banks', 'reservoir', 'dam', 0x65796a],
+    plateau: ['高原前沿', 'mesa', 'bend', 'camp', 0x8b886d],
+  };
+  let live = null, generation = 0, strikeCd = 0, previous = null;
+  const distanceToSegment = (x, z, a, b) => {
+    const dx = b.x - a.x, dz = b.z - a.z;
+    const t = clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+    return Math.hypot(x - a.x - dx * t, z - a.z - dz * t);
+  };
+  function clear() {
+    generation++; previous = null; strikeCd = 0;
+    if (!live) return;
+    W.scene.remove(live.root);
+    // GLB 克隆共享源几何和材质；这里只释放本战区拥有的程序化资源。
+    for (const g of live.geometries) g.dispose();
+    for (const m of live.materials) m.dispose();
+    for (const t of live.textures) t.dispose();
+    live = null;
+  }
+  function apply(d) {
+    const key = d ? JSON.stringify(d) : '';
+    if (live && live.key === key) return false;
+    clear();
+    if (!d) return true;
+    const spec = profiles[d.profile] || profiles.outpost;
+    const root = new THREE.Group(); root.name = '战区-' + d.profile;
+    const A = live = { key, d, root, geometries: new Set(), materials: new Set(), textures: new Set(),
+      profile: d.profile, landmark: spec[0], hills: [], roads: 0, water: 0, assets: 0, batches: 0, grid: null };
+    W.scene.add(root);
+    const token = generation, rng = mulberry32(d.seed || 1);
+    const ox = d.offset.x, oz = d.offset.z;
+    const home = d.home || { x: 0, z: 0 }, rally = d.rally || { x: ox, z: oz - 70 };
+    const destination = { x: d.center.x, z: d.center.z - 28 };
+    const route = [home, rally, destination];
+    const parts = [];
+    const color = hex => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
+    function part(g, hex) { parts.push({ g, c: color(hex) }); }
+    function box(x, y, z, w, h, depth, hex, angle = 0) {
+      const g = new THREE.BoxGeometry(w, h, depth); g.rotateY(angle); g.translate(x, y + h / 2, z); part(g, hex);
+    }
+    function road(a, b, width = 4, hex = 0x756e5c) {
+      const len = Math.hypot(b.x - a.x, b.z - a.z); if (len < 0.01) return;
+      box((a.x + b.x) / 2, 0.025, (a.z + b.z) / 2, width, 0.035, len, hex, Math.atan2(b.x - a.x, b.z - a.z)); A.roads++;
+    }
+    function segment(points, width, hex) { for (let i = 1; i < points.length; i++) road(points[i - 1], points[i], width, hex); }
+    segment(route, 5.5);
+    // 目标、救援、友军基地和补给通路严格平坦；侧翼丘陵才进入物理场。
+    function protectedAt(x, z) {
+      if (Math.hypot(x - home.x, z - home.z) < 25) return true;
+      if (Math.abs(x - ox) < 52 && z > oz - 145 && z < oz + 155) return true;
+      // 北侧地标拥有自己的平整基础，装饰模型不会被侧翼山坡掩埋。
+      if (Math.abs(x - ox) < 205 && z > oz + 133 && z < oz + 255) return true;
+      if (['delta', 'river', 'reservoir'].includes(spec[2]) && x < ox - 55 && x > ox - 200 && z > oz - 125 && z < oz + 160) return true;
+      for (let i = 1; i < route.length; i++) if (distanceToSegment(x, z, route[i - 1], route[i]) < 11) return true;
+      // 专用峡谷由 CanyonRun 接管，这里不制造第二套南部岩壁。
+      return d.profile === 'canyon' && z < oz - 8 && Math.abs(x - ox) < 125;
+    }
+    function hill(x, z, rx, rz, h, shape = 0) { A.hills.push({ x: ox + x, z: oz + z, rx, rz, h, shape }); }
+    const shape = spec[1];
+    if (shape === 'pass') {
+      for (let s of [-1, 1]) for (let i = 0; i < 5; i++) hill(s * (100 + i % 2 * 30), -85 + i * 65, 58, 68, 36 + i * 8, 1);
+    } else if (shape === 'terrace') {
+      for (let i = 0; i < 5; i++) hill((i % 2 ? -1 : 1) * (105 + i * 8), -60 + i * 48, 56, 55, 12 + i * 4, 2);
+    } else if (shape === 'mesa') {
+      for (let i = 0; i < 4; i++) hill((i % 2 ? -1 : 1) * (100 + i * 15), -65 + i * 80, 48, 60, 28 + i * 6, 1);
+    } else if (shape === 'badlands') {
+      for (let i = 0; i < 19; i++) hill((i % 2 ? -1 : 1) * (75 + rng() * 115), -110 + rng() * 350, 14 + rng() * 20, 25 + rng() * 28, 12 + rng() * 23, 1);
+    } else if (shape === 'banks') {
+      for (let i = 0; i < 7; i++) hill((i % 2 ? -1 : 1) * (145 + rng() * 30), -95 + i * 48, 45, 64, 9 + rng() * 18);
+    } else if (shape === 'ridge') {
+      for (let i = 0; i < 7; i++) hill((i % 2 ? -1 : 1) * (90 + rng() * 60), -105 + i * 52, 48, 85, 14 + rng() * 22);
+    } else if (shape !== 'canyon') {
+      for (let i = 0; i < 6; i++) hill((i % 2 ? -1 : 1) * (100 + rng() * 75), -70 + i * 58, 45, 55, shape === 'low' ? 4 + rng() * 7 : 7 + rng() * 11);
+    }
+    function rawHeight(x, z) {
+      if (protectedAt(x, z)) return 0;
+      let h = 0;
+      for (const q of A.hills) {
+        const r = Math.hypot((x - q.x) / q.rx, (z - q.z) / q.rz);
+        if (r >= 1) continue;
+        let k = 1 - smoothstep(q.shape === 1 ? 0.35 : 0, 1, r);
+        if (q.shape === 2) k = Math.floor(k * 4) / 4;
+        h = Math.max(h, q.h * k);
+      }
+      // 目标保护区边缘缓坡，防止形成难以预料的垂直台阶。
+      const safe = smoothstep(52, 67, Math.abs(x - ox));
+      return h * safe;
+    }
+    const nx = 100, nz = 90, cell = 5, x0 = ox - 250, z0 = oz - 170;
+    const heights = new Float32Array((nx + 1) * (nz + 1));
+    const geo = new THREE.PlaneGeometry(nx * cell, nz * cell, nx, nz);
+    geo.rotateX(-PI / 2); geo.translate(ox, 0, z0 + nz * cell / 2);
+    const pos = geo.attributes.position, cols = new Float32Array(pos.count * 3), base = color(spec[4]);
+    for (let i = 0; i < pos.count; i++) {
+      const h = rawHeight(pos.getX(i), pos.getZ(i)); heights[i] = h; pos.setY(i, h + 0.006);
+      const k = 0.85 + rng() * 0.14 + Math.min(0.14, h / 220);
+      for (let c = 0; c < 3; c++) cols[i * 3 + c] = base[c] * k;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(cols, 3)); geo.computeVertexNormals();
+    const terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.98 });
+    const mesh = new THREE.Mesh(geo, terrainMat); mesh.receiveShadow = true; root.add(mesh);
+    A.geometries.add(geo); A.materials.add(terrainMat); A.batches++;
+    A.grid = { x0, z0, nx, nz, cell, heights };
+    // 地表局部水道始终在目标保护带外，不把整个任务切成水面。
+    function water(x, z, w, depth, angle = 0) {
+      const g = new THREE.PlaneGeometry(w, depth); g.rotateX(-PI / 2); g.rotateY(angle); g.translate(ox + x, 0.045, oz + z);
+      const m = new THREE.MeshStandardMaterial({ color: 0x386f78, roughness: 0.22, metalness: 0.26 });
+      root.add(new THREE.Mesh(g, m)); A.geometries.add(g); A.materials.add(m); A.water++; A.batches++;
+    }
+    const roadKind = spec[2];
+    if (['delta', 'river', 'reservoir'].includes(roadKind)) {
+      for (let i = 0; i < (roadKind === 'delta' ? 3 : 1); i++) water(roadKind === 'reservoir' ? -145 : -96 - i * 28, 20 + i * 12, roadKind === 'reservoir' ? 75 : 13 + i * 3, roadKind === 'reservoir' ? 150 : 260, roadKind === 'reservoir' ? 0 : (i - 1) * 0.15);
+    }
+    const p = (x, z) => ({ x: ox + x, z: oz + z });
+    if (roadKind === 'grid') {
+      for (let i = -1; i <= 1; i++) { road(p(-43, 10 + i * 28), p(43, 10 + i * 28), 3.5); road(p(i * 30, -35), p(i * 30, 125), 3.5); }
+    } else if (roadKind === 'runway') {
+      road(p(-24, -95), p(-24, 135), 13, 0x454b4b); road(p(12, -90), p(12, 130), 4);
+      for (let i = -70; i < 125; i += 18) road(p(-24, i), p(-24, i + 8), 0.5, 0xe1dfc1);
+    } else if (roadKind === 'loop' || roadKind === 'switchback') {
+      segment([p(0, -75), p(40, -45), p(43, 15), p(30, 65), p(0, 115), p(-35, 65), p(-40, 0), p(0, -75)], 3.5);
+      if (roadKind === 'switchback') segment([p(-40, 0), p(-50, 24), p(-26, 48), p(-48, 76), p(-20, 105)], 2.7);
+    } else if (roadKind === 'rail') {
+      for (let i = -100; i < 140; i += 5) box(ox + 32, 0.06, oz + i, 5, 0.1, 0.5, 0x51473b);
+      for (let x of [31, 33]) road(p(x, -110), p(x, 150), 0.18, 0x8c9290);
+      road(p(0, -35), p(42, -35), 4);
+    } else {
+      const bend = roadKind === 'bend' ? -34 : 34;
+      segment([p(0, -80), p(bend, -35), p(bend, 45), p(0, 100)], 3.2);
+      if (roadKind === 'fork' || roadKind === 'delta') segment([p(0, -55), p(-40, 0), p(-40, 95)], 3);
+    }
+    // 友军后方补给点：实物停机坪、油罐、帐篷与可读标牌。
+    box(home.x, 0.025, home.z, 21, 0.04, 21, 0x555f51);
+    box(home.x - 6, 0.09, home.z, 1, 0.03, 11, 0xf0e8c2);
+    box(home.x + 6, 0.09, home.z, 1, 0.03, 11, 0xf0e8c2);
+    box(home.x, 0.09, home.z, 12, 0.03, 1, 0xf0e8c2);
+    function sign(x, z, text, tint) {
+      const cv = document.createElement('canvas'); cv.width = 512; cv.height = 128;
+      const ctx = cv.getContext('2d'); ctx.fillStyle = '#183b35'; ctx.fillRect(0, 0, 512, 128);
+      ctx.strokeStyle = tint; ctx.lineWidth = 7; ctx.strokeRect(5, 5, 502, 118);
+      ctx.fillStyle = tint; ctx.font = 'bold 46px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(text, 256, 82);
+      const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+      const g = new THREE.PlaneGeometry(13, 3.25), m = new THREE.MeshBasicMaterial({ map: t, side: THREE.DoubleSide });
+      const s = new THREE.Mesh(g, m); s.position.set(x, 4, z); root.add(s);
+      A.geometries.add(g); A.materials.add(m); A.textures.add(t); A.batches++;
+      box(x - 5, 0, z, 0.25, 4, 0.25, 0x607264); box(x + 5, 0, z, 0.25, 4, 0.25, 0x607264);
+    }
+    sign(home.x, home.z - 14, '友军 FARP · 补给', '#d4f4c7');
+    sign(rally.x + 9, rally.z, '前沿集结区', '#f1d887');
+    function asset(key, x, z, length, yaw = 0) {
+      _loadPropModels()[key].then(src => {
+        if (!src || live !== A || generation !== token) return;
+        const inst = src.clone(true); const b = new THREE.Box3().setFromObject(inst, true);
+        const size = b.getSize(new THREE.Vector3()), center = b.getCenter(new THREE.Vector3());
+        const k = length / Math.max(size.x, size.z, 0.001);
+        inst.scale.multiplyScalar(k); inst.position.set(-center.x * k, -b.min.y * k, -center.z * k);
+        const g = new THREE.Group(); g.add(inst); g.position.set(x, groundHeightAt(x, z), z); g.rotation.y = yaw;
+        // 模型源缓存拥有资源，战区卸载仅解除引用，不 dispose 共享资源。
+        inst.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
+        root.add(g); A.assets++;
+      });
+    }
+    asset('tent', home.x - 17, home.z + 5, 7); asset('fueltank', home.x + 17, home.z + 5, 5);
+    const lx = ox + 72, lz = oz + 145;
+    const kind = spec[3];
+    if (kind === 'crane') {
+      box(lx, 0, lz, 3, 26, 3, 0xaa843a); box(lx, 23, lz, 34, 2, 2, 0xb39146);
+      for (let i = 0; i < 7; i++) box(lx - 15 + i * 5, 0, lz + 15, 4, 2 + i % 3 * 2, 7, 0x76695a);
+      asset('container', lx - 22, lz - 13, 10);
+    } else if (kind === 'dock' || kind === 'bridge' || kind === 'dam') {
+      const bx = ox - 100, bz = oz + 150;
+      box(bx, 0, bz, kind === 'dam' ? 110 : 80, kind === 'dam' ? 7 : 1.2, kind === 'dock' ? 12 : 7, 0x8a8979);
+      for (let i = -3; i <= 3; i++) box(bx + i * 10, 0, bz, 1.8, 2.5, 8, 0x777766);
+      asset('warehouse', ox - 65, oz + 165, 14);
+    } else if (kind === 'hangar' || kind === 'depot' || kind === 'headquarters' || kind === 'village') {
+      const n = kind === 'village' ? 8 : 4;
+      for (let i = 0; i < n; i++) asset(kind === 'village' ? 'house2f' : 'warehouse', ox + (i % 2 ? -1 : 1) * (65 + (i >> 1) * 20), oz + 150 + i % 3 * 20, kind === 'village' ? 9 : 16, PI / 2);
+      asset('commtower', lx, lz, 8);
+    } else if (kind === 'camp') {
+      for (let i = 0; i < 6; i++) asset('tent', lx + i % 3 * 12, lz + (i >> 1) * 12, 8);
+    } else {
+      box(lx, 0, lz, 5, 20, 5, 0x636e5c); box(lx, 18, lz, 11, 3, 9, 0x827b60);
+      if (kind === 'gate') { box(lx - 22, 0, lz, 4, 11, 6, 0x76796c); box(lx - 11, 10, lz, 26, 2, 5, 0x90917e); }
+      asset('bunker', lx + 15, lz + 8, 8);
+    }
+    // 一个顶点色批次承载静态道路和地标；临时输入在合并后立即释放。
+    if (parts.length) {
+      const positions = [], normals = [], colors = [];
+      for (const q of parts) {
+        const g = q.g.index ? q.g.toNonIndexed() : q.g;
+        const pa = g.attributes.position, na = g.attributes.normal;
+        for (let i = 0; i < pa.count; i++) { positions.push(pa.getX(i), pa.getY(i), pa.getZ(i)); normals.push(na.getX(i), na.getY(i), na.getZ(i)); colors.push(...q.c); }
+        if (g !== q.g) g.dispose(); q.g.dispose();
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 });
+      const mm = new THREE.Mesh(g, m); mm.receiveShadow = true; root.add(mm); A.geometries.add(g); A.materials.add(m); A.batches++;
+    }
+    return true;
+  }
+  function groundHeightAt(x, z) {
+    if (!live || !live.grid) return 0;
+    const g = live.grid, fx = (x - g.x0) / g.cell, fz = (z - g.z0) / g.cell;
+    const ix = Math.floor(fx), iz = Math.floor(fz);
+    if (ix < 0 || iz < 0 || ix >= g.nx || iz >= g.nz) return 0;
+    const u = fx - ix, w = fz - iz, i = iz * (g.nx + 1) + ix;
+    const a = g.heights[i], b = g.heights[i + 1], c = g.heights[i + g.nx + 1], d = g.heights[i + g.nx + 2];
+    // PlaneGeometry 每格沿右上至左下的对角线分成两个三角形。
+    return u + w <= 1 ? a + (b - a) * u + (c - a) * w : d + (c - d) * (1 - u) + (b - d) * (1 - w);
+  }
+  function occluded(ax, ay, az, bx, by, bz) {
+    if (!live) return false;
+    const len = Math.hypot(bx - ax, by - ay, bz - az), n = Math.ceil(len / 2);
+    for (let i = 1; i < n; i++) { const t = i / n; if (groundHeightAt(ax + (bx - ax) * t, az + (bz - az) * t) > ay + (by - ay) * t + 0.1) return true; }
+    return false;
+  }
+  function collide(F, dt) {
+    if (!live) return null;
+    strikeCd = Math.max(0, strikeCd - dt);
+    const ring = (x, z) => { let h = 0; for (let i = 0; i < 8; i++) h = Math.max(h, groundHeightAt(x + Math.cos(i * PI / 4) * 3, z + Math.sin(i * PI / 4) * 3)); return h; };
+    let ev = null;
+    if (F.state !== 'ground' && ring(F.x, F.z) > F.alt + 1.7) {
+      if (previous && ring(previous.x, previous.z) <= F.alt + 1.7) { F.x = previous.x; F.z = previous.z; }
+      else F.alt = Math.max(F.alt, ring(F.x, F.z) - 1.68);
+      ev = strikeCd ? 'scrape' : 'strike'; if (!strikeCd) strikeCd = 1;
+    }
+    F.alt = Math.max(F.alt, groundHeightAt(F.x, F.z));
+    if (!previous) previous = { x: F.x, z: F.z }; else { previous.x = F.x; previous.z = F.z; }
+    return ev;
+  }
+  return { apply, groundHeightAt, occluded, collide, dispose: clear,
+    state: () => live ? { profile: live.profile, landmark: live.landmark, hills: live.hills.length, roads: live.roads, water: live.water, assets: live.assets, batches: live.batches, terrainTriangles: 18000, cacheEntries: 1 } : { profile: null, landmark: null, hills: 0, roads: 0, water: 0, assets: 0, batches: 0, cacheEntries: 0 } };
+};

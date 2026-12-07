@@ -114,6 +114,7 @@ function townSegBox(ax, ay, az, bx, by, bz, x0, y0, z0, x1, y1, z1) {
 
 class TownDistrict {
   constructor(scene, range) {
+    this._operationOffset = { x: 0, z: 0 };
     this.scene = scene;
     this.range = range;            // TargetRange（伏兵车辆挂进 range.targets 统一走命中/击毁/计数链）
     this.active = false;
@@ -129,7 +130,7 @@ class TownDistrict {
   _build() {
     if (this._built) return;
     this._built = true;
-    const C = TOWN_CENTER;
+    const C = { x: TOWN_CENTER.x + this._operationOffset.x, z: TOWN_CENTER.z + this._operationOffset.z };
     const g = new THREE.Group();
     g.name = 'town';
     // —— 地面：夯土广场 + 柏油街道（各 1 mesh）——
@@ -237,6 +238,18 @@ class TownDistrict {
     this._smokes = this.ambush.map(t => makeDamageSmoke(this.scene,
       this.range._dmgSmoke.material.map, t,
       t.type === 'tank' ? 2.05 : 1.55, t.type === 'tank' ? 3.0 : 2.4));
+  }
+
+  setOffset(offset) {
+    const x = offset ? offset.x : 0, z = offset ? offset.z : 0;
+    const dx = x - this._operationOffset.x, dz = z - this._operationOffset.z;
+    if (!dx && !dz) return;
+    if (this._built) {
+      for (const child of this.group.children) { child.position.x += dx; child.position.z += dz; }
+      for (const b of this.buildings) { b.x += dx; b.z += dz; }
+      for (const t of this.ambush) HOST.operations.shiftTarget(t, dx, dz);
+    }
+    this._operationOffset.x = x; this._operationOffset.z = z;
   }
 
   // 开关城镇：伏兵挂入/摘出 range.targets（aliveCount/totalCount/命中/SAM 站点自动跟随）

@@ -513,10 +513,11 @@ class FPView {
     // 俯冲/爬升：机头俯角把前向速度分解出垂直分量（-sin(pitch)·spd——
     // 渲染约定 rotation.x 正=机头下俯，故取负号：下俯时高度掉、拉起爬升）
     const fx = Math.sin(FLY.yaw), fz = Math.cos(FLY.yaw);
+    const bounds = HOST.S && HOST.S._mission && HOST.S._mission.deployment && HOST.S._mission.deployment.bounds;
     FLY.x = clamp(FLY.x + (fx * this.spd - Math.cos(FLY.yaw) * this.vSide) * dt
-      + (_wind ? _wind.x * dt * 0.35 : 0), -FLY_BOUND, FLY_BOUND);
+      + (_wind ? _wind.x * dt * 0.35 : 0), bounds ? bounds.minX : -FLY_BOUND, bounds ? bounds.maxX : FLY_BOUND);
     FLY.z = clamp(FLY.z + (fz * this.spd + Math.sin(FLY.yaw) * this.vSide) * dt
-      + (_wind ? _wind.z * dt * 0.35 : 0), -FLY_BOUND, FLY_BOUND);
+      + (_wind ? _wind.z * dt * 0.35 : 0), bounds ? bounds.minZ : -FLY_BOUND, bounds ? bounds.maxZ : FLY_BOUND);
     const vyEff = this.vy < 0 ? this.vy / ige : this.vy * ige;
     // 位移后的脚下高度决定净空，避免穿过沙丘/台地；保留既有 1.2u FPV 安全下限。
     const nextGround = terrainOn && HOST.groundHeightAt ? HOST.groundHeightAt(FLY.x, FLY.z) : 0;

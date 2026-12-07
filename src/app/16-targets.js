@@ -13,6 +13,7 @@ class TargetRange {
   constructor(scene) {
     this.scene = scene;
     this.targets = [];        // { group, type, hp, hp0, radius, pos, alive, dead }
+    this._operationOffset = { x: 0, z: 0 };
     this.onHit = null;        // 击毁回调（app 注入，刷 HUD）
     this.onHitFx = null;      // 有效命中回调（跳弹不计入命中率）
     this.onRicochet = null;    // 跳弹回调（武器层显示反射曳光与火花）
@@ -402,6 +403,17 @@ class TargetRange {
     this.scene.add(wreck);
     t.wreck = wreck;
     if (this.onHit) this.onHit(t);
+  }
+
+  // 仅转换基础阵地；城镇和峡谷各自维护几何/遮挡与伏兵的世界坐标。
+  setOffset(offset) {
+    const x = offset ? offset.x : 0, z = offset ? offset.z : 0;
+    const dx = x - this._operationOffset.x, dz = z - this._operationOffset.z;
+    if (!dx && !dz) return;
+    for (const t of this.targets) if (!t.town && !t.canyon) HOST.operations.shiftTarget(t, dx, dz);
+    this.baseCenter.x += dx; this.baseCenter.z += dz;
+    if (this.scenery) { this.scenery.position.x += dx; this.scenery.position.z += dz; }
+    this._operationOffset.x = x; this._operationOffset.z = z;
   }
 
   // 全部重生
