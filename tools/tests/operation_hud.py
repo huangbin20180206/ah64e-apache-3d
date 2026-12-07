@@ -10,12 +10,32 @@ URL = H.BASE + '/?launch=1&nocine=1&nocut=1#play'
 RECTS = """() => {
   const ids=['top','sortie-nav','mission','guide','toast','sortie-feedback','radio-sub','farp-hud','tac-radar','mstick-l','mstick-r',
     ...Array.from(document.querySelectorAll('#mfire button')).map(b=>b.id)];
-  const boxes={};for(const id of ids){const el=document.getElementById(id);if(!el)continue;
+  const boxes={};let guideState=null;for(const id of ids){const el=document.getElementById(id);if(!el)continue;
     const r=el.getBoundingClientRect(),s=getComputedStyle(el);
     const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
     boxes[id]={x:r.x,y:r.y,w:r.width,h:r.height,hit:!!(hit&&(hit===el||el.contains(hit))),visible:r.width>0&&r.height>0&&s.display!=='none'
       &&s.visibility!=='hidden'&&Number(s.opacity)>.05,scroll:el.scrollHeight>el.clientHeight+1};}
-  return {viewport:[innerWidth,innerHeight],boxes,overflow:document.documentElement.scrollWidth>innerWidth};}"""
+  const guide=document.getElementById('guide');if(guide){const s=getComputedStyle(guide);
+    guideState={opacity:s.opacity,display:s.display,visibility:s.visibility,inlineOpacity:guide.style.opacity,
+      tip:guide.dataset.tip||'',text:guide.textContent};}
+  return {viewport:[innerWidth,innerHeight],boxes,guideState,bodyClass:document.body.className,
+    overflow:document.documentElement.scrollWidth>innerWidth};}"""
+
+
+def _settled_layout(pg):
+    # 游戏步进不推进CSS动画；等待真实教练文字和淡入，再使用达标的同次布局。
+    predicate = """() => {const value=(%s)(),g=value.guideState;
+      return g&&g.tip.trim()&&g.text.trim()&&g.tip===g.text&&value.boxes.guide.visible
+        &&Number(g.opacity)>=.99 ? value : false;}""" % RECTS
+    try:
+        handle = pg.wait_for_function(predicate, timeout=15000)
+    except Exception:
+        print('OPS HUD等待超时快照:', json.dumps(pg.evaluate(RECTS), ensure_ascii=False), flush=True)
+        raise
+    try:
+        return handle.json_value()
+    finally:
+        handle.dispose()
 
 
 def overlap(a, b):
@@ -48,8 +68,7 @@ def capture(pg, name, results):
     pg.evaluate("""() => {const B=__dbg;B.HOST.sortie.toggle();
       B.HOST.sortie.stop('作战目标完成——返回友军起降区后记录战果');}""")
     H.step(pg,.2)
-    pg.wait_for_timeout(400)
-    value=pg.evaluate(RECTS)
+    value=_settled_layout(pg)
     pg.screenshot(path=H.output_path(name+'.jpg'),quality=90)
     results.append({'name':name,**value})
     Path(H.output_path('sortie-hud-layout.json')).write_text(json.dumps(results,ensure_ascii=False,indent=2),encoding='utf-8')

@@ -115,6 +115,26 @@ GLB失败专项全部通过。该预检属于冻结前补充，新产品提交�
 
 ## 状态账本
 
+### r7 行动HUD教练栏取样复核任务（先诊断后改夹具）
+
+冻结01ab90c的完整门禁在test_operations桌面HUD可见性断言失败；原RECTS快照
+记录guide不可见，但紧随其后的原始截图已经显示相同教练文字。先沿用当前dist
+独占采集computed opacity/display/visibility、inline opacity、tip/text、body class
+及截图前后快照，保留失败原件，不将CSS淡入假设写成已测根因。若证据确认准备
+时序，再仅修operation_hud夹具的有界条件等待与同次快照，保留全部原可见、
+命中、重叠、五尺寸及九键断言，不写DOM制造可见。补执行真实夹具代码的纯回归并跑
+定向operations；不构建、不改生产，实际红绿及最终认证分别记录，完成即释放GPU。
+
+本轮结果：原r7快照失败及后续可见截图继续作为历史红；r8a/r8b同次样式诊断
+均未复现，截图前后computed/inline opacity均为1、display=block、visibility=visible，
+不得据此补造原失败的opacity数值。夹具改为15秒内等待真实非空且一致的tip/text、
+原visible成立及computed opacity>=.99，直接使用达标同次RECTS；未写DOM制造显示。
+新增纯回归3 failed→3 passed，原11条assert经AST核对完全不变。沿用01ab90c现有dist
+的一次完整operations通过，五尺寸含九键/消息滚读、18关布场与真实操纵/归队记档
+全部保留，last_result=PASS/errors=[]、进程exit0，原始结果位于
+artifacts/product-upgrade/operations-guide-green-r8/。GPU与8676服务已释放；此定向
+复验不替代后续新冻结提交的105组完整认证，且不声称唯一确定了旧失败的CSS分支。
+
 ### 最终验包发现的首次引导时序补充
 
 r5在产品94987781001fbd90942e93802fc3c39438f13fed上完整396项纯测试、105组浏览器通过，
