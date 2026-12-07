@@ -1,0 +1,1075 @@
+{
+  "identity": {
+    "git_sha": "445177d61696603bbfb21ea632c29bdafc40d213",
+    "bundle_sha256": "cc1e620641c980a85c3b97de1b1c851e4164a9377bae47f48815bb8f6f93e472"
+  },
+  "samples": [
+    {
+      "id": "2-1",
+      "fps": 60,
+      "p50": 16.7,
+      "p95": 16.7,
+      "p99": 16.8,
+      "max": 16.8,
+      "frames": 1201,
+      "calls": 367,
+      "triangles": 1129599,
+      "geometries": 292,
+      "textures": 146,
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028E0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "quality": 1,
+      "viewport": [
+        1280,
+        800
+      ],
+      "phase": "active",
+      "fuel": 94.14728781976065,
+      "profile": "outpost",
+      "shadowSpan": 28
+    },
+    {
+      "id": "3-3",
+      "fps": 60,
+      "p50": 16.7,
+      "p95": 16.8,
+      "p99": 16.8,
+      "max": 16.8,
+      "frames": 1201,
+      "calls": 448,
+      "triangles": 2223206,
+      "geometries": 464,
+      "textures": 242,
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028E0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "quality": 1,
+      "viewport": [
+        1280,
+        800
+      ],
+      "phase": "active",
+      "fuel": 93.58152878187097,
+      "profile": "urban",
+      "shadowSpan": 28
+    },
+    {
+      "id": "4-1",
+      "fps": 60,
+      "p50": 16.7,
+      "p95": 16.8,
+      "p99": 16.8,
+      "max": 16.8,
+      "frames": 1201,
+      "calls": 373,
+      "triangles": 1169277,
+      "geometries": 480,
+      "textures": 242,
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028E0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "quality": 1,
+      "viewport": [
+        1280,
+        800
+      ],
+      "phase": "failed",
+      "fuel": 95.90960383460028,
+      "profile": "canyon",
+      "shadowSpan": 28.17028079837031
+    },
+    {
+      "id": "5-5",
+      "fps": 60,
+      "p50": 16.7,
+      "p95": 16.8,
+      "p99": 16.8,
+      "max": 16.8,
+      "frames": 1201,
+      "calls": 358,
+      "triangles": 1061081,
+      "geometries": 480,
+      "textures": 242,
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028E0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "quality": 1,
+      "viewport": [
+        1280,
+        800
+      ],
+      "phase": "active",
+      "fuel": 93.49808667025916,
+      "profile": "pass",
+      "shadowSpan": 28
+    },
+    {
+      "id": "3-3-touch",
+      "fps": 60,
+      "p50": 16.7,
+      "p95": 16.7,
+      "p99": 16.8,
+      "max": 16.8,
+      "frames": 1201,
+      "calls": 449,
+      "triangles": 2232158,
+      "geometries": 453,
+      "textures": 237,
+      "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028E0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "quality": 1,
+      "viewport": [
+        844,
+        390
+      ],
+      "phase": "active",
+      "fuel": 93.96719971932069,
+      "profile": "urban",
+      "shadowSpan": 28
+    }
+  ],
+  "layouts": [
+    {
+      "name": "rotated-844-390-0",
+      "viewport": [
+        844,
+        390
+      ],
+      "boxes": {
+        "top": {
+          "x": 0,
+          "y": 0,
+          "w": 844,
+          "h": 68,
+          "hit": false,
+          "visible": true,
+          "scroll": false
+        },
+        "sortie-nav": {
+          "x": 572,
+          "y": 76,
+          "w": 260,
+          "h": 59,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mission": {
+          "x": 12,
+          "y": 76,
+          "w": 250,
+          "h": 87,
+          "hit": true,
+          "visible": true,
+          "scroll": true
+        },
+        "guide": {
+          "x": 12,
+          "y": 171,
+          "w": 250,
+          "h": 42.78125,
+          "hit": false,
+          "visible": true,
+          "scroll": false
+        },
+        "toast": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "hit": false,
+          "visible": false,
+          "scroll": false
+        },
+        "sortie-feedback": {
+          "x": 138,
+          "y": 222,
+          "w": 402,
+          "h": 108,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "radio-sub": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "hit": false,
+          "visible": false,
+          "scroll": false
+        },
+        "farp-hud": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "hit": false,
+          "visible": false,
+          "scroll": false
+        },
+        "tac-radar": {
+          "x": 274,
+          "y": 76,
+          "w": 104,
+          "h": 87.84375,
+          "hit": false,
+          "visible": true,
+          "scroll": false
+        },
+        "mstick-l": {
+          "x": 14,
+          "y": 230,
+          "w": 112,
+          "h": 112,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mstick-r": {
+          "x": 718,
+          "y": 230,
+          "w": 112,
+          "h": 112,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-start": {
+          "x": 554,
+          "y": 198,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-fly": {
+          "x": 608,
+          "y": 198,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-flir": {
+          "x": 662,
+          "y": 198,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-gun": {
+          "x": 554,
+          "y": 248,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-rk": {
+          "x": 608,
+          "y": 248,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-hf": {
+          "x": 662,
+          "y": 248,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-hoist": {
+          "x": 554,
+          "y": 298,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-chaff": {
+          "x": 608,
+          "y": 298,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-flare": {
+          "x": 662,
+          "y": 298,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        }
+      },
+      "overflow": false
+    },
+    {
+      "name": "rotated-390-844-1",
+      "viewport": [
+        390,
+        844
+      ],
+      "boxes": {
+        "top": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 85,
+          "hit": false,
+          "visible": true,
+          "scroll": false
+        },
+        "sortie-nav": {
+          "x": 12,
+          "y": 93,
+          "w": 366,
+          "h": 58,
+          "hit": false,
+          "visible": true,
+          "scroll": false
+        },
+        "mission": {
+          "x": 12,
+          "y": 159,
+          "w": 250,
+          "h": 180,
+          "hit": true,
+          "visible": true,
+          "scroll": true
+        },
+        "guide": {
+          "x": 12,
+          "y": 347,
+          "w": 366,
+          "h": 27.390625,
+          "hit": false,
+          "visible": true,
+          "scroll": false
+        },
+        "toast": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "hit": false,
+          "visible": false,
+          "scroll": false
+        },
+        "sortie-feedback": {
+          "x": 112,
+          "y": 383,
+          "w": 166,
+          "h": 299,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "radio-sub": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "hit": false,
+          "visible": false,
+          "scroll": false
+        },
+        "farp-hud": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "hit": false,
+          "visible": false,
+          "scroll": false
+        },
+        "tac-radar": {
+          "x": 274,
+          "y": 159,
+          "w": 104,
+          "h": 136.09375,
+          "hit": false,
+          "visible": true,
+          "scroll": false
+        },
+        "mstick-l": {
+          "x": 14,
+          "y": 590,
+          "w": 88,
+          "h": 88,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mstick-r": {
+          "x": 288,
+          "y": 590,
+          "w": 88,
+          "h": 88,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-start": {
+          "x": 63,
+          "y": 690,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-fly": {
+          "x": 117,
+          "y": 690,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-flir": {
+          "x": 171,
+          "y": 690,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-gun": {
+          "x": 225,
+          "y": 690,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-rk": {
+          "x": 279,
+          "y": 690,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-hf": {
+          "x": 63,
+          "y": 740,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-hoist": {
+          "x": 117,
+          "y": 740,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-chaff": {
+          "x": 171,
+          "y": 740,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-flare": {
+          "x": 225,
+          "y": 740,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        }
+      },
+      "overflow": false
+    },
+    {
+      "name": "rotated-667-375-2",
+      "viewport": [
+        667,
+        375
+      ],
+      "boxes": {
+        "top": {
+          "x": 0,
+          "y": 0,
+          "w": 667,
+          "h": 68,
+          "hit": false,
+          "visible": true,
+          "scroll": false
+        },
+        "sortie-nav": {
+          "x": 395,
+          "y": 76,
+          "w": 260,
+          "h": 59,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mission": {
+          "x": 12,
+          "y": 76,
+          "w": 250,
+          "h": 72,
+          "hit": true,
+          "visible": true,
+          "scroll": true
+        },
+        "guide": {
+          "x": 12,
+          "y": 156,
+          "w": 250,
+          "h": 42.78125,
+          "hit": false,
+          "visible": true,
+          "scroll": false
+        },
+        "toast": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "hit": false,
+          "visible": false,
+          "scroll": false
+        },
+        "sortie-feedback": {
+          "x": 138,
+          "y": 207,
+          "w": 225,
+          "h": 108,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "radio-sub": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "hit": false,
+          "visible": false,
+          "scroll": false
+        },
+        "farp-hud": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "hit": false,
+          "visible": false,
+          "scroll": false
+        },
+        "tac-radar": {
+          "x": 274,
+          "y": 76,
+          "w": 104,
+          "h": 87.84375,
+          "hit": false,
+          "visible": true,
+          "scroll": false
+        },
+        "mstick-l": {
+          "x": 14,
+          "y": 215,
+          "w": 112,
+          "h": 112,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mstick-r": {
+          "x": 541,
+          "y": 215,
+          "w": 112,
+          "h": 112,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-start": {
+          "x": 377,
+          "y": 183,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-fly": {
+          "x": 431,
+          "y": 183,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-flir": {
+          "x": 485,
+          "y": 183,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-gun": {
+          "x": 377,
+          "y": 233,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-rk": {
+          "x": 431,
+          "y": 233,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-hf": {
+          "x": 485,
+          "y": 233,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-hoist": {
+          "x": 377,
+          "y": 283,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-chaff": {
+          "x": 431,
+          "y": 283,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-flare": {
+          "x": 485,
+          "y": 283,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        }
+      },
+      "overflow": false
+    },
+    {
+      "name": "rotated-320-568-3",
+      "viewport": [
+        320,
+        568
+      ],
+      "boxes": {
+        "top": {
+          "x": 0,
+          "y": 0,
+          "w": 320,
+          "h": 85,
+          "hit": false,
+          "visible": true,
+          "scroll": false
+        },
+        "sortie-nav": {
+          "x": 12,
+          "y": 93,
+          "w": 296,
+          "h": 58,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mission": {
+          "x": 12,
+          "y": 159,
+          "w": 180,
+          "h": 104,
+          "hit": true,
+          "visible": true,
+          "scroll": true
+        },
+        "guide": {
+          "x": 12,
+          "y": 304,
+          "w": 296,
+          "h": 27.390625,
+          "hit": false,
+          "visible": true,
+          "scroll": false
+        },
+        "toast": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "hit": false,
+          "visible": false,
+          "scroll": false
+        },
+        "sortie-feedback": {
+          "x": 78,
+          "y": 340,
+          "w": 164,
+          "h": 66,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "radio-sub": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "hit": false,
+          "visible": false,
+          "scroll": false
+        },
+        "farp-hud": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "hit": false,
+          "visible": false,
+          "scroll": false
+        },
+        "tac-radar": {
+          "x": 204,
+          "y": 159,
+          "w": 104,
+          "h": 136.09375,
+          "hit": false,
+          "visible": true,
+          "scroll": false
+        },
+        "mstick-l": {
+          "x": 14,
+          "y": 350,
+          "w": 56,
+          "h": 56,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mstick-r": {
+          "x": 250,
+          "y": 350,
+          "w": 56,
+          "h": 56,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-start": {
+          "x": 28,
+          "y": 414,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-fly": {
+          "x": 82,
+          "y": 414,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-flir": {
+          "x": 136,
+          "y": 414,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-gun": {
+          "x": 190,
+          "y": 414,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-rk": {
+          "x": 244,
+          "y": 414,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-hf": {
+          "x": 28,
+          "y": 464,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-hoist": {
+          "x": 82,
+          "y": 464,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-chaff": {
+          "x": 136,
+          "y": 464,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-flare": {
+          "x": 190,
+          "y": 464,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        }
+      },
+      "overflow": false
+    },
+    {
+      "name": "rotated-390-844-4",
+      "viewport": [
+        390,
+        844
+      ],
+      "boxes": {
+        "top": {
+          "x": 0,
+          "y": 0,
+          "w": 390,
+          "h": 85,
+          "hit": false,
+          "visible": true,
+          "scroll": false
+        },
+        "sortie-nav": {
+          "x": 12,
+          "y": 93,
+          "w": 366,
+          "h": 58,
+          "hit": false,
+          "visible": true,
+          "scroll": false
+        },
+        "mission": {
+          "x": 12,
+          "y": 159,
+          "w": 250,
+          "h": 180,
+          "hit": true,
+          "visible": true,
+          "scroll": true
+        },
+        "guide": {
+          "x": 12,
+          "y": 347,
+          "w": 366,
+          "h": 27.390625,
+          "hit": false,
+          "visible": true,
+          "scroll": false
+        },
+        "toast": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "hit": false,
+          "visible": false,
+          "scroll": false
+        },
+        "sortie-feedback": {
+          "x": 112,
+          "y": 383,
+          "w": 166,
+          "h": 299,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "radio-sub": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "hit": false,
+          "visible": false,
+          "scroll": false
+        },
+        "farp-hud": {
+          "x": 0,
+          "y": 0,
+          "w": 0,
+          "h": 0,
+          "hit": false,
+          "visible": false,
+          "scroll": false
+        },
+        "tac-radar": {
+          "x": 274,
+          "y": 159,
+          "w": 104,
+          "h": 136.09375,
+          "hit": false,
+          "visible": true,
+          "scroll": false
+        },
+        "mstick-l": {
+          "x": 14,
+          "y": 590,
+          "w": 88,
+          "h": 88,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mstick-r": {
+          "x": 288,
+          "y": 590,
+          "w": 88,
+          "h": 88,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-start": {
+          "x": 63,
+          "y": 690,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-fly": {
+          "x": 117,
+          "y": 690,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-flir": {
+          "x": 171,
+          "y": 690,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-gun": {
+          "x": 225,
+          "y": 690,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-rk": {
+          "x": 279,
+          "y": 690,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-hf": {
+          "x": 63,
+          "y": 740,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-hoist": {
+          "x": 117,
+          "y": 740,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-chaff": {
+          "x": 171,
+          "y": 740,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        },
+        "mf-flare": {
+          "x": 225,
+          "y": 740,
+          "w": 48,
+          "h": 44,
+          "hit": true,
+          "visible": true,
+          "scroll": false
+        }
+      },
+      "overflow": false
+    }
+  ]
+}

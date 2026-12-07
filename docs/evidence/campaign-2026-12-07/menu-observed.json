@@ -1,0 +1,11 @@
+{
+  "identity": {
+    "git_sha": "445177d61696603bbfb21ea632c29bdafc40d213",
+    "bundle_sha256": "cc1e620641c980a85c3b97de1b1c851e4164a9377bae47f48815bb8f6f93e472"
+  },
+  "default_unlocked": [
+    "1-1"
+  ],
+  "loading_opacity": 0,
+  "errors": []
+}

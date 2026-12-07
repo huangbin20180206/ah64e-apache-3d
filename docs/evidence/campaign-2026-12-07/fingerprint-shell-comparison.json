@@ -1,0 +1,976 @@
+[
+  {
+    "shell": "powershell",
+    "executable": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.EXE",
+    "hash": "2bcd171f1d5963426b0a84e8ad8a5889e85f438313708ce7b3816fae9cb21a9b",
+    "files": [
+      {
+        "path": "app-check.mjs",
+        "sha256": "cc1e620641c980a85c3b97de1b1c851e4164a9377bae47f48815bb8f6f93e472"
+      },
+      {
+        "path": "index.html",
+        "sha256": "6eb0fb9e7c20998e6698d1e4eda6c8851428c2a5da1ccdeab8ab516c7c109c82"
+      },
+      {
+        "path": "assets/apache_v2.glb",
+        "sha256": "3a3de2a1599b6e3fec36af6a421dd630128b368cf1235383064ec9ff4b7b58b1"
+      },
+      {
+        "path": "assets/skin_army.jpg",
+        "sha256": "df521c008496c294a2f3ecfb1118d6a8d4e99127f6c1316e235a2c04c6ae255f"
+      },
+      {
+        "path": "assets/armory/airframe.webp",
+        "sha256": "b2f1b5494d81064a53da233935aeb729217115634d737c21e9dd0e20c11c628d"
+      },
+      {
+        "path": "assets/armory/cockpit.webp",
+        "sha256": "d5031add0e25d00103bdcc32b56ff22d1d22aaff6c1a991f2cb7a05dcd4715fb"
+      },
+      {
+        "path": "assets/armory/engine.webp",
+        "sha256": "d7de4080f368e9ed313f87aa6a6c1806f2fb5f6a61da6df5beba6d580084636f"
+      },
+      {
+        "path": "assets/armory/flare.webp",
+        "sha256": "d42c217421cb3e7ab1304c9ef81db4b451b5b89710b168f75fe3cd868587f451"
+      },
+      {
+        "path": "assets/armory/gun2.webp",
+        "sha256": "c38973320c5fe284da8908baaafeec6e4d2d9a7f6d18cb55a8d317fbe9c049da"
+      },
+      {
+        "path": "assets/armory/hellfire.webp",
+        "sha256": "9133cfb1231dd107daed232cb16edd2a1b9d72067cc53167e34d51a69d88ae39"
+      },
+      {
+        "path": "assets/armory/hero.webp",
+        "sha256": "a1a59d7d891084dd79a9a62865914587a26e1c23933e245641643225c95986a5"
+      },
+      {
+        "path": "assets/armory/hydra.webp",
+        "sha256": "05a97c0e906ab3c23f6d6f38d5609dac65ff2b0449f5d49c5c54595d9a2e7773"
+      },
+      {
+        "path": "assets/armory/jagm3.webp",
+        "sha256": "04f04bf699446d62414fb49b89f7256218b0d9f45a1ba47095b8d4fabc8810d2"
+      },
+      {
+        "path": "assets/armory/LICENSE.txt",
+        "sha256": "6c97f8ee4d6e1738d9d6857cc52fb31a9436d2804ab4f8d21f40cd89196fbb6e"
+      },
+      {
+        "path": "assets/armory/radar.webp",
+        "sha256": "51b54d14c6be06201df72b2010ab163535aabe862ab2eae158b22ca21d2c444e"
+      },
+      {
+        "path": "assets/armory/rotor.webp",
+        "sha256": "b7e9e54901bcd4c319c2ef62f4df09ea1e6305786ce107ae41d1ed4c09c44a8a"
+      },
+      {
+        "path": "assets/armory/tads.webp",
+        "sha256": "c9b99e40fa4bb02e9098a3ebb2808997a4b05e8900e127741c24455ab2c1f966"
+      },
+      {
+        "path": "assets/armory/tail.webp",
+        "sha256": "ae23b97ea110ba1ed59dcfdf6a96c9035e979e5e4059c2c6d9b836b900646e89"
+      },
+      {
+        "path": "assets/armory/wing.webp",
+        "sha256": "7c1a729291178c1ef0f3d5bab9bfab23e45f743498916a5edd3e2a2bd8dc1083"
+      },
+      {
+        "path": "assets/audio/brass.wav",
+        "sha256": "aefb0786b9821af23a852b99e0385d1f56d212d4cfb97d1148c3a2e4a1238fd2"
+      },
+      {
+        "path": "assets/audio/engine.wav",
+        "sha256": "6f2aa689684667a7c3703c5d6fc29b67a3c28a4e4f590eca750a78df74efff34"
+      },
+      {
+        "path": "assets/audio/pad.wav",
+        "sha256": "ef610014f5d78c46b09a5b084f8c24fbb8f095dc0310b85ff3a0c5a78ad9a645"
+      },
+      {
+        "path": "assets/audio/wind.wav",
+        "sha256": "dced753136887717d22a88fda0ab43e601c07f06d08d6ef49f8f3ec4a77ae50c"
+      },
+      {
+        "path": "assets/audio/radio/air1.mp3",
+        "sha256": "fa825fe29328ca2cf33522a5fe708901d98515c2e9885a34c45e453060ac9ff4"
+      },
+      {
+        "path": "assets/audio/radio/civ1.mp3",
+        "sha256": "36656031142f6e7261970a2a5a2f5f95b1879b9f5f04adc1e9edec1c72a45b46"
+      },
+      {
+        "path": "assets/audio/radio/civ2.mp3",
+        "sha256": "7f20a3355c82cab78b8dd1c0f2f13b93d1dc7996616dd3c005daeb3a4ed329fc"
+      },
+      {
+        "path": "assets/audio/radio/done1.mp3",
+        "sha256": "50962234a81fe53dee972ff195244314a566f8b9ea6a6f35e2b873eb87ab08bf"
+      },
+      {
+        "path": "assets/audio/radio/done2.mp3",
+        "sha256": "813c748c767391bab2c3e7b2e23acac5c54ed2c87566110f00e9a22e4772782d"
+      },
+      {
+        "path": "assets/audio/radio/fail1.mp3",
+        "sha256": "3164df63d1c778d7deed32d702e66460325010ea9ee74ada3c40552644e55b58"
+      },
+      {
+        "path": "assets/audio/radio/hit1.mp3",
+        "sha256": "db8571ee600e75e2274219983d394a5f0e152a9988683214f07c1e276ac51730"
+      },
+      {
+        "path": "assets/audio/radio/hit2.mp3",
+        "sha256": "04c56b94123255db12fe5e3be92a7a977d2019957c4f8c74c2e8066c3748c8ff"
+      },
+      {
+        "path": "assets/audio/radio/inf1.mp3",
+        "sha256": "58073f2c2464f7edddf0daca0417920749febfe97c6dc734bd35672e6afafddb"
+      },
+      {
+        "path": "assets/audio/radio/kill1.mp3",
+        "sha256": "7eb579cccc8fa4e9de225dd069039490d5370a80600d631a3057e47d63c79d4e"
+      },
+      {
+        "path": "assets/audio/radio/kill2.mp3",
+        "sha256": "56174d40f491f2b20593e99397cd9639899e27446b37daea449010fe2efc7473"
+      },
+      {
+        "path": "assets/audio/radio/kill3.mp3",
+        "sha256": "4cb6e517f9c775e0a95f457d5bd79899a5636d3fc65bf552e3a91e8b0be18dd4"
+      },
+      {
+        "path": "assets/audio/radio/kill4.mp3",
+        "sha256": "2207aa0f4c94d6fb78c0c8d7660d4026e0e8904265f5e4dc47bbe9d9812f8283"
+      },
+      {
+        "path": "assets/audio/radio/lock1.mp3",
+        "sha256": "f20d4030e76d8a46e21c87adf5371d25803aa887e3f82f109c5ab2e0767c7240"
+      },
+      {
+        "path": "assets/audio/radio/multi1.mp3",
+        "sha256": "c2027810f70767221b93da8da04ad3b82253b2c6941aa61585b6728c701809c7"
+      },
+      {
+        "path": "assets/audio/radio/multi2.mp3",
+        "sha256": "1454990d2c777f5adb295e700fa6e748d2a6927cc1c2a03cfd9b3107ede8790e"
+      },
+      {
+        "path": "assets/audio/radio/NOTE.txt",
+        "sha256": "0a1d6f08fd847a8d2c712993eef4dd3f30940caf4d4a17b65f59c885d4d8fcbd"
+      },
+      {
+        "path": "assets/audio/radio/start1.mp3",
+        "sha256": "5e609a409753ab89a607f7ed3836afdc8653aa32ed4cbf4c28689e4e1925814c"
+      },
+      {
+        "path": "assets/audio/radio/start2.mp3",
+        "sha256": "88c52723231c9c55220317eafb6725a5c7675a764cc6f4b36165a6ff21a90020"
+      },
+      {
+        "path": "assets/audio/sfx/explo_l.mp3",
+        "sha256": "92f2cee204179dd66444f88b53b3b7fbd97c581c78a0bf1b427c0601ceb0aaa3"
+      },
+      {
+        "path": "assets/audio/sfx/explo_m.mp3",
+        "sha256": "d7a6fb26aa7ec47eafd9c7fedad7a37c686cdeecb7536553853526020ee822ed"
+      },
+      {
+        "path": "assets/audio/sfx/explo_s.mp3",
+        "sha256": "019b82e4deb6f11c933bde7bfe4c2439148d711d1f6b6ff21bdf0d85bd1fd103"
+      },
+      {
+        "path": "assets/audio/sfx/explo_s2.mp3",
+        "sha256": "96c7eabe7fcf1f09937af25fc54ad14532cc49cdcbff08a1e7c62dfd0b109839"
+      },
+      {
+        "path": "assets/audio/sfx/gun1.mp3",
+        "sha256": "9bdeed85c84d188d1a1a88ca1bab3a9516c178dd1851fb7d6bff776fa6dc7c97"
+      },
+      {
+        "path": "assets/audio/sfx/gun2.mp3",
+        "sha256": "6850a6eb6f6b5d9ec7b2352d7ffdbccddfc3c4c97029d019b593e788e748e9e2"
+      },
+      {
+        "path": "assets/audio/sfx/gun3.mp3",
+        "sha256": "709c1ceb27db36743e5104c559f1c623ec53f02595a995b419c6546418c9a6b9"
+      },
+      {
+        "path": "assets/audio/sfx/LICENSE.txt",
+        "sha256": "e5b2ef3b8ccb93a6cc1ca6d89cb56bdfadba0f101ed44f6101cb5298bf723c3d"
+      },
+      {
+        "path": "assets/audio/sfx/rocket1.mp3",
+        "sha256": "addad3b6d795b2b1a9fdd69da532f93fb585ec0210175d983fbbdb05956edfe5"
+      },
+      {
+        "path": "assets/audio/sfx/rocket2.mp3",
+        "sha256": "345652a37da1e9a749bd4d6dc328d189d3b27fa44762ba86bf901b38a35dc2b3"
+      },
+      {
+        "path": "assets/audio/sfx/thunder1.mp3",
+        "sha256": "9ea9fc9aad8772333eb0b39c920e8a5215af8a9062dffd8379ba0fe78b03a270"
+      },
+      {
+        "path": "assets/audio/sfx/thunder2.mp3",
+        "sha256": "6bce5f3c2120c4f15fc5d3f22258fb3ac6ef7cfdc2982c36112fe4ef2a5675bd"
+      },
+      {
+        "path": "assets/audio/sfx/thunder3.mp3",
+        "sha256": "bcceaef9afa07b51b2b805fa299b70298c3da24e7ed8a7ece677f202ac3d8d69"
+      },
+      {
+        "path": "assets/details/gun.glb",
+        "sha256": "375d808dbf52006472c5232303578aff650c7717cdeeecc6047edaecfde97b23"
+      },
+      {
+        "path": "assets/details/wheels.glb",
+        "sha256": "3bb6e5841b1cb60a32a58947bddfbf02a6dc3cfa7e409676778a09902de70024"
+      },
+      {
+        "path": "assets/scenery/cover.webp",
+        "sha256": "71c4761a95a93db276e014fa47e9b7e2a1cda8e64403bbca7b55638148a6e70c"
+      },
+      {
+        "path": "assets/scenery/trees.webp",
+        "sha256": "0bb10e6f22742e5e7880005a75438a5715d3fddf570a91138c54085c6a1498b9"
+      },
+      {
+        "path": "assets/targets/bm21_grad.glb",
+        "sha256": "4b5f96a515826e34c925e31101e5854d74fadc2de3e3b002c77e7c1959c8f005"
+      },
+      {
+        "path": "assets/targets/bmp2.glb",
+        "sha256": "625eff4d301ff51558ddd50a4f8a08c1059352473488da3589b508761466d3a8"
+      },
+      {
+        "path": "assets/targets/btr80.glb",
+        "sha256": "5301d27de65e264d63a2f02b929c46c5cea40577a1df6f98ccbaa663b751c7e9"
+      },
+      {
+        "path": "assets/targets/bunker.glb",
+        "sha256": "6fbeee6faa410ecb47f553a757a6576dae530c0166312c908f66c35f6b027cd3"
+      },
+      {
+        "path": "assets/targets/camel.glb",
+        "sha256": "0ee933112cd03653381f69d6a3ed1bb275d3326db907f8c7dc097e262dbe76bc"
+      },
+      {
+        "path": "assets/targets/car_wreck.glb",
+        "sha256": "55ec7844f6ebf83fad43295389bc1346eb2cd121c252bb32b4084c19dca50aef"
+      },
+      {
+        "path": "assets/targets/civilian.glb",
+        "sha256": "0ece64d504a4541fd07028d5e2e0e85d24f241df65edca12bca5979e60a5ecc3"
+      },
+      {
+        "path": "assets/targets/civilian_old.glb",
+        "sha256": "0d1c1f402218489bf00d5d04a3452f66f2ded711ffc6c54725ba007f6896fb84"
+      },
+      {
+        "path": "assets/targets/civilian_woman.glb",
+        "sha256": "dfa6261ae66280abe44ff68aa6cb4465dd1e78fea00ea9de84b857ba8d0ef973"
+      },
+      {
+        "path": "assets/targets/civ_cargo.glb",
+        "sha256": "51d72e3d133a3763d17098bc5bc05b42f793e855ce46a640991d5795448f4e9f"
+      },
+      {
+        "path": "assets/targets/civ_minibus.glb",
+        "sha256": "27d6d9514f622ebf3df43b86f279cee0a65172a9c8304c4322f931b12fa40cfa"
+      },
+      {
+        "path": "assets/targets/civ_sedan.glb",
+        "sha256": "3224f573d864311473383d695c69a59a568d434a98e1a020961ad8d9fb0b9a13"
+      },
+      {
+        "path": "assets/targets/comms_tower.glb",
+        "sha256": "a32e99f5b1a41f0ef2d713ef49ae7d2e07bc0f5ce9f9147c7e24f3c8b584074a"
+      },
+      {
+        "path": "assets/targets/container.glb",
+        "sha256": "0ae3d9afd34cece0b61d41521f4e72dd84e2b1aceb776c079f364efeb7f16063"
+      },
+      {
+        "path": "assets/targets/donkey_cart.glb",
+        "sha256": "f3312e9632cf2347eb7bdbcac3f8ac4440119f3f83ca91b8f512f4c709f97c48"
+      },
+      {
+        "path": "assets/targets/dshk_nest.glb",
+        "sha256": "a7a6f3a4b2baa1850ec9ca977da4d0188fafb62dbfe7fed094d2b243ae91ee30"
+      },
+      {
+        "path": "assets/targets/fuel.glb",
+        "sha256": "d8e69e0b22eb69cc9a1fa4bdb179de91d3a52d89abf00a9a760a9f84b9ac4698"
+      },
+      {
+        "path": "assets/targets/generator.glb",
+        "sha256": "138104f344071dcfaec577c63e581c714ec3dbe692e22345e63121c810b29b07"
+      },
+      {
+        "path": "assets/targets/goat.glb",
+        "sha256": "e2b48399e473be7a5ecd3a9af1eb194d2b6c203b8e8a9f10c1719d5343e53b10"
+      },
+      {
+        "path": "assets/targets/heli_wreck.glb",
+        "sha256": "1f77899c534a7a0770331c13fb27a77291abd3d48649100ab19a0a38aad00d74"
+      },
+      {
+        "path": "assets/targets/house_1f.glb",
+        "sha256": "87e17592544461d58660016d4fd3fc87e3f14fd00b4536e13d4b3257d2d8c90c"
+      },
+      {
+        "path": "assets/targets/house_2f.glb",
+        "sha256": "344b598519f852265fa9e0be276cc0ba56cf69484e0bfcdf7fb1efafee192cfe"
+      },
+      {
+        "path": "assets/targets/market_stall.glb",
+        "sha256": "1c6dcebd003bd7c5c3f1bd4a247438006237fb68cd0a56588d9b75a704657061"
+      },
+      {
+        "path": "assets/targets/mi24.glb",
+        "sha256": "e05dba8de31f87be681864ee2b20e4f9f9cb0ae94cd031c7eb0a9d2b1627bf25"
+      },
+      {
+        "path": "assets/targets/mi8.glb",
+        "sha256": "a88555cac7c070527d1d0ce62473dc75b8c51376fad54ad4981ac40cae2eef4d"
+      },
+      {
+        "path": "assets/targets/mortar_pit.glb",
+        "sha256": "1367ef3aeb9b4d976b0204355fcf3c98cb710c574a5da2f90fdaaf855e6390b0"
+      },
+      {
+        "path": "assets/targets/mosque.glb",
+        "sha256": "301b970dbe94f3341d822ffe2176d9465403a4e1507a9b5f777a133d5590ab60"
+      },
+      {
+        "path": "assets/targets/moto_scout.glb",
+        "sha256": "434af40e04193ce727fe92a24b02f9153be57970d3d8cd4f73abdc43f9c5e409"
+      },
+      {
+        "path": "assets/targets/mq1_predator.glb",
+        "sha256": "1275f336558a7e8547d109e5e615d7259de5cb3b9f9cf430bd60d98635442b1b"
+      },
+      {
+        "path": "assets/targets/oil_pumpjack.glb",
+        "sha256": "090762d5122604ad89401bad47ebc056a8f79e8b7e8657b054383bfc0b7dbf93"
+      },
+      {
+        "path": "assets/targets/osa.glb",
+        "sha256": "5ea4d4c45c9f1552df4076098ff11c8b86478b2a62884b798017e77e8437659d"
+      },
+      {
+        "path": "assets/targets/palm_tree_v2.glb",
+        "sha256": "e1019a27c01a712f8eaa31982f4753f2fd0557d7824bc8624e77131d971d9881"
+      },
+      {
+        "path": "assets/targets/prop_ammo.glb",
+        "sha256": "93c6e835746c58a9226539b44542bc2a3449678b406786498b4878ff4ae9c813"
+      },
+      {
+        "path": "assets/targets/prop_barrier.glb",
+        "sha256": "d8fca8c99d40bb51beaeaa5466e667f6722a85d47ff0136e386163089a226ed0"
+      },
+      {
+        "path": "assets/targets/prop_booth.glb",
+        "sha256": "868d0a11b3fbd1f63ebb695f3abd6520fc70204111370323a8621c3c42f7ccad"
+      },
+      {
+        "path": "assets/targets/prop_drums.glb",
+        "sha256": "eaf3113e9c697d04a2770fa7c49442b5f38ff26ddb72bd7fcc074b3f7fb393db"
+      },
+      {
+        "path": "assets/targets/prop_fueltank.glb",
+        "sha256": "ad1576a3493177db669bc1e995dbe9dab88e6072b55dd73af3fbbac4fb6c4d5e"
+      },
+      {
+        "path": "assets/targets/prop_gas.glb",
+        "sha256": "5e5350ca4f63cbb543208e9d946ba750ad372e696c8f5d442210497bd068fa71"
+      },
+      {
+        "path": "assets/targets/prop_moto.glb",
+        "sha256": "d5ec4000c0935e7eac59345dd67ba08852a80d452e95124d6c978098d89a871d"
+      },
+      {
+        "path": "assets/targets/prop_sedanwreck.glb",
+        "sha256": "b731492213e69be80831e12282c164b0af71a590a58bccfae73a8d1efa85aecb"
+      },
+      {
+        "path": "assets/targets/prop_van.glb",
+        "sha256": "5a053ece256cf1dab20be6aaeef5f1bc822dc55f57549d23a29d780fdf5817e6"
+      },
+      {
+        "path": "assets/targets/prop_village.glb",
+        "sha256": "a1ef5d04be0c3e2fec5c1d0e376af1d235a85ce23a8cd8ab2647d2d895694fff"
+      },
+      {
+        "path": "assets/targets/rubble_pile.glb",
+        "sha256": "3210817f736499b66a499d850c05dee2974a4e82d7a80a3b811bbae3b350175c"
+      },
+      {
+        "path": "assets/targets/shahed.glb",
+        "sha256": "d0ee249354cda785892dbe772ddb2457c25b8ec6ee7d2e881d3b55236bf3ed66"
+      },
+      {
+        "path": "assets/targets/shop_row.glb",
+        "sha256": "4a93e2dfcb35c34c954891a347556bd584c426c84e0de328b145b07afa9ecda8"
+      },
+      {
+        "path": "assets/targets/soldier_officer.glb",
+        "sha256": "c697e8e82449d3b5f159921b7b19b82984cf9d4c86ddd72fd8f942984267c864"
+      },
+      {
+        "path": "assets/targets/soldier_pkm.glb",
+        "sha256": "dd2d6ed6e715694a8eac2dc0a18f08bf743ebdc7d8eb6976e27d3968318e6692"
+      },
+      {
+        "path": "assets/targets/soldier_rifle.glb",
+        "sha256": "b4d9024ca0cc35d17975011e1582c546b53e456241a0fad36c2f3fcc6d380a9a"
+      },
+      {
+        "path": "assets/targets/soldier_rpg.glb",
+        "sha256": "bf65f9161bfd20f24215d4454a891b677b965c3d9f128e9a6238633272b7036e"
+      },
+      {
+        "path": "assets/targets/survivor.glb",
+        "sha256": "87109a686c603d51a95b33af339f5d87a803cc3a9f42ad500c12d194b1530d63"
+      },
+      {
+        "path": "assets/targets/tank.glb",
+        "sha256": "b8d74021ea6131a81d45227f692d212d534234ca561f24eb9fec7beab32f9b6d"
+      },
+      {
+        "path": "assets/targets/technical.glb",
+        "sha256": "2f4d2a555e7d9f8b12c8970b75e2127421ca4bc875ddbaf3ca64640dd6751b88"
+      },
+      {
+        "path": "assets/targets/technical_zu23.glb",
+        "sha256": "83312d613977bbc71c6df4fd30db2d331d35da21512e76e75b801be60aa056f2"
+      },
+      {
+        "path": "assets/targets/tent_military.glb",
+        "sha256": "67b2139cc342c1baa2b9697475d05cea18332b682b53c30a54f81f1c34e9dd09"
+      },
+      {
+        "path": "assets/targets/truck.glb",
+        "sha256": "be93b162f9296645b836620bdd32469772cebca8928c569a03efd4392570e86b"
+      },
+      {
+        "path": "assets/targets/ural.glb",
+        "sha256": "0cf3c364eba9e5d8730214e39273678a839448f2975a04887681087487590c02"
+      },
+      {
+        "path": "assets/targets/warehouse.glb",
+        "sha256": "01414ff301a6958b342384e172d08ee911a50373397d390c7facd99a7f0a7dbe"
+      },
+      {
+        "path": "assets/targets/water_tower.glb",
+        "sha256": "14fff438a40dc508712dfc28f3610634a7fe9289c045c70795d008c2b1911085"
+      },
+      {
+        "path": "assets/targets/zsu234_shilka.glb",
+        "sha256": "ceca5506042e441f65143cb3759ae3a31607397b7bb5b1f79b80ab72bc9c0598"
+      },
+      {
+        "path": "assets/targets/zu23_emplacement.glb",
+        "sha256": "211534709fce23930e4324c90133fa950edccd7cec8113f8983e5df8d5953122"
+      },
+      {
+        "path": "assets/targets/zu23_towed.glb",
+        "sha256": "f842268f6a56f6575aa869f6a7711eda8c2864709e92190f7cdd2987362b0dcf"
+      }
+    ]
+  },
+  {
+    "shell": "pwsh",
+    "executable": "C:\\Program Files\\PowerShell\\7\\pwsh.EXE",
+    "hash": "df7805e41858f1602dcc80203a45ec7d4937804c7fa8153ea4af4d0fc890a180",
+    "files": [
+      {
+        "path": "app-check.mjs",
+        "sha256": "cc1e620641c980a85c3b97de1b1c851e4164a9377bae47f48815bb8f6f93e472"
+      },
+      {
+        "path": "index.html",
+        "sha256": "6eb0fb9e7c20998e6698d1e4eda6c8851428c2a5da1ccdeab8ab516c7c109c82"
+      },
+      {
+        "path": "assets/apache_v2.glb",
+        "sha256": "3a3de2a1599b6e3fec36af6a421dd630128b368cf1235383064ec9ff4b7b58b1"
+      },
+      {
+        "path": "assets/skin_army.jpg",
+        "sha256": "df521c008496c294a2f3ecfb1118d6a8d4e99127f6c1316e235a2c04c6ae255f"
+      },
+      {
+        "path": "assets/armory/airframe.webp",
+        "sha256": "b2f1b5494d81064a53da233935aeb729217115634d737c21e9dd0e20c11c628d"
+      },
+      {
+        "path": "assets/armory/cockpit.webp",
+        "sha256": "d5031add0e25d00103bdcc32b56ff22d1d22aaff6c1a991f2cb7a05dcd4715fb"
+      },
+      {
+        "path": "assets/armory/engine.webp",
+        "sha256": "d7de4080f368e9ed313f87aa6a6c1806f2fb5f6a61da6df5beba6d580084636f"
+      },
+      {
+        "path": "assets/armory/flare.webp",
+        "sha256": "d42c217421cb3e7ab1304c9ef81db4b451b5b89710b168f75fe3cd868587f451"
+      },
+      {
+        "path": "assets/armory/gun2.webp",
+        "sha256": "c38973320c5fe284da8908baaafeec6e4d2d9a7f6d18cb55a8d317fbe9c049da"
+      },
+      {
+        "path": "assets/armory/hellfire.webp",
+        "sha256": "9133cfb1231dd107daed232cb16edd2a1b9d72067cc53167e34d51a69d88ae39"
+      },
+      {
+        "path": "assets/armory/hero.webp",
+        "sha256": "a1a59d7d891084dd79a9a62865914587a26e1c23933e245641643225c95986a5"
+      },
+      {
+        "path": "assets/armory/hydra.webp",
+        "sha256": "05a97c0e906ab3c23f6d6f38d5609dac65ff2b0449f5d49c5c54595d9a2e7773"
+      },
+      {
+        "path": "assets/armory/jagm3.webp",
+        "sha256": "04f04bf699446d62414fb49b89f7256218b0d9f45a1ba47095b8d4fabc8810d2"
+      },
+      {
+        "path": "assets/armory/LICENSE.txt",
+        "sha256": "6c97f8ee4d6e1738d9d6857cc52fb31a9436d2804ab4f8d21f40cd89196fbb6e"
+      },
+      {
+        "path": "assets/armory/radar.webp",
+        "sha256": "51b54d14c6be06201df72b2010ab163535aabe862ab2eae158b22ca21d2c444e"
+      },
+      {
+        "path": "assets/armory/rotor.webp",
+        "sha256": "b7e9e54901bcd4c319c2ef62f4df09ea1e6305786ce107ae41d1ed4c09c44a8a"
+      },
+      {
+        "path": "assets/armory/tads.webp",
+        "sha256": "c9b99e40fa4bb02e9098a3ebb2808997a4b05e8900e127741c24455ab2c1f966"
+      },
+      {
+        "path": "assets/armory/tail.webp",
+        "sha256": "ae23b97ea110ba1ed59dcfdf6a96c9035e979e5e4059c2c6d9b836b900646e89"
+      },
+      {
+        "path": "assets/armory/wing.webp",
+        "sha256": "7c1a729291178c1ef0f3d5bab9bfab23e45f743498916a5edd3e2a2bd8dc1083"
+      },
+      {
+        "path": "assets/audio/brass.wav",
+        "sha256": "aefb0786b9821af23a852b99e0385d1f56d212d4cfb97d1148c3a2e4a1238fd2"
+      },
+      {
+        "path": "assets/audio/engine.wav",
+        "sha256": "6f2aa689684667a7c3703c5d6fc29b67a3c28a4e4f590eca750a78df74efff34"
+      },
+      {
+        "path": "assets/audio/pad.wav",
+        "sha256": "ef610014f5d78c46b09a5b084f8c24fbb8f095dc0310b85ff3a0c5a78ad9a645"
+      },
+      {
+        "path": "assets/audio/wind.wav",
+        "sha256": "dced753136887717d22a88fda0ab43e601c07f06d08d6ef49f8f3ec4a77ae50c"
+      },
+      {
+        "path": "assets/audio/radio/air1.mp3",
+        "sha256": "fa825fe29328ca2cf33522a5fe708901d98515c2e9885a34c45e453060ac9ff4"
+      },
+      {
+        "path": "assets/audio/radio/civ1.mp3",
+        "sha256": "36656031142f6e7261970a2a5a2f5f95b1879b9f5f04adc1e9edec1c72a45b46"
+      },
+      {
+        "path": "assets/audio/radio/civ2.mp3",
+        "sha256": "7f20a3355c82cab78b8dd1c0f2f13b93d1dc7996616dd3c005daeb3a4ed329fc"
+      },
+      {
+        "path": "assets/audio/radio/done1.mp3",
+        "sha256": "50962234a81fe53dee972ff195244314a566f8b9ea6a6f35e2b873eb87ab08bf"
+      },
+      {
+        "path": "assets/audio/radio/done2.mp3",
+        "sha256": "813c748c767391bab2c3e7b2e23acac5c54ed2c87566110f00e9a22e4772782d"
+      },
+      {
+        "path": "assets/audio/radio/fail1.mp3",
+        "sha256": "3164df63d1c778d7deed32d702e66460325010ea9ee74ada3c40552644e55b58"
+      },
+      {
+        "path": "assets/audio/radio/hit1.mp3",
+        "sha256": "db8571ee600e75e2274219983d394a5f0e152a9988683214f07c1e276ac51730"
+      },
+      {
+        "path": "assets/audio/radio/hit2.mp3",
+        "sha256": "04c56b94123255db12fe5e3be92a7a977d2019957c4f8c74c2e8066c3748c8ff"
+      },
+      {
+        "path": "assets/audio/radio/inf1.mp3",
+        "sha256": "58073f2c2464f7edddf0daca0417920749febfe97c6dc734bd35672e6afafddb"
+      },
+      {
+        "path": "assets/audio/radio/kill1.mp3",
+        "sha256": "7eb579cccc8fa4e9de225dd069039490d5370a80600d631a3057e47d63c79d4e"
+      },
+      {
+        "path": "assets/audio/radio/kill2.mp3",
+        "sha256": "56174d40f491f2b20593e99397cd9639899e27446b37daea449010fe2efc7473"
+      },
+      {
+        "path": "assets/audio/radio/kill3.mp3",
+        "sha256": "4cb6e517f9c775e0a95f457d5bd79899a5636d3fc65bf552e3a91e8b0be18dd4"
+      },
+      {
+        "path": "assets/audio/radio/kill4.mp3",
+        "sha256": "2207aa0f4c94d6fb78c0c8d7660d4026e0e8904265f5e4dc47bbe9d9812f8283"
+      },
+      {
+        "path": "assets/audio/radio/lock1.mp3",
+        "sha256": "f20d4030e76d8a46e21c87adf5371d25803aa887e3f82f109c5ab2e0767c7240"
+      },
+      {
+        "path": "assets/audio/radio/multi1.mp3",
+        "sha256": "c2027810f70767221b93da8da04ad3b82253b2c6941aa61585b6728c701809c7"
+      },
+      {
+        "path": "assets/audio/radio/multi2.mp3",
+        "sha256": "1454990d2c777f5adb295e700fa6e748d2a6927cc1c2a03cfd9b3107ede8790e"
+      },
+      {
+        "path": "assets/audio/radio/NOTE.txt",
+        "sha256": "0a1d6f08fd847a8d2c712993eef4dd3f30940caf4d4a17b65f59c885d4d8fcbd"
+      },
+      {
+        "path": "assets/audio/radio/start1.mp3",
+        "sha256": "5e609a409753ab89a607f7ed3836afdc8653aa32ed4cbf4c28689e4e1925814c"
+      },
+      {
+        "path": "assets/audio/radio/start2.mp3",
+        "sha256": "88c52723231c9c55220317eafb6725a5c7675a764cc6f4b36165a6ff21a90020"
+      },
+      {
+        "path": "assets/audio/sfx/explo_l.mp3",
+        "sha256": "92f2cee204179dd66444f88b53b3b7fbd97c581c78a0bf1b427c0601ceb0aaa3"
+      },
+      {
+        "path": "assets/audio/sfx/explo_m.mp3",
+        "sha256": "d7a6fb26aa7ec47eafd9c7fedad7a37c686cdeecb7536553853526020ee822ed"
+      },
+      {
+        "path": "assets/audio/sfx/explo_s.mp3",
+        "sha256": "019b82e4deb6f11c933bde7bfe4c2439148d711d1f6b6ff21bdf0d85bd1fd103"
+      },
+      {
+        "path": "assets/audio/sfx/explo_s2.mp3",
+        "sha256": "96c7eabe7fcf1f09937af25fc54ad14532cc49cdcbff08a1e7c62dfd0b109839"
+      },
+      {
+        "path": "assets/audio/sfx/gun1.mp3",
+        "sha256": "9bdeed85c84d188d1a1a88ca1bab3a9516c178dd1851fb7d6bff776fa6dc7c97"
+      },
+      {
+        "path": "assets/audio/sfx/gun2.mp3",
+        "sha256": "6850a6eb6f6b5d9ec7b2352d7ffdbccddfc3c4c97029d019b593e788e748e9e2"
+      },
+      {
+        "path": "assets/audio/sfx/gun3.mp3",
+        "sha256": "709c1ceb27db36743e5104c559f1c623ec53f02595a995b419c6546418c9a6b9"
+      },
+      {
+        "path": "assets/audio/sfx/LICENSE.txt",
+        "sha256": "e5b2ef3b8ccb93a6cc1ca6d89cb56bdfadba0f101ed44f6101cb5298bf723c3d"
+      },
+      {
+        "path": "assets/audio/sfx/rocket1.mp3",
+        "sha256": "addad3b6d795b2b1a9fdd69da532f93fb585ec0210175d983fbbdb05956edfe5"
+      },
+      {
+        "path": "assets/audio/sfx/rocket2.mp3",
+        "sha256": "345652a37da1e9a749bd4d6dc328d189d3b27fa44762ba86bf901b38a35dc2b3"
+      },
+      {
+        "path": "assets/audio/sfx/thunder1.mp3",
+        "sha256": "9ea9fc9aad8772333eb0b39c920e8a5215af8a9062dffd8379ba0fe78b03a270"
+      },
+      {
+        "path": "assets/audio/sfx/thunder2.mp3",
+        "sha256": "6bce5f3c2120c4f15fc5d3f22258fb3ac6ef7cfdc2982c36112fe4ef2a5675bd"
+      },
+      {
+        "path": "assets/audio/sfx/thunder3.mp3",
+        "sha256": "bcceaef9afa07b51b2b805fa299b70298c3da24e7ed8a7ece677f202ac3d8d69"
+      },
+      {
+        "path": "assets/details/gun.glb",
+        "sha256": "375d808dbf52006472c5232303578aff650c7717cdeeecc6047edaecfde97b23"
+      },
+      {
+        "path": "assets/details/wheels.glb",
+        "sha256": "3bb6e5841b1cb60a32a58947bddfbf02a6dc3cfa7e409676778a09902de70024"
+      },
+      {
+        "path": "assets/scenery/cover.webp",
+        "sha256": "71c4761a95a93db276e014fa47e9b7e2a1cda8e64403bbca7b55638148a6e70c"
+      },
+      {
+        "path": "assets/scenery/trees.webp",
+        "sha256": "0bb10e6f22742e5e7880005a75438a5715d3fddf570a91138c54085c6a1498b9"
+      },
+      {
+        "path": "assets/targets/bm21_grad.glb",
+        "sha256": "4b5f96a515826e34c925e31101e5854d74fadc2de3e3b002c77e7c1959c8f005"
+      },
+      {
+        "path": "assets/targets/bmp2.glb",
+        "sha256": "625eff4d301ff51558ddd50a4f8a08c1059352473488da3589b508761466d3a8"
+      },
+      {
+        "path": "assets/targets/btr80.glb",
+        "sha256": "5301d27de65e264d63a2f02b929c46c5cea40577a1df6f98ccbaa663b751c7e9"
+      },
+      {
+        "path": "assets/targets/bunker.glb",
+        "sha256": "6fbeee6faa410ecb47f553a757a6576dae530c0166312c908f66c35f6b027cd3"
+      },
+      {
+        "path": "assets/targets/camel.glb",
+        "sha256": "0ee933112cd03653381f69d6a3ed1bb275d3326db907f8c7dc097e262dbe76bc"
+      },
+      {
+        "path": "assets/targets/car_wreck.glb",
+        "sha256": "55ec7844f6ebf83fad43295389bc1346eb2cd121c252bb32b4084c19dca50aef"
+      },
+      {
+        "path": "assets/targets/civ_cargo.glb",
+        "sha256": "51d72e3d133a3763d17098bc5bc05b42f793e855ce46a640991d5795448f4e9f"
+      },
+      {
+        "path": "assets/targets/civ_minibus.glb",
+        "sha256": "27d6d9514f622ebf3df43b86f279cee0a65172a9c8304c4322f931b12fa40cfa"
+      },
+      {
+        "path": "assets/targets/civ_sedan.glb",
+        "sha256": "3224f573d864311473383d695c69a59a568d434a98e1a020961ad8d9fb0b9a13"
+      },
+      {
+        "path": "assets/targets/civilian_old.glb",
+        "sha256": "0d1c1f402218489bf00d5d04a3452f66f2ded711ffc6c54725ba007f6896fb84"
+      },
+      {
+        "path": "assets/targets/civilian_woman.glb",
+        "sha256": "dfa6261ae66280abe44ff68aa6cb4465dd1e78fea00ea9de84b857ba8d0ef973"
+      },
+      {
+        "path": "assets/targets/civilian.glb",
+        "sha256": "0ece64d504a4541fd07028d5e2e0e85d24f241df65edca12bca5979e60a5ecc3"
+      },
+      {
+        "path": "assets/targets/comms_tower.glb",
+        "sha256": "a32e99f5b1a41f0ef2d713ef49ae7d2e07bc0f5ce9f9147c7e24f3c8b584074a"
+      },
+      {
+        "path": "assets/targets/container.glb",
+        "sha256": "0ae3d9afd34cece0b61d41521f4e72dd84e2b1aceb776c079f364efeb7f16063"
+      },
+      {
+        "path": "assets/targets/donkey_cart.glb",
+        "sha256": "f3312e9632cf2347eb7bdbcac3f8ac4440119f3f83ca91b8f512f4c709f97c48"
+      },
+      {
+        "path": "assets/targets/dshk_nest.glb",
+        "sha256": "a7a6f3a4b2baa1850ec9ca977da4d0188fafb62dbfe7fed094d2b243ae91ee30"
+      },
+      {
+        "path": "assets/targets/fuel.glb",
+        "sha256": "d8e69e0b22eb69cc9a1fa4bdb179de91d3a52d89abf00a9a760a9f84b9ac4698"
+      },
+      {
+        "path": "assets/targets/generator.glb",
+        "sha256": "138104f344071dcfaec577c63e581c714ec3dbe692e22345e63121c810b29b07"
+      },
+      {
+        "path": "assets/targets/goat.glb",
+        "sha256": "e2b48399e473be7a5ecd3a9af1eb194d2b6c203b8e8a9f10c1719d5343e53b10"
+      },
+      {
+        "path": "assets/targets/heli_wreck.glb",
+        "sha256": "1f77899c534a7a0770331c13fb27a77291abd3d48649100ab19a0a38aad00d74"
+      },
+      {
+        "path": "assets/targets/house_1f.glb",
+        "sha256": "87e17592544461d58660016d4fd3fc87e3f14fd00b4536e13d4b3257d2d8c90c"
+      },
+      {
+        "path": "assets/targets/house_2f.glb",
+        "sha256": "344b598519f852265fa9e0be276cc0ba56cf69484e0bfcdf7fb1efafee192cfe"
+      },
+      {
+        "path": "assets/targets/market_stall.glb",
+        "sha256": "1c6dcebd003bd7c5c3f1bd4a247438006237fb68cd0a56588d9b75a704657061"
+      },
+      {
+        "path": "assets/targets/mi24.glb",
+        "sha256": "e05dba8de31f87be681864ee2b20e4f9f9cb0ae94cd031c7eb0a9d2b1627bf25"
+      },
+      {
+        "path": "assets/targets/mi8.glb",
+        "sha256": "a88555cac7c070527d1d0ce62473dc75b8c51376fad54ad4981ac40cae2eef4d"
+      },
+      {
+        "path": "assets/targets/mortar_pit.glb",
+        "sha256": "1367ef3aeb9b4d976b0204355fcf3c98cb710c574a5da2f90fdaaf855e6390b0"
+      },
+      {
+        "path": "assets/targets/mosque.glb",
+        "sha256": "301b970dbe94f3341d822ffe2176d9465403a4e1507a9b5f777a133d5590ab60"
+      },
+      {
+        "path": "assets/targets/moto_scout.glb",
+        "sha256": "434af40e04193ce727fe92a24b02f9153be57970d3d8cd4f73abdc43f9c5e409"
+      },
+      {
+        "path": "assets/targets/mq1_predator.glb",
+        "sha256": "1275f336558a7e8547d109e5e615d7259de5cb3b9f9cf430bd60d98635442b1b"
+      },
+      {
+        "path": "assets/targets/oil_pumpjack.glb",
+        "sha256": "090762d5122604ad89401bad47ebc056a8f79e8b7e8657b054383bfc0b7dbf93"
+      },
+      {
+        "path": "assets/targets/osa.glb",
+        "sha256": "5ea4d4c45c9f1552df4076098ff11c8b86478b2a62884b798017e77e8437659d"
+      },
+      {
+        "path": "assets/targets/palm_tree_v2.glb",
+        "sha256": "e1019a27c01a712f8eaa31982f4753f2fd0557d7824bc8624e77131d971d9881"
+      },
+      {
+        "path": "assets/targets/prop_ammo.glb",
+        "sha256": "93c6e835746c58a9226539b44542bc2a3449678b406786498b4878ff4ae9c813"
+      },
+      {
+        "path": "assets/targets/prop_barrier.glb",
+        "sha256": "d8fca8c99d40bb51beaeaa5466e667f6722a85d47ff0136e386163089a226ed0"
+      },
+      {
+        "path": "assets/targets/prop_booth.glb",
+        "sha256": "868d0a11b3fbd1f63ebb695f3abd6520fc70204111370323a8621c3c42f7ccad"
+      },
+      {
+        "path": "assets/targets/prop_drums.glb",
+        "sha256": "eaf3113e9c697d04a2770fa7c49442b5f38ff26ddb72bd7fcc074b3f7fb393db"
+      },
+      {
+        "path": "assets/targets/prop_fueltank.glb",
+        "sha256": "ad1576a3493177db669bc1e995dbe9dab88e6072b55dd73af3fbbac4fb6c4d5e"
+      },
+      {
+        "path": "assets/targets/prop_gas.glb",
+        "sha256": "5e5350ca4f63cbb543208e9d946ba750ad372e696c8f5d442210497bd068fa71"
+      },
+      {
+        "path": "assets/targets/prop_moto.glb",
+        "sha256": "d5ec4000c0935e7eac59345dd67ba08852a80d452e95124d6c978098d89a871d"
+      },
+      {
+        "path": "assets/targets/prop_sedanwreck.glb",
+        "sha256": "b731492213e69be80831e12282c164b0af71a590a58bccfae73a8d1efa85aecb"
+      },
+      {
+        "path": "assets/targets/prop_van.glb",
+        "sha256": "5a053ece256cf1dab20be6aaeef5f1bc822dc55f57549d23a29d780fdf5817e6"
+      },
+      {
+        "path": "assets/targets/prop_village.glb",
+        "sha256": "a1ef5d04be0c3e2fec5c1d0e376af1d235a85ce23a8cd8ab2647d2d895694fff"
+      },
+      {
+        "path": "assets/targets/rubble_pile.glb",
+        "sha256": "3210817f736499b66a499d850c05dee2974a4e82d7a80a3b811bbae3b350175c"
+      },
+      {
+        "path": "assets/targets/shahed.glb",
+        "sha256": "d0ee249354cda785892dbe772ddb2457c25b8ec6ee7d2e881d3b55236bf3ed66"
+      },
+      {
+        "path": "assets/targets/shop_row.glb",
+        "sha256": "4a93e2dfcb35c34c954891a347556bd584c426c84e0de328b145b07afa9ecda8"
+      },
+      {
+        "path": "assets/targets/soldier_officer.glb",
+        "sha256": "c697e8e82449d3b5f159921b7b19b82984cf9d4c86ddd72fd8f942984267c864"
+      },
+      {
+        "path": "assets/targets/soldier_pkm.glb",
+        "sha256": "dd2d6ed6e715694a8eac2dc0a18f08bf743ebdc7d8eb6976e27d3968318e6692"
+      },
+      {
+        "path": "assets/targets/soldier_rifle.glb",
+        "sha256": "b4d9024ca0cc35d17975011e1582c546b53e456241a0fad36c2f3fcc6d380a9a"
+      },
+      {
+        "path": "assets/targets/soldier_rpg.glb",
+        "sha256": "bf65f9161bfd20f24215d4454a891b677b965c3d9f128e9a6238633272b7036e"
+      },
+      {
+        "path": "assets/targets/survivor.glb",
+        "sha256": "87109a686c603d51a95b33af339f5d87a803cc3a9f42ad500c12d194b1530d63"
+      },
+      {
+        "path": "assets/targets/tank.glb",
+        "sha256": "b8d74021ea6131a81d45227f692d212d534234ca561f24eb9fec7beab32f9b6d"
+      },
+      {
+        "path": "assets/targets/technical_zu23.glb",
+        "sha256": "83312d613977bbc71c6df4fd30db2d331d35da21512e76e75b801be60aa056f2"
+      },
+      {
+        "path": "assets/targets/technical.glb",
+        "sha256": "2f4d2a555e7d9f8b12c8970b75e2127421ca4bc875ddbaf3ca64640dd6751b88"
+      },
+      {
+        "path": "assets/targets/tent_military.glb",
+        "sha256": "67b2139cc342c1baa2b9697475d05cea18332b682b53c30a54f81f1c34e9dd09"
+      },
+      {
+        "path": "assets/targets/truck.glb",
+        "sha256": "be93b162f9296645b836620bdd32469772cebca8928c569a03efd4392570e86b"
+      },
+      {
+        "path": "assets/targets/ural.glb",
+        "sha256": "0cf3c364eba9e5d8730214e39273678a839448f2975a04887681087487590c02"
+      },
+      {
+        "path": "assets/targets/warehouse.glb",
+        "sha256": "01414ff301a6958b342384e172d08ee911a50373397d390c7facd99a7f0a7dbe"
+      },
+      {
+        "path": "assets/targets/water_tower.glb",
+        "sha256": "14fff438a40dc508712dfc28f3610634a7fe9289c045c70795d008c2b1911085"
+      },
+      {
+        "path": "assets/targets/zsu234_shilka.glb",
+        "sha256": "ceca5506042e441f65143cb3759ae3a31607397b7bb5b1f79b80ab72bc9c0598"
+      },
+      {
+        "path": "assets/targets/zu23_emplacement.glb",
+        "sha256": "211534709fce23930e4324c90133fa950edccd7cec8113f8983e5df8d5953122"
+      },
+      {
+        "path": "assets/targets/zu23_towed.glb",
+        "sha256": "f842268f6a56f6575aa869f6a7711eda8c2864709e92190f7cdd2987362b0dcf"
+      }
+    ]
+  }
+]

@@ -1,0 +1,2 @@
+# 保留认证证据的原始字节，防止换行转换改变SHA256。
+*.json -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol

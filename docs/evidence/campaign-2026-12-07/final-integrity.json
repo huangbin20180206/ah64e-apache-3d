@@ -1,0 +1,114 @@
+{
+  "generated_at": "2026-12-07T03:51:48.741530+00:00",
+  "certified_code_head": "445177d61696603bbfb21ea632c29bdafc40d213",
+  "branch": "feat-visuals-aerodynamics",
+  "git_remote": "https://github.com/huangbin20180206/ah64e-apache-3d.git",
+  "documentation_policy": "This JSON and the delivery report are committed after package verification; product identity remains the certified code HEAD.",
+  "gate_run_id": "20261207-102747-2145",
+  "gate_evidence_sha256": "4aeccd82c826144683ac41ed310eee7f4ce0220eb2961b3b1aad83ec406cbf3a",
+  "src_set_sha256": "83f7c50eae8260c2b270e7afaa40c0efaac8e8374ba652a9392245bb7cc19c46",
+  "dist_tree_sha256": "2bcd171f1d5963426b0a84e8ad8a5889e85f438313708ce7b3816fae9cb21a9b",
+  "bundle_sha256": "cc1e620641c980a85c3b97de1b1c851e4164a9377bae47f48815bb8f6f93e472",
+  "archive": "E:\\ai_test\\new_apache\\apache_web-main\\releases\\apache-web-campaign-2026-12-07.zip",
+  "archive_sha256": "6a78dfa2d4bce9881f7efaffdae641e798b8f4ed78e95ac247d388393ad26c6d",
+  "archive_bytes": 38559160,
+  "archive_files": 144,
+  "checks": {
+    "gate_full_104": true,
+    "pure_335_in_same_gate_log": true,
+    "post_consistency_ok": true,
+    "certification_valid": true,
+    "source_and_dist_revalidated": true,
+    "zip_crc_and_all_members": true,
+    "extracted_all_members": true,
+    "http_files_verified": 144,
+    "real_input_smoke": {
+      "identity": {
+        "git_sha": "445177d61696603bbfb21ea632c29bdafc40d213",
+        "bundle_sha256": "cc1e620641c980a85c3b97de1b1c851e4164a9377bae47f48815bb8f6f93e472"
+      },
+      "default_unlocked": [
+        "1-1"
+      ],
+      "debug_bridge_exposed": true,
+      "real_takeoff": true,
+      "real_gun": true,
+      "real_cruise": true,
+      "cruise_distance": 38.397392950062226,
+      "network_errors": [],
+      "screenshots": [
+        "package-menu.png",
+        "package-main.png"
+      ]
+    }
+  },
+  "archived_evidence": {
+    "gate-evidence.json": {
+      "sha256": "4aeccd82c826144683ac41ed310eee7f4ce0220eb2961b3b1aad83ec406cbf3a",
+      "bytes": 19661,
+      "original": "artifacts/campaign-redesign/full-gate-final2/evidence-20261207-102747-2145.json"
+    },
+    "package-verification.json": {
+      "sha256": "02f5df4ee7d5a80e394c1a716afac5500d8cc6d70f3db4d835ddad5e3f396d26",
+      "bytes": 16328,
+      "original": "artifacts/delivery-campaign/package-check/package-verification.json"
+    },
+    "visual-captures.json": {
+      "sha256": "434e03061d354baf02e5ede36739085da386ab91bcba55113e3c5402a2f46afb",
+      "bytes": 21610,
+      "original": "artifacts/campaign-redesign/visual-final/campaign-captures.json"
+    },
+    "continuous-performance.json": {
+      "sha256": "302efd4ba11f51881d99dcfc48e076afd1eef08e9a3e1fb44eb84f3c56f68b09",
+      "bytes": 23416,
+      "original": "artifacts/campaign-redesign/stable-final/continuous-performance.json"
+    },
+    "stable-layouts.json": {
+      "sha256": "c89c0528ec01cc049aba9212c6ab4e478cbd5699f17d3e64686f0e8dc787a577",
+      "bytes": 18455,
+      "original": "artifacts/campaign-redesign/stable-final/stable-layouts.json"
+    },
+    "canyon-active-performance.json": {
+      "sha256": "8688707fc45328996d0a0cf6b461d50279e0ab6c0e78f6010e587a5d28fd55f4",
+      "bytes": 768,
+      "original": "artifacts/campaign-redesign/supplement-final/canyon-active-performance.json"
+    },
+    "menu-observed.json": {
+      "sha256": "a6b612a94a56f754834ed35aaa100599e501dd4c31eaa7194b7aa283df04ea01",
+      "bytes": 259,
+      "original": "artifacts/campaign-redesign/supplement-final/menu-observed.json"
+    },
+    "fingerprint-shell-comparison.json": {
+      "sha256": "906fe9e23249aa8d2f43cbdcae518120609dcd0eb6c8a0457f881f96353a4055",
+      "bytes": 37117,
+      "original": "artifacts/campaign-redesign/fingerprint-shell-comparison.json"
+    }
+  },
+  "local_screenshot_sha256": {
+    "artifacts/campaign-redesign/visual-final/campaign-2-1.jpg": "c2f4f8aa79a483ad69239cad9a756f305f5709c62d9cc031b870832557cc9875",
+    "artifacts/campaign-redesign/visual-final/campaign-2-2.jpg": "7e9cc8162455b8f5e09be12f75480fd6b5be3935ddccf0d19e93136bed9008c5",
+    "artifacts/campaign-redesign/visual-final/campaign-3-3.jpg": "df0c9e609e300845cd705085db84af9eb6a57461795b9e29f21b8769ff07ef04",
+    "artifacts/campaign-redesign/visual-final/campaign-4-1.jpg": "3e308272bcf20c34fae86e1c9bda71933b47302ec30b330785ff9ba957ca4bca",
+    "artifacts/campaign-redesign/visual-final/campaign-4-3.jpg": "527e61b2bb1d2682296eca4666ea979b419693425f0927d0411a3771f147255b",
+    "artifacts/campaign-redesign/visual-final/campaign-5-2.jpg": "7addb394c029ccb4400d9488b93ed79f5229e151509e2c2ac18a123b7e2693b2",
+    "artifacts/campaign-redesign/visual-final/campaign-5-3.jpg": "aaeffe1b165164a81d2ff6e49703b5c8baf25322f158a021e1d7c4532e0bfb6c",
+    "artifacts/campaign-redesign/visual-final/campaign-5-5.jpg": "5a60768a402d8035336826cf447a7ef46689cb5b0c5f841e4cc7489df473f6c0",
+    "artifacts/campaign-redesign/visual-final/campaign-overview.jpg": "8d9ac551feff0c5d970fc47a814a6e50af29b6ffb0fbd8186d6e1d6260e9a94f",
+    "artifacts/campaign-redesign/visual-final/touch-320-568.jpg": "71695b30235f7b9d87d68b1e4bbe2e0ac3810cf8e3de1b65bdd6375eeb37871a",
+    "artifacts/campaign-redesign/visual-final/touch-390-844.jpg": "d0d15edb609084b20c35115c1de8033474d818c9334af4a58307dc46d9705abd",
+    "artifacts/campaign-redesign/visual-final/touch-667-375.jpg": "0e22346777a5efbf0ffa8e3320b735b0658462f91073dbab753a05ac8fcb2328",
+    "artifacts/campaign-redesign/visual-final/touch-844-390.jpg": "1211458a190e033d2738f636df9ac1a0af35a442f0ad72fd1921996b4f5715d3",
+    "artifacts/campaign-redesign/stable-final/rotated-320-568-3.jpg": "a4bdd21ebde417d91e307f0f7e31fe147b24dce82840934b1fe2ffe450416415",
+    "artifacts/campaign-redesign/stable-final/rotated-390-844-1.jpg": "2329b2ec1a67c0b6da954aea706a9ffb15b1bce9b99d8f023bd76362a7b0d3a0",
+    "artifacts/campaign-redesign/stable-final/rotated-390-844-4.jpg": "6996c6341c4fed07e4764975d12f17e9888ed20d7ec89e15f49181c73b795783",
+    "artifacts/campaign-redesign/stable-final/rotated-667-375-2.jpg": "51e9e2efdc63eb4844eb9c928b0c0ecf420da31b3d2b8f76f8e4f28aadb0b19a",
+    "artifacts/campaign-redesign/stable-final/rotated-844-390-0.jpg": "adfc2ba6954f2cbf5ec20bb784c143a4e68150aee48136ee80ae12b55c29fe16",
+    "artifacts/campaign-redesign/supplement-final/canyon-rally-active.jpg": "403992d167e9d794e95d560f240a9b1c8a549d128b83de03a11db4b5005471e6",
+    "artifacts/campaign-redesign/supplement-final/package-campaign-map.png": "6e3bf47a21f8080a50657539150435c03ef90df7ff7562bca1b54b19514361fd",
+    "artifacts/campaign-redesign/supplement-final/package-menu-clear.png": "04b5b93bd43ac34b1a2b0355ab4490dac83ef01e44f90e843aeb1b1f6fd6910f",
+    "artifacts/delivery-campaign/package-check/package-main.png": "48c5dda41eeb182eb192b65ab63d5bd284784c7347f2f0cb490fbc73e94c1e26",
+    "artifacts/delivery-campaign/package-check/package-menu.png": "6e24bb33691c4cfeb002213ca88ea43090bca9008040599a5b4c3434b7e23459"
+  },
+  "visual_review": "Main agent inspected eight-scene overview, representative desktop scenes, final touch landscape/portrait/narrow views, independent package flight, clear menu and campaign map.",
+  "hardware_limits": "Desktop RTX 4060 Laptop GPU, Chromium D3D11; mobile touch is emulated; initial loading stalls retained; no physical device signoff."
+}
