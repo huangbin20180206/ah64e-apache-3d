@@ -99,39 +99,77 @@ def run(pg):
     #   前置 = 回落到 <0.02（任何正常底噪都满足，只拦 battle/pad 残留信号）；
     #   核心 = brass 触发后相对 musBase 抬升 ≥8 倍且绝对 ≥0.04（brass 实测
     #   ~0.19，任意底噪 0.004-0.006 下 8 倍都成立）——验证强度不降
-    pg.wait_for_function("() => __dbg.audio.musicRMS() < 0.02", timeout=10000)
-    windBase = pg.evaluate("__dbg.audio.ambientRMS()")          # brass 前 wind 底噪
-    musBase = pg.evaluate("__dbg.audio.musicRMS()")             # brass 前 music 底噪基线
-    assert musBase < 0.02, ('F: brass 触发前 musicRMS 未回落（battle/pad 残留）', musBase)
-    # 经 FilmMusic.brass()（与 70-app 击毁反馈同一真实入口）触发
+    # RMS 读取的是当前分析窗口；等待成功后再 evaluate 会读到已衰减的另一帧。
+    # 等待只按 RMS 选样，其余指标在捕获的同轮快照上断言，不能等异常自行消失。
+    def wait_music_snapshot(limit, loud=False, timeout=6000):
+        handle = pg.wait_for_function("""({limit, loud}) => {
+          const a = __dbg.audio, rms = a.musicRMS();
+          if (!(loud ? rms > Math.max(0.04, limit * 8) : rms < limit)) return false;
+          const s = a.state();
+          return {rms, wind: a.ambientRMS(), master: s.masterGain,
+            musicOut: s.musicOutputGain, windOut: s.windOutputGain, enabled: s.enabled,
+            brass: __dbg.music.state().brass, sampleBrass: s.brass,
+            ctxState: a.ctx.state, audioTime: a.ctx.currentTime};
+        }""", arg={'limit': limit, 'loud': loud}, timeout=timeout)
+        try:
+            return handle.json_value()
+        finally:
+            handle.dispose()
+
+    def assert_brass_snapshot(sample, baseline, label):
+        assert sample['enabled'] and sample['ctxState'] == 'running', (label + ': 音频未启用', sample)
+        assert sample['musicOut'] > 0.5, (label + ': music 输出门未打开', sample)
+        assert sample['master'] < 0.1, (label + ': 停机 rotor master 应静音', sample)
+        assert sample['rms'] > 0.04, (label + ': brass RMS 未超过绝对阈值', sample)
+        assert sample['rms'] >= baseline['rms'] * 8, (label + ': brass RMS 未达到基线八倍', baseline, sample)
+        assert sample['wind'] < max(0.02, baseline['wind'] * 3 + 0.004), (
+            label + ': brass 污染了 wind probe', baseline, sample)
+        assert sample['brass'] >= baseline['brass'] + 1, (label + ': FilmMusic.brass 未再次计数', baseline, sample)
+        assert sample['sampleBrass'] >= baseline['sampleBrass'] + 1, (
+            label + ': brass 样本未实际触发', baseline, sample)
+
+    baseline = wait_music_snapshot(0.02, timeout=10000)
+    windBase, musBase = baseline['wind'], baseline['rms']
+    assert musBase < 0.02, ('F: brass 触发前 musicRMS 未回落（battle/pad 残留）', baseline)
+    # 经 FilmMusic.brass()（与 70-app 击毁反馈同一真实入口）触发。
     pg.evaluate("__dbg.music.brass()")
-    # brass 音在 musicBus post-gain 上应有显著 RMS 抬升：相对 musBase ≥8 倍 且 >0.04
-    musThr = "Math.max(0.04, %s * 8)" % musBase
-    pg.wait_for_function("() => __dbg.audio.musicRMS() > " + musThr, timeout=6000)
-    musPeak = pg.evaluate("__dbg.audio.musicRMS()")
-    windDuring = pg.evaluate("__dbg.audio.ambientRMS()")
-    brassCount = pg.evaluate("__dbg.music.state().brass")
-    print('F 停机 brass(FilmMusic.brass): musicRMS %s -> %s (peak), windRMS %s -> %s, brassCount=%s' % (
+    peak = wait_music_snapshot(musBase, loud=True)
+    musPeak, windDuring, brassCount = peak['rms'], peak['wind'], peak['brass']
+    print('F 停机 brass(FilmMusic.brass): musicRMS %s -> %s (threshold snapshot), windRMS %s -> %s, brassCount=%s' % (
         round(musBase, 4), round(musPeak, 4), round(windBase, 4), round(windDuring, 4), brassCount))
-    assert brassCount >= 1, ('F: FilmMusic.brass() 未计数', brassCount)
-    # 停转可听：停机（master≈0）下 musicBus 仍有 brass 信号
-    masterDuring = pg.evaluate("__dbg.audio.state().masterGain")
-    assert masterDuring < 0.1, ('F: 停机 master 应归零', masterDuring)
-    assert musPeak > 0.04, ('F: 停转 brass 不可听（musicRMS 未抬升）', musPeak)
-    # wind probe 不得把 brass 计入（相对基线上限：wind 保持底噪量级）
-    assert windDuring < max(0.02, windBase * 3 + 0.004), ('F: brass 污染了 wind probe', windDuring, windBase)
-    # 静音后 music RMS 归零（静音门控→总线增益归零，目标远低于底噪）
+    assert brassCount >= 1, ('F: FilmMusic.brass() 未计数', peak)
+    assert_brass_snapshot(peak, baseline, 'F')
+
+    # 静音后保留三路门控与实际 RMS 归零验证，避免把样本自然衰减误当静音生效。
     pg.evaluate("__dbg.audio.toggle()")
-    pg.wait_for_function("() => __dbg.audio.musicRMS() < 0.004", timeout=6000)
+    pg.wait_for_function("""() => {
+      const s = __dbg.audio.state();
+      return !s.enabled && s.masterGain < 0.1 && s.windOutputGain < 0.1 && s.musicOutputGain < 0.1;
+    }""", timeout=6000)
+    muted = wait_music_snapshot(0.004)
+    assert muted['enabled'] is False, ('F: 静音开关未关闭', muted)
+    assert muted['master'] < 0.1 and muted['windOut'] < 0.1 and muted['musicOut'] < 0.1, (
+        'F: 静音未关闭三路输出', muted)
+    assert muted['rms'] < 0.004, ('F: 静音后 musicRMS 未归零', muted)
+
     pg.evaluate("__dbg.audio.toggle()")
     pg.wait_for_function("() => __dbg.audio.state().enabled", timeout=4000)
-    # 解静音后再经真实入口触发：music RMS 恢复（可再次触发；相对抬升判据同前）
-    pg.wait_for_function("() => __dbg.audio.musicRMS() < 0.02", timeout=6000)
-    musBase2 = pg.evaluate("__dbg.audio.musicRMS()")           # 解静音后回落的底噪基线
+    pg.wait_for_function("""() => {
+      const s = __dbg.audio.state();
+      return s.musicOutputGain > 0.5 && s.masterGain < 0.1;
+    }""", timeout=6000)
+    # 解静音后先捕获回落基线，再通过同一真实入口触发并核对同轮全部指标。
+    baseline2 = wait_music_snapshot(0.02)
+    musBase2 = baseline2['rms']
+    assert musBase2 < 0.02, ('F2: brass 再触发前 musicRMS 未回落', baseline2)
+    assert baseline2['enabled'] and baseline2['musicOut'] > 0.5 and baseline2['master'] < 0.1, (
+        'F2: 解静音未恢复 music 或误恢复 rotor', baseline2)
     pg.evaluate("__dbg.music.brass()")
-    pg.wait_for_function("() => __dbg.audio.musicRMS() > Math.max(0.04, %s * 8)" % musBase2, timeout=6000)
-    brassCount2 = pg.evaluate("__dbg.music.state().brass")
-    assert brassCount2 >= brassCount + 1, ('F: 解静音后 brass 未再次可触发', brassCount, brassCount2)
+    peak2 = wait_music_snapshot(musBase2, loud=True)
+    brassCount2 = peak2['brass']
+    assert brassCount2 >= brassCount + 1, ('F: 解静音后 brass 未再次可触发', brassCount, peak2)
+    assert_brass_snapshot(peak2, baseline2, 'F2')
+    print('F2 解静音 brass 同轮快照:', peak2)
     print('F 停机 brass(FilmMusic.brass) 可闻闭环 OK: 停转可听/静音归零/解静音可再触发/wind 未污染')
 
 import pw_harness as H2

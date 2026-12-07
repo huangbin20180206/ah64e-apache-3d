@@ -122,21 +122,58 @@ def run(pg):
     # prompt 阶段 #briefing-modal 是 inset:0 全屏遮罩（template.html:877-888），
     # 82-cutscene.js:716-719 规定弹窗内点击不跳过、:656-660 的 Escape 才 cutEnd，
     # 因此这里用 Esc 收尾；后续断言仍验证「此前的 pointerdown 没吞掉返回镜头」。
-    pg.mouse.move(1100, 700)
-    for _ in range(12):
-        if not pg.evaluate("__dbg.cutsceneState.on"):
-            break
-        if pg.evaluate("__dbg.cutsceneState.step") == 'prompt':
-            break
-        pg.mouse.down()
-        pg.mouse.up()
-        pg.wait_for_timeout(220)
-    if pg.evaluate("__dbg.cutsceneState.on"):
-        pg.keyboard.press('Escape')
-    pg.wait_for_function("() => !__dbg.cutsceneState.on", timeout=5000)
-    # B6+：setView 的缓动目标由 loop 逐帧逼近——等 tDist 到位再断言（分类器真候选 L122→L126）
-    pg.wait_for_function("() => Math.abs(__dbg.orbit.tDist - 12.6) < 3", timeout=15000)
-    o1 = pg.evaluate("({theta: __dbg.orbit.tTheta, phi: __dbg.orbit.tPhi, dist: __dbg.orbit.tDist})")
+    # 在真实 flyTo 调用内记录启动证据和同一个插值对象；迟读时即使回程已完成，
+    # 仍能区分正常完成(t=1)与输入误取消(t<1)，不依赖取样恰好落在动画中途。
+    pg.evaluate("""() => {
+      const o=__dbg.orbit;
+      const probe=window.__p13return={original:o.flyTo,own:Object.prototype.hasOwnProperty.call(o,'flyTo'),calls:[]};
+      o.flyTo=function(...args){
+        const result=probe.original.apply(this,args),f=this.fly;
+        probe.calls.push({fly:f,destination:f?{dist:f.t2.dist,phi:f.t2.phi,fov:f.t2.fov}:null,
+          owner:__dbg.HOST.camSeq.owner,on:__dbg.cutsceneState.on,view:__dbg.S.view});
+        return result;
+      };
+    }""")
+    try:
+        pg.mouse.move(1100, 700)
+        for _ in range(12):
+            if not pg.evaluate("__dbg.cutsceneState.on"):
+                break
+            if pg.evaluate("__dbg.cutsceneState.step") == 'prompt':
+                break
+            pg.mouse.down()
+            pg.mouse.up()
+            pg.wait_for_timeout(220)
+        if pg.evaluate("__dbg.cutsceneState.on"):
+            pg.keyboard.press('Escape')
+        pg.wait_for_function("() => !__dbg.cutsceneState.on", timeout=5000)
+        started=pg.evaluate("""() => ({
+          calls:window.__p13return.calls.map(c=>({destination:c.destination,owner:c.owner,on:c.on,view:c.view})),
+          expected:{dist:__dbg.VIEWS[0].dist,phi:__dbg.VIEWS[0].phi,fov:__dbg.VIEWS[0].fov},
+          owner:__dbg.HOST.camSeq.owner,on:__dbg.cutsceneState.on
+        })""")
+        assert len(started['calls']) == 1, ('返回镜头必须通过真实flyTo启动一次',started)
+        call=started['calls'][0]
+        assert call['destination'] == started['expected'] and call['view'] == 0, ('返回镜头目的地应为英雄机位',started)
+        assert not call['owner'] and not call['on'] and not started['owner'] and not started['on'], ('返回镜头启动前应释放过场相机所有权',started)
+        # flyTo先创建插值对象，首帧才从实际dist重写tDist；旧tDist偶然过阈不算完成。
+        # 等待谓词一次性保存达标快照，避免等待后另一次读取取到不同帧。
+        completed=pg.wait_for_function("""() => {
+          const o=__dbg.orbit,c=window.__p13return.calls[0];
+          if(!c||!c.fly||c.fly.t!==1||o.fly!==null||__dbg.cutsceneState.on||__dbg.HOST.camSeq.owner
+            ||Math.abs(o.tDist-c.destination.dist)>1e-6||Math.abs(o.dist-c.destination.dist)>1e-6) return false;
+          return {theta:o.tTheta,phi:o.tPhi,dist:o.tDist,actualDist:o.dist,completed:c.fly.t};
+        }""",timeout=15000)
+        try:
+            o1=completed.json_value()
+        finally:
+            completed.dispose()
+    finally:
+        pg.evaluate("""() => {
+          const probe=window.__p13return;
+          if(probe.own) __dbg.orbit.flyTo=probe.original; else delete __dbg.orbit.flyTo;
+          delete window.__p13return;
+        }""")
     print('pointerdown 后 orbit:', o0, '->', o1)
     # 跳过会 setView(0)（英雄机位），orbit 应处于受控收敛状态而非被拖拽取消
     assert abs(o1['dist'] - 12.6) < 3, ('pointerdown 跳过不应把返回镜头取消（dist 漂移）', o1)
