@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # C005 制空作战（air_superiority）确定性冒烟测试——验证"续波 + 计数 + 满 6 结算"逻辑链：
-#   A1 变体登记：简报多出「制空作战」chip；名称/目标/完成条件/时限（300s=5 分钟）文案；
+#   A1 变体登记：简报多出「制空作战」chip；名称/目标/完成条件/实际时限文案；
 #      弹药标准满弹（不减半，与 standard 一致）
 #   A2 开局波次：2 架并发在场（ENEMYCFG.N=2 编队结构未改、单元数恒 2）、总击落 0、
 #      进度面板渲染「已击落敌机 0 / 6」+「第 1 / 3 波」
@@ -58,10 +58,12 @@ def run(pg):
     assert '制空作战' in b, ('A1: 简报应含变体名 制空作战', b)
     assert '击落全部来袭敌机' in b, ('A1: 简报完成条件文案', b)
     assert '来袭敌机 ×6' in b and '3 波' in b, ('A1: 简报目标文案（6 架 / 3 波）', b)
-    assert '5 分钟' in b, ('A1: 时限应为 300s（5 分钟）', b)
+    timeout = pg.evaluate("__dbg.missionTimeout()")
+    assert pg.evaluate("__dbg.mission.difficulty") == 'standard' and timeout == 360, ('A1: 标准难度为300×1.2秒', timeout)
+    assert '6:00 内未完成' in b, ('A1: 简报须显示实际360秒时限', b)
     am = pg.evaluate("({gun:__dbg.rig.gunAmmo, rk:__dbg.rig.rocketAmmo, hf:__dbg.rig.hfAmmo})")
     assert am['gun'] == 1200 and am['rk'] == 38 and am['hf'] == 8, ('A1: 制空作战应标准满弹（不减半）', am)
-    print('A1 PASS: 变体登记 / 简报文案 / 时限 300s / 标准满弹')
+    print('A1 PASS: 变体登记 / 简报文案 / 标准难度时限360s / 标准满弹')
 
     # ---- A2：开局波次 = 2 架并发，战果 0 ----
     pg.evaluate("__dbg.beginMission()")

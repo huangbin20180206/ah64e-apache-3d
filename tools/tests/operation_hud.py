@@ -31,7 +31,11 @@ def prepare(pg):
       document.querySelector('#hint-close')?.click();
       if(!B.progress.isAllUnlocked())B.progress.toggleAllUnlocked();B.startLevel('3-3');
       document.getElementById('keycard')?.classList.remove('show');document.body.classList.remove('kc-on');
-      B.S.running=true;B.S.spin=1;B.S._guide=0;B.FLY.state='hover';B.FLY.alt=26;B.beginMission();}""")
+      B.S.running=true;B.S.spin=1;B.S._guide=0;B.FLY.state='hover';B.FLY.alt=26;B.beginMission();
+      if(!B.HOST.radio.el?.classList.contains('on'))throw Error('HUD验收必须由任务入口产生真实字幕');
+      // 布局截图固定真实字幕的展示窗口，避免GPU截图耗时消耗短台词寿命。
+      // 无线电自然淡出由独立test_radio检查；保留字幕内容、几何和命中断言。
+      B.HOST.radio.hideT=120;}""")
     pg.keyboard.press('Escape')
     if not pg.locator('#panel').evaluate("el => el.classList.contains('hide')"):
         pg.locator('#btn-panel').click()
