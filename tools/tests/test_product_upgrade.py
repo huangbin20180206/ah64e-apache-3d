@@ -631,13 +631,43 @@ def test_narrow_keycard():
     try:
         for width, height, close in [(320, 568, 'button'), (667, 375, 'Enter')]:
             pg.set_viewport_size({'width': width, 'height': height})
-            pg.goto(H.BASE+'/?launch=1&nocine=1&nocut=1&keycard=1', wait_until='domcontentloaded')
+            pg.goto(H.BASE+'/?launch=1&nocine=1&keycard=1', wait_until='domcontentloaded')
             pg.wait_for_function(READY, timeout=90000)
             assert pg.evaluate("matchMedia('(pointer:fine)').matches")
-            pg.evaluate("localStorage.removeItem('ah64_keycard')")
-            pg.locator('#ln-continue').click()
+            pg.evaluate("""() => {localStorage.removeItem('ah64_keycard');
+                for(const id of ['1-1','1-2','1-3','1-4'])__dbg.progress.record(id,'B',0,{},'standard');}""")
+            pg.locator('#ln-play').click()
+            pg.locator('#levelmap button.lm-lv[data-level="2-1"]').click()
             pg.wait_for_function("() => __dbg.HOST.keycardOpen() && document.querySelector('#keycard').classList.contains('show')")
             pg.wait_for_function("() => Number(getComputedStyle(document.querySelector('#keycard')).opacity)>=0.99")
+            assert pg.evaluate("__dbg.mission.levelId==='2-1' && __dbg.HOST.cutsceneState.state().step==='tour'")
+            assert pg.evaluate("""() => {const title=document.querySelector('#keycard .kc-k'),r=title.getBoundingClientRect();
+                return title.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));}"""), '导览覆盖键位卡标题'
+            # 首轮长读超过2-1完整目标导览时长；真实rAF独立于__dbg.step。
+            reading = pg.evaluate("""(readMs) => new Promise(resolve => {
+                const snapshot=()=>({cut:__dbg.HOST.cutsceneState.state(),
+                    camera:[__dbg.orbit.tTheta,__dbg.orbit.tPhi,__dbg.orbit.tDist,...__dbg.orbit.tTarget.toArray()]});
+                const before=snapshot(),start=performance.now();let frames=0;
+                function sample(){frames++;const elapsedMs=performance.now()-start;
+                    if(frames>=20 && elapsedMs>=readMs)
+                    resolve({before,after:snapshot(),frames,elapsedMs});else requestAnimationFrame(sample);}
+                requestAnimationFrame(sample);
+            })""", 24000 if width==320 else 3000)
+            assert reading['before']==reading['after'], reading
+            print(f'PU13 {width}x{height} 实际阅读 {reading["elapsedMs"]:.0f}ms / {reading["frames"]} rAF帧，导览时间与镜头目标冻结', flush=True)
+            # 修饰键本身也不得落入cutscene默认跳过分支；Shift+Tab保留卡内焦点环绕。
+            cut_before = pg.evaluate('__dbg.HOST.cutsceneState.state()')
+            for key in ['Shift', 'Control', 'Alt', 'Meta']:
+                pg.keyboard.press(key)
+                assert pg.evaluate('__dbg.HOST.keycardOpen()'), key+'误关闭键位卡'
+                assert pg.evaluate('__dbg.HOST.cutsceneState.state()')==cut_before, key+'穿透并改变导览'
+            pg.locator('#keycard .kc-box').focus()
+            for target in ['.kc-dismiss', '.kc-box']:
+                pg.keyboard.press('Shift+Tab')
+                assert pg.locator('#keycard '+target).evaluate('(node) => document.activeElement===node'), 'Shift+Tab未在卡内环绕'
+                assert pg.evaluate('__dbg.HOST.keycardOpen()')
+                assert pg.evaluate('__dbg.HOST.cutsceneState.state()')==cut_before, 'Shift+Tab穿透并跳过导览'
+            assert not pg.locator('#briefing-modal').is_visible(), '长读期间导览进入任务确认'
             assert pg.evaluate("""() => {const b=document.querySelector('#keycard .kc-box'),r=b.getBoundingClientRect();
                 return r.left>=0 && r.right<=innerWidth && r.top>=0 && r.bottom<=innerHeight
                     && b.scrollWidth<=b.clientWidth+1 && document.documentElement.scrollWidth<=innerWidth;}"""), '首次键位卡横向溢出'
@@ -647,6 +677,8 @@ def test_narrow_keycard():
             pg.keyboard.press('End')
             pg.wait_for_function("() => {const b=document.querySelector('#keycard .kc-box');return b.scrollTop+b.clientHeight>=b.scrollHeight-2;}")
             pg.screenshot(path=H.output_path(f'pu13-keycard-{width}x{height}-bottom.png'))
+            assert pg.evaluate("""() => {const b=document.querySelector('#keycard .kc-dismiss'),r=b.getBoundingClientRect();
+                return b.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));}"""), '导览覆盖键位卡关闭按钮'
             for key in ['ArrowDown', 'ArrowUp', 'PageUp', 'End', 'Space', 'Home']:
                 pg.keyboard.press(key)
                 assert pg.evaluate('__dbg.HOST.keycardOpen()'), key+'误关闭阅读卡'
@@ -657,6 +689,10 @@ def test_narrow_keycard():
                 pg.keyboard.press('Enter')
             pg.wait_for_function('() => !__dbg.HOST.keycardOpen()')
             assert not pg.evaluate('__dbg.S.running'), '关闭键位卡的输入透传到旋翼'
+            pg.wait_for_function('(before) => __dbg.HOST.cutsceneState.state().t>before', arg=reading['after']['cut']['t'])
+            assert pg.evaluate("__dbg.HOST.cutsceneState.state().step==='tour'"), '关闭后未恢复真实导览'
+            pg.locator('#btn-tour-skip').click()
+            pg.wait_for_function('() => !__dbg.HOST.cutsceneState.isOn()')
             # 只准备再次显示卡片，关闭与重复keydown均由真实键盘产生。
             pg.evaluate("__dbg.HOST.releaseGameplayInput(); __dbg.HOST.showKeycard('1-1',true)")
             pg.wait_for_function('() => __dbg.HOST.keycardOpen()')
@@ -677,7 +713,7 @@ def test_narrow_keycard():
                 pg.keyboard.up('g')
             assert not pg.evaluate('__dbg.rig.gunOn'), '新G按压释放后未停火'
         assert not errors, errors
-        print('PU13 fine pointer双窄屏键位卡布局留图、阅读不误关、关闭G整次按压隔离与新按压恢复通过', flush=True)
+        print('PU13 双窄屏2-1真实导览键位卡命中、长读rAF冻结及恢复、布局留图与整次G按压隔离通过', flush=True)
     finally:
         context.close()
 

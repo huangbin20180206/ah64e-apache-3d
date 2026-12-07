@@ -189,6 +189,40 @@ console.log(JSON.stringify(results));
         assert abs(result['delta'] - .016) < 1e-8 and result['owner'] == 'owned', result
 
 
+def test_first_keycard_reading_freezes_cutscene_and_discards_resume_gap():
+    data = node(SEQUENCE_HARNESS + r"""
+const results=['tour','prompt','transit'].map(step=>{
+  const a=sequence('82-cutscene.js','cutscene','cutTick');
+  Object.assign(a.state,{step,targetDur:2.4,targetT:2.39,tourIdx:0,
+    tourInfo:{list:[{pos:[1,2,3],title:'target'}]}});
+  let reading=true;a.context.HOST.keycardOpen=()=>reading;
+  const before=a.snapshot();a.tick(1032);a.tick(121000);
+  const frozen=a.snapshot()===before && a.state.step===step;
+  reading=false;a.tick(181000);const first=a.snapshot()===before;
+  a.tick(181016);
+  return {step,frozen,first,delta:a.state.t,advanced:a.snapshot()!==before};
+});
+console.log(JSON.stringify(results));
+""")
+    for result in data:
+        assert result['frozen'] and result['first'], result
+        assert result['advanced'] and abs(result['delta'] - .016) < 1e-8, result
+
+
+def test_keycard_layer_covers_briefing_tour_and_confirmation():
+    data = node(r"""
+const fs=require('fs'),vm=require('vm');let css='';
+const ctx={HOST:{},addEventListener(){},document:{getElementById(){return null},
+  createElement(){return {}},head:{appendChild(el){css=el.textContent}}}};
+vm.createContext(ctx);vm.runInContext(fs.readFileSync('src/app/73-keycard.js','utf8'),ctx);
+vm.runInContext('_kcCss()',ctx);
+const template=fs.readFileSync('src/template.html','utf8');
+const layer=(text,selector)=>Number(text.match(new RegExp(selector+'\\s*\\{[^}]*z-index:\\s*(\\d+)'))[1]);
+console.log(JSON.stringify({card:layer(css,'#keycard'),tour:layer(template,'#briefing-tour'),prompt:layer(template,'#briefing-modal')}));
+""")
+    assert data['card'] > max(data['tour'], data['prompt']), data
+
+
 def test_hidden_sequences_discard_resume_frame_even_without_hidden_raf():
     data = node(SEQUENCE_HARNESS + r"""
 const results=sequences.map(args=>{const a=sequence(...args);a.tick(1016);const before=a.snapshot();

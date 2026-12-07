@@ -1,5 +1,6 @@
 """验包入口的环境隔离、权威清单计数与生产键位卡输入回归。"""
 import importlib.util
+import ast
 import json
 import os
 import subprocess
@@ -11,6 +12,100 @@ ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location('package_web_under_test', ROOT / 'tools/package_web.py')
 package = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(package)
+
+
+def test_smoke_completes_first_visit_dialogs_before_engine_panel(tmp_path):
+    """执行正式 smoke 的选关后流程；未读键位卡必须消费点击，不能被跳过。"""
+    events = []
+
+    class Page:
+        keycard = True
+        prompt = False
+        started = False
+
+        def locator(self, selector):
+            page = self
+
+            class Locator:
+                def wait_for(self, *, state, **kwargs):
+                    events.append(('wait', selector, state))
+                    if selector == '#keycard':
+                        assert page.keycard == (state == 'visible')
+                    elif selector == '#btn-tour-start':
+                        assert not page.keycard, '必须在任务确认盖住键位卡之前完成首次阅读'
+                        page.prompt = True
+                    elif selector == '#briefing-modal':
+                        assert state == 'hidden' and not page.prompt
+
+                def click(self):
+                    events.append(('click', selector))
+                    if selector == '#keycard .kc-dismiss':
+                        assert page.keycard and not page.prompt
+                        page.keycard = False
+                    elif page.keycard:
+                        # 73-keycard.js 的 capture click 会吞掉其他按钮事件。
+                        if selector == '#btn-panel':
+                            raise AssertionError('首次键位卡仍在拦截面板')
+                    elif selector == '#btn-tour-start':
+                        assert page.prompt
+                        page.prompt = False
+                        page.started = True
+                    elif selector == '#btn-panel':
+                        assert page.started and not page.prompt, '任务确认仍在拦截面板'
+                    else:
+                        raise AssertionError('首次引导使用了非确认入口：' + selector)
+
+                def evaluate(self, expression):
+                    assert selector == '#panel'
+                    return True
+
+            return Locator()
+
+        def evaluate(self, expression):
+            if 'keycardOpen' in expression:
+                return not self.keycard
+            if 'cutsceneState' in expression:
+                return self.started
+            return True
+
+        def screenshot(self, *, path):
+            if path.endswith('package-keycard.png'):
+                assert self.keycard
+            elif path.endswith('package-briefing.png'):
+                assert self.prompt and not self.keycard
+            else:
+                raise AssertionError('非引导截图：' + path)
+
+    class Harness:
+        @staticmethod
+        def step(pg, seconds):
+            if pg.keycard:
+                pg.prompt = True
+
+    # 只截取实际 run 的引导至展开面板，不复制待修复实现，也不启动浏览器。
+    tree = ast.parse((ROOT / 'tools/package_web.py').read_text(encoding='utf-8'))
+    smoke = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'smoke_child')
+    run = next(n for n in smoke.body if isinstance(n, ast.FunctionDef) and n.name == 'run')
+    start = next(i for i, n in enumerate(run.body)
+                 if isinstance(n, ast.Expr) and '#levelmap button.lm-lv[data-level=\"2-1\"]' in ast.unparse(n)
+                 and '.click()' in ast.unparse(n)) + 1
+    end = next(i for i in range(start, len(run.body))
+               if isinstance(run.body[i], ast.Expr) and "locator('#btn-start').click()" in ast.unparse(run.body[i]))
+    scope = dict(vars(package), pg=Page(), H=Harness(), work=tmp_path)
+    exec(compile(ast.Module(body=run.body[start:end], type_ignores=[]), '<actual-smoke-guidance>', 'exec'), scope)
+    assert [event[1] for event in events if event[0] == 'click'] == [
+        '#keycard .kc-dismiss', '#btn-tour-start', '#btn-panel']
+    assert scope['first_run_guidance'] == {
+        'keycard_seen': True, 'keycard_dismissed': True,
+        'briefing_prompt_seen': True, 'mission_started': True}
+    # 执行实际观测记录语句，防止只在流程内部保存结果而漏写到最终证据。
+    observed_write = next(n for n in run.body if isinstance(n, ast.Expr)
+                          and 'smoke-observed.json' in ast.unparse(n))
+    scope.update(identity='fixture', unlocked=['1-1'], distance=1.0, network=[])
+    exec(compile(ast.Module(body=[observed_write], type_ignores=[]), '<actual-smoke-observed>', 'exec'), scope)
+    observed = json.loads((tmp_path / 'smoke-observed.json').read_text(encoding='utf-8'))
+    assert observed['first_run_guidance'] == scope['first_run_guidance']
+    assert {'package-keycard.png', 'package-briefing.png'} <= set(observed['screenshots'])
 
 
 @pytest.mark.parametrize('platform,available,expected', [
@@ -87,6 +182,10 @@ function fire(type, values={}) {
  events[type](e);return e;
 }
 open();
+for(const key of ['Shift','Control','Alt','Meta']){
+ const e=fire('keydown',{key});assert.equal(e.stopped,true,'阅读修饰键必须阻断后续导览处理');
+ assert.ok(!e.prevented,'保留修饰键原生默认行为');assert.equal(ctx.HOST.keycardOpen(),true);
+}
 for(const key of ['ArrowDown','PageDown','Home','End',' ']){
  const e=fire('keydown',{key});assert.equal(e.stopped,true);assert.ok(!e.prevented);assert.equal(ctx.HOST.keycardOpen(),true);
 }

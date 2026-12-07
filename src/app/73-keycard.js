@@ -61,7 +61,7 @@ function _kcCss() {
   const s = document.createElement('style');
   s.id = 'kc-css';
   s.textContent = [
-    '#keycard{position:fixed;inset:0;z-index:55;display:flex;align-items:center;justify-content:center;',
+    '#keycard{position:fixed;inset:0;z-index:76;display:flex;align-items:center;justify-content:center;',
     '  background:rgba(4,6,8,.55);backdrop-filter:blur(2px);opacity:0;transition:opacity .25s}',
     '#keycard.show{opacity:1}',
     '#keycard .kc-box{background:rgba(12,16,21,.94);border:1px solid rgba(159,212,184,.25);border-radius:10px;',
@@ -215,8 +215,8 @@ function showKeycard(levelId, force) {
 // 阅读与滚动保留原生行为，其余输入不透传到关卡。
 addEventListener('keydown', e => {
   if (!_kcEl) return;
-  if (e.key === 'Shift' || e.key === 'Control' || e.key === 'Alt' || e.key === 'Meta') return;
   e.stopImmediatePropagation();
+  if (e.key === 'Shift' || e.key === 'Control' || e.key === 'Alt' || e.key === 'Meta') return;
   if (e.key === 'Tab') {
     e.preventDefault();
     const box = _kcEl.querySelector('.kc-box'), button = _kcEl.querySelector('.kc-dismiss');

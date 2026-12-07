@@ -483,7 +483,8 @@ function cutEnd(skipped) {
 // 帧循环
 function cutTick(now) {
   if (!cutscene.on) return;
-  if (document.hidden || (HOST.uiSession && HOST.uiSession.paused)) {
+  // 首次键位说明拥有阅读时间；关闭后同样丢弃首帧间隔，避免积累导览进度。
+  if (document.hidden || (HOST.uiSession && HOST.uiSession.paused) || (HOST.keycardOpen && HOST.keycardOpen())) {
     cutscene.last = now; cutscene.sessionBlocked = true;
     cutscene.raf = requestAnimationFrame(cutTick); return;
   }

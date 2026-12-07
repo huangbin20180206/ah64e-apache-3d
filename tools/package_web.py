@@ -266,10 +266,22 @@ def smoke_child(base, work, identity):
         require(pg.evaluate("__dbg.progress.isUnlocked('2-1')"), '训练存档准备后2-1仍未解锁')
         require(pg.locator('#levelmap button.lm-lv[data-level="2-1"]').get_attribute('aria-disabled') != 'true', '重绘地图后2-1仍被禁用')
         pg.locator('#levelmap button.lm-lv[data-level="2-1"]').click()
-        pg.locator('#btn-tour-skip').wait_for(state='visible')
-        pg.locator('#btn-tour-skip').click()
+        # 首次键位卡的capture监听会消费其他按钮点击，须先由真实阅读按钮关闭。
+        pg.locator('#keycard').wait_for(state='visible')
+        pg.screenshot(path=str(work / 'package-keycard.png'))
+        pg.locator('#keycard .kc-dismiss').click()
+        pg.locator('#keycard').wait_for(state='detached')
+        require(pg.evaluate('!__dbg.HOST.keycardOpen()'), '真实阅读按钮未关闭首次键位卡')
+        # 导览自然结束后仍有任务确认弹窗；等待并点击开始，不能把它当成已就位。
+        pg.locator('#btn-tour-start').wait_for(state='visible', timeout=90000)
+        pg.screenshot(path=str(work / 'package-briefing.png'))
+        pg.locator('#btn-tour-start').click()
+        pg.locator('#briefing-modal').wait_for(state='hidden')
+        require(pg.evaluate('!__dbg.HOST.cutsceneState.isOn()'), '真实开始任务按钮未结束任务导览')
+        first_run_guidance = {'keycard_seen': True, 'keycard_dismissed': True,
+                              'briefing_prompt_seen': True, 'mission_started': True}
         H.step(pg,.25)
-        require(pg.evaluate("__dbg.FLY.state==='ground'&&__dbg.mission.phase==='briefing'&&Math.hypot(__dbg.FLY.x,__dbg.FLY.z)<.1"), '跳过后未在友军坪地面待命')
+        require(pg.evaluate("__dbg.FLY.state==='ground'&&__dbg.mission.phase==='briefing'&&Math.hypot(__dbg.FLY.x,__dbg.FLY.z)<.1"), '确认任务后未在友军坪地面待命')
         require(pg.evaluate('!__dbg.S.running'), '启动旋翼前发动机已运行，按钮将反向关停')
         # 过场收起控制面板后，先从玩家可见的菜单按钮展开，再操作发动机。
         if pg.locator('#panel').evaluate("el => el.classList.contains('hide')"):
@@ -302,8 +314,10 @@ def smoke_child(base, work, identity):
         require(not network, '浏览器资源错误：' + repr(network))
         (work / 'smoke-observed.json').write_bytes(json_body({
             'identity': identity, 'default_unlocked': unlocked, 'debug_bridge_exposed': True,
+            'first_run_guidance': first_run_guidance,
             'real_takeoff': True, 'real_gun': True, 'real_cruise': True, 'cruise_distance': distance,
-            'network_errors': network, 'screenshots': ['package-menu.png','package-main.png']}))
+            'network_errors': network, 'screenshots': ['package-menu.png','package-keycard.png',
+                                                      'package-briefing.png','package-main.png']}))
 
     # about:blank避免默认页面在安装网络监听前加载；护具的音频等待会跳过空白页。
     H.guarded_main(run,base_url='about:blank',hard_timeout=200)
