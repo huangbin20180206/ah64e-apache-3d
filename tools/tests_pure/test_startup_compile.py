@@ -1,0 +1,160 @@
+"""执行生产启动代码，验证材质退休、编译取消与首帧恢复契约。"""
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+SOURCE = ROOT / "src/app/70-start.js"
+
+
+def test_startup_owns_compile_poll_lifecycle():
+    source = SOURCE.read_text(encoding="utf-8")
+    assert "function _beginStartupCompile(" in source, "启动仍缺少可取消的材质编译轮询"
+    assert "renderer.compileAsync(W.scene, W.camera)" not in source
+
+
+HARNESS = r"""
+const fs=require('fs'),vm=require('vm');
+const source=fs.readFileSync('src/app/70-start.js','utf8');
+const app=fs.readFileSync('src/app/70-app.js','utf8');
+function part(s,a,b){const i=s.indexOf(a),j=s.indexOf(b,i+a.length);
+  if(i<0||j<0)throw Error('生产源码边界缺失: '+a);return s.slice(i,j)}
+const timers=new Map(),frames=[],handlers={},nodes={},warnings=[];let next=0,loops=0,gets=0,compiles=0;
+for(const id of ['loading','load-fill','load-txt']){const classes=new Set();nodes[id]={style:{},dataset:{},
+  classList:{add:v=>classes.add(v),contains:v=>classes.has(v)},setAttribute(){}};}
+const properties=new WeakMap(),materials=[];
+function material(ready=false){const listeners=new Set();const program={calls:0,ready,retired:false,
+  isReady(){this.calls++;if(this.retired)throw Error('访问已退休程序');if(this.error)throw Error('驱动轮询失败');return this.ready}};
+  const m={program,listeners,addEventListener(type,fn){listeners.add(fn)},removeEventListener(type,fn){listeners.delete(fn)},
+    dispose(){program.retired=true;properties.delete(m);for(const fn of [...listeners])fn({target:m})}};
+  properties.set(m,{currentProgram:program});materials.push(m);return m;}
+const renderer={compile(){compiles++;return new Set(materials)},
+  compileAsync(){throw Error('禁止旧轮询')},properties:{get(m){gets++;if(!properties.has(m))properties.set(m,{});return properties.get(m)}}};
+const ctx={UI:id=>nodes[id]||null,renderer,W:{scene:{},camera:{}},window:{},document:{title:'原标题'},
+  canvas:{addEventListener:(name,fn)=>handlers[name]=fn},
+  console:{warn:(...args)=>warnings.push(args.map(String).join(' '))},
+  requestAnimationFrame:fn=>frames.push(fn),loop:()=>loops++,resize(){},
+  clamp:(v,a,b)=>Math.max(a,Math.min(b,v)),
+  setTimeout(fn,ms){const id=++next;timers.set(id,{fn,ms});return id},clearTimeout:id=>timers.delete(id)};
+ctx.window.__showErr=msg=>{nodes.loading.dataset.error=msg;ctx.document.title=msg;};
+vm.createContext(ctx);
+vm.runInContext(part(app,'let _ctxLost = false;','\nconst W =')+'\n'+
+  part(source,'const loadFill =','\nfunction boot()'),ctx);
+const run=js=>vm.runInContext(js,ctx);
+function begin(){run('_startupCompileCancel = _beginStartupCompile(renderer,W.scene,W.camera,()=>{_startupStarted=true});');}
+function start(){run('(function(){'+part(source,'let _go = false;','\n}\n\n// ---------- UI 绑定')+'\n})()');}
+function tick(ms){const entry=[...timers].find(([id,t])=>t.ms===ms);if(!entry)throw Error('定时器缺失: '+ms);
+  timers.delete(entry[0]);entry[1].fn();}
+function frame(){const list=frames.splice(0);for(const fn of list)fn();}
+function state(){return {timers:[...timers.values()].map(t=>t.ms),listeners:materials.map(m=>m.listeners.size),
+  started:run('_startupStarted'),cancelCleared:run('_startupCompileCancel === null'),
+  done:nodes.loading.classList.contains('done'),error:nodes.loading.dataset.error||'',warnings,loops,gets,compiles,
+  calls:materials.map(m=>m.program.calls)}};
+"""
+
+
+def node(scenario):
+    result = subprocess.run(["node", "-e", HARNESS + scenario], cwd=ROOT,
+                            capture_output=True, text=True, encoding="utf-8", timeout=20)
+    assert result.returncode == 0, result.stderr
+    return json.loads(result.stdout)
+
+
+def test_retired_material_is_not_polled_or_read_again():
+    data = node(r"""
+const old=material(),live=material();begin();tick(0);const before=state();
+old.dispose();live.program.ready=true;tick(10);console.log(JSON.stringify({before,after:state()}));
+""")
+    assert data["before"]["calls"] == [1, 1]
+    assert data["after"]["calls"] == [1, 2]
+    assert data["after"]["gets"] == 2
+    assert data["after"]["started"] and data["after"]["timers"] == []
+    assert data["after"]["listeners"] == [0, 0] and not data["after"]["warnings"]
+
+
+def test_cancel_is_idempotent_and_stale_callback_has_no_effect():
+    data = node(r"""
+material();begin();const stale=[...timers.values()][0].fn;
+run('_startupCompileCancel();_startupCompileCancel();');stale();
+console.log(JSON.stringify(state()));
+""")
+    assert not data["started"] and data["calls"] == [0]
+    assert data["timers"] == [] and data["listeners"] == [0]
+
+
+def test_all_retired_materials_complete_without_touching_old_programs():
+    data = node(r"""
+const a=material(),b=material();start();a.dispose();b.dispose();tick(0);
+frame();frame();tick(260);console.log(JSON.stringify(state()));
+""")
+    assert data["started"] and data["done"] and data["calls"] == [0, 0]
+    assert data["listeners"] == [0, 0] and data["timers"] == [] and not data["warnings"]
+
+
+@pytest.mark.parametrize("mode", ["compile", "missing", "poll"])
+def test_compile_failures_diagnose_fallback_and_release_listeners(mode):
+    data = node("const mode=" + json.dumps(mode) + r""";
+const a=material(),b=material();
+if(mode==='compile')renderer.compile=()=>{throw Error('编译失败')};
+if(mode==='missing')properties.delete(b);if(mode==='poll')b.program.error=true;
+start();tick(0);frame();frame();tick(260);
+console.log(JSON.stringify(state()));
+""")
+    assert data["started"] and data["done"] and data["loops"] == 1
+    assert data["timers"] == [] and data["listeners"] == [0, 0] and data["cancelCleared"]
+    assert len(data["warnings"]) == 1
+
+
+@pytest.mark.parametrize("materials_count", [0, 2])
+def test_ready_compilation_starts_once_then_waits_two_frames(materials_count):
+    data = node(f"for(let i=0;i<{materials_count};i++)material(true);" + r"""
+start();const before=state(),stale=[...timers.values()].filter(t=>t.ms>=3000).map(t=>t.fn);
+tick(0);const started=state();for(const fn of stale)fn();frame();const one=state();frame();const two=state();tick(260);
+console.log(JSON.stringify({before,started,one,two,after:state()}));
+""")
+    assert not data["before"]["started"]
+    assert data["started"]["started"] and data["started"]["cancelCleared"]
+    assert not data["one"]["done"] and not data["two"]["done"]
+    assert data["after"]["done"] and data["after"]["loops"] == 1
+    assert data["after"]["timers"] == []
+
+
+@pytest.mark.parametrize("delay", [3000, 12000])
+def test_startup_deadlines_cancel_pending_work_and_stale_callbacks(delay):
+    data = node(r"""
+material();start();tick(0);const stale=[...timers.values()].find(t=>t.ms===10).fn;
+""" + f"tick({delay});" + r"""
+stale();frame();frame();tick(260);console.log(JSON.stringify(state()));
+""")
+    assert data["started"] and data["done"] and data["loops"] == 1
+    assert data["calls"] == [1] and data["listeners"] == [0] and data["timers"] == []
+    assert data["cancelCleared"]
+
+
+def test_context_loss_cancels_compile_and_restore_preserves_single_loop():
+    data = node(r"""
+material();start();tick(0);const stale=[...timers.values()].find(t=>t.ms===10).fn;
+handlers.webglcontextlost({preventDefault(){}});const lost=state();stale();tick(3000);
+frame();frame();const blocked=state();handlers.webglcontextrestored();frame();const one=state();frame();tick(260);
+console.log(JSON.stringify({lost,blocked,one,after:state()}));
+""")
+    assert data["lost"]["listeners"] == [0] and data["lost"]["cancelCleared"]
+    assert 10 not in data["lost"]["timers"]
+    assert data["blocked"]["error"] and not data["blocked"]["done"]
+    assert not data["one"]["done"]
+    assert data["after"]["done"] and data["after"]["loops"] == 1
+    assert data["after"]["calls"] == [1] and data["after"]["timers"] == []
+
+
+def test_context_loss_cancels_deferred_failure_and_keeps_later_fatal_error():
+    data = node(r"""
+material();renderer.compile=()=>{throw Error('编译失败')};start();
+const stale=[...timers.values()].find(t=>t.ms===0).fn;handlers.webglcontextlost({preventDefault(){}});
+stale();tick(3000);ctx.window.__showErr('独立资源错误');handlers.webglcontextrestored();frame();frame();
+console.log(JSON.stringify(state()));
+""")
+    assert data["started"] and data["loops"] == 1 and not data["done"]
+    assert data["error"] == "独立资源错误" and data["timers"] == []
+    assert data["listeners"] == [0] and data["cancelCleared"] and not data["warnings"]

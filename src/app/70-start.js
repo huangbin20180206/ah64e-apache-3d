@@ -8,10 +8,56 @@
 const loadFill = UI('load-fill'), loadTxt = UI('load-txt'), loading = UI('loading');
 let _startupStarted = false, _startupFadeTimer = 0;
 let _startupPaintEpoch = 0;
+let _startupCompileCancel = null;
 function invalidateStartupPaint() {
   _startupPaintEpoch++;
   clearTimeout(_startupFadeTimer);
   _startupFadeTimer = 0;
+  if (_startupCompileCancel) { _startupCompileCancel(); _startupCompileCancel = null; }
+}
+// 持有本次编译的程序引用；异步树贴图替换会 dispose 旧材质，不能再查其空属性。
+function _beginStartupCompile(renderer, scene, camera, onReady) {
+  const pending = new Map();
+  let cancelled = false, timer = 0, failure = null;
+  const remove = material => {
+    const entry = pending.get(material);
+    if (!entry) return;
+    material.removeEventListener('dispose', entry.retire);
+    pending.delete(material);
+  };
+  const cancel = () => {
+    if (cancelled) return;
+    cancelled = true;
+    clearTimeout(timer); timer = 0;
+    for (const material of pending.keys()) remove(material);
+  };
+  try {
+    const materials = renderer.compile(scene, camera);
+    for (const material of materials) {
+      const program = renderer.properties.get(material).currentProgram;
+      if (!program || typeof program.isReady !== 'function') throw new Error('预编译材质缺少显卡程序');
+      const retire = () => remove(material);
+      pending.set(material, { program, retire });
+      material.addEventListener('dispose', retire);
+    }
+  } catch (error) { failure = error; }
+  const poll = () => {
+    timer = 0;
+    if (cancelled) return;
+    try {
+      if (failure) throw failure;
+      for (const [material, entry] of pending) if (entry.program.isReady()) remove(material);
+      if (pending.size) { timer = setTimeout(poll, 10); return; }
+    } catch (error) {
+      // 与原首帧补编译回退一致，同时保留诊断并终止本次轮询。
+      console.warn('启动预编译回退至首帧编译：', error);
+    }
+    cancel();
+    onReady();
+  };
+  // 先返回取消句柄，再允许就绪／失败回调触发 _start。
+  timer = setTimeout(poll, 0);
+  return cancel;
 }
 function queueStartupPaint() {
   const epoch = _startupPaintEpoch;
@@ -347,12 +393,9 @@ function finish() {
   // 现在编译期间加载条停在"准备画面…"，支持并行编译的显卡（多数 Windows 版 Chrome/Edge）
   // 会在后台编译、页面不卡。
   //
-  // 审核 2026-10-25 修复 BUG-3：three r160 的 compileAsync 内部是
-  //   `setTimeout(轮询, 10)` + `program.isReady()`，**既不 resolve 也不 reject 直到全部就绪，且无超时**。
-  // 驱动不支持 KHR_parallel_shader_compile（SwiftShader / 老 Intel 驱动典型）时可能长期不就绪，
-  // 于是 Promise 挂着不动，只能靠下面 12 秒兜底——代价是白等 12 秒 + 每秒 100 次轮询遍历
-  // program 集合（纯烧 CPU）。现加一条 3 秒探测线：编译没在 3 秒内完成就先开画（第一帧再补编，
-  // 与旧版行为一致），成功路径会清掉探测线，不影响正常快机。
+  // three r160 的 compileAsync 在定时器里重读材质 currentProgram；图集异步替换
+  // 并释放旧树材质后会读到空属性。应用层持有程序并监听材质退休，统一管理轮询。
+  // 保留 3 秒探测／12 秒硬兜底：到期转首帧补编译，同时清理旧轮询和监听器。
   prog(1, '准备画面…');
   let _go = false;
   let _probeTimer = 0, _hardTimer = 0;   // 先声明再被 _start 引用（避免 TDZ）
@@ -360,6 +403,7 @@ function finish() {
     if (_go) return; _go = true;
     clearTimeout(_probeTimer);
     clearTimeout(_hardTimer);
+    if (_startupCompileCancel) { _startupCompileCancel(); _startupCompileCancel = null; }
     _startupStarted = true;
     requestAnimationFrame(loop);
     // 第一帧画完（可能还要补编译、上传贴图）后才写"就绪"并淡出加载层，免得停在"就绪"却半天不动
@@ -368,9 +412,8 @@ function finish() {
   _hardTimer = setTimeout(_start, 12000);   // 硬兜底：无论如何都要开画
   _probeTimer = setTimeout(_start, 3000);   // 软探测：编译迟迟不就绪就别干等
   try {
-    if (renderer.compileAsync) renderer.compileAsync(W.scene, W.camera).then(_start, _start);
-    else _start();
-  } catch (e) { _start(); }
+    _startupCompileCancel = _beginStartupCompile(renderer, W.scene, W.camera, _start);
+  } catch (error) { console.warn('启动预编译回退至首帧编译：', error); _start(); }
 }
 
 // ---------- UI 绑定 ----------

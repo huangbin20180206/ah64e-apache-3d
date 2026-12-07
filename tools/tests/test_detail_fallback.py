@@ -50,19 +50,35 @@ def _run():
             pg.goto(BASE, wait_until='domcontentloaded')
             pg.wait_for_function("() => !!(window.__dbg && __dbg.apache && __dbg.dp)", timeout=60000)
             pg.evaluate("document.querySelector('#hint-close') && document.querySelector('#hint-close').click()")
-            pg.wait_for_timeout(300)
+            # 可见性验收先经原生change处理固定正常画质；自动降档不得改变测试前提。
+            pg.evaluate("""() => {const select=document.querySelector('#sel-quality');
+                select.value='1';select.dispatchEvent(new Event('change',{bubbles:true}));}""")
             # 2026-11-09 D8 竞态修复：62-detailparts 是串行 for...await，gun 失败瞬间
             # 就把 fallback 置 true，此时 wheels 尚未开始加载。原等待条件带
             # "|| fallback===true" 会被过早放行，读到 loaded=0。只等真正结算完的
             # 件数（与下方 loaded==1 断言自洽）。
             pg.wait_for_function("() => __dbg.dp.stats().loaded >= 1", timeout=15000)
-            st = pg.evaluate("__dbg.dp.stats()")
+            # 同一次页面读取取得画质、加载结果与可见性，失败日志能直接说明前提。
+            observed = pg.evaluate("""() => ({quality:__dbg.S.quality,manual:__dbg.S._qManual,
+                stats:__dbg.dp.stats(),visible:__dbg.dp.scenes.map(scene=>scene.visible)})""")
+            st = observed['stats']
+            assert observed['manual'] is True and observed['quality'] == st['quality'] == 1, ('D8: 未固定正常画质', observed)
             print('D8_STATS:', st)
             assert st['loaded'] == 1, ('D8: gun 失败应 1 件加载', st)
             assert st['fallback'] is True and 'gun.glb' in st['error'], ('D8: fallback 应报告', st)
             assert pg.evaluate("!!__dbg.apache && !!__dbg.targets && !!__dbg.rig"), 'D8: 核心场景被破坏'
-            vis = pg.evaluate("__dbg.dp.scenes.map(s=>s.visible)")
-            assert len(vis) == 1 and all(vis), ('D8: 未失败件应可见', vis)
+            vis = observed['visible']
+            assert vis == [True], ('D8: 正常画质的唯一成功件应可见', observed)
+            # 同一原生画质入口验证降质隐藏及恢复，禁止直接修改scene.visible。
+            for quality, visible in [('0.75', False), ('1', True)]:
+                changed = pg.evaluate("""(quality) => {const select=document.querySelector('#sel-quality');
+                    select.value=quality;select.dispatchEvent(new Event('change',{bubbles:true}));
+                    return {quality:__dbg.S.quality,manual:__dbg.S._qManual,stats:__dbg.dp.stats(),
+                        visible:__dbg.dp.scenes.map(scene=>scene.visible)};}""", quality)
+                assert changed['manual'] is True and changed['quality'] == changed['stats']['quality'] == float(quality), ('D8: 画质切换未生效', changed)
+                assert changed['visible'] == [visible], ('D8: 成功件未随画质隐藏或恢复', changed)
+                assert changed['stats']['loaded'] == 1 and changed['stats']['fallback'] is True and 'gun.glb' in changed['stats']['error'], ('D8: 切档破坏回退结果', changed)
+                print('D8_QUALITY:', changed)
             # 白名单：只允许回退相关的 net::ERR_FAILED；其它 console.error 视为失败
             unexpected = [e for e in console_errs if 'ERR_FAILED' not in e and 'gun.glb' not in e]
             assert not unexpected, ('D8: 意外 console.error', unexpected)

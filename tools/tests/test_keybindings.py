@@ -87,8 +87,13 @@ def run(pg):
     assert pg.evaluate("__dbg.rig.gunOn") is False, '冲突捕获结束后长按事件误触发原动作'
     pg.keyboard.up('m')
     H.step(pg, 0.05)
-    conflict = pg.evaluate("[document.querySelector('#keybind-list [data-keybinding=rocket]').textContent, document.querySelector('#toast').textContent]")
-    assert conflict[0] == 'X' and '已分配' in conflict[1], ('重复键位未被拒绝', conflict)
+    # 冲突反馈读取专属持久状态；FPV延迟方位toast可合法覆盖全局短提示。
+    conflict = pg.evaluate("""() => ({rocket:document.querySelector('#keybind-list [data-keybinding=rocket]').textContent,
+        status:document.querySelector('#keybind-status').textContent,
+        gunCode:__dbg.HOST.keyBindings.get('gun'),rocketCode:__dbg.HOST.keyBindings.get('rocket'),
+        owner:__dbg.HOST.keyBindings.actionForCode('KeyM'),capturing:__dbg.HOST.keyBindings.isCapturing()})""")
+    assert conflict['rocket'] == 'X' and '已分配' in conflict['status'], ('重复键位未被拒绝', conflict)
+    assert conflict['gunCode'] == 'KeyM' and conflict['rocketCode'] == 'KeyX' and conflict['owner'] == 'gun' and conflict['capturing'] is False, ('冲突改变了真实绑定或捕获未结束', conflict)
 
     pg.evaluate("location.reload()")
     pg.wait_for_function("() => !!(window.__dbg && document.querySelector('#keybind-list [data-keybinding=gun]'))", timeout=90000)
