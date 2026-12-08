@@ -11,6 +11,24 @@
 #   S9 无 pageerror/控制台异常（harness ERRORS 收集）
 #   S10 内建失败断言：烟柱消失（opacity 恒 0）、巡逻机过低、地面件穿地
 import sys, os, math
+
+
+def _wait_motion_samples(pg):
+    try:
+        pg.wait_for_function("() => window.__m10 && window.__m10.done", timeout=30000)
+    except Exception:
+        try:
+            print('scene采样等待超时原快照:', pg.evaluate('() => window.__m10'), flush=True)
+        except Exception as diagnostic_error:
+            print('scene超时诊断失败:', str(diagnostic_error), flush=True)
+        raise
+    finally:
+        try:
+            pg.evaluate("() => window.__m10 && window.__m10.cancel && window.__m10.cancel()")
+        except Exception as cleanup_error:
+            print('scene采样清理失败:', str(cleanup_error), flush=True)
+
+
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pw_harness as H
@@ -129,9 +147,14 @@ def run(pg):
     pg.evaluate("""() => {
       window.__m10 = { t: [], radar: [], patrol: [], smoke: [], rot: [], done: false, n: 0 };
       const S = window.__m10;
+      let timer = 0, raf = 0, cancelled = false;
+      S.cancel = () => {
+        cancelled = true; clearTimeout(timer); cancelAnimationFrame(raf); timer = 0; raf = 0;
+      };
       // 每 0.25s 采一次，40 次约 10s 墙钟时间；模拟时间可能因低帧率而更短。
       const sample = () => {
-        if (S.done) return;
+        raf = 0;
+        if (cancelled || S.done) return;
         const st = __dbg.narrative.state();
         S.t.push(__dbg.S.time);
         S.radar.push(st.radarR);
@@ -140,12 +163,13 @@ def run(pg):
         S.smoke.push(st.smokeOpacity.slice());
         S.rot.push(__dbg.narrative.patrol.map(p => p.g.rotation.y));
         S.n++;
-        if (S.n >= 40) S.done = true;
-        else setTimeout(sample, 250);
+        if (S.n >= 40) { S.done = true; S.cancel(); }
+        // 至少间隔250ms，再由真实动画帧读取同次状态；不等待被测对象达标。
+        else timer = setTimeout(() => { timer = 0; raf = requestAnimationFrame(sample); }, 250);
       };
-      sample();
+      raf = requestAnimationFrame(sample);
     }""")
-    pg.wait_for_function("() => window.__m10 && window.__m10.done", timeout=15000)
+    _wait_motion_samples(pg)
     m10 = pg.evaluate("() => window.__m10")
     # 雷达持续平滑旋转（每相邻采样 |Δ|>0 且方向一致累计 >0.1）
     dr = [m10['radar'][i] - m10['radar'][i-1] for i in range(1, len(m10['radar']))]

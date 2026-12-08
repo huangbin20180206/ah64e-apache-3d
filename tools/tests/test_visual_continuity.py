@@ -67,7 +67,7 @@ def run(pg):
     # 触地收敛最终值 == GROUND_PITCH（等 2.5s 后 <0.005）+ comp 派生关系
     # B6+：等 pitch 真正收敛到 GROUND_PITCH（FLY.pitch 由 46-fpview.js:350 updater /
     # 70-app loop 每帧写），替代固定睡 2500ms（分类器真候选 L68→L70/L71）
-    pg.wait_for_function("() => Math.abs(__dbg.FLY.pitch - (-0.1107)) < 0.005", timeout=20000)
+    pg.wait_for_function("() => Math.abs(+__dbg.FLY.pitch.toFixed(4) - (-0.1107)) < 0.005 && Math.abs(+__dbg.FLY.comp.toFixed(4) - (-0.2444)) < 0.005", timeout=20000)
     fin = pg.evaluate("({p: +__dbg.FLY.pitch.toFixed(4), comp: +__dbg.FLY.comp.toFixed(4)})")
     assert abs(fin['p'] - (-0.1107)) < 0.005, ('A: ground pitch not converged', fin)
     assert abs(fin['comp'] - (-0.2444)) < 0.005, ('A: comp should reach GROUND_PITCH_COMP', fin)

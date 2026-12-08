@@ -67,9 +67,16 @@ const results=cases.map(change=>{
  const state={opacity:'1',display:'block',visibility:'visible',tip:'真实提示',text:'真实提示',width:240,...change};
  const el=Object.freeze({dataset:Object.freeze({tip:state.tip}),style:Object.freeze({opacity:'1'}),textContent:state.text,
    getBoundingClientRect:()=>({x:12,y:400,width:state.width,height:31}),contains:()=>false,scrollHeight:31,clientHeight:31});
- const document={getElementById:id=>id==='guide'?el:null,querySelectorAll:()=>[],elementFromPoint:()=>null,
+ const anchor=(y,height)=>Object.freeze({getBoundingClientRect:()=>({x:0,y,width:240,height}),contains:()=>false,scrollHeight:height,clientHeight:height});
+ const anchors={'top':anchor(0,50),'sortie-nav':anchor(58,59),'mission':anchor(58,200),'tac-radar':anchor(58,116)};
+ anchors.toast=Object.freeze({...anchor(138,32),className:'show',classList:Object.freeze({contains:name=>name==='show'}),
+   textContent:'作战目标完成——返回友军起降区后记录战果'});
+ const vars={'--hud-top':'50px','--top-height':'50px','--hud-nav-bottom':'117px',
+   '--hud-mission-bottom':'258px','--hud-guide-bottom':'431px','--hud-radar-bottom':'174px'};
+ const document={getElementById:id=>id==='guide'?el:anchors[id]||null,querySelectorAll:()=>[],elementFromPoint:()=>null,
    body:Object.freeze({className:'app-play sortie-visible'}),documentElement:{scrollWidth:1280}};
- const context={document,innerWidth:1280,innerHeight:800,getComputedStyle:()=>Object.freeze(state)};
+ const context={document,innerWidth:1280,innerHeight:800,matchMedia:()=>({matches:false}),
+   getComputedStyle:()=>Object.freeze({...state,getPropertyValue:key=>vars[key]||''})};
  return !!vm.runInNewContext('('+predicate+')()',context);
 });console.log(JSON.stringify(results));
 """.replace("PREDICATE", json.dumps(page.predicate))

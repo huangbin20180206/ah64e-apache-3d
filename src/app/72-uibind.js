@@ -688,7 +688,7 @@ function bindUI() {
   buildLabels();
   enhanceA11y();               // .chip 伪按钮补 role/tabindex/键盘触发（须在机位条建好后）
   // 暴露给浏览器控制台，方便排查（不参与渲染逻辑）
-  window.__dbg = { S, W, HOST, orbit, composer, renderer, FLY, VIEWS, LABELS,
+  window.__dbg = { S, W, HOST, orbit, composer, renderer, FLY, VIEWS, LABELS, toast,
     step: stepFrames,            // 批 E：测试同步步进游戏时间（70-loop.js），正常运行不调用
     get apache() { return apache; }, get rig() { return rig; }, get targets() { return targets; },
     get washfx() { return washfx; },

@@ -9,6 +9,49 @@ import sys, os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pw_harness as H
 
+
+# 同一浏览器任务内先安装有界采样，再单次调用真实触发入口。
+BRASS_CAPTURE_JS = r"""
+// 测试采样先就绪，再单次调用真实 FilmMusic.brass()。
+({limit, timeout = 6000, pollMs = 4}) => new Promise((resolve, reject) => {
+  let interval = null, deadline = null, settled = false;
+  const cleanup = () => {
+    if (interval !== null) clearInterval(interval);
+    if (deadline !== null) clearTimeout(deadline);
+  };
+  const finish = (value, error) => {
+    if (settled) return;
+    settled = true;
+    cleanup();
+    if (error) reject(error); else resolve(value);
+  };
+  const sample = () => {
+    try {
+      const a = __dbg.audio, rms = a.musicRMS();
+      if (!(rms > Math.max(0.04, limit * 8))) return;
+      const s = a.state();
+      finish({ok: true, sample: {rms, wind: a.ambientRMS(), master: s.masterGain,
+        musicOut: s.musicOutputGain, windOut: s.windOutputGain, enabled: s.enabled,
+        brass: __dbg.music.state().brass, sampleBrass: s.brass,
+        ctxState: a.ctx.state, audioTime: a.ctx.currentTime}});
+    } catch (error) { finish(null, error); }
+  };
+  try {
+    deadline = setTimeout(() => finish({ok: false, reason: 'timeout', timeout}), timeout);
+    interval = setInterval(sample, pollMs);
+    __dbg.music.brass();
+    sample();
+  } catch (error) { finish(null, error); }
+})
+"""
+
+def trigger_brass_snapshot(pg, baseline_rms, timeout=6000):
+    result = pg.evaluate(BRASS_CAPTURE_JS, {'limit': baseline_rms, 'timeout': timeout})
+    if not result['ok']:
+        from playwright.sync_api import TimeoutError
+        raise TimeoutError('FilmMusic.brass snapshot timed out after %sms' % timeout)
+    return result['sample']
+
 def run(pg):
     pg.wait_for_function("() => !!window.__dbg && __dbg.audio && __dbg.music", timeout=60000)
     pg.mouse.click(640, 400)   # 手势启动 AudioContext
@@ -132,8 +175,7 @@ def run(pg):
     windBase, musBase = baseline['wind'], baseline['rms']
     assert musBase < 0.02, ('F: brass 触发前 musicRMS 未回落（battle/pad 残留）', baseline)
     # 经 FilmMusic.brass()（与 70-app 击毁反馈同一真实入口）触发。
-    pg.evaluate("__dbg.music.brass()")
-    peak = wait_music_snapshot(musBase, loud=True)
+    peak = trigger_brass_snapshot(pg, musBase)
     musPeak, windDuring, brassCount = peak['rms'], peak['wind'], peak['brass']
     print('F 停机 brass(FilmMusic.brass): musicRMS %s -> %s (threshold snapshot), windRMS %s -> %s, brassCount=%s' % (
         round(musBase, 4), round(musPeak, 4), round(windBase, 4), round(windDuring, 4), brassCount))
@@ -164,8 +206,7 @@ def run(pg):
     assert musBase2 < 0.02, ('F2: brass 再触发前 musicRMS 未回落', baseline2)
     assert baseline2['enabled'] and baseline2['musicOut'] > 0.5 and baseline2['master'] < 0.1, (
         'F2: 解静音未恢复 music 或误恢复 rotor', baseline2)
-    pg.evaluate("__dbg.music.brass()")
-    peak2 = wait_music_snapshot(musBase2, loud=True)
+    peak2 = trigger_brass_snapshot(pg, musBase2)
     brassCount2 = peak2['brass']
     assert brassCount2 >= brassCount + 1, ('F: 解静音后 brass 未再次可触发', brassCount, peak2)
     assert_brass_snapshot(peak2, baseline2, 'F2')

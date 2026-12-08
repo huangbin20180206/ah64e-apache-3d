@@ -18,19 +18,42 @@ RECTS = """() => {
   const guide=document.getElementById('guide');if(guide){const s=getComputedStyle(guide);
     guideState={opacity:s.opacity,display:s.display,visibility:s.visibility,inlineOpacity:guide.style.opacity,
       tip:guide.dataset.tip||'',text:guide.textContent};}
-  return {viewport:[innerWidth,innerHeight],boxes,guideState,bodyClass:document.body.className,
+  const toast=document.getElementById('toast');let toastState=null;if(toast){const s=getComputedStyle(toast);
+    toastState={className:toast.className,show:toast.classList.contains('show'),text:toast.textContent,
+      opacity:s.opacity,display:s.display,visibility:s.visibility};}
+  const root=getComputedStyle(document.documentElement),mission=document.getElementById('mission');
+  const layoutState={top:parseFloat(root.getPropertyValue('--hud-top')),
+    topHeight:parseFloat(root.getPropertyValue('--top-height')),navBottom:parseFloat(root.getPropertyValue('--hud-nav-bottom')),
+    missionBottom:parseFloat(root.getPropertyValue('--hud-mission-bottom')),
+    guideBottom:parseFloat(root.getPropertyValue('--hud-guide-bottom')),radarBottom:parseFloat(root.getPropertyValue('--hud-radar-bottom')),
+    missionTop:mission?parseFloat(getComputedStyle(mission).top):null,
+    portrait:matchMedia('(pointer:coarse) and (orientation:portrait) and (max-width:600px)').matches};
+  return {viewport:[innerWidth,innerHeight],boxes,guideState,toastState,layoutState,bodyClass:document.body.className,
     overflow:document.documentElement.scrollWidth>innerWidth};}"""
 
 
 def _settled_layout(pg):
-    # 游戏步进不推进CSS动画；等待真实教练文字和淡入，再使用达标的同次布局。
-    predicate = """() => {const value=(%s)(),g=value.guideState;
+    # 先等真实提示及测量依赖同步；几何/遮挡等原断言仍在capture负责判定。
+    predicate = """() => {const value=(%s)(),g=value.guideState,l=value.layoutState,b=value.boxes,t=value.toastState;
+      const measured=(a,v)=>Number.isFinite(a)&&Math.abs(a-Math.ceil(v))<.01;
+      const synced=b.top&&b['sortie-nav']&&b['sortie-nav'].h>0&&l.top>0
+        &&measured(l.top,b.top.y+b.top.h)&&measured(l.topHeight,b.top.y+b.top.h)
+        &&measured(l.navBottom,b['sortie-nav'].y+b['sortie-nav'].h)
+        &&b.mission&&measured(l.missionBottom,b.mission.y+b.mission.h)
+        &&b.guide&&measured(l.guideBottom,b.guide.y+b.guide.h)
+        &&b['tac-radar']&&measured(l.radarBottom,b['tac-radar'].y+b['tac-radar'].h)
+        &&(!l.portrait||Math.abs(l.missionTop-l.navBottom-8)<.01);
       return g&&g.tip.trim()&&g.text.trim()&&g.tip===g.text&&value.boxes.guide.visible
-        &&Number(g.opacity)>=.99 ? value : false;}""" % RECTS
+        &&Number(g.opacity)>=.99&&synced
+        &&t&&t.show&&t.text==='作战目标完成——返回友军起降区后记录战果'
+        &&t.display!=='none'&&t.visibility!=='hidden'&&Number(t.opacity)>=.99 ? value : false;}""" % RECTS
     try:
         handle = pg.wait_for_function(predicate, timeout=15000)
     except Exception:
-        print('OPS HUD等待超时快照:', json.dumps(pg.evaluate(RECTS), ensure_ascii=False), flush=True)
+        try:
+            print('OPS HUD等待超时快照:', json.dumps(pg.evaluate(RECTS), ensure_ascii=False), flush=True)
+        except Exception as diagnostic_error:
+            print('OPS HUD超时诊断失败:', str(diagnostic_error), flush=True)
         raise
     try:
         return handle.json_value()
@@ -66,7 +89,9 @@ def prepare(pg):
 
 def capture(pg, name, results):
     pg.evaluate("""() => {const B=__dbg;B.HOST.sortie.toggle();
-      B.HOST.sortie.stop('作战目标完成——返回友军起降区后记录战果');}""")
+      B.HOST.sortie.stop('作战目标完成——返回友军起降区后记录战果');
+      // 布局验收覆盖等待/截图/滚读窗口；仍走真实toast入口，默认自然退场另测。
+      B.toast('作战目标完成——返回友军起降区后记录战果',120000);}""")
     H.step(pg,.2)
     value=_settled_layout(pg)
     pg.screenshot(path=H.output_path(name+'.jpg'),quality=90)

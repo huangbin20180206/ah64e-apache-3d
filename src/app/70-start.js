@@ -375,10 +375,11 @@ function finish() {
       addEventListener('keydown', resumeKick);
     }
   };
-  addEventListener('pointerdown', audioKick);
-  addEventListener('keydown', audioKick);
   buildViewBar();
   HOST.bindUI();   // Phase 1-A：经宿主调用（72-uibind 注册，消除反向引用）
+  // 先注册驾驶键路由，避免首次音频初始化耗尽指针锁定所需的用户激活。
+  addEventListener('pointerdown', audioKick);
+  addEventListener('keydown', audioKick);
   appModeInit();   // P1：主菜单 / 展示 / 游戏（须在 bindUI 之后：依赖 HOST.setPlayMode）
   // P10：重点部件细节件（受控低模增量）。低压档下 setQuality(<1) 不加载；
   // 异步加载失败自动回退（fallback 报告），不影响场景。

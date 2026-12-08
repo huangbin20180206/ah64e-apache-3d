@@ -164,3 +164,123 @@ preflight-keycard-r6b及preflight-smoke-r6b；该预检不替代后续冻结提�
 - [ ] 冻结源码并完成105组权威门禁。
 - [ ] 最终五尺寸画面、性能解释、独立验包。
 - [ ] 交付报告、状态更新、提交与推送核实。
+
+## 2026-12-08：r8 八项失败后的集中修复与 r9 交付计划
+
+r8 于 2026-12-08 00:14:47（Asia/Shanghai）终态结束：产品
+`986f4b57c6bb0ec73d83d1d051d75012115b1646`，415 项纯测试通过，浏览器
+97/105、exit1；certification_valid=true、subset_only=false、dirty_before=false、
+post_consistency_ok=true。八项失败为 test_fpv、test_tour、test_tour_full、
+test_mission、test_visual_continuity、test_music_bus、
+test_phase14_scene_readability、test_operations。原完整 evidence、run.log 与退出码
+保留于 artifacts/product-upgrade/full-gate-r8/；不得把后续专项拼回该轮。
+
+### 已完成的冻结版诊断与结论边界
+
+- FPV 原路径再次失败：可信 C 键到 requestPointerLock 的同步链约 8.243 秒，
+  请求时 activation 已失效并收到 NotAllowedError。仅延长 600ms 等待不能修复；
+  不把该整链时间误写为眼位函数独立耗时。
+- tour 原字幕断言再次失败，前台、可见、未暂停而 t=-5.8834，5 秒后仍为负。
+  rAF 的旧时间戳早于重新写入的 performance.now 时，当前 dt 只有上界，允许倒退。
+- mission 与 scene 原路径本次通过，均为未复现对照。scene 保留 40 点和 250ms
+  递归计时；计时链约 13.630 秒、最大一次调度间隔约 2349ms，旧 15 秒超时仍保留。
+- HUD 本次在 844 横屏发现截图前 toast 已隐藏；默认 2 秒寿命短于布局等待窗口。
+  同轮亦看到 nav 已可见而 CSS 测量变量仍为 0 的异步窗口；未到达 390，不能宣称
+  已复现或修好原竖屏 y=8 的唯一根因。
+- music_bus 与 tour_full 原路径、本轮各自独立的 75 秒原生音频控制均通过，
+  console/pageerror 为空；未复现 r8 音频故障，不过滤错误、不擅改生产音频。
+- 上述诊断均使用原冻结 dist，前后源码、本地/HTTP 构建身份一致；全部结束并
+  确认 GPU、8676/8677 与自有进程释放后，才开始本节实现。
+
+### 文件所有权与最小实现契约
+
+| 责任 | 授权文件与改动 | 验收重点 |
+|---|---|---|
+| runtime_review | 46-fpview.js、74-tour.js、test_visual_continuity.py 及专用纯测 | 原 active/token/HUD/Orbit 已建立后先请求锁定，再执行眼位/隐藏准备；仅给 tour dt 增加非负下界；收敛等待按原 toFixed(4) 精度同时检查 pitch/comp |
+| product_review | 72-uibind.js 仅增加真实 toast 诊断引用；test_tour.py、test_mission.py、operation_hud.py、test_phase14_scene_readability.py 及纯测 | 有界就绪与同次快照；HUD 仅等待真实测量依赖同步；原 toast 入口使用明确长窗口作布局前提，默认 2000ms 及自然退场另测；scene 仅该处预算 30 秒 |
+| package_guidance_fix | test_music_bus.py 及专用纯测、scratch 交付工具 | 先在同一浏览器任务安装有界采样再单次触发 brass，保留阈值、计数、wind、静音与全部原 assert；超时和成功均清理，未证明是旧失败唯一机制 |
+| 主代理 | 本任务书、集成、证据归档与最终文档 | 审差异和原 assert AST；集中调度构建、GPU、完整认证、视觉、性能、验包、提交与推送 |
+
+FPV 不增加未经验证的模型缓存；拒绝/旧 Promise token 清理、无锁提示、退出和
+相机所有权保持。tour 步骤表、0.05 上界、相等时间戳的原 fallback 及暂停/恢复
+语义保持。任务全部原断言和飞离→B 重置→再入因果保持。HUD 不写 class 或冻结
+计时器制造显示，不等待所有几何断言变真；原边界、重叠、44px、命中、九键和
+滚读断言完整保留。scene 样本数量/250ms/真实运动阈值不变。保持 18 关、评分、
+解锁、弹道、连续归队 1.5 秒、唯一记档与旧档语义。
+
+### 执行顺序与完成判据
+
+1. 各代理只编辑本表授权文件，先执行真实源码的专用红绿回归，不各自 build、
+   启动浏览器、提交或推送；独立交叉复审后由主代理集中执行 npm test。
+2. 集中构建后串行执行八项原完整专项，原错误规则不变；保留全部新日志与失败。
+3. 提交干净新产品 SHA，核对 r9 入口后冻结；完整 105 项必须同轮全绿、exit0、
+   cert/preclean/post 一致，期间不改源码、重建或提交。失败则保留本轮并另建轮次。
+4. 同 SHA 完成五尺寸六场景 30 图、实际看图、最终有限性能采样及新命名独立 ZIP
+   的 CRC/成员 SHA/HTTP 回读/真实引导、起飞、开火释放和巡航。
+5. 原字节归档 r8 及本次诊断、修复审查和最终结果；报告显式列出 r8 额外失败历史，
+   最终纯测数量从本轮日志读取。性能如实保留 P95/P99、不利数据及环境差异。
+6. 负责人按 P01–P10 终审，提交报告后仅推 feat-visuals-aerodynamics，实时读取
+   远端 SHA；补记文档提交与产品受测 SHA 分列。不合并 main、不建 Release、不部署。
+
+本节为编码前的授权计划，不表示上述修复、r9 或交付已通过。最终完成记录以
+新冻结完整门禁、同身份包、实际看图及远端核实的原始证据为准。
+
+### r9 首轮预检后的追加诊断与限定收束
+
+集中 npm test 实际为 447 passed，构建及语法、拓扑检查通过。随后八专项完整
+预检为 6/8、exit1；失败仅 test_fpv 与 test_operations，全部结果新鲜且完整
+源码／dist 身份前后一致。原件保留在 artifacts/product-upgrade/preflight-r9/，
+不得把六项通过拼接为完整认证，也不覆盖该次失败。
+
+旧 FPV 探针在原生请求前格式化 Error.stack，可能影响同步链耗时和激活期限；
+原 8.243 秒及拒绝记录须附此插桩限制，不能无条件归因眼位或产品。移除该前置
+堆栈操作的新 r9a 探针仍复现原 C／600ms 断言：C 到 enter 约 8.247 秒，
+enter 到原生请求约 0.3ms、enter 总约 1.1ms；请求前 activation=false，随后
+NotAllowedError，额外只读观察后仍未锁定。下一步只分段观察原输入链中的首次
+音频启动、键位查询和既有 guard，未经实测不继续修改 FPV 请求顺序或增加缓存。
+
+HUD 原同次 RECT 的桌面 toast.visible=false，而后续原截图已显示相同消息。
+现有 H.step 仅推进模拟时间，不能保证 0.25 秒 CSS 淡入完成；等待器尚未等待
+刚发送的 toast 样式。限定修正为增加真实 toast 的 class／文本／计算样式诊断，
+在原 15 秒预算内确认原文、show 与计算透明度就绪，再返回同次 RECT。不得以
+几何、命中、重叠或滚读断言全绿作为等待条件；原 11 条断言及生产默认 2000ms
+均保留，补充真实谓词纯回归及随后浏览器复验。
+
+最终 scratch 流水线另有两项独立审查缺口：中断时当前阶段子树清理，以及性能
+进程退出零后原 JSON 的身份／错误／清理校验。最小修订仅限入口并独立复审，
+不改采样数据或生产性能探针。完成上述收束后重新集中构建、另建预检目录；
+只有同轮预检通过才提交新产品 SHA 并启动尚未运行的完整 r9 认证。
+
+### r9b 分段诊断后的输入注册顺序修正
+
+无前置堆栈的新 r9b 原路径再次失败，原件位于
+artifacts/product-upgrade/fpv-lock-diagnostic-r9b/。可信 C 事件开始时激活有效；
+同次真实 audio.ensureStarted 同步耗时 8274ms，返回时激活失效；setMedium
+约 7.2ms、music.start 约 0.2ms，随后 FPV enter 约 1.2ms、原生请求约 0.2ms。
+这次证据将耗时定位到先注册的首次音频启动入口，不把内部子步骤或平台原因
+进一步猜定；原 C／600ms 断言、零页面错误及前后身份均保留，GPU 已释放。
+
+限定实施由 runtime_review 负责：审查并将首次音频手势监听器的注册移到
+HOST.bindUI 之后，让已有驾驶键路由先处理同次可信输入；保留原音频启动、
+恢复、节点与错误处理。撤回未解决本次实测根因的 FPV 请求前移候选及其
+假设专测，改为执行真实启动片段和真实键盘分发片段的注册顺序红绿回归，
+覆盖初次启动、重复手势、恢复及捕获按压隔离。不得延长原 FPV 600ms 或
+改写 locked 断言。主代理复核差异后集中构建，以八项完整预检证明修正。
+
+### 场景运动采样对齐真实动画帧
+
+preflight-r9b 完整八专项为 7/8、exit1，唯一失败 scene 的 S5 静止采样；
+FPV、导览、任务、音频及 operations 均通过。452 项纯测试通过，原断言保留。
+随后一次 scene-readability-diagnostic-r9a 原路径仍失败，身份一致、errors=[]。
+三个相邻重复点中 timer 仍每约 260ms 兑现，但 S.time、独立 rAF、渲染计数、
+narrative.update 与原始雷达角度同时不动；未暂停、可见、启用且未摧毁。
+后续自然恢复，故本次不是雷达遥测量化或单独对象停转；不猜定浏览器或 GPU
+内部原因，不改写原失败。原件与清理记录分别保留于 diagnostic-r9a 和 scratch。
+
+限定 runtime_review 只修场景测试的采样触发：维持 40 点与每次至少 250ms
+墙钟间隔，在 timer 到期后等下一次原生 rAF 才读状态；首次样本亦可对齐 rAF。
+保留 30 秒整体预算和全部 S5/S6/S7/S8 原断言、运动阈值，不等待角度、位移、
+仿真时间或断言变真。rAF 持续而雷达停转仍须失败，完全无 rAF 则有界超时。
+补执行真实采样源码的调度回归，分别覆盖 timer 先于 rAF、正常帧、对象停转
+和采样清理；不引入生产 timer 推进仿真。主代理审查后集中重建、另存新预检，
+通过才冻结产品，完整 r9 尚未启动。

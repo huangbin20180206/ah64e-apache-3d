@@ -85,7 +85,7 @@ function tourTick(ts) {
   // P2-B4：暂停时只同步时间基准（恢复时 dt 从 0 起算），时间/环绕/步骤
   // 全部冻结——评审可以停在某一幕看细节；场景本身保持活着（场景保留语义）
   if (tour.paused) { tour.last = ts; tour.raf = requestAnimationFrame(tourTick); return; }
-  const dt = Math.min(0.05, (ts - tour.last) / 1000 || 0.016);
+  const dt = Math.max(0, Math.min(0.05, (ts - tour.last) / 1000 || 0.016));
   tour.last = ts;
   tour.t += dt;
   orbit.tTheta += dt * 0.13;                 // 缓慢环绕，画面永远是活的
