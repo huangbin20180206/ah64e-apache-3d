@@ -21,6 +21,18 @@ HOST.makeTheater = function (W) {
     reservoir: ['水库大坝', 'banks', 'reservoir', 'dam', 0x65796a],
     plateau: ['高原前沿', 'mesa', 'bend', 'camp', 0x8b886d],
   };
+  // 身份表复用既有地标，仅以路侧轮廓、节奏和顶点色材质角色补足进场辨识。
+  const identities = {
+    outpost: ['border-watch', 'post', 0xd9cf9a], delta: ['delta-crossing', 'gate', 0xa8d0c7],
+    mine: ['open-pit', 'step', 0xd8b769], pass: ['alpine-pass', 'fin', 0xcbd3cf],
+    airfield: ['grass-airfield', 'bar', 0xe4dfbe], quarry: ['stone-quarry', 'step', 0xd7cec0],
+    riverbed: ['dry-riverbed', 'gate', 0xd1b894], meadow: ['meadow-camp', 'post', 0xc1d5a5],
+    saltflat: ['salt-flat', 'fin', 0xe0e2d7], mesa: ['mesa-loop', 'step', 0xe2bd91],
+    river: ['river-bridgehead', 'gate', 0xaacfc0], urban: ['urban-edge', 'bar', 0xd8cfb9],
+    canyon: ['canyon-entry', 'fin', 0xe4bd83], rail: ['rail-junction', 'bar', 0xd0b67b],
+    headquarters: ['command-base', 'post', 0xbad0ad], badlands: ['eroded-badlands', 'fin', 0xdbad8b],
+    reservoir: ['reservoir-dam', 'gate', 0xa9cacc], plateau: ['plateau-front', 'step', 0xd4d0ac],
+  };
   let live = null, generation = 0, strikeCd = 0, previous = null;
   const distanceToSegment = (x, z, a, b) => {
     const dx = b.x - a.x, dz = b.z - a.z;
@@ -45,7 +57,8 @@ HOST.makeTheater = function (W) {
     const spec = profiles[d.profile] || profiles.outpost;
     const root = new THREE.Group(); root.name = '战区-' + d.profile;
     const A = live = { key, d, root, geometries: new Set(), materials: new Set(), textures: new Set(),
-      profile: d.profile, landmark: spec[0], hills: [], roads: 0, water: 0, assets: 0, batches: 0, grid: null, roadSegments: [], waterAreas: [] };
+      profile: d.profile, landmark: spec[0], visualIdentity: (identities[d.profile] || identities.outpost)[0], routeMarkers: 0,
+      hills: [], roads: 0, water: 0, assets: 0, batches: 0, grid: null, roadSegments: [], waterAreas: [] };
     W.scene.add(root);
     const token = generation, rng = mulberry32(d.seed || 1);
     const ox = d.offset.x, oz = d.offset.z;
@@ -254,7 +267,40 @@ HOST.makeTheater = function (W) {
       if (kind === 'gate') { box(lx - 22, 0, lz, 4, 11, 6, 0x76796c); box(lx - 11, 10, lz, 26, 2, 5, 0x90917e); }
       asset('bunker', lx + 15, lz + 8, 8);
     }
-    // 一个顶点色批次承载静态道路和地标；临时输入在合并后立即释放。
+    // 路线标记只进 parts，不登记道路、水系或物理网格；每条路线最多十二对。
+    // 分段弧长采样不消耗地形随机序列，相同部署重建时顶点和数量完全一致。
+    const identity = identities[d.profile] || identities.outpost, pattern = identity[1], trim = identity[2];
+    const routeLengths = route.slice(1).map((b, i) => Math.hypot(b.x - route[i].x, b.z - route[i].z));
+    const routeLength = routeLengths.reduce((sum, len) => sum + len, 0);
+    const stations = Math.min(12, Math.floor(Math.max(0, routeLength - 28) / 30));
+    for (let i = 0; i < stations; i++) {
+      let along = 14 + (routeLength - 28) * (i + 0.5) / stations, leg = 0;
+      while (leg < routeLengths.length - 1 && along > routeLengths[leg]) along -= routeLengths[leg++];
+      const a = route[leg], b = route[leg + 1], len = routeLengths[leg];
+      if (len < 0.01) continue;
+      const dx = (b.x - a.x) / len, dz = (b.z - a.z) / len, yaw = Math.atan2(dx, dz);
+      for (const side of [-1, 1]) {
+        const x = a.x + dx * along + dz * side * 7.2, z = a.z + dz * along - dx * side * 7.2;
+        const y = rawHeight(x, z) + 0.06, dark = 0x39473f;
+        // 深色基座与浅色帽沿共用既有哑光材质；形状在夜间也不只依赖颜色。
+        box(x, y, z, 1.5, 0.35, 1.5, dark, yaw);
+        if (pattern === 'gate') {
+          for (const edge of [-1, 1]) box(x + dz * edge * 0.7, y + 0.35, z - dx * edge * 0.7, 0.28, 3.4, 0.4, trim, yaw);
+          box(x, y + 3.5, z, 1.9, 0.28, 0.5, trim, yaw);
+        } else if (pattern === 'fin') {
+          box(x, y + 0.35, z, 0.45, 4.2, 1.4, dark, yaw);
+          box(x, y + 3.2, z, 0.6, 0.65, 1.65, trim, yaw);
+        } else if (pattern === 'step') {
+          for (let tier = 0; tier < 3; tier++) box(x, y + 0.35 + tier * 0.8, z, 2.1 - tier * 0.5, 0.8, 1.2, tier === 1 ? dark : trim, yaw);
+        } else {
+          box(x, y + 0.35, z, 0.4, 2.7, 0.4, dark, yaw);
+          box(x, y + 2.5, z, pattern === 'bar' ? 2.3 : 0.9, 0.45, pattern === 'bar' ? 0.4 : 0.9, trim, yaw);
+          if (pattern === 'bar') box(x, y + 1.6, z, 1.65, 0.32, 0.4, trim, yaw);
+        }
+        A.routeMarkers++;
+      }
+    }
+    // 一个顶点色批次承载静态道路、既有地标和路线标记；合并后统一登记 live 并释放输入。
     if (parts.length) {
       const positions = [], normals = [], colors = [];
       for (const q of parts) {
@@ -302,5 +348,5 @@ HOST.makeTheater = function (W) {
     return ev;
   }
   return { apply, groundHeightAt, occluded, collide, dispose: clear,
-    state: () => live ? { profile: live.profile, landmark: live.landmark, hills: live.hills.length, roads: live.roads, water: live.water, assets: live.assets, batches: live.batches, terrainTriangles: live.terrainTriangles, roadSegments: live.roadSegments.map(r => ({ ...r, a: { ...r.a }, b: { ...r.b } })), waterAreas: live.waterAreas.map(w => ({ ...w })), cacheEntries: 1 } : { profile: null, landmark: null, hills: 0, roads: 0, water: 0, assets: 0, batches: 0, cacheEntries: 0 } };
+    state: () => live ? { profile: live.profile, landmark: live.landmark, visualIdentity: live.visualIdentity, routeMarkers: live.routeMarkers, hills: live.hills.length, roads: live.roads, water: live.water, assets: live.assets, batches: live.batches, terrainTriangles: live.terrainTriangles, roadSegments: live.roadSegments.map(r => ({ ...r, a: { ...r.a }, b: { ...r.b } })), waterAreas: live.waterAreas.map(w => ({ ...w })), cacheEntries: 1 } : { profile: null, landmark: null, visualIdentity: null, routeMarkers: 0, hills: 0, roads: 0, water: 0, assets: 0, batches: 0, cacheEntries: 0 } };
 };
