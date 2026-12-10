@@ -1,10 +1,54 @@
 # -*- coding: utf-8 -*-
-import sys, os, base64, json
+import sys, os, base64, json, re, subprocess
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pw_harness as H
 
+PHYSICS = """() => {
+  const theater = __dbg.HOST.theater, found = {};
+  for (const profile of ['outpost', 'delta', 'mine', 'canyon', 'rail', 'reservoir']) {
+    theater.apply({ profile, seed: 417, offset: { x: 420, z: 180 },
+      center: { x: 420, z: 150 }, home: { x: 0, z: 0 }, rally: { x: 420, z: 110 } });
+    const heights = [], occlusion = [], collision = [];
+    for (let x = 180; x <= 660; x += 24) for (let z = 24; z <= 444; z += 21) {
+      heights.push(theater.groundHeightAt(x, z));
+      occlusion.push(theater.occluded(x, 3, z, 420, 3, 180));
+      const F = { x, z, alt: 0, state: 'hover' };
+      collision.push({ event: theater.collide(F, 0.1), x: F.x, z: F.z, alt: F.alt });
+    }
+    found[profile] = { heights, occlusion, collision };
+  }
+  theater.dispose(); return found;
+}"""
+
+def baseline_physics(pg):
+    # 单独页面只替换原战区模块，运行同 seed、同采样点和同碰撞序列的历史实现。
+    source = subprocess.check_output(['git', 'show', '12b45e1:src/app/31-theater.js'], encoding='utf-8')
+    baseline = H.browser.new_page()
+    errors = []
+    baseline.on('pageerror', lambda error: errors.append(str(error)))
+    def replace_theater(route):
+        response = route.fetch()
+        body, count = re.subn(r'HOST.makeTheater = function \(W\) \{.*?\n\};', lambda _: source, response.text(), count=1, flags=re.S)
+        assert count == 1, '基线注入未找到 theater 模块'
+        route.fulfill(response=response, body=body)
+    try:
+        baseline.route(re.compile(r'.*/\?nocine=1&nocut=1$'), replace_theater)
+        baseline.goto(H.BASE + '/?nocine=1&nocut=1', wait_until='domcontentloaded')
+        baseline.wait_for_function('() => !!(window.__dbg && __dbg.HOST.theater)', timeout=60000)
+        result = baseline.evaluate(PHYSICS)
+        assert not errors, errors
+        return result
+    finally:
+        baseline.close()
+
 def run(pg):
     pg.wait_for_function("() => !!(window.__dbg && __dbg.HOST && __dbg.W)", timeout=60000)
+    old_physics, new_physics = baseline_physics(pg), pg.evaluate(PHYSICS)
+    assert old_physics == new_physics, '相同 seed 的地形、遮挡或碰撞结果偏离 12b45e1'
+    physics_summary = {profile: { 'heightSamples': len(data['heights']), 'occlusionSamples': len(data['occlusion']),
+      'collisionSamples': len(data['collision']), 'nonzeroHeights': sum(h > 0 for h in data['heights']),
+      'blockedRays': sum(data['occlusion']), 'strikes': sum(c['event'] == 'strike' for c in data['collision']) }
+      for profile, data in new_physics.items()}
     result = pg.evaluate("""() => {
       const theater = __dbg.HOST.theater, W = __dbg.W;
       const profiles = ['outpost', 'delta', 'mine', 'canyon', 'rail', 'reservoir'];
@@ -22,10 +66,12 @@ def run(pg):
           center: { x: 420, z: 150 }, home: { x: 0, z: 0 }, rally: { x: 420, z: 110 } };
         theater.apply(deployment);
         const state = theater.state();
+        const merged = W.scene.children.find(o => o.name === '战区-' + profile).children.find(o => o.geometry?.attributes.materialRole);
+        const roles = [...new Set(Array.from(merged.geometry.attributes.materialRole.array).map(n => +n.toFixed(2)))];
         const first = signature(), unchanged = theater.apply(deployment) === false;
         theater.dispose(); theater.apply(deployment);
         found[profile] = { identity: state.visualIdentity, markers: state.routeMarkers, height: theater.groundHeightAt(420, 180),
-          unchanged, deterministic: JSON.stringify(first) === JSON.stringify(signature()), batches: state.batches };
+          unchanged, deterministic: JSON.stringify(first) === JSON.stringify(signature()), batches: state.batches, roles };
       }
       theater.dispose();
       return { found, disposed: theater.state(), roots: W.scene.children.filter(o => o.name.startsWith('战区-')).length };
@@ -38,6 +84,7 @@ def run(pg):
         assert isinstance(state['height'], (int, float)), ('ground height changed', profile, state)
         assert state['unchanged'] and state['deterministic'], ('rebuild changed', profile, state)
         assert state['batches'] <= 5, ('extra draw batches', profile, state)
+        assert all(value in state['roles'] for value in [0.98, 0.46, 0.28]), ('材质粗糙度/金属度角色缺失', profile, state)
     assert len({state['identity'] for state in result['found'].values()}) == len(profiles)
     assert result['disposed']['profile'] is None
     assert result['disposed']['routeMarkers'] == 0
@@ -54,8 +101,28 @@ def run(pg):
         with open(H.output_path('shot_visual_identity_' + profile + '.png'), 'wb') as image:
             image.write(base64.b64decode(data))
     pg.evaluate('__dbg.HOST.theater.dispose()')
+    # 正式任务入口保留原天气、地形与地标，只在测试页内存解锁并移动观察机位。
+    pg.evaluate("""() => { const B=__dbg; B.progress._mem.allUnlocked=true;
+      document.querySelector('#hint-close')?.click(); B.HOST.appMode.set('play');
+      document.querySelector('#levelmap .lm-close')?.click(); }""")
+    missions = []
+    for level in ['4-2', '5-2']:
+        assert pg.evaluate('id => __dbg.startLevel(id)', level), ('正式任务未启动', level)
+        pg.evaluate("""() => { document.querySelector('.kc-dismiss')?.click();
+          const B=__dbg, d=B.mission.deployment, F=B.FLY, orbit=B.orbit;
+          B.beginMission(); F.state='hover'; F.alt=26; F.x=d.rally.x; F.z=d.rally.z; B.S.running=true; B.S.spin=1;
+          orbit.target.set(d.rally.x, 2, d.rally.z); orbit.tTarget.copy(orbit.target);
+          orbit.theta=orbit.tTheta=0.55; orbit.phi=orbit.tPhi=1.1; orbit.dist=orbit.tDist=80; orbit.auto=false; orbit.fly=null;
+          if (!document.querySelector('#panel').classList.contains('hide')) document.querySelector('#btn-panel').click();
+        }""")
+        H.step(pg, 0.4)
+        pg.screenshot(path=H.output_path('shot_visual_identity_mission_' + level + '.png'))
+        missions.append(pg.evaluate("""() => ({ id: __dbg.mission.levelId, env: __dbg.S.env,
+          weather: __dbg.weather.state().mode, theater: __dbg.HOST.theater.state() })"""))
+    assert missions[0]['env'] == 'night' and missions[0]['theater']['profile'] == 'rail'
+    assert missions[1]['theater']['profile'] == 'reservoir'
     with open(H.output_path('visual_identity.json'), 'w', encoding='utf-8') as evidence:
-        json.dump(result, evidence, ensure_ascii=False, indent=2)
+        json.dump({**result, 'baseline': '12b45e1', 'physicsEqual': True, 'physics': physics_summary, 'missions': missions}, evidence, ensure_ascii=False, indent=2)
     print('visual identity: six profiles have bounded markers; ground query and disposal pass')
 
-H.guarded_main(run, hard_timeout=120)
+H.guarded_main(run, hard_timeout=180)

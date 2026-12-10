@@ -33,6 +33,7 @@ HOST.makeTheater = function (W) {
     headquarters: ['command-base', 'post', 0xbad0ad], badlands: ['eroded-badlands', 'fin', 0xdbad8b],
     reservoir: ['reservoir-dam', 'gate', 0xa9cacc], plateau: ['plateau-front', 'step', 0xd4d0ac],
   };
+  const materialRoles = { structure: [0.92, 0], routeBase: [0.98, 0], routeTrim: [0.46, 0.28] };
   let live = null, generation = 0, strikeCd = 0, previous = null;
   const distanceToSegment = (x, z, a, b) => {
     const dx = b.x - a.x, dz = b.z - a.z;
@@ -70,9 +71,9 @@ HOST.makeTheater = function (W) {
       : [home, rally, { x: ox, z: oz - 80 }, destination];
     const parts = [];
     const color = hex => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
-    function part(g, hex) { parts.push({ g, c: color(hex) }); }
-    function box(x, y, z, w, h, depth, hex, angle = 0) {
-      const g = new THREE.BoxGeometry(w, h, depth); g.rotateY(angle); g.translate(x, y + h / 2, z); part(g, hex);
+    function part(g, hex, role) { parts.push({ g, c: color(hex), role: materialRoles[role] || materialRoles.structure }); }
+    function box(x, y, z, w, h, depth, hex, angle = 0, role = 'structure') {
+      const g = new THREE.BoxGeometry(w, h, depth); g.rotateY(angle); g.translate(x, y + h / 2, z); part(g, hex, role);
     }
     function road(a, b, width = 4, hex = 0x756e5c) {
       const len = Math.hypot(b.x - a.x, b.z - a.z); if (len < 0.01) return;
@@ -270,6 +271,7 @@ HOST.makeTheater = function (W) {
     // 路线标记只进 parts，不登记道路、水系或物理网格；每条路线最多十二对。
     // 分段弧长采样不消耗地形随机序列，相同部署重建时顶点和数量完全一致。
     const identity = identities[d.profile] || identities.outpost, pattern = identity[1], trim = identity[2];
+    const markerBox = (x, y, z, w, h, depth, hex, angle = 0) => box(x, y, z, w, h, depth, hex, angle, hex === trim ? 'routeTrim' : 'routeBase');
     const routeLengths = route.slice(1).map((b, i) => Math.hypot(b.x - route[i].x, b.z - route[i].z));
     const routeLength = routeLengths.reduce((sum, len) => sum + len, 0);
     const stations = Math.min(12, Math.floor(Math.max(0, routeLength - 28) / 30));
@@ -283,35 +285,45 @@ HOST.makeTheater = function (W) {
         const x = a.x + dx * along + dz * side * 7.2, z = a.z + dz * along - dx * side * 7.2;
         const y = rawHeight(x, z) + 0.06, dark = 0x39473f;
         // 深色基座与浅色帽沿共用既有哑光材质；形状在夜间也不只依赖颜色。
-        box(x, y, z, 1.5, 0.35, 1.5, dark, yaw);
+        markerBox(x, y, z, 1.5, 0.35, 1.5, dark, yaw);
         if (pattern === 'gate') {
-          for (const edge of [-1, 1]) box(x + dz * edge * 0.7, y + 0.35, z - dx * edge * 0.7, 0.28, 3.4, 0.4, trim, yaw);
-          box(x, y + 3.5, z, 1.9, 0.28, 0.5, trim, yaw);
+          for (const edge of [-1, 1]) markerBox(x + dz * edge * 0.7, y + 0.35, z - dx * edge * 0.7, 0.28, 3.4, 0.4, trim, yaw);
+          markerBox(x, y + 3.5, z, 1.9, 0.28, 0.5, trim, yaw);
         } else if (pattern === 'fin') {
-          box(x, y + 0.35, z, 0.45, 4.2, 1.4, dark, yaw);
-          box(x, y + 3.2, z, 0.6, 0.65, 1.65, trim, yaw);
+          markerBox(x, y + 0.35, z, 0.45, 4.2, 1.4, dark, yaw);
+          markerBox(x, y + 3.2, z, 0.6, 0.65, 1.65, trim, yaw);
         } else if (pattern === 'step') {
-          for (let tier = 0; tier < 3; tier++) box(x, y + 0.35 + tier * 0.8, z, 2.1 - tier * 0.5, 0.8, 1.2, tier === 1 ? dark : trim, yaw);
+          for (let tier = 0; tier < 3; tier++) markerBox(x, y + 0.35 + tier * 0.8, z, 2.1 - tier * 0.5, 0.8, 1.2, tier === 1 ? dark : trim, yaw);
         } else {
-          box(x, y + 0.35, z, 0.4, 2.7, 0.4, dark, yaw);
-          box(x, y + 2.5, z, pattern === 'bar' ? 2.3 : 0.9, 0.45, pattern === 'bar' ? 0.4 : 0.9, trim, yaw);
-          if (pattern === 'bar') box(x, y + 1.6, z, 1.65, 0.32, 0.4, trim, yaw);
+          markerBox(x, y + 0.35, z, 0.4, 2.7, 0.4, dark, yaw);
+          markerBox(x, y + 2.5, z, pattern === 'bar' ? 2.3 : 0.9, 0.45, pattern === 'bar' ? 0.4 : 0.9, trim, yaw);
+          if (pattern === 'bar') markerBox(x, y + 1.6, z, 1.65, 0.32, 0.4, trim, yaw);
         }
         A.routeMarkers++;
       }
     }
     // 一个顶点色批次承载静态道路、既有地标和路线标记；合并后统一登记 live 并释放输入。
     if (parts.length) {
-      const positions = [], normals = [], colors = [];
+      const positions = [], normals = [], colors = [], roles = [];
       for (const q of parts) {
         const g = q.g.index ? q.g.toNonIndexed() : q.g;
         const pa = g.attributes.position, na = g.attributes.normal;
-        for (let i = 0; i < pa.count; i++) { positions.push(pa.getX(i), pa.getY(i), pa.getZ(i)); normals.push(na.getX(i), na.getY(i), na.getZ(i)); colors.push(...q.c); }
+        for (let i = 0; i < pa.count; i++) { positions.push(pa.getX(i), pa.getY(i), pa.getZ(i)); normals.push(na.getX(i), na.getY(i), na.getZ(i)); colors.push(...q.c); roles.push(...q.role); }
         if (g !== q.g) g.dispose(); q.g.dispose();
       }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
       g.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-      const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 });
+      g.setAttribute('materialRole', new THREE.Float32BufferAttribute(roles, 2));
+      // 同一个标准材质按顶点读取粗糙度/金属度，不拆分 draw call；道路维持原来的 0.92/0。
+      const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 });
+      m.onBeforeCompile = shader => {
+        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 materialRole; varying vec2 vMaterialRole;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMaterialRole = materialRole;');
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vMaterialRole;')
+          .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= vMaterialRole.x;')
+          .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= vMaterialRole.y;');
+      };
+      m.customProgramCacheKey = () => 'theater-material-roles-v1';
       const mm = new THREE.Mesh(g, m); mm.receiveShadow = true; root.add(mm); A.geometries.add(g); A.materials.add(m); A.batches++;
     }
     return true;
