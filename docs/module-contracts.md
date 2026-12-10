@@ -2373,6 +2373,7 @@
     "HOST"
    ],
    "05-config.js": [
+    "qualityPreset",
     "windVec"
    ]
   }
@@ -2927,7 +2928,8 @@
 ## 79-weather.js
 
 - **提供**: WeatherFX
-- **依赖**: 00-utils.js（TAU, clamp, damp, lerp, rnd）；05-config.js（windVec）
+- **质量预算**: `HOST.makeWeather(renderer, W, audio, quality)` 启动时透传当前档位；`applyQuality(q)` 调 `setQuality(q)`，同活跃预算幂等。预算消费 `qualityPreset(q).effects`，容量固定280，0.75档154，1/1.5/2及未知默认档280；升档先初始化新增矩阵再提高count，不重建GL资源。稳定帧的更新、CPU复制、`bufferSubData`仅覆盖活跃前缀；首次`bufferData`仍分配280容量。`state()`提供`dustActive/dustAllocated`；非沙暴逐帧不更新实例矩阵。
+- **依赖**: 00-utils.js（TAU, clamp, damp, lerp, rnd）；05-config.js（qualityPreset, windVec）
 - **调用时机**: Phase 13-M4 动态天气（沙暴/夜雷暴）：70-app finish 创建（constructor 收 renderer/W/audio），loop 每帧 update(dt, S.time)；72-uibind weather-row chip 调 setWeather（S.weather 为状态源）。沙暴=fog 密度 ×3.2 缓变 + 沙尘 InstancedMesh（1 draw，相机周围 60u 盒沿 windVec 强放大漂移）+ sky uSand 橙化 + audio.setWind 风声层；雷暴=闪电随机调度（sky uLflash 白闪+二次小闪）+ 延迟雷声（audio.playSfx('thunder')）；state() 遥测供测试。
 
 ## 80-music.js

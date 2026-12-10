@@ -218,6 +218,7 @@ function applyQuality(q) {
   const P = qualityPreset(q);
   composer.setQuality(q);
   if (washfx) washfx.setQualityEffects(P.effects);
+  if (weather) weather.setQuality(q);
   // P0-② 阴影/倒影/各向异性按质量档统一下发
   if (W.setShadowQuality) W.setShadowQuality(P.shadow, P.shadowRadius);
   if (refl) refl.setUpdateRate(P.reflect);

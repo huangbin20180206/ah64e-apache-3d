@@ -192,7 +192,7 @@ function finish() {
   audio.setListener(W.camera.position, W.camera.quaternion);   // 空间音效随真实机位/朝向投影
   // Phase 13-M4：动态天气（沙暴/夜雷暴）——先建 audio（雷声/风声走样本层）。
   // 构造器经 HOST 工厂取用（79 高编号不得被 70 反向引用，拓扑硬规则）
-  weather = HOST.makeWeather(renderer, W, audio);
+  weather = HOST.makeWeather(renderer, W, audio, S.quality);
   // Phase 13-S4：电影配乐（战斗鼓点/击毁铜管/胜利旋律/氛围垫乐）——共享音频上下文与样本
   music = HOST.makeMusic(audio);
   // Phase 13-M5：环境叙事（基地旋转雷达/防空车/探照灯/弹药堆/巡逻编队/远烟柱）

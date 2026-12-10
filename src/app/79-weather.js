@@ -13,7 +13,7 @@
 // ============================================================
 
 class WeatherFX {
-  constructor(renderer, W, audio) {
+  constructor(renderer, W, audio, quality) {
     this.renderer = renderer;
     this.W = W;
     this.audio = audio;
@@ -25,6 +25,8 @@ class WeatherFX {
     // —— 沙尘粒子池（相机周围 60u 盒内漂移的细长条，风向驱动）——
     const N = 280;
     this._dustN = N;
+    this._dustActive = 0;
+    this._dustTime = 0;
     const geo = new THREE.PlaneGeometry(0.12, 1.1);
     this._dustMat = new THREE.MeshBasicMaterial({
       color: new THREE.Color(0xd8a24a).multiplyScalar(0.72),   // 沙色（线性域调暗）
@@ -35,6 +37,7 @@ class WeatherFX {
       fog: false,               // 沙尘自带雾感，不再吃场地雾（避免叠雾发灰）
     });
     this.dust = new THREE.InstancedMesh(geo, this._dustMat, N);
+    this.dust.count = 0;
     this.dust.frustumCulled = false;
     this.dust.visible = false;
     this.dust.matrixAutoUpdate = false;
@@ -53,6 +56,7 @@ class WeatherFX {
     this._flash2 = 0;          // 二次小闪计时
     this._thunderD = 0;        // 雷声延迟倒计时
     this.flashCount = 0;       // 遥测：闪电触发次数
+    this.setQuality(quality);
   }
 
   _spawn(i, init) {
@@ -67,6 +71,29 @@ class WeatherFX {
     this._dv[3 * i + 1] = (rnd() - 0.4) * 2.5;   // 轻微上浮
     this._dv[3 * i + 2] = Math.cos(a) * sp;
     this._dl[i] = 1.5 + rnd() * 2.5;
+  }
+
+  // 与统一质量表同源；固定容量，只有活跃前缀参与动画和后续 GL 上传。
+  setQuality(q) {
+    const next = Math.round(this._dustN * qualityPreset(q).effects);
+    if (next === this._dustActive) return;
+    if (next > this._dustActive) {
+      // 先补完整有限矩阵，再扩大 count，避免升档首帧闪到原点。
+      this._writeDust(this._dustActive, next, this._dustTime);
+    }
+    // 降档也覆盖尚未被渲染器消费的范围，避免同帧先升后降仍上传高档前缀。
+    this._uploadDust(next);
+    this._dustActive = next;
+    this.dust.count = next;
+  }
+
+  _uploadDust(count) {
+    const attr = this.dust.instanceMatrix;
+    attr.array.set(this._d.subarray(0, count * 16));
+    // 首次 bufferData 分配完整容量；后续 bufferSubData 只上传活跃前缀。
+    attr.clearUpdateRanges();
+    attr.addUpdateRange(0, count * 16);
+    attr.needsUpdate = true;
   }
 
   // 天气状态切换（唯一入口；chip/键盘/测试都走这里）
@@ -148,18 +175,28 @@ class WeatherFX {
   // 沙尘粒子：相机周围盒内高速漂移，出界回卷（风速方向由 windVec 强放大，
   // 与草浪/水沫/粒子同源风向——天气是环境风的极端形态而非独立风场）
   _updateDust(dt, time) {
-    const W = this.W;
-    const cam = W.camera.position;
     const [wx, wz] = windVec(time);
     const wl = Math.hypot(wx, wz) || 1;
     const k = 6.0 / wl;                     // 放大到狂风（~6× 平均风速）
-    const N = this._dustN;
+    const N = this._dustActive;
+    this._dustTime = time;
     for (let i = 0; i < N; i++) {
       this._dl[i] -= dt;
       this._dp[3 * i] += (wx * k + this._dv[3 * i]) * dt;
       this._dp[3 * i + 1] += this._dv[3 * i + 1] * dt;
       this._dp[3 * i + 2] += (wz * k + this._dv[3 * i + 2]) * dt;
       if (this._dl[i] <= 0) this._spawn(i, false);
+    }
+    this._writeDust(0, N, time);
+    this._uploadDust(N);
+  }
+
+  // 矩阵生成不推进寿命或随机源；逐帧和升档初始化共用。
+  _writeDust(start, end, time) {
+    const cam = this.W.camera.position;
+    const [wx, wz] = windVec(time);
+    const k = 6.0 / (Math.hypot(wx, wz) || 1);
+    for (let i = start; i < end; i++) {
       // 世界位置 = 相机 + 盒内偏移（尘随镜头，永在视野内）
       const m = i * 16;
       this._d[m + 12] = cam.x + this._dp[3 * i];
@@ -176,8 +213,6 @@ class WeatherFX {
       this._d[m + 4] = c * 1.1; this._d[m + 5] = 0; this._d[m + 6] = s * 1.1;
       this._d[m + 8] = s; this._d[m + 9] = 0; this._d[m + 10] = -c;
     }
-    this.dust.instanceMatrix.array.set(this._d);
-    this.dust.instanceMatrix.needsUpdate = true;
   }
 
   // 只读遥测（测试/调试出口）
@@ -192,6 +227,8 @@ class WeatherFX {
       fogDensity: W && W.scene && W.scene.fog ? +W.scene.fog.density.toFixed(4) : 0,
       fogBase: this._fogBase != null ? +this._fogBase.toFixed(4) : null,
       dustVisible: !!this.dust.visible,
+      dustActive: this._dustActive,
+      dustAllocated: this._dustN,
       flashCount: this.flashCount,
       thunder: this.audio ? (this.audio.state().thunder || 0) : 0,
       windLevel: this.audio ? (this.audio.state().windLevel || 0) : 0,
@@ -202,4 +239,4 @@ class WeatherFX {
 // 经 HOST 注册工厂——70-app（低编号）不得反向引用 79 的构造器（拓扑检查
 // 硬规则），但可经宿主槽位取用（与 HOST.bindUI/HOST.tourState 同款模式）。
 // 拼接序 79 在 70 之后求值，finish()（boot 异步回调内）执行时工厂已就位。
-HOST.makeWeather = (renderer, W, audio) => new WeatherFX(renderer, W, audio);
+HOST.makeWeather = (renderer, W, audio, quality) => new WeatherFX(renderer, W, audio, quality);
