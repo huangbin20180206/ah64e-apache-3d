@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# 91-levels（关卡表/星级/附加目标/目标清单）+ 92-progress（存档 v2/解锁/v1 迁移）纯逻辑回归
+# 91-levels（关卡表/星级/附加目标/目标清单）+ 92-progress（存档 schema 迁移/解锁/战役情报）纯逻辑回归
 import json
 import subprocess
 from pathlib import Path
@@ -19,6 +19,34 @@ def d():
 
 OLD13 = ["1-1", "1-2", "1-3", "1-4", "2-1", "2-2", "2-3", "3-1", "3-2", "3-3", "4-1", "4-2", "4-3"]
 NEW5 = ["5-1", "5-2", "5-3", "5-4", "5-5"]
+
+
+def test_production_continuity_collector_requires_strict_observed_sead_fact(d):
+    values = d["continuityCollector"]
+    assert values[0] == {"name": "confirmed", "result": {"version": 1, "radarSuppressed": True}}
+    assert len(values) == 16
+    for value in values[1:]:
+        assert value["result"] is None, value
+
+
+def test_frozen_done_and_failed_complete_mission_calls_leave_state_and_storage_untouched(d):
+    assert d["frozenCompletion"] == [
+        {"phase": phase, "writes": 0, "sameMission": True, "unchanged": True}
+        for phase in ("done", "failed")
+    ]
+
+
+def test_legacy_key_loads_reject_invalid_versions_but_keep_true_v1_compatibility(d):
+    rows = d["legacyKeyLoads"]
+    for value in rows[:5]:
+        assert value["totals"]["stars"] == 0 and value["totals"]["cleared"] == 0, value
+        assert value["score"] == 0 and value["open31"] is False, value
+        assert value["intel"] is None and value["oldKeyPreserved"] is True, value
+        assert value["migratedFrom"] is None, value
+    for value in rows[5:]:
+        assert value["totals"]["stars"] > 0 and value["score"] == 999, value
+        assert value["open31"] is True and value["oldKeyPreserved"] is True, value
+        assert value["intel"] is None and value["migratedFrom"] == 1, value
 
 
 def test_table_shape(d):
@@ -78,10 +106,80 @@ def test_v1_migration(d):
     # 旧 unlocked=3 覆盖的 2-3 保持解锁（只增不减），3-1 未覆盖仍锁
     assert m["l23"]["stars"] == 0 and m["open23"] is True and m["open31"] is False
     assert m["written"] and m["v1kept"] and m["from"] == 1
+    assert m["schema"] == 3 and m["campaignIntel"] == {} and m["intel"] is None
+
+
+def test_v2_migration_preserves_progress_unlocks_and_defaults_intel_to_unknown(d):
+    m = d["v2Migration"]
+    assert m["schema"] == 3 and m["writtenSchema"] == 3
+    assert m["levels"] == {
+        "2-3": {"stars": 2, "bestGrade": "A", "bestScore": 810, "clears": 3, "diff": "veteran"},
+        "3-1": {"stars": 1, "bestGrade": "B", "bestScore": 510, "clears": 1, "diff": "standard"},
+    }
+    assert m["extraUnlocked"] == ["3-1"] and m["migratedFrom"] == 1 and m["allUnlocked"] is False
+    assert m["open31"] and m["open32"]
+    assert m["intel"] is None and m["writtenIntel"] == {} and m["writes"] == 1
+    assert d["v2AllUnlocked"] == {"value": True, "isAllUnlocked": True, "lastReadyUnlocked": True}
+    assert d["freshIntel"] == {"schema": 3, "intel": None, "campaignIntel": {}}
+
+
+def test_campaign_intel_sanitize_accepts_only_confirmed_3_1_fact(d):
+    assert d["intelSanitize"] == {
+        "known": {"version": 1, "radarSuppressed": True},
+        "wrongSource": None,
+        "stored": {"3-1": {"version": 1, "radarSuppressed": True}},
+    }
+    assert d["invalidIntelSanitize"] == {"intel": None, "stored": {}}
+    assert d["corruptIntel"] is None and d["futureIntel"] is None
+    for value in d["invalidIntelValues"]:
+        assert value["intel"] is None and value["stored"] == {}, value
+
+
+def test_unsupported_import_versions_do_not_replace_valid_progress_or_write_storage(d):
+    for value in d["invalidVersionImports"]:
+        assert value["accepted"] is False, value
+        assert value["memoryUnchanged"] is True and value["persistedUnchanged"] is True, value
+        assert value["writes"] == 0, value
+        assert value["intel"] == {"version": 1, "radarSuppressed": True}, value
+
+
+def test_true_v1_and_unversioned_legacy_imports_stay_compatible(d):
+    assert d["legacyImports"] == [
+        {"kind": kind, "accepted": True, "schema": 3, "score": 456, "open22": True,
+         "intel": None, "writes": 1}
+        for kind in ("schema1", "unversioned")
+    ]
+
+
+def test_campaign_intel_is_written_atomically_and_missing_or_foreign_facts_do_not_replace_it(d):
+    value = d["intelRecord"]
+    assert value["writes"] == 1 and value["sameProgressKey"] is True
+    assert value["transactionHasLevel"] is True
+    expected = {"3-1": {"version": 1, "radarSuppressed": True}}
+    assert value["transactionIntel"] == expected
+    assert value["afterMissingAndForeignFacts"] == expected
+    assert value["clearsAfterRepeatedRecords"] == 2
+
+
+def test_reset_clears_campaign_intel_with_level_progress(d):
+    assert d["intelReset"]["intel"] is None
+    assert d["intelReset"]["levels"] == {}
+    assert d["intelReset"]["persisted"]["campaignIntel"] == {}
+
+
+def test_campaign_intel_survives_export_import_reload_and_v2_import_migrates(d):
+    value = d["intelTransfer"]
+    expected = {"version": 1, "radarSuppressed": True}
+    assert value["importOk"] is True and value["importedSchema"] == 3
+    assert value["imported"] == expected and value["reload"] == expected
+    assert value["importedLevel"]["bestScore"] == 900
+    assert value["v2ImportOk"] is True and value["v2ImportedSchema"] == 3
+    assert value["v2Intel"] is None and value["v2Open32"] is True
 
 
 def test_corrupt_and_degraded(d):
     assert d["corrupt"] == 0 and d["future"] == 0
+    assert d["corruptIntel"] is None and d["futureIntel"] is None
     assert d["throwing"] == 2   # storage 抛异常 → 内存降级，记档照常
 
 

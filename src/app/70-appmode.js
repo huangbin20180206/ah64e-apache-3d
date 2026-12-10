@@ -27,6 +27,18 @@ function appModeFromUrl(search, hash, webdriver) {
   return 'menu';
 }
 
+function syncShowTabPanel() {
+  const panel = UI('show-tabpanel');
+  if (!panel) return;
+  if (appState.mode === 'show') {
+    panel.setAttribute('role', 'tabpanel');
+    panel.setAttribute('aria-labelledby', 'ptab-' + appState.tab);
+  } else {
+    panel.removeAttribute('role');
+    panel.removeAttribute('aria-labelledby');
+  }
+}
+
 function setShowTab(tab) {
   if (SHOW_TABS.indexOf(tab) < 0) tab = 'fly';
   appState.tab = tab;
@@ -34,11 +46,13 @@ function setShowTab(tab) {
     const on = t.dataset.tab === tab;
     t.classList.toggle('on', on);
     t.setAttribute('aria-selected', on ? 'true' : 'false');
+    t.tabIndex = on ? 0 : -1;
   }
   for (const sec of document.querySelectorAll('#panel .sec')) {
     const tabs = (sec.dataset.tab || '').split(/\s+/);
     sec.classList.toggle('tab-on', tabs.indexOf(tab) >= 0);
   }
+  syncShowTabPanel();
   const p = UI('panel');
   if (p) p.scrollTop = 0;
 }
@@ -244,6 +258,7 @@ function setAppMode(m, opts) {
     orbit.tDist = appState.menuView.dist; orbit.tTheta = appState.menuView.theta; orbit.tPhi = appState.menuView.phi;
   }
   appState.mode = m;
+  syncShowTabPanel();
   S.app = m;
   const b = document.body;
   for (const k of APP_MODES) b.classList.toggle('app-' + k, k === m);
@@ -290,13 +305,23 @@ function setAppMode(m, opts) {
     if (panel && panel.classList.contains('hide') && window.innerWidth > 820 && !touchPlay) {
       panel.classList.remove('hide');
       const bp = UI('btn-panel');
-      if (bp) { bp.classList.add('on'); bp.setAttribute('aria-expanded', 'true'); }
+      if (bp) {
+        bp.classList.add('on');
+        bp.setAttribute('aria-expanded', 'true');
+        bp.setAttribute('aria-label', '隐藏控制面板');
+        bp.setAttribute('title', '隐藏控制面板');
+      }
     }
     // polish3c：竖屏手机（宽 ≤600）面板默认整屏盖住直升机——进入时收起，右上 ☰ 再打开
     else if (panel && !panel.classList.contains('hide') && window.innerWidth <= 600 && !o.fromPanel) {
       panel.classList.add('hide');
       const bp = UI('btn-panel');
-      if (bp) { bp.classList.remove('on'); bp.setAttribute('aria-expanded', 'false'); }
+      if (bp) {
+        bp.classList.remove('on');
+        bp.setAttribute('aria-expanded', 'false');
+        bp.setAttribute('aria-label', '显示控制面板');
+        bp.setAttribute('title', '显示控制面板');
+      }
     }
   }
   // URL 同步（replaceState 不触发 hashchange，不污染历史栈）

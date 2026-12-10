@@ -13,3 +13,9 @@
 集中构建、语法及契约检查通过，最终纯测试456项通过；新八专项在 `artifacts/product-upgrade/preflight-r9c` 同轮8/8、exit0，前后身份一致且9组Job清理通过。原失败日志继续保留。
 
 交付前尚需完成：干净提交的105组完整认证、五尺寸30场景实际看图、有限性能采样、独立ZIP验包和开发分支远端核实。
+
+视觉阶段复核：负责人已逐张查看visual-r9/五尺寸×六场景30张原图，联系表及截图SHA清单在visual-r9/contact-sheets/。几何探针为30场景PASS、errors为空，未发现页面水平溢出或已测关键目标裁切。阶段性观察和明确边界见scratch/visual-review-r9-observations.md：短屏地图/结果/暂停首屏发现性、飞行中央提示遮挡、暂停目标30×30 CSS px列为后续P2。此批几何distSha256与r9原认证dist不匹配且没有HEAD绑定，不作为最终P03签收；没有运行实体设备、手势滚动、性能、打包或全量门禁。
+
+追加诊断：r9整轮原件最终为104/105，唯一失败`test_wind`，详见`artifacts/product-upgrade/full-gate-r9/`。原路径只读采样确认调试对象暴露时`washfx`仍是构造初值零向量且还没有仿真更新时间；原失败是夹具在首个自然应用帧前采到初始值。测试现等待至多20秒，直到`S.time`和渲染帧都相对基线推进；超时保留原错误并打印状态。原13条assert、9点、400ms间隔及全部风场/共享接线/清理阈值不变。定向纯测`tools/tests_pure/test_wind_first_update.py`为4 passed；`wind-single-r9c/harness-result.json`为单项浏览器PASS/errors=[]，第一次因Playwright `arg=`兼容报错的尝试保留于`wind-single-r9b/`。这只是测试夹具修正，不改风场生产代码，也不替代全量门禁；用户要求另行指示前不执行全量门禁。
+
+追加复验：scene readability专项在当前dirty候选HEAD `36848528fd524e31e25e04a8d7f4aae13b077713` 上构建后单项运行PASS；40个样本按至少250ms间隔并在下一真实rAF读取，雷达累计旋转0.59rad、巡逻机连续且机头方向通过原阈值、烟柱opacity 0.10–0.54，S1–S8通过且页面/控制台错误为空。构建bundle SHA256 `640e654f82d6ac78431f24a50570dc9a1bb3ab7e899e05cf49dc47ccf1a7e4c3`。原件及测试/纯测源码SHA见`artifacts/product-upgrade/scene-motion-r12-20261208-215313/`；服务与端口已回收。此为定向子集结果，不代表全量门禁或交付认证。

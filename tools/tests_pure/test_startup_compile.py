@@ -25,8 +25,9 @@ const timers=new Map(),frames=[],handlers={},nodes={},warnings=[];let next=0,loo
 for(const id of ['loading','load-fill','load-txt']){const classes=new Set();nodes[id]={style:{},dataset:{},
   classList:{add:v=>classes.add(v),contains:v=>classes.has(v)},setAttribute(){}};}
 const properties=new WeakMap(),materials=[];
-function material(ready=false){const listeners=new Set();const program={calls:0,ready,retired:false,
-  isReady(){this.calls++;if(this.retired)throw Error('访问已退休程序');if(this.error)throw Error('驱动轮询失败');return this.ready}};
+function shader(ready=false){return {calls:0,ready,retired:false,
+  isReady(){this.calls++;if(this.retired)throw Error('访问已退休程序');if(this.error)throw Error('驱动轮询失败');return this.ready}};}
+function material(ready=false){const listeners=new Set(),program=shader(ready);
   const m={program,listeners,addEventListener(type,fn){listeners.add(fn)},removeEventListener(type,fn){listeners.delete(fn)},
     dispose(){program.retired=true;properties.delete(m);for(const fn of [...listeners])fn({target:m})}};
   properties.set(m,{currentProgram:program});materials.push(m);return m;}
@@ -60,6 +61,77 @@ def node(scenario):
                             capture_output=True, text=True, encoding="utf-8", timeout=20)
     assert result.returncode == 0, result.stderr
     return json.loads(result.stdout)
+
+
+def test_secondary_variant_blocks_start_until_ready_and_uses_captured_references():
+    data = node(r"""
+const m=material(true),secondary=shader();
+properties.set(m,{currentProgram:m.program,programs:new Map([['main',m.program],['back',secondary],['alias',secondary]])});
+begin();properties.set(m,{currentProgram:shader(true),programs:new Map()});tick(0);
+const before=state(),secondaryBefore=secondary.calls;
+if(!before.started){secondary.ready=true;tick(10);}
+console.log(JSON.stringify({before,secondaryBefore,secondaryAfter:secondary.calls,after:state()}));
+""")
+    assert not data["before"]["started"], "次级程序未就绪时不得提前启动"
+    assert data["before"]["timers"] == [10] and data["before"]["listeners"] == [1]
+    assert data["secondaryBefore"] == 1 and data["secondaryAfter"] == 2
+    assert data["after"]["started"] and data["after"]["gets"] == 1
+    assert data["after"]["timers"] == [] and data["after"]["listeners"] == [0]
+    assert not data["after"]["warnings"]
+
+
+def test_disposed_owner_retires_secondary_variant_without_more_queries():
+    data = node(r"""
+const m=material(true),secondary=shader(),live=material();
+properties.get(m).programs=new Map([['back',secondary]]);begin();tick(0);const before=secondary.calls;
+m.dispose();secondary.retired=true;live.program.ready=true;tick(10);
+console.log(JSON.stringify({before,secondaryAfter:secondary.calls,after:state()}));
+""")
+    assert data["before"] == 1 and data["secondaryAfter"] == 1
+    assert data["after"]["started"] and data["after"]["gets"] == 2
+    assert data["after"]["listeners"] == [0, 0] and data["after"]["timers"] == []
+    assert not data["after"]["warnings"]
+
+
+def test_shared_variant_keeps_waiting_after_one_owner_disposes():
+    data = node(r"""
+const a=material(true),b=material(true),shared=shader();
+for(const m of [a,b])properties.get(m).programs=new Map([['shared',shared]]);
+begin();tick(0);a.dispose();const callsBefore=shared.calls;if(!state().started)tick(10);
+const waiting=state(),callsWaiting=shared.calls;
+shared.ready=true;if(!waiting.started)tick(10);console.log(JSON.stringify({callsBefore,callsWaiting,waiting,after:state()}));
+""")
+    assert not data["waiting"]["started"] and data["waiting"]["listeners"] == [0, 1]
+    assert data["callsWaiting"] > data["callsBefore"]
+    assert data["after"]["started"] and data["after"]["gets"] == 2
+    assert data["after"]["listeners"] == [0, 0] and data["after"]["timers"] == []
+    assert not data["after"]["warnings"]
+
+
+@pytest.mark.parametrize("mode", ["missing", "empty", "omitted_current"])
+def test_current_program_remains_a_fallback_outside_program_map(mode):
+    data = node("const mode=" + json.dumps(mode) + r""";
+const m=material();if(mode==='empty')properties.get(m).programs=new Map();
+if(mode==='omitted_current')properties.get(m).programs=new Map([['other',shader(true)]]);
+begin();tick(0);const before=state();m.program.ready=true;tick(10);
+console.log(JSON.stringify({before,after:state()}));
+""")
+    assert not data["before"]["started"] and data["before"]["calls"] == [1]
+    assert data["after"]["started"] and data["after"]["calls"] == [2]
+    assert data["after"]["gets"] == 1 and data["after"]["listeners"] == [0]
+    assert data["after"]["timers"] == [] and not data["after"]["warnings"]
+
+
+@pytest.mark.parametrize("mode", ["null", "missing_isReady", "poll_error"])
+def test_invalid_secondary_variant_diagnoses_fallback_and_cleans_up(mode):
+    data = node("const mode=" + json.dumps(mode) + r""";
+const live=material(),m=material(true),secondary=mode==='null'?null:mode==='missing_isReady'?{}:shader();
+if(mode==='poll_error')secondary.error=true;properties.get(m).programs=new Map([['back',secondary]]);
+start();tick(0);frame();frame();if(state().started)tick(260);console.log(JSON.stringify(state()));
+""")
+    assert data["started"] and data["done"] and data["loops"] == 1
+    assert data["listeners"] == [0, 0] and data["timers"] == [] and data["cancelCleared"]
+    assert len(data["warnings"]) == 1
 
 
 def test_retired_material_is_not_polled_or_read_again():

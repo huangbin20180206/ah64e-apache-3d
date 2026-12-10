@@ -115,11 +115,18 @@ def run(pg):
                     mp.wait_for_function("() => {const r=document.querySelector('#panel').getBoundingClientRect();return r.x>=0&&Math.abs(r.right-(innerWidth-12))<.5}",timeout=5000)
                 else:
                     mp.wait_for_function("() => document.querySelector('#mission').getBoundingClientRect().width>0 && document.querySelector('#panel').getBoundingClientRect().x>=innerWidth",timeout=5000)
-                    mp.wait_for_function("""() => {
-                      const box=id=>document.getElementById(id).getBoundingClientRect();
-                      const bottom=Math.max(Math.ceil(box('mission').bottom),Math.ceil(box('tac-radar').bottom));
-                      return Math.abs(box('guide').y-(bottom+8))<.5;
-                    }""",timeout=5000)
+                # 等全部相关浮层连续三帧保持相同矩形。横屏雷达可与任务/教练横向并列，
+                # 因此不把它强制纳入教练提示的纵向定位条件；下方会验证真实二维间距。
+                mp.evaluate("""() => new Promise(resolve => {
+                  const ids=['top','panel','mission','guide','tac-radar','mstick-l','mstick-r','mfire'];
+                  let previous='', stable=0, frames=0;
+                  const sample=()=>ids.map(id=>{const r=document.getElementById(id).getBoundingClientRect();
+                    return [r.x,r.y,r.width,r.height].map(v=>Math.round(v*2)/2)});
+                  const tick=()=>{const current=JSON.stringify(sample());
+                    stable=current===previous?stable+1:0; previous=current; frames++;
+                    if(stable>=2||frames>=30) resolve(); else requestAnimationFrame(tick);};
+                  requestAnimationFrame(tick);
+                })""")
                 state = mp.evaluate("""() => {
                   const rect=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom}};
                   const visible=e=>{
@@ -156,7 +163,8 @@ def run(pg):
                 assert overlay['y']>=state['top']['bottom']+(6 if width<=600 else 0), ('M6: 面板覆盖顶部读数',state)
                 if not panel_open:
                     assert '第 3 步' in state['guideText'], ('M6: 真实训练教练提示未出现',state)
-                    assert state['guide']['width']>=(width-25 if height>520 else 320) and state['guide']['height']<=100, ('M6: 长教练提示被挤成纵列',state)
+                    # 竖屏提示占满可用宽度；横屏按既有三列布局与任务区、雷达并列，固定列宽250px。
+                    assert state['guide']['width']>=(width-25 if height>520 else 240) and state['guide']['height']<=100, ('M6: 长教练提示被挤成纵列',state)
                     assert state['guide']['y']>=state['top']['bottom']+8, ('M6: 教练提示遮挡顶部',state)
                     visible_boxes=[item for item in state['flightBoxes'] if item['visible']]
                     for item in visible_boxes:

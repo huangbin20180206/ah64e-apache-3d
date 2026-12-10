@@ -29,12 +29,65 @@ function harness(opts = {}) {
     cut(mission, 'function missionScoredTime(', '// 注：原'),
     cut(mission, 'function variantGoalMet(', '// ---- P5-G4 战报'),
     cut(mission, 'function beginMission()', '// P6：重试'),
-    ';return {FLY,sortie,toggleSortieCruise,updateSortieCruise,updateSortieNav,sortieAwaitReturn,completeMission,flyUpdate};'].join(String.fromCharCode(10));
+    ';return {FLY,sortie,toggleSortieCruise,updateSortieCruise,updateSortieNav,sortieAwaitReturn,completeMission,flyUpdate,sortieDesiredAltitude,sortiePointReached,sortieRemainingRoute};'].join(String.fromCharCode(10));
   const api = new Function(...Object.keys(scope), core)(...Object.values(scope));
   Object.assign(api.FLY, { state: 'hover', x: 0, z: 0, alt: 14, yaw: 0, userAlt: null });
   const tick = (dt = 1 / 30) => { S.time += dt; api.updateSortieCruise(dt); api.flyUpdate(dt); api.updateSortieNav(dt); };
   return { ...scope, ...api, counters, tick };
 }
+check('有向侧向路线严格保留未到端点', () => {
+  const h = harness(), d = { home: { x: 0, z: 0 }, rally: { x: 100, z: 100 }, route: [
+    { x: 0, z: 0, alt: 26 }, { x: 0, z: 100, alt: 26 }, { x: 100, z: 100, alt: 26 }] };
+  const before = JSON.stringify(d), coords = (p, back) => h.sortieRemainingRoute(d, back, p).map(q => [q.x, q.z, q.alt]);
+  assert.deepEqual(coords({ x: 150, z: 100, alt: 26 }, true), [[100, 100, 26], [0, 100, 26], [0, 0, 3]]);
+  assert.deepEqual(coords({ x: 100, z: 150, alt: 26 }, false), [[100, 100, 26]]);
+  assert.deepEqual(coords({ x: 0, z: 130, alt: 26 }, false), [[0, 100, 26], [100, 100, 26]]);
+  assert.deepEqual(coords({ x: 0, z: 100, alt: 20 }, false), [[0, 100, 26], [100, 100, 26]]);
+  assert.deepEqual(coords({ x: 0, z: 100, alt: 26 }, false), [[100, 100, 26]]);
+  assert.deepEqual(coords({ x: 0, z: 50, alt: 26 }, true), [[0, 0, 3]]);
+  for (const dz of [.6 + 1e-6, .6 - 1e-6])
+    assert.deepEqual(coords({ x: 0, z: 100 - dz, alt: 26 }, false), dz > .6 ? [[0, 100, 26], [100, 100, 26]] : [[100, 100, 26]]);
+  for (const dh of [.8 + 1e-6, .8 - 1e-6])
+    assert.deepEqual(coords({ x: 0, z: 100, alt: 26 - dh }, false), dh > .8 ? [[0, 100, 26], [100, 100, 26]] : [[100, 100, 26]]);
+  assert.deepEqual(coords({ x: 100, z: 100, alt: 20 }, true), [[100, 100, 26], [0, 100, 26], [0, 0, 3]]);
+  assert.deepEqual(coords({ x: 100, z: 100, alt: 26 }, true), [[0, 100, 26], [0, 0, 3]]);
+  assert.deepEqual(coords({ x: 0, z: 0, alt: 0 }, false), [[0, 100, 26], [100, 100, 26]]);
+  assert.equal(JSON.stringify(d), before);
+  const zero = { ...d, route: [{ x: 0, z: 0, alt: 26 }, { x: 0, z: 0, alt: 26 }, { x: 100, z: 0, alt: 26 }] };
+  for (const alt of [0, 26]) assert.deepEqual(h.sortieRemainingRoute(zero, false, { x: 0, z: 0, alt }).map(q => [q.x, q.z, q.alt]), [[100, 0, 26]]);
+  const duplicateHome = { ...d, route: [d.route[0], { ...d.route[0] }, ...d.route.slice(1)] };
+  for (const alt of [0, 26]) assert.deepEqual(h.sortieRemainingRoute(duplicateHome, false, { x: 0, z: 0, alt }), d.route.slice(1));
+  const zeroAtTurn = { ...d, route: [d.route[0], d.route[1], { ...d.route[1] }, d.route[2]] };
+  assert.deepEqual(h.sortieRemainingRoute(zeroAtTurn, false, { x: 0, z: 100, alt: 20 }), zeroAtTurn.route.slice(1));
+  const allZero = { ...d, route: Array.from({ length: 3 }, () => ({ x: 0, z: 0, alt: 26 })) };
+  assert.deepEqual(h.sortieRemainingRoute(allZero, false, { x: 0, z: 0, alt: 26 }).map(q => [q.x, q.z, q.alt]), [[0, 0, 26]]);
+  return { cases: 19, immutable: true };
+});
+check('直达旧路线径向阈值与自交等距', () => {
+  const h = harness(), d = { home: { x: 0, z: 0 }, rally: { x: 0, z: 100 } };
+  for (const route of [undefined, [{ x: 0, z: 0, alt: 26 }, { x: 0, z: 100, alt: 26 }]]) {
+    for (const z of [90 - 1e-6, 90, 90 + 1e-6]) {
+      const points = h.sortieRemainingRoute({ ...d, route }, true, { x: 0, z, alt: 26 });
+      assert.deepEqual(points, z < 90 ? [{ x: 0, z: 0, alt: 3 }] : [{ x: 0, z: 100, alt: 26 }, { x: 0, z: 0, alt: 3 }]);
+    }
+    assert.deepEqual(h.sortieRemainingRoute({ ...d, route }, false, { x: 0, z: 100, alt: 26 }), [{ x: 0, z: 100, alt: 26 }]);
+  }
+  const cross = { home: { x: -10, z: -10 }, rally: { x: 10, z: -10 }, route: [
+    { x: -10, z: -10, alt: 26 }, { x: 10, z: 10, alt: 26 }, { x: -10, z: 10, alt: 26 }, { x: 10, z: -10, alt: 26 }] };
+  assert.deepEqual(h.sortieRemainingRoute(cross, false, { x: 0, z: 0, alt: 26 }), cross.route.slice(1));
+  assert.deepEqual(h.sortieRemainingRoute(cross, true, { x: 0, z: 0, alt: 26 }), [cross.route[2], cross.route[1], { ...cross.route[0], alt: 3 }]);
+  return { directCases: 8, crossingCases: 2 };
+});
+check('共享地形需求高度与严格到点阈值', () => {
+  const h = harness(), ground = (x, z) => z === 36 ? 42 : 5;
+  assert.equal(h.sortieDesiredAltitude({ x: 0, z: 100, alt: 26 }, { x: 0, z: 0, alt: 26 }, ground), 68);
+  assert.equal(h.sortieDesiredAltitude({ x: 0, z: 10, alt: 3 }, { x: 0, z: 0, alt: 26 }, ground), 8);
+  assert.equal(h.sortieDesiredAltitude({ x: 0, z: 16, alt: 3 }, { x: 0, z: 0, alt: 26 }, ground), 31);
+  assert.equal(h.sortiePointReached({ x: 0, z: 0, alt: 26 }, { x: .6, z: 0, alt: 26 }, () => 0), false);
+  assert.equal(h.sortiePointReached({ x: 0, z: 0, alt: 26 }, { x: 0, z: 0, alt: .8 }, () => -26), false);
+  assert.equal(h.sortiePointReached({ x: 0, z: 0, alt: 26 }, { x: 0, z: 0, alt: 26 }, () => 0), true);
+  return { cases: 6 };
+});
 check('实际巡航连续到达集结点', () => {
   const h = harness(); h.toggleSortieCruise(); let last = 0, maxStep = 0;
   for (let i = 0; i < 90 * 30 && h.sortie.on; i++) { h.tick(); maxStep = Math.max(maxStep, h.FLY.z - last); last = h.FLY.z; }
@@ -49,9 +102,10 @@ check('机炮火箭及键盘操纵即时接管', () => {
   }
 });
 check('后台菜单与第一人称中止航线', () => {
-  for (const mode of ['hidden', 'blocked', 'fp']) {
+  for (const mode of ['hidden', 'blocked', 'fp', 'camera']) {
     const h = harness(); h.toggleSortieCruise();
     if (mode === 'hidden') h.document.hidden = true; if (mode === 'blocked') h.HOST.blocked = true; if (mode === 'fp') h.fp.active = true;
+    if (mode === 'camera') h.HOST.camSeq = { owner: 'test' };
     h.tick(); assert.equal(h.sortie.on, false, mode);
   }
 });
@@ -87,6 +141,56 @@ check('地形前视先爬升再跨越宽高台', () => {
   const ground = (x, z) => z > 250 && z < 400 ? 42 : 0, h = harness({ ground }); h.toggleSortieCruise(); let clearance = Infinity;
   for (let i = 0; i < 100 * 30 && h.sortie.on; i++) { h.tick(); if (h.FLY.z > 250 && h.FLY.z < 400) clearance = Math.min(clearance, h.FLY.alt - 42); }
   assert.ok(clearance >= 3); assert.equal(h.S._mission.rallyReached, true); return { minClearance: clearance };
+});
+check('归队距离高度速度严格边界', () => {
+  const h = harness(); h.S._mission.returning = true; h.FLY.alt = 3;
+  const state = () => h.HOST.sortie.state().homeCheck;
+  h.FLY.x = 8; assert.equal(state().reason, 'outside');
+  h.FLY.x = 8 - 1e-6; assert.equal(state().ready, true);
+  h.FLY.x = 0; h.FLY.alt = 4; assert.equal(state().reason, 'altitude');
+  h.FLY.alt = 4 - 1e-6; assert.equal(state().ready, true);
+  h.sortie.motion = 3; assert.equal(state().reason, 'speed');
+  h.sortie.motion = 3 - 1e-6; assert.equal(state().ready, true);
+  h.FLY.state = 'up'; assert.equal(state().reason, 'takeoff');
+  return { distanceExclusive: 8, aglExclusive: 4, speedExclusive: 3, stableSeconds: 1.5 };
+});
+check('试点直达侧向逐帧出发返航', () => {
+  const registry = {};
+  new Function('HOST', 'BASE_C', read('69-operations.js'))(registry, { x: 0, z: 75 });
+  new Function('HOST', read('91-levels.js'))(registry);
+  const journeys = [];
+  for (const id of ['2-1', '3-1']) for (const routeId of ['direct', 'flank']) {
+    const level = registry.levels.byId(id), preparation = registry.operations.preparation(level, { routeId, loadoutId: 'hellfire' });
+    const d = registry.operations.make(level, preparation), before = JSON.stringify(d);
+    for (const homeward of [false, true]) {
+      const h = harness({ deployment: d });
+      if (homeward) { Object.assign(h.FLY, { x: d.rally.x, z: d.rally.z, alt: 26 }); h.S._mission.returning = true; }
+      h.toggleSortieCruise();
+      const expected = homeward
+        ? (routeId === 'flank' ? [{ ...d.route[1] }, { x: d.home.x, z: d.home.z, alt: 3 }] : [{ x: d.rally.x, z: d.rally.z, alt: 26 }, { x: d.home.x, z: d.home.z, alt: 3 }])
+        : d.route.slice(1);
+      assert.deepEqual(h.sortie.points, expected);
+      const arrivals = []; let maxStep = 0;
+      for (let i = 0; i < 180 * 30 && h.sortie.on; i++) {
+        const index = h.sortie.index, p = h.sortie.points[index], previous = { x: h.FLY.x, z: h.FLY.z };
+        h.tick();
+        maxStep = Math.max(maxStep, Math.hypot(h.FLY.x - previous.x, h.FLY.z - previous.z));
+        if (h.sortie.index !== index) {
+          const distance = Math.hypot(h.FLY.x - p.x, h.FLY.z - p.z);
+          const altitudeError = Math.abs(h.FLY.alt - h.sortieDesiredAltitude(p, h.FLY, () => 0));
+          assert.ok(distance < .6 && altitudeError < .8);
+          arrivals.push({ point: { ...p }, seconds: h.S.time, distance, altitudeError });
+        }
+      }
+      assert.equal(h.sortie.on, false, id + '/' + routeId + '/' + homeward);
+      assert.equal(arrivals.length, expected.length);
+      assert.ok(maxStep <= 1.21, '30Hz 每帧位移不得超过1.21u');
+      if (homeward) assert.equal(h.S._mission._homeRequested, false); else assert.equal(h.S._mission.rallyReached, true);
+      journeys.push({ level: id, routeId, homeward, pointOrder: expected, arrivals, seconds: h.S.time, maxStep });
+    }
+    assert.equal(JSON.stringify(d), before, '巡航不得修改部署路线');
+  }
+  return { hz: 30, speedLimit: 36, terrain: 'flat simulation', journeys };
 });
 check('真实战斗部署航程与返航覆盖', () => {
   const registry = {};

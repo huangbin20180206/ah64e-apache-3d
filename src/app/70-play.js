@@ -10,7 +10,19 @@
 // 同前缀 70-*：互引不算反向引用；appModeInit（70-appmode）调用 showLevelMap。
 // ============================================================
 
-const playState = { mapOpen: false, lastLevel: null, query: '', chapter: '', status: 'all', preview: '' };
+// 存档工具展开状态只保留在本次会话，地图重建时不改变战役存档。
+const playState = { mapOpen: false, lastLevel: null, query: '', chapter: '', status: 'all', preview: '', saveToolsOpen: false, previewOrigin: null };
+const levelMapCompactQuery = '(max-width:720px), (max-width:1000px) and (max-height:560px)';
+let levelMapMedia = null;
+const levelMapVisible = node => !!(node && !node.closest('[hidden]') && node.getClientRects().length
+  && getComputedStyle(node).visibility !== 'hidden');
+function syncLevelMapMedia() {
+  const box = UI('levelmap'), active = document.activeElement;
+  if (!box || !box.contains(active) || levelMapVisible(active)) return;
+  const target = levelMapMedia && levelMapMedia.matches ? box.querySelector('.lm-sb-manage')
+    : box.querySelector('.lm-sb-export');
+  if (levelMapVisible(target)) target.focus({ preventScroll: true });
+}
 
 function _starStr(n) { return '★'.repeat(n) + '☆'.repeat(3 - n); }
 
@@ -172,7 +184,8 @@ function renderLevelMap() {
   if (!box || !HOST.levels || !progress) return;
   const active = box.contains(document.activeElement) ? document.activeElement : null;
   const focusKey = active && { id: active.id, level: active.dataset.level, preview: active.dataset.preview,
-    diff: active.dataset.diff, chapter: active.dataset.chapter, cls: active.className };
+    diff: active.dataset.diff, chapter: active.dataset.chapter, cls: active.className,
+    saveAction: ['manage', 'unlock', 'export', 'import', 'reset'].find(action => active.classList.contains('lm-sb-' + action)) };
   const scroll = box.scrollTop;
   const oldCols = box.querySelector('.lm-cols');
   const listScroll = oldCols ? oldCols.scrollTop : 0;
@@ -185,17 +198,19 @@ function renderLevelMap() {
   // 地图预览下一次出击的难度，不借用仍在进行或已结算任务的难度快照。
   const timeoutMul = arcade ? arcade.timeoutMul({ difficulty: curDiff }) : 1;
   const isAllUnlocked = progress.isAllUnlocked ? progress.isAllUnlocked() : false;
-  const saveBarHtml = '<div class="lm-savebar">' +
+  const saveBarHtml = '<div class="lm-savebar' + (playState.saveToolsOpen ? ' lm-savebar-expanded' : '') + '">' +
     '<div class="lm-sb-left">' +
     '<span class="lm-sb-status" role="status"></span>' +
-    '<span class="lm-sb-tip">换浏览器/清除缓存可导出备份；支持一键开启演练特权自由选关</span>' +
     '</div>' +
-    '<div class="lm-sb-actions">' +
+    '<button type="button" id="lm-save-manage" class="lm-sb-btn lm-sb-manage" aria-controls="lm-save-actions" aria-expanded="' +
+    String(playState.saveToolsOpen) + '">存档管理</button>' +
+    '<div id="lm-save-actions" class="lm-sb-actions">' +
     '<button class="lm-sb-btn lm-sb-unlock' + (isAllUnlocked ? ' lm-sb-unlocked' : '') + '" title="无需逐关通关，即刻解锁全部' + tot.ready + '关进行演练与自由出击">' +
     (isAllUnlocked ? '🔓 已解锁全部关卡 (演练中)' : '🔓 解锁全部关卡 (演练特权)') + '</button>' +
     '<button class="lm-sb-btn lm-sb-export" title="导出存档代码或下载JSON存档文件">📤 导出/备份</button>' +
     '<button class="lm-sb-btn lm-sb-import" title="粘贴代码或上传JSON存档恢复进度">📥 导入存档</button>' +
     '<button class="lm-sb-btn lm-sb-danger lm-sb-reset" title="清空全部战役关卡进度与星级">🔄 重置进度</button>' +
+    '<span class="lm-sb-tip">换浏览器/清除缓存可导出备份；支持一键开启演练特权自由选关</span>' +
     '</div></div>';
   let html = '<div class="lm-head"><div><div class="lm-k">CAMPAIGN</div><div class="lm-t">战役地图</div></div>' +
     '<div class="lm-tot"><b>' + tot.stars + '</b> / ' + tot.maxStars + ' ★<span>已通关 ' + tot.cleared + ' / ' + tot.ready + '</span></div>' +
@@ -257,6 +272,8 @@ function renderLevelMap() {
     playState.chapter = button.dataset.chapter; filterLevelMap();
   };
   for (const button of box.querySelectorAll('.lm-preview-btn')) button.onclick = () => {
+    playState.previewOrigin = { id: button.dataset.preview, mapScroll: box.scrollTop,
+      listScroll: box.querySelector('.lm-cols').scrollTop };
     playState.preview = button.dataset.preview; renderLevelPreview();
     revealLevelPreview(box);
   };
@@ -283,9 +300,32 @@ function renderLevelMap() {
       startLevel(id);
     };
   }
-  for (const b of box.querySelectorAll('.lm-dchip')) {
+  const difficultyChips = [...box.querySelectorAll('.lm-dchip')];
+  for (const b of difficultyChips) {
+    b.tabIndex = b.dataset.diff === curDiff ? 0 : -1;
+    b.addEventListener('keydown', e => {
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') return;
+      const keys = arcade ? arcade.diffKeys() : difficultyChips.map(chip => chip.dataset.diff);
+      if (!keys.length) return;
+      const at = keys.indexOf(b.dataset.diff);
+      const next = e.key === 'Home' ? keys[0] : e.key === 'End' ? keys[keys.length - 1]
+        : keys[(Math.max(0, at) + (e.key === 'ArrowRight' ? 1 : -1) + keys.length) % keys.length];
+      e.preventDefault(); e.stopPropagation();
+      if (arcade && arcade.setDifficulty(next)) {
+        renderLevelMap();
+        const fresh = box.querySelector('.lm-dchip[data-diff="' + next + '"]');
+        if (fresh) fresh.focus({ preventScroll: true });
+      }
+    });
     b.onclick = () => { if (arcade && arcade.setDifficulty(b.dataset.diff)) renderLevelMap(); };
   }
+  // compact按需展开存档动作；尺寸监听只在地图打开期间连接。
+  const btnManage = box.querySelector('.lm-sb-manage');
+  btnManage.onclick = () => {
+    playState.saveToolsOpen = !playState.saveToolsOpen;
+    box.querySelector('.lm-savebar').classList.toggle('lm-savebar-expanded', playState.saveToolsOpen);
+    btnManage.setAttribute('aria-expanded', String(playState.saveToolsOpen));
+  };
   const btnUnlock = box.querySelector('.lm-sb-unlock');
   if (btnUnlock) {
     btnUnlock.onclick = () => {
@@ -313,7 +353,7 @@ function renderLevelMap() {
     };
   }
   const c = box.querySelector('.lm-close'); if (c) c.onclick = () => hideLevelMap();
-  // 难度、存档和演练模式会重建地图；恢复同一操作控件及两个滚动容器。
+  // 地图重建保留存档展开状态；用稳定动作标识恢复演练切换前的焦点和滚动位置。
   if (focusKey) {
     const candidates = [...box.querySelectorAll('button,input,select,textarea')];
     const target = candidates.find(node => focusKey.id ? node.id === focusKey.id
@@ -321,8 +361,9 @@ function renderLevelMap() {
       : focusKey.preview ? node.dataset.preview === focusKey.preview
       : focusKey.diff ? node.dataset.diff === focusKey.diff
       : focusKey.chapter != null ? node.classList.contains('lm-chapter') && node.dataset.chapter === focusKey.chapter
+      : focusKey.saveAction ? node.classList.contains('lm-sb-' + focusKey.saveAction)
       : node.className === focusKey.cls);
-    (target && !target.closest('[hidden]') ? target : search).focus({ preventScroll: true });
+    (levelMapVisible(target) ? target : focusKey.saveAction && levelMapVisible(btnManage) ? btnManage : search).focus({ preventScroll: true });
   }
   box.scrollTop = scroll;
   box.querySelector('.lm-cols').scrollTop = listScroll;
@@ -348,12 +389,25 @@ function filterLevelMap() {
 }
 // 只响应主动预览；筛选、难度及存档重绘保持原滚动和焦点。媒体条件与产品样式单列断点一致。
 function revealLevelPreview(box) {
-  if (typeof matchMedia !== 'function' || !matchMedia('(max-width:720px)').matches) return;
+  if (typeof matchMedia !== 'function' || !matchMedia(levelMapCompactQuery).matches) return;
   const heading = box.querySelector('.lm-preview-title');
   if (!heading) return;
   heading.tabIndex = -1;
   heading.focus({ preventScroll: true });
   heading.scrollIntoView({ block: 'start', behavior: 'auto' });
+}
+function returnToLevelList() {
+  const box = UI('levelmap'), origin = playState.previewOrigin;
+  if (!box) return;
+  const source = origin && [...box.querySelectorAll('.lm-preview-btn')].find(button => button.dataset.preview === origin.id);
+  const target = levelMapVisible(source) ? source : box.querySelector('#lm-search');
+  if (levelMapVisible(target)) target.focus({ preventScroll: true });
+  if (origin) {
+    box.scrollTop = origin.mapScroll;
+    box.querySelector('.lm-cols').scrollTop = origin.listScroll;
+  }
+  // 来源被筛掉时，回到真实可见的筛选入口，避免焦点停在屏外。
+  if (!levelMapVisible(source) && target) target.scrollIntoView({ block: 'nearest', behavior: 'auto' });
 }
 function renderLevelPreview() {
   const box = UI('levelmap');
@@ -368,7 +422,9 @@ function renderLevelPreview() {
   preview.replaceChildren();
   preview.appendChild(_playNode('div', 'operation-kicker', '行动预览 / ' + level.id));
   preview.appendChild(_playNode('h2', 'lm-preview-title', level.name));
-  if (HOST.operationUI && HOST.operationUI.preview) HOST.operationUI.preview(preview, level, record);
+  const campaignIntel = level.id === '3-2' && unlocked && progress.campaignIntel
+    ? progress.campaignIntel('3-1') : undefined;
+  if (HOST.operationUI && HOST.operationUI.preview) HOST.operationUI.preview(preview, level, record, campaignIntel);
   preview.appendChild(_playNode('p', 'lm-preview-mech', level.mech + ' · ' + difficulty + (timeout ? ' · 时限 ' + fmtMissionTime(timeout) : '')));
   const objectives = _playNode('ul', 'lm-preview-objectives');
   for (const objective of level.objectives || []) objectives.appendChild(_playNode('li', '', objective.label));
@@ -382,6 +438,8 @@ function renderLevelPreview() {
   const start = _playNode('button', 'lm-preview-start', unlocked ? '准备 ' + level.id + ' · ' + level.name : '任务尚未解锁');
   start.type = 'button'; start.disabled = !unlocked || !level.ready; start.onclick = () => startLevel(level.id);
   preview.appendChild(start);
+  const back = _playNode('button', 'lm-preview-back', '返回任务列表');
+  back.type = 'button'; back.onclick = returnToLevelList; preview.appendChild(back);
   for (const button of box.querySelectorAll('.lm-preview-btn')) button.setAttribute('aria-pressed', String(button.dataset.preview === level.id));
 }
 
@@ -394,10 +452,14 @@ function showLevelMap() {
   box.classList.add('show');
   document.body.classList.add('lm-open');
   playState.mapOpen = true;
+  if (!levelMapMedia && typeof matchMedia === 'function') {
+    levelMapMedia = matchMedia(levelMapCompactQuery);
+    levelMapMedia.addEventListener('change', syncLevelMapMedia);
+  }
   const f = box.querySelector('.lm-lv:not(.locked):not(.wip)');
   if (HOST.dialogs) HOST.dialogs.open(box, { initialFocus: box.querySelector('#lm-search') || f,
     returnFocus: UI('btn-pause') || UI('btn-levelmap'), onClose: () => hideLevelMap(true) });
-  else if (f) f.focus();
+  else if (f) f.focus({ preventScroll: true });
   if (HOST.uiSession) HOST.uiSession.sync();
 }
 function hideLevelMap(fromDialog) {
@@ -405,6 +467,9 @@ function hideLevelMap(fromDialog) {
   if (box) box.classList.remove('show');
   document.body.classList.remove('lm-open');
   playState.mapOpen = false;
+  if (levelMapMedia) levelMapMedia.removeEventListener('change', syncLevelMapMedia);
+  levelMapMedia = null;
+  playState.previewOrigin = null;
   if (box && HOST.dialogs && !fromDialog) HOST.dialogs.close(box);
   if (HOST.uiSession) HOST.uiSession.sync();
 }
@@ -457,7 +522,7 @@ function syncResultActions(next) {
   bar.className = 'mact';
   const mk = (id, txt, fn, primary) => {
     const b = document.createElement('button');
-    b.className = 'chip' + (primary ? ' on' : '');
+    b.className = 'chip' + (primary ? ' on mission-primary' : '');
     b.id = id; b.type = 'button';
     b.textContent = txt;
     b.onclick = (e) => { e.stopPropagation(); fn(); };

@@ -149,6 +149,16 @@ function _seadObjectiveDone() {
   const sam = st.strikes.find(s => s.key === 'sam');
   return !st.radarAlive && !!sam && !sam.alive;
 }
+// 战役情报只采信实际观察到的 SEAD 设施状态；兼容结算回退不能伪造成功情报。
+function missionContinuityResult(m) {
+  if (!m || m.levelId !== '3-1' || m.variant !== 'sead_strike' || !narrative || typeof narrative.state !== 'function') return null;
+  let state;
+  try { state = narrative.state(); } catch (e) { return null; }
+  const strikes = state && Array.isArray(state.strikes) ? state.strikes : [];
+  const sam = strikes.find(item => item && item.key === 'sam');
+  return state && state.radarAlive === false && sam && sam.alive === false
+    ? { version: 1, radarSuppressed: true } : null;
+}
 function missionVariant() {
   const m = S._mission;
   return (m && MISSION_VARIANTS[m.variant]) ? MISSION_VARIANTS[m.variant] : MISSION_VARIANTS.standard;
@@ -192,6 +202,9 @@ function trainFinish() {
 }
 function showMissionBriefing() {
   const mp = UI('mission');
+  // 新简报开始前结束战报阅读，并清除上一局结果状态。
+  if (HOST.readingHint) HOST.readingHint.stop('result');
+  mp.classList.remove('result');
   // Phase 11 C1：简报阶段允许交互（变体 chip 选择），其余阶段保持
   // pointer-events:none（P4-B 纯只读展示契约——既有断言按非简报态读取不变）
   mp.classList.add('briefing'); mp.classList.remove('fin');
@@ -207,22 +220,41 @@ function showMissionBriefing() {
 function renderCampaignChips() {
   const row = UI('mission-campaign'); if (!row) return;
   if (!campaign) { row.innerHTML = ''; return; }
-  const st = campaign.state();
   const cur = S._mission && S._mission.levelIdx != null ? S._mission.levelIdx : -1;
   row.innerHTML = '';
+  const openIndexes = campaign.levels.map((level, index) => campaign.canPlay(index) ? index : -1).filter(index => index >= 0);
+  const selected = openIndexes.includes(cur) ? cur : (openIndexes[0] ?? -1);
+  const moveRadio = (index, event) => {
+    if (!openIndexes.length) return;
+    const current = Number(index);
+    const at = openIndexes.indexOf(current);
+    let next;
+    if (event.key === 'Home') next = openIndexes[0];
+    else if (event.key === 'End') next = openIndexes[openIndexes.length - 1];
+    else {
+      const delta = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1;
+      next = openIndexes[(Math.max(0, at) + delta + openIndexes.length) % openIndexes.length];
+    }
+    event.preventDefault(); event.stopPropagation();
+    startCampaign(next);
+    const target = [...row.children].find(chip => Number(chip.dataset.campaign) === next);
+    if (target) target.focus({ preventScroll: true });
+  };
   campaign.levels.forEach((L, i) => {
     const c = document.createElement('div');
     const open = campaign.canPlay(i);
-    c.className = 'chip' + (i === cur ? ' on' : '') + (open ? '' : ' locked');
+    c.className = 'chip' + (i === selected ? ' on' : '') + (open ? '' : ' locked');
     c.dataset.campaign = i;
     c.setAttribute('role', 'radio');
-    c.setAttribute('aria-checked', i === cur ? 'true' : 'false');
+    c.setAttribute('aria-checked', i === selected ? 'true' : 'false');
     c.setAttribute('aria-disabled', open ? 'false' : 'true');
     c.setAttribute('aria-label', (open ? '战役关卡：' : '未解锁关卡：') + L.name);
     c.textContent = (open ? '' : '🔒') + L.name.split(' · ')[0];
-    c.tabIndex = open ? 0 : -1;
+    c.tabIndex = open && i === selected ? 0 : -1;
     if (open) {
       c.addEventListener('keydown', e => {
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown'
+          || e.key === 'Home' || e.key === 'End') { moveRadio(i, e); return; }
         if (e.key !== 'Enter' && e.key !== ' ') return;
         e.preventDefault(); e.stopPropagation();
         c.click();
@@ -383,14 +415,16 @@ function missionAmmoUsed(m) {
 }
 function applyVariantAmmo() {
   if (!rig) return;
-  // 2026-10-25 复核修正：挂载与否以面板勾选为准（与 V 键/装填按钮同源）。
+  // 试点挂载遵循准备快照；其余任务仍读面板勾选（与 V 键/装填按钮同源）。
   // 旧判据"挂架里还有未发射的可见节点"在 8 发全打光后恒为 false → reload(false) 把挂架藏起，
   // 新任务仍显示 8 发却打不出去（浏览器实测复现）。
+  const m = S._mission, ammo = HOST.missionPreparation.ammo(m);
   const ck = UI('chk-hellfire');
-  const mountOn = ck ? ck.checked : true;
+  const mountOn = ammo ? ammo.hellfire > 0 : ck ? ck.checked : true;
   rig.reload(mountOn);                     // 清 launched + 按 mountOn 恢复挂架可见性 + 弹药回满
-  const m = S._mission;
-  if (m && m.variant === 'limited_ammo') {
+  if (ammo) {
+    rig.gunAmmo = ammo.gun; rig.rocketAmmo = ammo.rocket; rig.hfAmmo = ammo.hellfire;
+  } else if (m && m.variant === 'limited_ammo') {
     rig.gunAmmo = Math.floor(GUN.AMMO / 2);
     rig.rocketAmmo = Math.floor(ROCKET.AMMO / 2);
   }
@@ -401,6 +435,69 @@ function _missionLevel() {
   const m = S._mission;
   return m && m.levelId && HOST.levels ? HOST.levels.byId(m.levelId) : null;
 }
+// 准备选择只在本局地面简报期间开放；起飞状态先于 phase 切换，直接读飞行事实源。
+function missionPreparationLocked() {
+  const m = S._mission, cs = HOST.cutsceneState;
+  const cutsceneOn = cs ? (cs.isOn ? cs.isOn() : cs.state ? !!cs.state().on : !!cs.on) : false;
+  return !m || !m.preparation || !HOST.operations.supportsPreparation(_missionLevel())
+    || !!m.frozen || m.phase !== 'briefing' || FLY.state !== 'ground' || !!S._autoTO
+    || cutsceneOn || !!(HOST.camSeq && HOST.camSeq.owner);
+}
+function updateMissionPreparation(routeId, loadoutId) {
+  if (missionPreparationLocked()) return false;
+  const m = S._mission, level = _missionLevel();
+  if (!HOST.operations.validPreparation(level, { routeId, loadoutId })) return false;
+  if (m.preparation.routeId === routeId && m.preparation.loadoutId === loadoutId) return true;
+  const loadoutChanged = m.preparation.loadoutId !== loadoutId;
+  const next = HOST.operations.preparation(level, { routeId, loadoutId });
+  m.preparation = next;
+  // deployment 本体及所有空间锚点保留，只复制准备路线，不触发清场或装填。
+  m.deployment.route = next.route.map(point => ({ ...point }));
+  HOST.missionPreparation.syncWeapons();
+  if (loadoutChanged) applyVariantAmmo();
+  showMissionBriefing();
+  return true;
+}
+function missionPreparationAmmo(m) {
+  if (!m || !m.preparation) return null;
+  const ammo = { ...m.preparation.ammo };
+  if (m.variant === 'limited_ammo') {
+    ammo.gun = Math.floor(ammo.gun / 2); ammo.rocket = Math.floor(ammo.rocket / 2);
+  }
+  return ammo;
+}
+function syncMissionPreparationWeapons() {
+  const m = S._mission;
+  if (!m || !m.preparation) return;
+  if (!m._preparationWeaponPreference) {
+    m._preparationWeaponPreference = {};
+    for (const id of ['chk-hellfire', 'chk-rocket', 'chk-gun']) {
+      const ck = UI(id);
+      if (ck) m._preparationWeaponPreference[id] = { checked: ck.checked, disabled: ck.disabled };
+    }
+  }
+  const hellfire = m.preparation.ammo.hellfire > 0;
+  for (const id of ['chk-hellfire', 'chk-rocket', 'chk-gun']) {
+    const ck = UI(id);
+    if (ck) { ck.checked = id === 'chk-hellfire' ? hellfire : true; ck.disabled = true; }
+  }
+  const radar = UI('chk-radar');
+  if (apache) apache.setWeapons({ hellfire, rockets: true, gun: true, radar: radar ? radar.checked : false });
+  if (rig) for (const node of rig.launched) node.visible = false;
+}
+function restoreMissionPreparationWeapons(m = S._mission) {
+  if (!m || !m._preparationWeaponPreference) return;
+  for (const [id, old] of Object.entries(m._preparationWeaponPreference)) {
+    const ck = UI(id);
+    if (ck) { ck.checked = old.checked; ck.disabled = old.disabled; }
+  }
+  if (apache) apache.setWeapons({ hellfire: UI('chk-hellfire').checked, rockets: UI('chk-rocket').checked,
+    gun: UI('chk-gun').checked, radar: UI('chk-radar').checked });
+  if (rig) for (const node of rig.launched) node.visible = false;
+  delete m._preparationWeaponPreference;
+}
+HOST.missionPreparation = { locked: missionPreparationLocked, update: updateMissionPreparation,
+  ammo: missionPreparationAmmo, syncWeapons: syncMissionPreparationWeapons, restoreWeapons: restoreMissionPreparationWeapons };
 function _levelListHtml(title, arr) {
   if (!arr || !arr.length) return '';
   return '<div class="mobj"><em>' + title + '</em>' + arr.map(o => '<i>□ ' + o.label + '</i>').join('') + '</div>';
@@ -426,11 +523,13 @@ const TRAIN_HINT = {
   train_rescue: '跟着烟柱和信标找到幸存者 · 低速悬停在他正上方按 K 放绞车 · 救起后飞回停机坪',
 };
 function renderBriefing() {
+  const preparationView = HOST.operationUI && HOST.operationUI.capturePreparationState
+    ? HOST.operationUI.capturePreparationState() : null;
   const V = missionVariant();
   const v = (S._mission && S._mission.variant) || 'standard';
   let extra = '';
   if (v === 'timed_rescue') extra = '<div class="mrow"><span>救援</span><b>至少完成 1 次救援（救起并送抵停机坪）</b></div>';
-  else if (v === 'limited_ammo') extra = '<div class="mrow"><span>弹药</span><b>机炮 ' + Math.floor(GUN.AMMO / 2) + ' · 火箭 ' + Math.floor(ROCKET.AMMO / 2) + '（减半）</b></div>';
+  else if (v === 'limited_ammo' && !(S._mission && S._mission.preparation)) extra = '<div class="mrow"><span>弹药</span><b>机炮 ' + Math.floor(GUN.AMMO / 2) + ' · 火箭 ' + Math.floor(ROCKET.AMMO / 2) + '（减半）</b></div>';
   else if (v === 'urban_strike') extra = '<div class="mrow"><span>城镇</span><b>基地北侧 · 楼后伏兵锁不上——等它探头，或用火箭/地狱火把楼炸塌</b></div>';
   else if (v === 'canyon_run') extra = '<div class="mrow"><span>峡谷</span><b>' + (S._mission.deployment ? '经集结点抵达峡谷南口' : '从峡谷南端出发') + '，贴谷底飞；高于崖顶会被雷达锁定，用机炮/火箭打掉 2 座崖顶雷达站即可解除</b></div>' +
     '<div class="mrow"><span>操纵</span><b>C 第一人称（W 前进 · R 升 Q 降）· 环绕模式 PageUp/PageDown 升降 · 旋翼别碰岩壁</b></div>';
@@ -458,10 +557,22 @@ function renderBriefing() {
       ? '尽可能存活——机体损伤过重即强制返航'
       : fmtMissionTime(missionTimeout()) + ' 内未完成' + (V.train ? '' : '（或机体损伤过重）')) + '</b></div>' +
     '<div class="mhint">' + ((LO && LO.hint) || TRAIN_HINT[v] || '起飞后沿机头方向前进，接近后锁定并攻击；随时可按 B 重试') + '</div>';
-  if (HOST.operationUI) HOST.operationUI.briefing(LV, S._mission && S._mission.deployment);
+  if (HOST.operationUI) {
+    const m = S._mission, preparation = HOST.missionPreparation;
+    const campaignIntel = LV && LV.id === '3-2' && progress && progress.isUnlocked
+      && progress.isUnlocked('3-2') && typeof progress.campaignIntel === 'function'
+      ? progress.campaignIntel('3-1') : undefined;
+    HOST.operationUI.briefing(LV, m && m.deployment, m && m.preparation,
+      preparation ? preparation.locked() : true, preparation ? preparation.update : undefined,
+      preparation && preparation.ammo ? preparation.ammo(m) : null, campaignIntel);
+    if (HOST.operationUI.restorePreparationState) HOST.operationUI.restorePreparationState(preparationView);
+  }
 }
 function updateMissionPanel() {
   const mp = UI('mission');
+  // 锁状态可由起飞、镜头或冻结改变；只同步 disabled，不逐帧替换准备 DOM。
+  if (S._mission && S._mission.preparation && HOST.operationUI && HOST.operationUI.syncPreparationLock
+    && HOST.missionPreparation) HOST.operationUI.syncPreparationLock(HOST.missionPreparation.locked());
   if (!mp.classList.contains('show') || !S._mission || !targets) return;
   // P6：结果冻结——done/failed 后不再被后续时间/行为改写（结算面板只渲染一次）
   if (S._mission.frozen) return;
@@ -729,7 +840,7 @@ function completeMission() {
       airKills: m._airKills || m._airDowns || 0,
       wallStrikes: targets && targets.canyon ? targets.canyon.strikes : 0,
       gunUsed: used.gun, rkUsed: used.rk, hfUsed: used.hf,
-    }, m.difficulty);
+    }, m.difficulty, missionContinuityResult(m));
     if (r) {
       const starTxt = '★'.repeat(r.stars) + '☆'.repeat(3 - r.stars);
       UI('mission-title').textContent = LV.id + ' · ' + LV.name + ' — 完成';
@@ -751,10 +862,120 @@ function _missionActionButton(text, action) {
   button.onclick = event => { event.stopPropagation(); action(); };
   return button;
 }
+function _missionTelemetryNumber(value) {
+  if (value == null || (typeof value === 'string' && value.trim() === '')) return null;
+  const number = Number(value);
+  return Number.isFinite(number) && number >= 0 ? number : null;
+}
+function _failureMissionAdvice(reason, telemetry = {}) {
+  const limitedAmmo = telemetry.variant === 'limited_ammo';
+  if (reason === 'fuel') {
+    return limitedAmmo
+      ? '本次因燃油耗尽失败；受限弹药任务禁止返场补给，下次预留返航油量并减少无效往返。'
+      : '本次因燃油耗尽失败；下次预留返航油量，并在返场补给后继续任务。';
+  }
+  if (reason === 'ammo') {
+    return limitedAmmo
+      ? '本次弹药耗尽且目标未清；受限弹药任务禁止返场补给，下次按目标优先级分配弹药并确认锁定后再开火。'
+      : '本次弹药耗尽且目标未清；下次先规划返场补给窗口，再继续处理目标。';
+  }
+  if (reason === 'timeout') {
+    const remaining = _missionTelemetryNumber(telemetry.remainingTargets);
+    return remaining != null && remaining > 0 ? '仍有目标未清；下次优先处理剩余目标，减少目标间切换。' : '';
+  }
+  if (reason === 'damage') return telemetry.hasDamageRecord
+    ? '本次机体损伤导致任务失败；复核战报中已记录的受击来源，并尝试改变接敌路线。'
+    : '本次机体损伤导致任务失败；下次减少暴露并尝试改变接敌路线。';
+  const shots = _missionTelemetryNumber(telemetry.shots);
+  const hits = _missionTelemetryNumber(telemetry.hits);
+  if (shots == null || hits == null || shots < 5 || hits > shots || hits / shots >= 0.3) return '';
+  return '本次命中率低于 30%；下次放慢交战节奏并确认锁定后再开火。';
+}
+function _appendFailureDebrief(m, reason) {
+  const body = UI('mission-body');
+  if (!body || !m) return;
+  const numberText = value => {
+    const number = _missionTelemetryNumber(value);
+    return number == null ? '—' : String(number);
+  };
+  const node = (tag, cls, text) => {
+    const element = document.createElement(tag);
+    element.className = cls;
+    element.textContent = String(text);
+    return element;
+  };
+  const review = node('section', 'mission-failure-review', '');
+  review.setAttribute('aria-label', '失败任务复盘');
+  review.appendChild(node('h3', 'mission-failure-review-title', '失败复盘'));
+  const rows = node('div', 'mission-failure-review-grid', '');
+  const used = missionAmmoUsed(m);
+  const weaponTelemetry = m.shotsBy;
+  const hitTelemetry = m.hitsBy;
+  const ammoFields = [['机炮', 'gun', 1, 'gun0', 'gunAmmo'], ['火箭', 'rk', 2, 'rk0', 'rocketAmmo'], ['地狱火', 'hf', 3, 'hf0', 'hfAmmo']];
+  const knownShots = [];
+  for (const [label, key, id, initialKey, currentKey] of ammoFields) {
+    const hasShotCount = weaponTelemetry && Object.prototype.hasOwnProperty.call(weaponTelemetry, id)
+      && _missionTelemetryNumber(weaponTelemetry[id]) != null;
+    const hasAmmoSnapshot = !weaponTelemetry && _missionTelemetryNumber(m[initialKey]) != null && rig
+      && _missionTelemetryNumber(rig[currentKey]) != null;
+    const shotRaw = hasShotCount || hasAmmoSnapshot ? used[key] : null;
+    const shots = _missionTelemetryNumber(shotRaw);
+    const hits = hitTelemetry && Object.prototype.hasOwnProperty.call(hitTelemetry, id)
+      ? _missionTelemetryNumber(hitTelemetry[id]) : null;
+    if (shots != null) knownShots.push(shots);
+    const value = shots == null ? '—' : shots === 0 ? '未使用'
+      : hits == null ? shots + '发 · 命中— · 命中率—'
+      : shots + '发 · ' + hits + '中 · ' + (hits <= shots ? Math.round(hits / shots * 100) + '%' : '—');
+    rows.appendChild(node('p', 'mission-failure-review-row', label + '：' + value));
+  }
+  const totalShots = knownShots.length === ammoFields.length ? knownShots.reduce((sum, value) => sum + value, 0) : null;
+  const totalHitsRaw = _missionTelemetryNumber(m.hits);
+  const totalHits = totalHitsRaw != null ? totalHitsRaw : hitTelemetry
+    && [1, 2, 3].every(id => Object.prototype.hasOwnProperty.call(hitTelemetry, id)
+      && _missionTelemetryNumber(hitTelemetry[id]) != null)
+    ? [1, 2, 3].reduce((sum, id) => sum + Number(hitTelemetry[id]), 0) : null;
+  const airMission = m.variant === 'air_superiority';
+  const airGoal = typeof AIRSUP_KILLS === 'number' ? AIRSUP_KILLS : 6;
+  const airKills = airMission ? _missionTelemetryNumber(m._airKills) : null;
+  const remaining = airMission
+    ? (airKills == null ? null : Math.max(0, airGoal - airKills))
+    : (targets ? _missionTelemetryNumber(targets.aliveCount) : null);
+  const total = airMission ? (airKills == null ? null : airGoal)
+    : (targets ? _missionTelemetryNumber(targets.totalCount) : null);
+  const remainingText = airMission
+    ? (remaining == null ? '—' : numberText(remaining) + ' / ' + numberText(total))
+    : (remaining == null && total == null ? '—' : numberText(remaining) + ' / ' + numberText(total));
+  let killsText = '—';
+  if (arcade) {
+    const stats = arcade.stats();
+    if (stats && stats.killsBy && typeof stats.killsBy === 'object') {
+      const kills = Object.entries(stats.killsBy).filter(([, count]) => _missionTelemetryNumber(count) != null)
+        .map(([type, count]) => (_KILL_NAMES[type] || type) + ' ×' + count);
+      killsText = kills.join(' · ') || '无';
+    }
+  }
+  const fuelState = resources && typeof resources.state === 'function' ? resources.state() : null;
+  const fuel = fuelState ? _missionTelemetryNumber(fuelState.fuel) : null;
+  const damage = targets ? _missionTelemetryNumber(targets._heliDmg) : null;
+  const taken = _missionTelemetryNumber(m.hitsTaken);
+  rows.appendChild(node('p', 'mission-failure-review-row', (airMission ? '剩余敌机：' : '剩余目标：') + remainingText));
+  rows.appendChild(node('p', 'mission-failure-review-row', '击毁类别：' + killsText));
+  rows.appendChild(node('p', 'mission-failure-review-row', '剩余燃油：' + (fuel == null ? '—' : numberText(fuel) + '%')));
+  rows.appendChild(node('p', 'mission-failure-review-row', '机体损伤：' + numberText(damage)));
+  rows.appendChild(node('p', 'mission-failure-review-row', '受击次数：' + numberText(taken)));
+  review.appendChild(rows);
+  const hasDamageRecord = Array.isArray(m._dmgLog) && m._dmgLog.some(entry => entry
+    && typeof entry.src === 'string' && entry.src.trim()
+    && _missionTelemetryNumber(entry.dmg) != null && Number(entry.dmg) > 0);
+  const advice = _failureMissionAdvice(reason, { shots: totalShots, hits: totalHits, remainingTargets: remaining, variant: m.variant, hasDamageRecord });
+  if (advice) review.appendChild(node('p', 'mission-failure-review-advice', advice));
+  body.appendChild(review);
+}
 // 结果页只重新组织既有展示节点；评级、记档及宿主回调已在调用前完成。
 function _presentMissionResult(m, options) {
   const body = UI('mission-body');
   if (!body || !body.replaceChildren) return;
+  if (HOST.readingHint) HOST.readingHint.stop('result');
   const node = (tag, cls, text) => {
     const element = document.createElement(tag);
     element.className = cls;
@@ -780,18 +1001,21 @@ function _presentMissionResult(m, options) {
   // 移动原节点以保留星级、附加目标、战报和所有既有回归选择器。
   for (const child of [...body.children]) {
     if (child === actions || child === share) continue;
-    if (child.classList.contains('mstars') || child.classList.contains('mobj')
+    if ((m.phase === 'failed' && child.classList.contains('mission-failure-review'))
+      || child.classList.contains('mstars') || child.classList.contains('mobj')
       || (child.classList.contains('mhint') && child.textContent.startsWith('已解锁'))) summary.appendChild(child);
     else report.appendChild(child);
   }
-  body.replaceChildren(summary);
+  body.replaceChildren();
   if (actions) body.appendChild(actions);
+  body.appendChild(summary);
   if (share) body.appendChild(share);
   body.appendChild(report);
   body.scrollTop = 0;
-  // 实际滚动容器是任务面板；简报已滚动时，结算仍从主操作开始展示。
+  // 结果正文为实际滚动容器；仍归零外壳以兼容简报遗留滚动。
   const panel = UI('mission');
   if (panel) panel.scrollTop = 0;
+  if (HOST.readingHint) HOST.readingHint.sync();
 }
 
 // ---- P5-G4 战报（2026-10-16）：结算面板末尾追加——分武器命中、击毁明细、中弹次数、
@@ -850,8 +1074,12 @@ function failMission(reason) {
   // Phase 20-B：fuel=燃油耗尽迫降；ammo=弹药耗尽未完成（返场补给是唯一补弹途径）
   const reasonTxt = reason === 'timeout' ? '超过 ' + fmtMissionTime(missionTimeout()) + ' 未达成目标'
     : reason === 'damage' ? '机体损伤过重（Lv.3）——被迫返航，任务失败'
-    : reason === 'fuel' ? '燃油耗尽——迫降失败（下次规划返场补给）'
-    : reason === 'ammo' ? '弹药耗尽且目标未清——返场补给窗口是唯一补弹途径'
+    : reason === 'fuel' ? (m.variant === 'limited_ammo'
+      ? '燃油耗尽——迫降失败（受限弹药任务禁止返场补给）'
+      : '燃油耗尽——迫降失败（下次规划返场补给）')
+    : reason === 'ammo' ? (m.variant === 'limited_ammo'
+      ? '弹药耗尽且目标未清——受限弹药任务禁止返场补给'
+      : '弹药耗尽且目标未清——返场补给窗口是唯一补弹途径')
     : reason;
   UI('mission-body').innerHTML =
     '<div class="mrow"><span>挑战</span><b>' + missionVariant().name + '</b></div>' +
@@ -888,6 +1116,7 @@ function failMission(reason) {
   if (LVf) UI('mission-title').textContent = LVf.id + ' · ' + LVf.name + ' — 失败';
   if (HOST.operationUI) HOST.operationUI.result(LVf, { failed: true });
   if (LVf && HOST.onLevelResult) HOST.onLevelResult(null);
+  _appendFailureDebrief(m, reason);
   _presentMissionResult(m, { elapsed: el, reason: reasonTxt });
 }
 // P6：任务模式显式入口——标准起点（沙漠+正午+地面）+ 清全部任务相关状态。
@@ -936,14 +1165,17 @@ function resetScenarioState() {
 }
 HOST.resetScenario = resetScenarioState;
 
-function startMission(variant, levelIdx, levelId) {
+function startMission(variant, levelIdx, levelId, choice) {
   // 最终闭环修复（唯一相机所有权）：FPV 激活时经 exitNormalized 显式退出并
   // 完整规范化（camera.up/速度/输入累积/userAlt/S._alt/pitch/roll 全清）——
   // 裸 fp.exit 会残留 camera.up 旋转、驾驶速度与高度缓存，下一帧 FPV 改写
   // 高度/相机与任务复位/过场竞争。规范化完成才启动任务过场。
   if (fp && fp.active) fp.exitNormalized();
   const operationLevel = levelId && HOST.levels ? HOST.levels.byId(levelId) : null;
-  const deployment = HOST.operations.make(operationLevel);
+  const preparation = HOST.operations.preparation(operationLevel, choice || {});
+  const deployment = HOST.operations.make(operationLevel, preparation);
+  const oldMission = S._mission;
+  if (!preparation) HOST.missionPreparation.restoreWeapons(oldMission);
   // P6 修复批：先固定任务场地（desert），再以最终 W.terrainKey 初始化救援——
   // 旧实现先 rescue.setTerrain(旧场地键) 再切 desert，救援生成依赖 loop 的
   // _rescueTerr 检测在下一帧间接修复（从 pad/grass/water 启动时幸存者/烟/信标
@@ -984,7 +1216,11 @@ function startMission(variant, levelIdx, levelId) {
     // Phase 20-D：战役关卡序号（null=自由局不入档）
     levelIdx: nextIdx,
     // P2：游戏模式关卡 id（91-levels；null=非关卡局）。结算按它记星级（92-progress）
-    levelId: nextId, deployment };
+    levelId: nextId, deployment, preparation };
+  if (preparation && oldMission && oldMission._preparationWeaponPreference) {
+    S._mission._preparationWeaponPreference = oldMission._preparationWeaponPreference;
+  }
+  HOST.missionPreparation.syncWeapons();
   applyOperationSpace(deployment);
   // Phase 18：本局计分/连击/成就状态清零（最高分与跨局变体记录保留）
   if (arcade) arcade.onMissionStart();

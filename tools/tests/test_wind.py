@@ -8,11 +8,44 @@ import pw_harness as H
 
 WGET = "(() => ({ x: __dbg.washfx.windX, z: __dbg.washfx.windZ }))()"
 
+_FIRST_UPDATE_TIMEOUT_MS = 20000
+_FIRST_UPDATE_PREDICATE = """(baseline) => {
+  const d = window.__dbg;
+  if (!d || !d.S || !d.renderer || !d.renderer.info || !d.renderer.info.render) return false;
+  const time = d.S.time, frame = d.renderer.info.render.frame;
+  return Number.isFinite(time) && Number.isFinite(frame) &&
+    time > baseline.time && frame > baseline.renderFrame;
+}"""
+_FIRST_UPDATE_SNAPSHOT = """() => {
+  const d = window.__dbg, w = d && d.washfx, loading = document.getElementById('loading');
+  return {time:d && d.S && d.S.time,
+    renderFrame:d && d.renderer && d.renderer.info && d.renderer.info.render && d.renderer.info.render.frame,
+    windX:w && w.windX, windZ:w && w.windZ, hidden:document.hidden,
+    visibilityState:document.visibilityState,
+    paused:!!(d && d.HOST && d.HOST.uiSession && d.HOST.uiSession.paused),
+    armoryOpen:!!(d && d.S && d.S.armoryOpen),
+    loading:loading && {className:loading.className,error:loading.dataset.error || null}};
+}"""
+
+def _wait_for_first_real_update(pg):
+    """Wait boundedly for one rendered simulation frame, not a wind value."""
+    baseline = pg.evaluate("() => ({time:__dbg.S.time, renderFrame:__dbg.renderer.info.render.frame})")
+    try:
+        pg.wait_for_function(_FIRST_UPDATE_PREDICATE, arg=baseline, timeout=_FIRST_UPDATE_TIMEOUT_MS)
+    except Exception:
+        try:
+            snapshot = pg.evaluate(_FIRST_UPDATE_SNAPSHOT)
+            print('WIND_FIRST_UPDATE_TIMEOUT_SNAPSHOT:', repr(snapshot), flush=True)
+        except Exception as snapshot_error:
+            print('WIND_FIRST_UPDATE_TIMEOUT_SNAPSHOT_UNAVAILABLE:', repr(snapshot_error), flush=True)
+        raise
+
 
 def run(pg):
     pg.wait_for_function("() => !!(window.__dbg && __dbg.apache && __dbg.washfx)", timeout=60000)
     pg.evaluate("document.querySelector('#hint-close') && document.querySelector('#hint-close').click()")
     pg.evaluate("document.querySelector('#btn-panel') && document.querySelector('#btn-panel').click()")
+    _wait_for_first_real_update(pg)
 
     # 1) 风状态存在 + 幅值域（speed 1.15 × [0.44, 1.0] 阵风波动 → [0.51, 1.15]）
     w0 = pg.evaluate(WGET)

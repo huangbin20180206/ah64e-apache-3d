@@ -47,6 +47,50 @@ function requestSortieReturn() {
   m._homeRequested = true;
   toggleSortieCruise();
 }
+function sortieDesiredAltitude(p, position, groundAt) {
+  const dx = p.x - position.x, dz = p.z - position.z, dist = Math.hypot(dx, dz);
+  let ahead = groundAt(position.x, position.z);
+  for (const n of [12, 36, 72]) {
+    const f = Math.min(n, dist) / Math.max(.001, dist);
+    ahead = Math.max(ahead, groundAt(position.x + dx * f, position.z + dz * f));
+  }
+  return ahead + (p.alt < 4 && dist < 16 ? 3 : 26);
+}
+function sortiePointReached(p, position, groundAt) {
+  return Math.hypot(position.x - p.x, position.z - p.z) < .6
+    && Math.abs(position.alt - sortieDesiredAltitude(p, position, groundAt)) < .8;
+}
+function sortieRemainingRoute(d, homeward, position) {
+  const original = (d.route || []).map(p => ({ ...p }));
+  if (original.length < 3) {
+    const points = homeward
+      ? [{ x: d.rally.x, z: d.rally.z, alt: 26 }, { x: d.home.x, z: d.home.z, alt: 3 }]
+      : [{ x: d.rally.x, z: d.rally.z, alt: 26 }];
+    // 直达与旧部署继续保留原径向阈值及严格小于判定。
+    if (homeward && Math.hypot(position.x, position.z) < Math.hypot(d.rally.x, d.rally.z) - 10) points.shift();
+    return points;
+  }
+  const points = homeward ? original.reverse() : original;
+  if (homeward) points[points.length - 1].alt = 3;
+  const groundAt = HOST.groundHeightAt || (() => 0);
+  let best = null;
+  for (let i = 0; i < points.length - 1; i++) {
+    const a = points[i], b = points[i + 1], dx = b.x - a.x, dz = b.z - a.z, len = dx * dx + dz * dz;
+    if (len <= 1e-12) continue;
+    const t = Math.max(0, Math.min(1, ((position.x - a.x) * dx + (position.z - a.z) * dz) / len));
+    const distance2 = (position.x - a.x - t * dx) ** 2 + (position.z - a.z - t * dz) ** 2;
+    // 等距保留沿当前有向折线先出现的入段。
+    if (!best || distance2 < best.distance2 - 1e-9) best = { i, t, distance2 };
+  }
+  if (!best) return [points[points.length - 1]];
+  let startIndex = best.i + 1;
+  if (best.t <= 1e-9 && !sortiePointReached(points[best.i], position, groundAt)) startIndex = best.i;
+  const remaining = points.slice(startIndex), next = remaining[0];
+  if (next && sortiePointReached(next, position, groundAt)) remaining.shift();
+  // 出发 home 仅作锚点；停放高度为零也不回访连续 home 前缀。
+  while (!homeward && remaining.length > 1 && remaining[0].x === d.home.x && remaining[0].z === d.home.z) remaining.shift();
+  return remaining.length ? remaining : [points[points.length - 1]];
+}
 function toggleSortieCruise() {
   if (sortie.on) { stopSortieCruise('已接管驾驶'); return; }
   const m = S._mission, d = m && m.deployment;
@@ -56,12 +100,7 @@ function toggleSortieCruise() {
   if (fp && fp.active) fp.exitNormalized();
   if (m.phase === 'briefing') beginMission();
   const homeward = sortieHomeward(m);
-  const goal = homeward ? d.home : d.rally;
-  sortie.points = homeward
-    ? [{ x: d.rally.x, z: d.rally.z, alt: 26 }, { x: d.home.x, z: d.home.z, alt: 3 }]
-    : [{ x: goal.x, z: goal.z, alt: 26 }];
-  // 已经处于集结点内返航时不绕飞；非战斗区内直接前往后方。
-  if (homeward && Math.hypot(FLY.x, FLY.z) < Math.hypot(d.rally.x, d.rally.z) - 10) sortie.points.shift();
+  sortie.points = sortieRemainingRoute(d, homeward, FLY);
   if (!homeward) m.rallyReached = false;
   sortie.index = 0; sortie.speed = 0; sortie.returning = homeward; sortie.on = true;
   const button = UI('sortie-cruise');
@@ -86,14 +125,9 @@ function updateSortieCruise(dt) {
   const turn = Math.atan2(Math.sin(bearing - FLY.yaw), Math.cos(bearing - FLY.yaw));
   FLY.yaw += clamp(turn, -.9 * dt, .9 * dt);
   const groundAt = (x, z) => HOST.groundHeightAt ? HOST.groundHeightAt(x, z) : 0;
-  const ground = groundAt(FLY.x, FLY.z);
-  let ahead = ground;
-  for (const n of [12, 36, 72]) {
-    const f = Math.min(n, dist) / Math.max(.001, dist);
-    ahead = Math.max(ahead, groundAt(FLY.x + dx * f, FLY.z + dz * f));
-  }
   // 先爬升再跨越高地，避免用瞬间抬高机体掩盖穿山；接近终点时缓慢降到医疗点。
-  const desired = Math.max(ground, ahead) + (p.alt < 4 && dist < 16 ? 3 : 26);
+  const desired = sortieDesiredAltitude(p, FLY, groundAt);
+  const ahead = desired - (p.alt < 4 && dist < 16 ? 3 : 26);
   const climb = clamp((FLY.alt - ahead - 3) / 12, 0, 1);
   const limit = Math.min(d.cruiseSpeed * (S._pen ? S._pen.speedMul : 1), Math.max(.4, dist * 1.4))
     * Math.max(0, Math.cos(turn)) * (p.alt < 4 && dist < 16 ? 1 : climb);

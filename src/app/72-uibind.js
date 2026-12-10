@@ -26,6 +26,8 @@ function enhanceA11y() {
     }
     c.addEventListener('keydown', e => {
       if (e.key !== 'Enter' && e.key !== ' ') return;
+      // 机位 radio 已消费的激活键仍拦住全局空格，但不能再生成第二次 click。
+      if (e.defaultPrevented) { e.stopPropagation(); return; }
       e.preventDefault();          // 空格默认滚动页面，且会与"启停旋翼"全局键冲突
       e.stopPropagation();         // 防止冒泡到 window 的键位路由（空格=启停旋翼）
       c.click();
@@ -127,6 +129,8 @@ function bindUI() {
         if (appState.mode === 'play' && S.mode === 'mission') {
           if (!S.running) setRun(true);
           S._autoTO = true;
+          if (HOST.operationUI && HOST.operationUI.syncPreparationLock && HOST.missionPreparation)
+            HOST.operationUI.syncPreparationLock(HOST.missionPreparation.locked());
           toast('旋翼启动中——转速够了自动起飞');
           return;
         }
@@ -134,6 +138,8 @@ function bindUI() {
         return;
       }
       FLY.state = 'up';
+      if (HOST.operationUI && HOST.operationUI.syncPreparationLock && HOST.missionPreparation)
+        HOST.operationUI.syncPreparationLock(HOST.missionPreparation.locked());
     } else if (FLY.state === 'hover') {
       FLY.state = 'down';
     } else {
@@ -160,6 +166,10 @@ function bindUI() {
   labelBox.style.display = 'none';
 
   const wp = () => {
+    if (S._mission && S._mission.preparation) {
+      HOST.missionPreparation.syncWeapons();
+      return;
+    }
     apache.setWeapons({
       hellfire: UI('chk-hellfire').checked,
       rockets: UI('chk-rocket').checked,
@@ -207,6 +217,7 @@ function bindUI() {
   // resetNightOps 四项，导致"重置靶场"后上一局炸倒的树、死亡/开火中的步兵、打光的
   // 照明弹原地残留，与 startMission 行为不一致。现两条路径共用同一份逻辑。
   const resetRange = () => {
+    const oldMission = S._mission;
     if (HOST.cutsceneState && HOST.cutsceneState.cancel) HOST.cutsceneState.cancel();
     if (HOST.resetScenario) HOST.resetScenario();
     else if (targets) targets.reset();    // 兜底：极端时序下宿主槽位未注册
@@ -214,6 +225,7 @@ function bindUI() {
     if (rescue && W) rescue.setTerrain(W.terrainKey);
     syncTargetsVis(); toast('靶场已重置');
     S._mission = null; S._baseFound = false;
+    HOST.missionPreparation.restoreWeapons(oldMission);
     if (battlefield) battlefield.reset(0, '');
     if (nightVision) { nightVision.reset(); resetNightOps(); }
     if (music) music.setMode('ambient');   // Phase 13-S4：清场回落氛围垫乐
@@ -410,6 +422,8 @@ function bindUI() {
     const on = !p.classList.contains('hide');
     UI('btn-panel').classList.toggle('on', on);
     UI('btn-panel').setAttribute('aria-expanded', on ? 'true' : 'false');
+    UI('btn-panel').setAttribute('aria-label', on ? '隐藏控制面板' : '显示控制面板');
+    UI('btn-panel').setAttribute('title', on ? '隐藏控制面板' : '显示控制面板');
   };
 
   // PC 键位：独立纯逻辑模型保存用户映射；捕获时暂停驾驶输入并拦截菜单快捷键。
@@ -736,7 +750,7 @@ function bindUI() {
     startCampaign,                          // Phase 20-D：战役关卡入口（测试/调试出口）
     startLevel,                             // P2/P3：游戏模式关卡入口（与战役地图点击同一入口）
     get course() { return course; },        // P3：1-1 首飞航线状态
-    get progress() { return progress; },    // P2：存档 v2
+    get progress() { return progress; },    // P2/P3：存档 v3
     // Phase 11 C1：变体选择调试出口（与简报 chip 同一入口）
     setMissionVariant,
     // Phase 18：难度 chips 调试出口（test_arcade A1/A2 与 UI 同入口）
@@ -806,6 +820,7 @@ function bindUI() {
       const vib = UI('chk-vib'); vib.checked = false; S.vib = false;
       const auto = UI('chk-auto'); auto.checked = false; if (orbit) orbit.auto = false;
       S._reducedMotion = true;
+      document.body.classList.add('reduced-motion');
       if (composer) { composer.grain = 0; composer.chroma = 0; composer.vignette = 0.2; }
     }
   } catch (err) { /* matchMedia 不可用不影响主功能 */ }

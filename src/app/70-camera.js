@@ -19,6 +19,110 @@ function saveShot() {
 // ---------- 机位条 ----------
 // 机位条是一组互斥选项，语义上等于 radiogroup；aria-checked 由 setView 同步
 // （enhanceA11y 只处理 aria-pressed 的开关型 chip，这里自己维护）。
+const viewDisclosureMedia = typeof matchMedia === 'function' ? matchMedia('(pointer: coarse)') : null;
+let viewDisclosureActive = false;
+
+function focusViewRadio(radio) {
+  if (!radio) return;
+  radio.focus({ preventScroll: true });
+  radio.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+}
+
+function restoreViewDisclosureFocus(preferToggle = false) {
+  // 对话框在 class 观察回调前已入栈，焦点交由原来的对话框管理器处理。
+  if (HOST.dialogs && HOST.dialogs.top()) return;
+  const bar = UI('views'), toggle = UI('btn-views'), body = document.body;
+  const menu = body.classList.contains('app-menu');
+  const paused = body.classList.contains('session-paused') || !!(HOST.uiSession && HOST.uiSession.paused);
+  const selected = bar.querySelector('[role="radio"][aria-checked="true"]');
+  const pause = UI('pause-dialog');
+  const target = menu ? UI('ln-continue') : paused
+    ? (pause && !pause.hidden ? UI('session-resume') : UI('btn-pause'))
+    : preferToggle && !toggle.hidden ? toggle : !bar.hidden ? selected : toggle;
+  if (!target || target.hidden || target.disabled || target.closest('[hidden],[inert]')) return;
+  if (typeof getComputedStyle === 'function') {
+    const style = getComputedStyle(target);
+    if (style.display === 'none' || style.visibility === 'hidden') return;
+  }
+  if (target === selected) focusViewRadio(target);
+  else target.focus({ preventScroll: true });
+}
+
+function syncViewDisclosure() {
+  const bar = UI('views'), toggle = UI('btn-views');
+  if (!bar || !toggle) return;
+  const classes = document.body.classList;
+  const paused = classes.contains('session-paused') || !!(HOST.uiSession && HOST.uiSession.paused);
+  const disclose = !!(viewDisclosureMedia && viewDisclosureMedia.matches)
+    && classes.contains('app-play') && classes.contains('sortie-visible') && !paused;
+  const expanded = disclose && viewDisclosureActive && toggle.getAttribute('aria-expanded') === 'true';
+  viewDisclosureActive = disclose;
+  const active = document.activeElement;
+  if (toggle.hidden !== !disclose) toggle.hidden = !disclose;
+  const hideBar = paused || (disclose && !expanded);
+  if (bar.hidden !== hideBar) bar.hidden = hideBar;
+  const label = expanded ? '收起机位选择' : '展开机位选择';
+  for (const [name, value] of [['aria-expanded', String(expanded)], ['aria-label', label], ['title', label]]) {
+    if (toggle.getAttribute(name) !== value) toggle.setAttribute(name, value);
+  }
+  const pause = UI('pause-dialog');
+  if ((active === toggle && toggle.hidden)
+    || (bar.contains(active) && (hideBar || classes.contains('app-menu')))
+    || (!paused && pause && pause.hidden && pause.contains(active))) restoreViewDisclosureFocus();
+}
+
+// boot 会异步等待模型；提前注册才能先于会话层的 capture Escape 关闭机位。
+if (typeof addEventListener === 'function') addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.defaultPrevented || (HOST.dialogs && HOST.dialogs.top())) return;
+  syncViewDisclosure();
+  const toggle = UI('btn-views');
+  if (!toggle || toggle.hidden || toggle.getAttribute('aria-expanded') !== 'true') return;
+  e.preventDefault(); e.stopPropagation();
+  toggle.setAttribute('aria-expanded', 'false');
+  syncViewDisclosure();
+  restoreViewDisclosureFocus(true);
+}, true);
+
+function bindViewDisclosure() {
+  const toggle = UI('btn-views'), bar = UI('views');
+  if (!toggle || !bar || toggle.dataset.bound === '1') return;
+  toggle.dataset.bound = '1';
+  toggle.addEventListener('click', () => {
+    syncViewDisclosure();
+    if (toggle.hidden) return;
+    const expanded = toggle.getAttribute('aria-expanded') === 'true';
+    toggle.setAttribute('aria-expanded', expanded ? 'false' : 'true');
+    syncViewDisclosure();
+    if (!expanded) focusViewRadio(bar.querySelector('[role="radio"][aria-checked="true"]'));
+  });
+  if (typeof MutationObserver === 'function' && document.body) {
+    new MutationObserver(syncViewDisclosure).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  }
+  if (typeof addEventListener === 'function') addEventListener('resize', syncViewDisclosure);
+  if (viewDisclosureMedia) {
+    if (typeof viewDisclosureMedia.addEventListener === 'function') viewDisclosureMedia.addEventListener('change', syncViewDisclosure);
+    else if (typeof viewDisclosureMedia.addListener === 'function') viewDisclosureMedia.addListener(syncViewDisclosure);
+  }
+  syncViewDisclosure();
+}
+
+function syncViewSelection(index) {
+  const bar = UI('views');
+  if (!bar) return;
+  [...bar.children].forEach((c, k) => {
+    const selected = k === index;
+    c.classList.toggle('on', selected);
+    c.setAttribute('aria-checked', selected ? 'true' : 'false');
+    c.tabIndex = selected ? 0 : -1;
+  });
+}
+
+function moveViewFocus(index) {
+  if (index < 0 || index >= VIEWS.length) return;
+  setView(index);
+  focusViewRadio(UI('views').children[index]);
+}
+
 function buildViewBar() {
   const bar = UI('views');
   bar.innerHTML = '';
@@ -31,9 +135,22 @@ function buildViewBar() {
     el.setAttribute('role', 'radio');
     el.setAttribute('aria-checked', i === 0 ? 'true' : 'false');
     el.setAttribute('aria-label', `机位 ${v.name}，快捷键 ${v.key}`);
-    el.onclick = () => setView(i);
+    el.tabIndex = i === 0 ? 0 : -1;
+    el.onclick = () => { setView(i); focusViewRadio(el); };
+    el.addEventListener('keydown', e => {
+      const key = e.key;
+      if (key === 'Enter' || key === ' ') { e.preventDefault(); setView(i); focusViewRadio(el); return; }
+      if (!['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown', 'Home', 'End'].includes(key)) return;
+      e.preventDefault();
+      const count = VIEWS.length;
+      const next = key === 'Home' ? 0 : key === 'End' ? count - 1
+        : (i + (key === 'ArrowLeft' || key === 'ArrowUp' ? -1 : 1) + count) % count;
+      moveViewFocus(next);
+    });
     bar.appendChild(el);
   });
+  bindViewDisclosure();
+  syncViewSelection(S.view >= 0 && S.view < VIEWS.length ? S.view : 0);
 }
 function setView(i) {
   if (i < 0 || i >= VIEWS.length) return;
@@ -57,8 +174,5 @@ function setView(i) {
     (FLY.z || 0) - ox * sin + oz * cos,
   ];
   orbit.flyTo({ ...v, target: tgt, theta: v.theta + yaw });
-  [...UI('views').children].forEach((c, k) => {
-    c.classList.toggle('on', k === i);
-    c.setAttribute('aria-checked', k === i ? 'true' : 'false');
-  });
+  syncViewSelection(i);
 }

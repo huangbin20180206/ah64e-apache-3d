@@ -22,6 +22,23 @@ def load_fresh(pg):
     pg.wait_for_function("() => __dbg.S.app === 'menu' && !document.querySelector('#ln-continue').disabled")
 
 
+def load_fresh_after_assets(pg):
+    """地图/展示键盘专项先等启动GLTF及纹理完成，再清档并进入干净菜单。"""
+    url = H.BASE + '/?launch=1&nocine=1&nocut=1'
+    if pg.url.startswith(H.BASE):
+        # pw_harness 已先打开应用；READY 不代表后台模型与嵌入贴图都已收敛。
+        pg.wait_for_function(READY, timeout=90000)
+    else:
+        pg.goto(url, wait_until='domcontentloaded')
+        pg.wait_for_function(READY, timeout=90000)
+    pg.wait_for_load_state('networkidle', timeout=90000)
+    pg.evaluate("localStorage.removeItem('ah64_progress'); localStorage.removeItem('ah64_campaign')")
+    pg.goto(url, wait_until='domcontentloaded')
+    pg.wait_for_function(READY, timeout=90000)
+    pg.wait_for_function("() => __dbg.S.app === 'menu' && !document.querySelector('#ln-continue').disabled")
+    pg.wait_for_load_state('networkidle', timeout=90000)
+
+
 def visible_levels(pg):
     return pg.locator('#levelmap .lm-entry:not([hidden]) .lm-lv').evaluate_all(
         '(nodes) => nodes.map(node => node.dataset.level)')
@@ -82,6 +99,99 @@ def test_workspace(pg):
     assert before == after and not pg.evaluate("__dbg.progress.isUnlocked('5-5')"), '锁定预览或点击不得解锁/开局/记档'
     assert pg.locator('#levelmap .lm-lv').count() == 18, '筛选必须保留完整任务节点'
     print('PU01 推荐、18节点、中文搜索、章节/状态与锁定预览通过', flush=True)
+
+
+def test_map_difficulty_radio_keyboard(pg):
+    """地图难度radio的方向键导航必须跨同步重绘保留真实焦点。"""
+    load_fresh_after_assets(pg)
+    pg.locator('#ln-continue').click()
+    pg.wait_for_function("() => __dbg.S._mission && __dbg.S._mission.phase === 'briefing'")
+    pg.locator('#btn-levelmap').click()
+    pg.wait_for_function("() => __dbg.HOST.uiSession.paused && document.querySelector('#levelmap').classList.contains('show')")
+    radios = pg.locator('#levelmap .lm-dchip')
+    initial = pg.locator('#levelmap .lm-dchip').evaluate_all(
+        'nodes=>nodes.map(node=>({key:node.dataset.diff,checked:node.getAttribute("aria-checked"),tabIndex:node.tabIndex}))')
+    assert [(item['checked'], item['tabIndex']) for item in initial] == [('false', -1), ('true', 0), ('false', -1)], initial
+
+    def press_and_check(key, expected):
+        active = pg.locator('#levelmap .lm-dchip[data-diff="' + expected + '"]')
+        pg.evaluate('window.__qaOldMapRadio = document.activeElement')
+        pg.keyboard.press(key)
+        state = pg.evaluate("""() => { const nodes=[...document.querySelectorAll('#levelmap .lm-dchip')];
+            return { selected:nodes.filter(node=>node.getAttribute('aria-checked')==='true').map(node=>node.dataset.diff),
+              tabstop:nodes.filter(node=>node.tabIndex===0).map(node=>node.dataset.diff),
+              active:document.activeElement.dataset.diff, attached:document.activeElement.isConnected,
+              oldDetached:!window.__qaOldMapRadio.isConnected } }""")
+        assert state == {'selected': [expected], 'tabstop': [expected], 'active': expected, 'attached': True, 'oldDetached': True}, (key, state)
+        assert active.evaluate('node=>document.activeElement===node'), (key, expected, '焦点未落到新节点')
+
+    radios.nth(1).focus()
+    press_and_check('ArrowRight', 'veteran')
+    press_and_check('ArrowRight', 'rookie')
+    press_and_check('Home', 'rookie')
+    press_and_check('End', 'veteran')
+    pg.locator('#levelmap .lm-dchip[data-diff="standard"]').click()
+    print('PU14 地图难度单选组方向键环回、Home/End及重绘焦点通过', flush=True)
+
+
+def test_show_tabs_keyboard_and_mode_changes(pg):
+    """展示分页的初始语义、鼠标/键盘选择及模式往返必须保持同步。"""
+    load_fresh_after_assets(pg)
+    state = pg.evaluate("""() => {
+      const tabs=[...document.querySelectorAll('#ptabs [role=tab]')];
+      return {selected:tabs.filter(node=>node.getAttribute('aria-selected')==='true').map(node=>node.dataset.tab),
+        tabstop:tabs.filter(node=>node.tabIndex===0).map(node=>node.dataset.tab)};
+    }""")
+    assert state == {'selected': ['fly'], 'tabstop': ['fly']}, ('启动模板状态', state)
+
+    def assert_tab(selected, visible=True, check_sections=True):
+        actual = pg.evaluate("""(selected) => {
+          const tabs=[...document.querySelectorAll('#ptabs [role=tab]')];
+          const sections=[...document.querySelectorAll('#panel .sec')];
+          const expected=sections.filter(section=>(section.dataset.tab||'').split(/\\s+/).includes(selected)).map(section=>section.dataset.tab);
+          const shown=sections.filter(section=>section.classList.contains('tab-on')).map(section=>section.dataset.tab);
+          return {selected:tabs.filter(node=>node.getAttribute('aria-selected')==='true').map(node=>node.dataset.tab),
+            tabstop:tabs.filter(node=>node.tabIndex===0).map(node=>node.dataset.tab),
+            sectionsMatch:JSON.stringify(expected)===JSON.stringify(shown),
+            visible:getComputedStyle(document.querySelector('#ptabs')).display!=='none'};
+        }""", selected)
+        assert actual['selected'] == [selected] and actual['tabstop'] == [selected], (selected, actual)
+        if check_sections:
+            assert actual['sectionsMatch'], (selected, actual, '内容分节与选中页不同步')
+        assert actual['visible'] is visible, (selected, actual, '模式显示状态错误')
+
+    pg.locator('#ln-show').click()
+    pg.wait_for_function("() => __dbg.HOST.appMode.mode === 'show' && getComputedStyle(document.querySelector('#ptabs')).display !== 'none'")
+    assert_tab('fly')
+    pg.locator('#ptabs [data-tab="fly"]').focus()
+    pg.keyboard.press('ArrowLeft')
+    assert_tab('know')
+    assert pg.locator('#ptabs [data-tab="know"]').evaluate('(node)=>document.activeElement===node'), '左键环回后焦点未跟随当前tab'
+    pg.keyboard.press('ArrowRight')
+    assert_tab('fly')
+    assert pg.locator('#ptabs [data-tab="fly"]').evaluate('(node)=>document.activeElement===node'), '右键切回后焦点未跟随当前tab'
+    pg.locator('#ptabs [data-tab="env"]').click()
+    assert_tab('env')
+    pg.locator('#ptabs [data-tab="env"]').focus()
+    pg.keyboard.press('Tab')
+    assert pg.evaluate("!document.activeElement.matches('#ptabs [role=tab]')"), 'Tab离开分页组时不应停在另一分页'
+    assert_tab('env')
+
+    pg.locator('#btn-home').click()
+    pg.wait_for_function("() => __dbg.HOST.appMode.mode === 'menu'")
+    assert_tab('env', visible=False, check_sections=False)
+    pg.locator('#ln-play').click()
+    pg.wait_for_function("() => __dbg.HOST.appMode.mode === 'play' && document.querySelector('#levelmap').classList.contains('show')")
+    assert_tab('env', visible=False, check_sections=False)
+    pg.locator('#levelmap .lm-close').click()
+    pg.wait_for_function("() => !document.querySelector('#levelmap').classList.contains('show')")
+    pg.locator('#btn-home').click()
+    pg.wait_for_function("() => __dbg.HOST.appMode.mode === 'menu'")
+    pg.locator('#ln-show').click()
+    pg.wait_for_function("() => __dbg.HOST.appMode.mode === 'show'")
+    assert_tab('env')
+    pg.screenshot(path=H.output_path('r12-show-tabs-mode-roundtrip.png'))
+    print('PU15 展示分页初始唯一停靠、左右键、鼠标选择、Tab顺序及menu/show/play模式往返通过', flush=True)
 
 
 def frozen_snapshot(pg):
@@ -720,6 +830,8 @@ def test_narrow_keycard():
 
 def run(pg):
     test_workspace(pg)
+    test_map_difficulty_radio_keyboard(pg)
+    test_show_tabs_keyboard_and_mode_changes(pg)
     test_pause_and_settings(pg)
     test_failure_retry(pg)
     test_save_focus(pg)

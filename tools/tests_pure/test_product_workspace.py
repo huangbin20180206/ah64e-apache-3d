@@ -71,6 +71,13 @@ new Function('UI','S','playState','document','startLevel','showLevelMap', functi
 out.resultButtons = missionBody.bar.children.map(button => ({ tag: button.tagName, id: button.id, type: button.type }));
 for (const button of missionBody.bar.children) button.onclick({ stopPropagation() {} });
 out.actions = invoked;
+const resultFactory = new Function('UI','S','playState','document','startLevel','showLevelMap', functionSource('syncResultActions') + ';return syncResultActions;')
+  (() => missionBody, state, {}, document, () => {}, () => {});
+out.primaryPaths = [];
+for (const [phase,next] of [['done','1-2'],['done',''],['failed','']]) {
+  state._mission.phase = phase; resultFactory(next);
+  out.primaryPaths.push(missionBody.bar.children.filter(button => button.className.includes('mission-primary')).map(button => button.id));
+}
 // 文本框在捕获阶段不被快捷键拦截；气泡阶段隔离驾驶事件。
 const listeners = [];
 const pane = { addEventListener(type, fn) { listeners.push({ pane: true, type, fn }); } };
@@ -180,9 +187,9 @@ const UI = id => id === 'mission-body' ? body : row;
 const arcade = { score: 1250, difficulty: 'standard', diffKeys: () => ['rookie','standard','veteran'], diffName: key => key, setDifficulty(key) { this.difficulty = key; return true; } };
 const S = { _mission: { phase: 'briefing', frozen: false, difficulty: 'standard' } };
 const targets = { totalCount: 8, aliveCount: 3 };
-const functions = new Function('document','UI','arcade','S','targets','toast',
+const functions = new Function('document','UI','arcade','S','targets','toast','HOST',
   ['fmtMissionTime','_missionActionButton','_presentMissionResult','renderDiffChips','setMissionDifficulty'].map(extract).join('\n')
-  + ';return {_missionActionButton,_presentMissionResult,renderDiffChips,setMissionDifficulty};')(document, UI, arcade, S, targets, () => {});
+  + ';return {_missionActionButton,_presentMissionResult,renderDiffChips,setMissionDifficulty};')(document, UI, arcade, S, targets, () => {}, {});
 const story = new Element('section','operation-story','原行动后果');
 const stars = new Element('div','mstars','★★☆'); stars.dataset.stars = '2';
 const bonus = new Element('div','mobj','命中率不低于35%');
@@ -199,7 +206,7 @@ const report = body.querySelector('.mission-report'), summary = body.querySelect
 const out = { order: body.children.map(child => child.className), reportTag: report.tagName, reportOpen: !!report.open,
   oldNodesPreserved: report.contains(story) && report.contains(oldRow) && report.contains(debrief) && body.querySelector('.p5-deb') === debrief,
   summaryPreserved: summary.contains(stars) && summary.contains(bonus) && summary.contains(unlocked),
-  sameActions: body.children[1] === actions && actions.children[0] === retry && retry.id === 'res-retry',
+  sameActions: body.children[0] === actions && actions.children[0] === retry && retry.id === 'res-retry',
   metrics: summary.querySelector('.mission-result-metrics').textContent, noMissionMutation: JSON.stringify(mission) === before };
 let calls = 0, stopped = 0; const button = functions._missionActionButton('保存战绩图', () => calls++);
 button.onclick({ stopPropagation() { stopped++; } });
@@ -227,7 +234,7 @@ console.log(JSON.stringify(out));
 
 
 def test_result_keeps_primary_actions_ahead_of_collapsible_report(mission_presentation):
-    assert mission_presentation["order"] == ["mission-summary", "mact", "mhint mission-share", "mission-report"]
+    assert mission_presentation["order"] == ["mact", "mission-summary", "mhint mission-share", "mission-report"]
     assert mission_presentation["reportTag"] == "details"
     assert not mission_presentation["reportOpen"]
     assert mission_presentation["sameActions"]
@@ -235,6 +242,10 @@ def test_result_keeps_primary_actions_ahead_of_collapsible_report(mission_presen
     assert mission_presentation["summaryPreserved"]
     assert mission_presentation["noMissionMutation"]
     assert mission_presentation["metrics"] == "评级A总分1250用时1:12"
+
+
+def test_result_primary_action_follows_next_level_availability(workspace):
+    assert workspace['primaryPaths'] == [['res-next'], ['res-retry'], ['res-retry']]
 
 
 def test_failed_result_keeps_reason_visible_and_death_report(mission_presentation):

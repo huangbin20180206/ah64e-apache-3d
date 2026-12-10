@@ -53,3 +53,11 @@ def test_real_weapons_emit_once_after_spend_and_hit_each_target_kind():
     assert out['shots'] == {'1': 1, '2': 1, '3': 1}
     assert out['hits'] == 12
     assert out['hitsBy'] == {'1': 4, '2': 4, '3': 4}
+
+
+def test_preparation_settlement_uses_actual_initial_total():
+    rows = drive('preparation_settlement')
+    assert rows == [
+        {'id': '2-1', 'baseline': [1200, 42, 0], 'ammoLeft': 642, 'ammoLeftPct': 52},
+        {'id': '3-1', 'baseline': [1200, 44, 0], 'ammoLeft': 644, 'ammoLeftPct': 52},
+    ]

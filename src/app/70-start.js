@@ -34,10 +34,16 @@ function _beginStartupCompile(renderer, scene, camera, onReady) {
   try {
     const materials = renderer.compile(scene, camera);
     for (const material of materials) {
-      const program = renderer.properties.get(material).currentProgram;
-      if (!program || typeof program.isReady !== 'function') throw new Error('预编译材质缺少显卡程序');
+      const properties = renderer.properties.get(material);
+      // 透明双面材质可拥有多个变体；只在此处取快照，退休后不再读取材质属性。
+      const programs = new Set(properties.programs ? properties.programs.values() : []);
+      if (properties.currentProgram) programs.add(properties.currentProgram);
+      if (!programs.size) throw new Error('预编译材质缺少显卡程序');
+      for (const program of programs) {
+        if (!program || typeof program.isReady !== 'function') throw new Error('预编译材质缺少显卡程序');
+      }
       const retire = () => remove(material);
-      pending.set(material, { program, retire });
+      pending.set(material, { programs, retire });
       material.addEventListener('dispose', retire);
     }
   } catch (error) { failure = error; }
@@ -46,7 +52,14 @@ function _beginStartupCompile(renderer, scene, camera, onReady) {
     if (cancelled) return;
     try {
       if (failure) throw failure;
-      for (const [material, entry] of pending) if (entry.program.isReady()) remove(material);
+      for (const [material, entry] of pending) {
+        let ready = true;
+        for (const program of entry.programs) {
+          if (pending.get(material) !== entry) break;
+          if (!program.isReady()) { ready = false; break; }
+        }
+        if (ready) remove(material);
+      }
       if (pending.size) { timer = setTimeout(poll, 10); return; }
     } catch (error) {
       // 与原首帧补编译回退一致，同时保留诊断并终止本次轮询。
@@ -205,7 +218,7 @@ function finish() {
   rig.narrative = narrative;          // Phase 21：65-weapons 命中链桥接基地设施打击层（运行时注入，拓扑安全）
   resources = HOST.makeResources();
   campaign = HOST.makeCampaign();
-  progress = HOST.makeProgress();   // P2：游戏模式存档 v2（关卡星级/解锁；首建时迁移 v1 战役档）
+  progress = HOST.makeProgress();   // P2/P3：游戏模式存档 v3（星级/解锁/战役情报；兼容 v2 与 v1 迁移）
   // 空中打击目标（P4）：无人机/热气球/靶机，机炮可对空射击
   air = new AirTargets(W.scene, W);
   air.fx = rig;

@@ -8,6 +8,80 @@ function _hudKey(action, fallback) {
   return HOST.keyBindings && HOST.keyBindings.display ? HOST.keyBindings.display(action) || fallback : fallback;
 }
 
+// 行动提示只读既有任务、部署与救援状态；返航原因交给同一归队接口。
+function _hudMissionActionTip() {
+  const m = S._mission, d = m && m.deployment;
+  if (!d || d.training || S.mode === 'train' || (m.variant && m.variant.startsWith('train_'))
+    || m.frozen || (m.phase !== 'active' && m.phase !== 'briefing')) return '';
+  // 正式部署在地面仍处于简报阶段；旋翼就绪后继续提示起飞与出发。
+  if (m.phase === 'briefing') return '出发 · 使用「航线巡航」前往集结点';
+  const passenger = rescue && rescue.state === 'aboard';
+  if (m.returning || m._homeRequested || passenger) {
+    const guidance = HOST.sortie && HOST.sortie.homeGuidance ? HOST.sortie.homeGuidance() : '';
+    return (passenger ? '送返医疗点' : m.returning ? '目标完成 · 返航' : '返航补给')
+      + (guidance ? ' · ' + guidance : ' · 沿航线返回友军起降区');
+  }
+  if (rescue && rescue.ok) {
+    if (rescue.state === 'lifting') return '救援 · 保持悬停，等待幸存者登机';
+    if (rescue.state === 'deploying' || rescue.state === 'holding') return '救援 · 保持低速悬停，对准幸存者等待挂接';
+    if (rescue.state === 'retracting') return '救援 · 绞车收回中，保持悬停';
+    if (m.rallyReached && (m.variant === 'timed_rescue' || (m.variant === 'finale' && m._fin === 3))
+      && rescue.state !== 'delivered') {
+      return '救援 · 跟随烟柱与信标找人，低速悬停后' + (_hudTouch ? '点「绞车」' : '按 ' + _hudKey('hoist', 'K') + ' 放绞车');
+    }
+  }
+  return m.rallyReached ? '接敌 · 跟随目标标记，确认目标后开火' : '出发 · 使用「航线巡航」前往集结点';
+}
+
+// 保留首访、训练教练与起降优先级，稳态由调用方缓存实际文案。
+function _hudContextTip(rotorKey, takeoffKey, fpvKey) {
+  const action = _hudMissionActionTip();
+  let tip = '';
+  if (fp && fp.active) tip = '';
+  else if (FLY.state === 'ground' && !S.running) tip = '按 ' + rotorKey + ' 启动旋翼';
+  else if (FLY.state === 'ground' && S.spin < FLY.MIN_SPIN) tip = '旋翼加速中…转速 92% 后按 ' + takeoffKey + ' 起飞';
+  else if (FLY.state === 'ground') tip = '按 ' + takeoffKey + ' 起飞 · ' + (action || fpvKey + ' 第一人称驾驶 · 环境切夜间看灯光');
+  else if (FLY.state === 'up') tip = '爬升中…';
+  else if (FLY.state === 'hover') tip = action || fpvKey + ' 第一人称驾驶 · ' + takeoffKey + ' 降落 · 切场地与环境换玩法';
+  else tip = '降落中…';
+  // Phase 2-A3：首访三步引导——覆盖默认提示，点击画面跳过
+  // Phase 11 T2：第三步改为"导览或训练"双入口；引导结束（2→3 完成时）
+  // 不再自动消失——给"进入训练/自由探索"的选择 toast（localStorage 键沿用 ah64_seen）
+  // Q1：训练关由 73-coach 实时教练接管，首访引导（含「切到训练模式」提示）让位
+  const lc = HOST.coachTip ? HOST.coachTip() : '';
+  // 正式任务空中由行动阶段主导；训练及地面起降仍保留教练必要动作。
+  const missionAction = action && FLY.state === 'hover';
+  if (lc && !missionAction && S._guide) S._guide = 0;
+  if (S._guide) {
+    if (S._guide === 1 && S.running) S._guide = 2;                 // ①→②：旋翼已启动
+    if (S._guide === 2 && FLY.state === 'hover') {                 // ②→③：已到悬停
+      S._guide = 3;
+      toast(action ? '首访起飞完成——' + action : '首访引导完成——切到「训练」模式学习完整操作，或点击画面自由探索', 4000);
+    }
+    if (S._guide === 1) tip = '① 按 ' + rotorKey + ' 启动旋翼（点击画面跳过引导）';
+    else if (S._guide === 2) tip = '② 按 ' + takeoffKey + ' 起飞至悬停';
+    else if (S._guide === 3) tip = action ? '③ ' + action : '③ 点右上角 ▶ 一键导览，或切到「训练」模式学习操作（点击画面跳过）';
+    else tip = '';
+  }
+  // Phase 11 用户反馈：训练提示只靠 4s toast 会消失、看完就忘——训练
+  // 进行中在 #guide 提示条常驻显示当前步操作（完成/跳过/切模式即消失）；
+  // 与首访引导互斥（进 train 时已清 S._guide），优先级高于默认上下文提示
+  if (S.mode === 'train' && S._train) {
+    tip = '训练 ' + TRAIN_NUM[S._train - 1] + '/⑤ ' + (HOST.keyBindings ? HOST.keyBindings.formatHint(TRAIN_STEPS[S._train - 1]) : TRAIN_STEPS[S._train - 1]) + '（按 Esc 跳过）';
+  }
+  // Q1：训练关（1-1~1-4）实时教练——按关卡状态给「第 n 步」，覆盖通用提示（73-coach）
+  if (lc && !missionAction && !(fp && fp.active)) tip = lc;
+  // polish3c：触屏展示模式没有键盘——把"按 空格 / T / C"换成面板按钮名（教练 lc 已自带触屏措辞，不再替换）
+  if (_hudTouch && tip && tip !== lc) {
+    tip = tip.replace('按 ' + rotorKey + ' 启动旋翼', '点面板「启动旋翼」').replace('后按 ' + takeoffKey + ' 起飞', '后点「起飞」')
+      .replace('按 ' + takeoffKey + ' 起飞至悬停', '点「起飞」升到悬停').replace('按 ' + takeoffKey + ' 起飞', '点「起飞」')
+      .replace(fpvKey + ' 第一人称驾驶', '「第一人称」驾驶').replace(takeoffKey + ' 降落', '「降落」');
+    const pnl = document.getElementById('panel');
+    if (pnl && pnl.classList.contains('hide')) tip = tip.replace('点面板「', '点右上 ☰ 打开面板，再点「');
+  }
+  return fp && fp.active ? '' : tip;
+}
+
 function syncFlyText() {
   const takeoffKey = _hudKey('takeoff', 'T'), fpvKey = _hudKey('fpv', 'C');
   const m = { ground: '地面', up: '起飞中', hover: '悬停', down: '降落中' };
@@ -312,48 +386,7 @@ function _tickHud(dt, s, rpm) {
     const takeoffKey = _hudKey('takeoff', 'T'), fpvKey = _hudKey('fpv', 'C');
     // 重绑后即使飞行状态不变，按钮和提示也应在下一次 HUD 刷新时同步。
     if (FLY.state !== S._fs || S._hudTakeoffKey !== takeoffKey || S._hudFpvKey !== fpvKey) { S._fs = FLY.state; syncFlyText(); }
-    // 上下文提示条：按状态提示当前可做动作（新体验者零学习成本走完全程）
-    let tip = '';
-    if (fp && fp.active) tip = '';
-    else if (FLY.state === 'ground' && !S.running) tip = '按 ' + rotorKey + ' 启动旋翼';
-    else if (FLY.state === 'ground' && S.spin < FLY.MIN_SPIN) tip = '旋翼加速中…转速 92% 后按 ' + takeoffKey + ' 起飞';
-    else if (FLY.state === 'ground') tip = '按 ' + takeoffKey + ' 起飞 · ' + fpvKey + ' 第一人称驾驶 · 环境切夜间看灯光';
-    else if (FLY.state === 'up') tip = '爬升中…';
-    else if (FLY.state === 'hover') tip = fpvKey + ' 第一人称驾驶 · ' + takeoffKey + ' 降落 · 切场地与环境换玩法';
-    else tip = '降落中…';
-    // Phase 2-A3：首访三步引导——覆盖默认提示，点击画面跳过
-    // Phase 11 T2：第三步改为"导览或训练"双入口；引导结束（2→3 完成时）
-    // 不再自动消失——给"进入训练/自由探索"的选择 toast（localStorage 键沿用 ah64_seen）
-    // Q1：训练关由 73-coach 实时教练接管，首访引导（含「切到训练模式」提示）让位
-    const lc = HOST.coachTip ? HOST.coachTip() : '';
-    if (lc && S._guide) S._guide = 0;
-    if (S._guide) {
-      if (S._guide === 1 && S.running) S._guide = 2;                 // ①→②：旋翼已启动
-      if (S._guide === 2 && FLY.state === 'hover') {                 // ②→③：已到悬停
-        S._guide = 3;
-        toast('首访引导完成——切到「训练」模式学习完整操作，或点击画面自由探索', 4000);
-      }
-      if (S._guide === 1) tip = '① 按 ' + rotorKey + ' 启动旋翼（点击画面跳过引导）';
-      else if (S._guide === 2) tip = '② 按 ' + takeoffKey + ' 起飞至悬停';
-      else if (S._guide === 3) tip = '③ 点右上角 ▶ 一键导览，或切到「训练」模式学习操作（点击画面跳过）';
-      else tip = '';
-    }
-    // Phase 11 用户反馈：训练提示只靠 4s toast 会消失、看完就忘——训练
-    // 进行中在 #guide 提示条常驻显示当前步操作（完成/跳过/切模式即消失）；
-    // 与首访引导互斥（进 train 时已清 S._guide），优先级高于默认上下文提示
-    if (S.mode === 'train' && S._train) {
-      tip = '训练 ' + TRAIN_NUM[S._train - 1] + '/⑤ ' + (HOST.keyBindings ? HOST.keyBindings.formatHint(TRAIN_STEPS[S._train - 1]) : TRAIN_STEPS[S._train - 1]) + '（按 Esc 跳过）';
-    }
-    // Q1：训练关（1-1~1-4）实时教练——按关卡状态给「第 n 步」，覆盖通用提示（73-coach）
-    if (lc && !(fp && fp.active)) tip = lc;
-    // polish3c：触屏展示模式没有键盘——把"按 空格 / T / C"换成面板按钮名（教练 lc 已自带触屏措辞，不再替换）
-    if (_hudTouch && tip && tip !== lc) {
-      tip = tip.replace('按 ' + rotorKey + ' 启动旋翼', '点面板「启动旋翼」').replace('后按 ' + takeoffKey + ' 起飞', '后点「起飞」')
-        .replace('按 ' + takeoffKey + ' 起飞至悬停', '点「起飞」升到悬停').replace('按 ' + takeoffKey + ' 起飞', '点「起飞」')
-        .replace(fpvKey + ' 第一人称驾驶', '「第一人称」驾驶').replace(takeoffKey + ' 降落', '「降落」');
-      const pnl = document.getElementById('panel');
-      if (pnl && pnl.classList.contains('hide')) tip = tip.replace('点面板「', '点右上 ☰ 打开面板，再点「');
-    }
+    const tip = _hudContextTip(rotorKey, takeoffKey, fpvKey);
     const gEl = UI('guide');
     if (gEl.dataset.tip !== tip) { gEl.dataset.tip = tip; gEl.textContent = tip; gEl.style.opacity = tip ? 1 : 0; }
     S._hudTime = 0;

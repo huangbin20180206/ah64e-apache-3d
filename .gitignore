@@ -60,3 +60,6 @@ docs/ai-reviews/
 /artifacts/product-upgrade/
 tools/tests/*.png
 tools/tests/*.jpg
+
+# 军事玩家改进的原始截图、日志及运行快照留在本地；已入库终审报告继续跟踪。
+/artifacts/military-player/

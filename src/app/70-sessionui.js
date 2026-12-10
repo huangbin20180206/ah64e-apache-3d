@@ -1,3 +1,88 @@
+// 暂停与结果共用真实正文阅读器；只有可见态连接布局观察和事件。
+function createReadingHint(owner, hint, moreText) {
+  let alive = true, state = '';
+  const text = hint.querySelector('span'), button = hint.querySelector('button');
+  const watched = new Set();
+  let resizeFrame = null;
+  // 观察回调内不写布局：提示行会改变正文高度，合并到下一帧再刷新。
+  const observer = new ResizeObserver(() => {
+    if (!alive || resizeFrame != null) return;
+    resizeFrame = requestAnimationFrame(() => { resizeFrame = null; refresh(); });
+  });
+  function refresh() {
+    if (!alive) return;
+    const children = [owner, ...owner.children];
+    for (const node of watched) if (!children.includes(node)) { observer.unobserve(node); watched.delete(node); }
+    for (const node of children) if (!watched.has(node)) { observer.observe(node); watched.add(node); }
+    const overflow = owner.scrollHeight > owner.clientHeight + 1;
+    const remaining = owner.scrollHeight - owner.clientHeight - owner.scrollTop;
+    const next = !overflow ? 'fit' : remaining > 1 ? 'more' : 'end';
+    if (next === state) return;
+    state = next;
+    hint.hidden = next === 'fit';
+    text.textContent = next === 'more' ? moreText : next === 'end' ? '已到内容末尾' : '';
+    button.disabled = next !== 'more';
+    // 提示占独立网格行；显示后正文高度可能变化，只做事件内的一次校正。
+    if (next !== 'fit') refresh();
+  }
+  const advance = () => {
+    if (!alive || button.disabled) return;
+    owner.scrollBy({ top: Math.max(1, owner.clientHeight - 16), behavior: 'auto' });
+    refresh();
+  };
+  owner.addEventListener('scroll', refresh, { passive: true });
+  owner.addEventListener('toggle', refresh, true);
+  button.addEventListener('click', advance);
+  refresh();
+  return { refresh, destroy() {
+    if (!alive) return;
+    alive = false;
+    if (resizeFrame != null) { cancelAnimationFrame(resizeFrame); resizeFrame = null; }
+    owner.removeEventListener('scroll', refresh);
+    owner.removeEventListener('toggle', refresh, true);
+    button.removeEventListener('click', advance);
+    observer.disconnect(); watched.clear(); hint.hidden = true;
+  } };
+}
+HOST.readingHint = (() => {
+  const active = new Map();
+  function stop(kind) {
+    const view = active.get(kind);
+    if (view) view.destroy();
+    active.delete(kind);
+    // 简报与飞行继续使用原面板语义。
+    if (kind === 'result') {
+      const body = UI('mission-body');
+      if (body) { body.removeAttribute('tabindex'); body.removeAttribute('role');
+        body.removeAttribute('aria-label'); body.removeAttribute('aria-describedby'); }
+    }
+  }
+  function sync() {
+    const pause = UI('pause-dialog'), panel = UI('mission'), map = UI('levelmap');
+    const pauseShown = !!(pause && !pause.hidden && HOST.S && HOST.S.app !== 'menu');
+    const resultShown = !!(panel && panel.classList.contains('result') && !pauseShown
+      && document.body.classList.contains('app-play') && (!map || !map.classList.contains('show'))
+      && getComputedStyle(panel).display !== 'none');
+    for (const [kind, visible, ownerId, hintId, label] of [
+      ['pause', pauseShown, 'session-content', 'session-reading', '下方还有设置与行动消息'],
+      ['result', resultShown, 'mission-body', 'mission-reading', '下方还有行动详情与完整战报']
+    ]) {
+      if (!visible) { stop(kind); continue; }
+      const owner = UI(ownerId), hint = UI(hintId);
+      if (!owner || !hint) continue;
+      if (!active.has(kind)) {
+        if (kind === 'result') {
+          owner.setAttribute('tabindex', '0'); owner.setAttribute('role', 'region');
+          owner.setAttribute('aria-label', '行动结果与完整战报');
+          owner.setAttribute('aria-describedby', 'mission-reading-text');
+        }
+        active.set(kind, createReadingHint(owner, hint, label));
+      } else active.get(kind).refresh();
+    }
+  }
+  return { sync, stop, refresh(kind) { active.get(kind)?.refresh(); } };
+})();
+
 // 会话界面：暂停、设置、消息回读。只读取玩法状态，经既有入口发出操作。
 const sessionUI = (() => {
   let paused = false, initialized = false;
@@ -37,6 +122,7 @@ const sessionUI = (() => {
     const pause = UI('btn-pause');
     if (pause) pause.setAttribute('aria-expanded', String(shown(UI('pause-dialog'))));
     if (shown(UI('pause-dialog'))) syncSettings();
+    HOST.readingHint.sync();
   }
   function renderMessages() {
     const list = UI('session-messages');
@@ -45,7 +131,7 @@ const sessionUI = (() => {
     const entries = HOST.notifications.list().reverse();
     if (!entries.length) {
       const p = document.createElement('li'); p.className = 'session-empty';
-      p.textContent = '本次会话尚无行动消息。'; list.appendChild(p); return;
+      p.textContent = '本次会话尚无行动消息。'; list.appendChild(p); HOST.readingHint.refresh('pause'); return;
     }
     for (const entry of entries) {
       const item = document.createElement('li');
@@ -58,6 +144,7 @@ const sessionUI = (() => {
       }
       list.appendChild(item);
     }
+    HOST.readingHint.refresh('pause');
   }
   function syncSettings() {
     const quality = UI('session-quality'), audio = UI('session-audio'), motion = UI('session-motion');
@@ -87,6 +174,8 @@ const sessionUI = (() => {
     const observer = new MutationObserver(sync);
     for (const { el } of roots.values()) observer.observe(el, { attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
     observer.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    const panel = UI('mission');
+    if (panel) observer.observe(panel, { attributes: true, attributeFilter: ['class', 'style'] });
     const bind = (id, action) => { const el = UI(id); if (el) el.addEventListener('click', action); };
     bind('btn-pause', open); bind('session-resume', resume); bind('session-close', resume);
     bind('session-help', () => UI('btn-help')?.click());

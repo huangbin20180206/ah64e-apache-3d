@@ -59,6 +59,24 @@ function setup(variant = 'standard', phase = 'active') {
   return { c, UI, messages, capture, init, shot, hit };
 }
 const cases = {
+  preparation_settlement() {
+    const result = [];
+    for (const id of ['2-1', '3-1']) {
+      const x = setup(), c = x.c;
+      c.BASE_C = new Function(src('05-config.js') + ';return BASE_C;')();
+      vm.runInContext(src('91-levels.js') + src('69-operations.js'), c);
+      const m = c.S._mission;
+      m.preparation = c.HOST.operations.preparation(c.HOST.levels.byId(id), { routeId: 'direct', loadoutId: 'unguided' });
+      m.gun0 = m.rk0 = m.hf0 = null;
+      c.applyVariantAmmo(); x.init();
+      for (let i = 0; i < 600; i++) x.shot('gun');
+      c.arcade = { state: () => ({ comboMax: 1, unlocked: [] }), stats: () => ({ killsBy: {}, killScore: 0 }),
+        score: 100, timeoutMul: () => 1, onMissionDone(opts) { x.capture.arcade = { ...opts }; return 0; }, hi: () => 100, diffName: () => '标准' };
+      c.completeMission();
+      result.push({ id, baseline: [m.gun0, m.rk0, m.hf0], ammoLeft: x.capture.arcade.ammoLeft, ammoLeftPct: x.capture.arcade.ammoLeftPct });
+    }
+    return result;
+  },
   reload_routes() {
     const result = [];
     for (const variant of ['standard', 'limited_ammo']) for (const phase of ['briefing', 'active', 'done', 'failed']) {

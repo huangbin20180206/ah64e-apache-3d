@@ -273,7 +273,7 @@ select{width:100%;padding:6px 8px;border:1px solid rgba(95,208,168,.30);border-r
 @media (pointer:coarse){
   #fp-touch{display:grid} #fp-touch-rq{display:flex}
   .chip{padding:9px 14px;font-size:11px}          /* 触控最小目标 28px+ */
-  #views .chip{font-size:10.5px;padding:7px 10px}
+  #views .chip{font-size:10.5px;padding:7px 10px;min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center}
 }
 
 /* ---------- P4-A 移动端虚拟驾驶摇杆（环绕模式，76-mobile.js） ---------- */
@@ -406,6 +406,17 @@ body.fp-mode #mstick{display:none!important}
   overflow-x:auto;scrollbar-width:none}
 #views::-webkit-scrollbar{display:none}
 #views .chip{font-size:10px;padding:5px 7px;white-space:nowrap}
+/* P2a：移动出动 HUD 默认收纳机位条，保留原生可触控披露入口。 */
+#btn-views{display:none;position:fixed;left:50%;bottom:8px;transform:translateX(-50%);z-index:20;
+  min-width:64px;min-height:44px;padding:8px 14px;border:1px solid var(--line);border-radius:8px;
+  background:var(--panel);backdrop-filter:blur(12px);color:var(--fg);font:11px var(--sans);
+  cursor:pointer;touch-action:manipulation}
+#btn-views:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+#btn-views[hidden],#views[hidden]{display:none!important}
+@media (pointer:coarse){
+  body.app-play.sortie-visible #btn-views{display:block}
+  body.app-play.sortie-visible #views{max-width:calc(100vw - 24px)}
+}
 
 /* ---------- 提示 ---------- */
 #hint{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:50;
@@ -453,9 +464,9 @@ body.fp-mode #mstick{display:none!important}
   #specs{display:none}
   #views{max-width:calc(100vw - 24px);bottom:8px}
   #hud{font-size:9px;gap:8px}
-  /* P4-B：窄屏下控制面板(右抽屉)打开时任务面板让位——与 #mstick 同模式，
-     防右侧被抽屉裁切遮挡（桌面宽屏两者共存不适用） */
-  #panel:not(.hide) ~ #mission{display:none!important}
+  /* P4-B：窄屏下控制面板(右抽屉)打开时普通任务面板让位；
+     结算保留独立可见操作，避免结果被抽屉隐藏（桌面宽屏两者共存不适用）。 */
+  #panel:not(.hide) ~ #mission:not(.result){display:none!important}
   /* Phase 11 X3：结算面板窄屏字号 ≥13px，内容不溢出 */
   #mission.result{font-size:13px}
   /* Phase 11 X2：hint 对话框窄屏可滚动（内容多于 70vh 时滚动条接管） */
@@ -468,7 +479,7 @@ body.fp-mode #mstick{display:none!important}
 /* Phase 11 X5：prefers-reduced-motion 全覆盖——训练/简报/结算/提示无过渡动画
    （transitions 归零直接显示；振动/自动旋转关闭逻辑在 72-uibind 既有实现不变） */
 @media (prefers-reduced-motion: reduce){
-  #mission,#toast,#hint,#guide{transition:none!important}
+  body.reduced-motion #mission,body.reduced-motion #toast,body.reduced-motion #hint,body.reduced-motion #guide{transition:none!important}
 }
 
 /* ============================================================
@@ -618,13 +629,17 @@ body.photo-mode > *:not(canvas):not(#photo-exit):not(.route-bar):not(#tour-cap){
 @media (max-width:900px){
   .app-play #top{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:4px 8px;
     background:linear-gradient(180deg,rgba(3,5,6,.9),rgba(3,5,6,.72))}
-  .app-play #brand{grid-column:1;grid-row:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .app-play #brand{grid-column:1;grid-row:1;align-self:start;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .app-play #top-right{grid-column:2;grid-row:1;flex-shrink:0}
-  .app-play #hud{grid-column:1/-1;grid-row:2;gap:3px 10px;font-size:10px;line-height:14px}
+  .app-play #hud{grid-column:1/-1;grid-row:2;align-self:start;gap:3px 4px;font-size:9px;line-height:14px}
   .app-play #hud>span{white-space:nowrap}
   .app-play #panel,.app-play #mission,.app-play #toast,.app-play #mode-chip,.app-play #fp-tip{top:calc(var(--top-height,80px) + 8px)}
   .app-play #panel{max-height:calc(100vh - var(--top-height,80px) - 20px)}
   .app-play #fp-capture{top:calc(var(--top-height,80px) + 38px)}
+}
+/* 320px 级窄屏保留完整遥测，维持易读字号并接受有界两行。 */
+@media (max-width:360px){
+  .app-play #hud{gap:2px 1px;font-size:9px;letter-spacing:-.03em}
 }
 /* 竖屏长教练提示移到3×3操作键上方，不再挤在两摇杆之间的窄缝。 */
 @media (pointer:coarse) and (max-width:600px) and (min-height:521px){
@@ -1103,7 +1118,8 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
   .app-play.sortie-visible #guide{left:12px;right:auto;width:250px;max-width:none;
     top:calc(var(--hud-mission-bottom,150px) + 8px);bottom:auto;max-height:none;overflow:visible;
     font-size:11px;line-height:1.4;padding:5px 8px}
-  .app-play.sortie-visible #mfire{bottom:48px;gap:6px}
+  /* 下移火力簇2px，给短横屏雷达与44px动作键留出至少6px间隔。 */
+  .app-play.sortie-visible #mfire{bottom:46px;gap:6px}
   .app-play.sortie-visible #mfire button{height:44px}
   .app-play.sortie-visible #mstick-l,.app-play.sortie-visible #mstick-r{bottom:48px}
   .app-play.sortie-visible #tac-radar{left:274px;top:calc(var(--hud-top,68px) + 8px);bottom:auto;width:104px;padding:3px;box-sizing:border-box}
@@ -1256,24 +1272,25 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
     <!-- P18：成就面板按钮（A 键，H 键位不动；动态渲染 #arcade 抽屉） -->
     <button class="iconbtn g-only" id="btn-arcade" tabindex="7" title="成就 (A)" aria-label="成就面板 (A)" aria-expanded="false">★</button>
     <button class="iconbtn" id="btn-shot" tabindex="8" title="截图 (P)" aria-label="保存截图 (P)">▣</button>
-    <button class="iconbtn on" id="btn-panel" tabindex="9" title="面板" aria-label="显示或隐藏控制面板" aria-expanded="true">☰</button>
+    <button class="iconbtn on" id="btn-panel" tabindex="9" title="隐藏控制面板" aria-label="隐藏控制面板" aria-expanded="true" aria-controls="panel">☰</button>
   </div>
 </div>
 
 <div id="panel" role="region" aria-label="控制面板">
   <!-- P1（2026-10-13）：展示模式分页标签（app-show 才显示；legacy/all 模式全部分节平铺） -->
   <div id="ptabs" role="tablist" aria-label="展示分页">
-    <div class="ptab on" data-tab="fly" role="tab" tabindex="0">飞行</div>
-    <div class="ptab" data-tab="body" role="tab" tabindex="0">机体</div>
-    <div class="ptab" data-tab="env" role="tab" tabindex="0">环境</div>
-    <div class="ptab" data-tab="arm" role="tab" tabindex="0">武器</div>
-    <div class="ptab" data-tab="know" role="tab" tabindex="0">知识</div>
+    <div class="ptab on" data-tab="fly" role="tab" id="ptab-fly" aria-controls="show-tabpanel" aria-selected="true" tabindex="0">飞行</div>
+    <div class="ptab" data-tab="body" role="tab" id="ptab-body" aria-controls="show-tabpanel" aria-selected="false" tabindex="-1">机体</div>
+    <div class="ptab" data-tab="env" role="tab" id="ptab-env" aria-controls="show-tabpanel" aria-selected="false" tabindex="-1">环境</div>
+    <div class="ptab" data-tab="arm" role="tab" id="ptab-arm" aria-controls="show-tabpanel" aria-selected="false" tabindex="-1">武器</div>
+    <div class="ptab" data-tab="know" role="tab" id="ptab-know" aria-controls="show-tabpanel" aria-selected="false" tabindex="-1">知识</div>
   </div>
   <div id="play-head">
     <div class="ph-k">MISSION CONTROL</div>
     <div class="ph-t">作战任务</div>
   </div>
 
+  <div id="show-tabpanel">
   <div class="sec" data-tab="play">
     <h3>模式</h3>
     <div class="grid3" id="mode-row">
@@ -1451,6 +1468,7 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
       <label class="ck"><input type="checkbox" id="chk-qauto" checked>自动</label>
     </div>
   </div>
+  </div>
 </div>
 
 <div id="specs" class="s-only">
@@ -1476,6 +1494,7 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
   <div id="mission-variants" role="radiogroup" aria-label="任务变体"></div>
   <div id="mission-difficulties" role="radiogroup" aria-label="难度"></div>
   <div id="mission-body"></div>
+  <div id="mission-reading" class="reading-hint" hidden><span id="mission-reading-text"></span><button type="button" aria-controls="mission-body">继续向下阅读</button></div>
 </div>
 <!-- P2：战役地图（70-play 动态渲染） -->
 <div id="levelmap" role="dialog" aria-modal="true" aria-label="战役地图"></div>
@@ -1483,9 +1502,9 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
 <section id="pause-dialog" role="dialog" aria-modal="true" aria-labelledby="session-title" hidden>
   <div class="session-shell">
     <header class="session-head"><div><span class="ui-eyebrow">机组休整 / SESSION</span><h2 id="session-title">暂停与设置</h2><p id="session-state">行动已暂停</p></div><button id="session-close" type="button" class="ui-close" aria-label="关闭暂停并继续">×</button></header>
-    <div class="session-content">
+    <div class="session-primary"><button id="session-resume" type="button" class="ui-primary">继续行动 <span aria-hidden="true">↗</span></button></div>
+    <div id="session-content" class="session-content" tabindex="0" role="region" aria-label="暂停设置与行动消息" aria-describedby="session-reading-text">
       <div class="session-main">
-        <button id="session-resume" type="button" class="ui-primary">继续行动 <span aria-hidden="true">↗</span></button>
         <p class="session-tip">暂停时停止飞行、交战与任务计时。继续后由你重新接管操纵。</p>
         <fieldset class="session-settings"><legend>画面与声音</legend>
           <label for="session-quality">显示画质<select id="session-quality"><option value="auto">自动 · 推荐</option><option value="0.75">流畅</option><option value="1">标准</option><option value="1.5">精细</option></select></label>
@@ -1496,6 +1515,7 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
       </div>
       <section class="session-log" aria-labelledby="session-log-title"><div class="session-log-head"><h3 id="session-log-title">行动消息</h3><span>本次会话 · 最近32条</span></div><ol id="session-messages"></ol></section>
     </div>
+    <div id="session-reading" class="reading-hint" hidden><span id="session-reading-text"></span><button type="button" aria-controls="session-content">继续向下阅读</button></div>
     <footer class="session-footer"><span>ESC 继续 · TAB 切换操作</span><span>AH-64E / 晨星走廊</span></footer>
   </div>
 </section>
@@ -1610,7 +1630,8 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
   <button id="mf-gun">机炮</button><button id="mf-rk">火箭</button><button id="mf-hf">地狱火</button>
   <button id="mf-hoist">绞车</button><button id="mf-chaff">干扰弹</button><button id="mf-flare">照明弹</button>
 </div>
-<div id="views"></div>
+<button id="btn-views" type="button" aria-expanded="false" aria-controls="views" aria-label="展开机位选择" title="展开机位选择" hidden>机位</button>
+<div id="views" hidden></div>
 <aside id="sortie-feedback" aria-label="行动消息，可上下滑动"><div id="toast" role="status" aria-live="polite" aria-atomic="true"></div></aside>
 
 <div id="hint" role="dialog" aria-modal="false" aria-label="操作说明">

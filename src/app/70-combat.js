@@ -436,8 +436,10 @@ function _tickResources(dt) {
       sortie.motion / deployment.cruiseSpeed + (fp && fp.active ? Math.abs(fp.vy) / 8 : FLY.state === 'up' ? .5 : 0));
     const home = S._mission && S._mission.deployment && S._mission.deployment.home;
     R.homeDist = Math.hypot(hp.x - (home ? home.x : 0), hp.z - (home ? home.z : 0));
+    const ammo = HOST.missionPreparation ? HOST.missionPreparation.ammo(S._mission) : null;
     const needRtb = resources.fuel < 99.5 || (targets && targets._heliDmg > 0)
-      || (rig && (rig.gunAmmo < 1200 || rig.rocketAmmo < 38 || rig.hfAmmo < 8));
+      || (rig && (rig.gunAmmo < (ammo ? ammo.gun : 1200) || rig.rocketAmmo < (ammo ? ammo.rocket : 38)
+        || rig.hfAmmo < (ammo ? ammo.hellfire : 8)));
     // 补给只认真实离地高度，所有相机模式共用同一个地形基准。
     if (FLY.state === 'ground' && !needRtb) {
       R.alt = 99;

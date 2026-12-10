@@ -346,6 +346,9 @@ function cutStart(key) {
   }
 
   cutscene.on = true;
+  // 简报先于过场渲染，锁必须在事务内跟随事实源，不等待0.5秒面板刷新。
+  if (HOST.missionPreparation && HOST.operationUI && HOST.operationUI.syncPreparationLock)
+    HOST.operationUI.syncPreparationLock(HOST.missionPreparation.locked());
   cutscene.t = 0;
   cutscene.sessionBlocked = !!document.hidden || !!(HOST.uiSession && HOST.uiSession.paused);
   cutscene.last = performance.now();
@@ -448,6 +451,8 @@ function cutCancel() {
 
   if (HOST.camSeq) HOST.camSeq.release('cutscene');
   if (!(HOST.camSeq && HOST.camSeq.owner)) setView(0);
+  if (HOST.missionPreparation && HOST.operationUI && HOST.operationUI.syncPreparationLock)
+    HOST.operationUI.syncPreparationLock(HOST.missionPreparation.locked());
 }
 
 // 结束过场
@@ -478,6 +483,9 @@ function cutEnd(skipped) {
     applyMissionSpawn();
     beginMission();
   }
+  // owner释放及就位/任务阶段写入完成后，才以最终业务锁刷新准备控件。
+  if (HOST.missionPreparation && HOST.operationUI && HOST.operationUI.syncPreparationLock)
+    HOST.operationUI.syncPreparationLock(HOST.missionPreparation.locked());
 }
 
 // 帧循环

@@ -57,6 +57,7 @@
 - [x] 运行代理复核真实源码纯回归及原断言AST，44项通过；冻结对象仍失败、无帧仍有界超时并清理，原122条断言保留。
 - [x] 主代理执行 `npm test`、`git diff --check`；最终456项通过，构建/语法/契约通过，日志 `artifacts/product-upgrade/preflight-r9c-green.log`。首轮455通过/1测试桩失败记录保留，修正只区分诊断与取消计数。
 - [x] 串行八项预检在 `artifacts/product-upgrade/preflight-r9c` 同轮8/8、exit0；identity_unchanged、complete及pass均true，全部9组Job清理通过。该预检不替代105项完整认证。
+- [x] 运动专项在当前dirty候选 `36848528fd524e31e25e04a8d7f4aae13b077713` 构建后单项浏览器复验PASS：40点、250ms间隔、真实rAF读取、雷达/巡逻/烟柱原阈值及S1-S8均通过，页面/控制台错误为空；摘要和源码/dist SHA见 `artifacts/product-upgrade/scene-motion-r12-20261208-215313/`。未运行完整纯测、八专项或105项认证。
 
 ```powershell
 npm test
@@ -73,13 +74,25 @@ uv run --with playwright==1.62.0 --with pillow python scratch/product_preflight_
 - [ ] 核对105/105、exit0、certification_valid=true、subset_only=false、dirty_before=false、post_consistency_ok=true。
 - [ ] 若失败，保留原轮次，针对根因修复后新建轮次，不复用输出目录。
 
+### r9失败追加诊断与修复边界（2026-12-08）
+
+- [x] 保留r9原始整轮证据：`artifacts/product-upgrade/full-gate-r9/evidence-20261208-132001-8668.json`，104/105，唯一失败`test_wind`；认证SHA为`36848528fd524e31e25e04a8d7f4aae13b077713`，cert/post/clean/subset检查有效。详情见`scratch/r9-full-gate-terminal-review.md`和机器校验JSON。
+- [x] 在同一冻结dist上复用原`test_wind.run`和原测试触发顺序完成只读仪器诊断，记录结果在`artifacts/product-upgrade/wind-diagnostic-r9a/wind-diagnostic.json`。`__dbg`出现时风值为0、`S.time=0`、应用`washfx.update`次数为0；首个原测试采样前自然首帧已执行，样本幅值有效且此后原9点全部满足既有幅值阈值。10条采样（第1条安装后初态+9条原WGET）与同次evaluate记录一致，首测值字段、完整测试源码SHA、冻结HEAD/dist SHA和仪器hook清理均留证。
+- 根因定为测试就绪条件落后于它所测的运行状态：`__dbg`调试接口在应用首个真实更新前已暴露，测试马上读取构造默认值`(0,0)`；不是风模型阈值或运行中风量失效。
+- 最小修复仅允许改`tools/tests/test_wind.py`及其有意义的`tools/tests_pure/`回归：以有界条件等待首次真实浏览器动画帧/应用`washfx.update`完成后开始原9点采样。超时必须失败并提供诊断快照；禁止等待幅值、方向变化或任何原断言达成。保持原9点、每点400ms、完整幅值/相邻步长/总变化、共享uniform/草场/涟漪及清理断言全部原样。不要改风模型生产代码或认证阈值。
+- [x] 运行时代理新增`tools/tests_pure/test_wind_first_update.py`并在`tools/tests/test_wind.py`加20秒首个自然应用帧门槛；主代理重跑定向纯测为4 passed，并串行运行单项浏览器`test_wind.py`为`RESULT PASS`、exit0。首轮实际浏览器发现Playwright须用`arg=`传值，失败原件保留在`artifacts/product-upgrade/wind-single-r9b/`；修正后成功原件在`wind-single-r9c/`。未构建、未运行整轮门禁。
+- [x] 独立代理复核风场测试最小diff和完整原assert保留情况；审查通过，报告见 scratch/r9-wind-fix-independent-review.md。单项PASS和4项纯测结果缺少完整源码/dist身份，报告明确保留此边界。
+- [ ] 后续候选冻结、105项认证和归档；保留r9失败原件。当前用户明确要求未获新指令不得运行全量门禁，因此暂停于局部验收，不构造新的全量通过结论。
+
 ## 任务5：画面、运行效率与独立部署包
 
 **文件：** 五尺寸画面/几何JSON、有限性能探针、`tools/package_web.py`。
 **输出：** 与认证同一SHA的实际运行证据和新命名ZIP。
 
-- [ ] 1280×800、390×844、844×390、667×375、320×568各采菜单/地图/简报/飞行/暂停/结果，负责人实际查看30原图。
+- [x] 已采集并逐张查看1280×800、390×844、844×390、667×375、320×568的菜单/地图/简报/飞行/暂停/结果共30张；联系表和原图SHA清单见 artifacts/product-upgrade/visual-r9/contact-sheets/。
+- [ ] 将视觉证据绑定到最终冻结产品SHA/dist，并在该候选上完成最终P03签收；本轮现有 geometry.json 的dist SHA与原r9完整认证不一致，阶段性观察见 scratch/visual-review-r9-observations.md。
 - [ ] 检查主操作命中、44px触屏目标、裁剪、遮挡、键盘焦点；审美评价与几何通过分别记录。
+- [x] 阶段性几何及审美观察已记录；发现短屏地图首屏任务卡发现性、暂停/结果面板折叠提示、飞行中央提示遮挡和30×30暂停目标等P2项。未做真实手势/键盘路径验收，详见阶段性审阅记录。
 - [ ] 同参数真实rAF采样，保留P95/P99、不利数据、首次加载长帧及设备环境，不用同步step估算FPS。
 - [ ] 新ZIP经CRC、全部成员SHA、独立解压、HTTP回读及真实首次引导/起飞/开火释放/巡航验证。
 - [ ] 确认全部自有进程族与服务已回收。
