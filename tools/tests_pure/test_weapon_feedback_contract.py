@@ -78,5 +78,29 @@ rig._jam=true;context._tickWeaponFeedback();assert.equal(dom['ready-gun'].datase
 assert.equal(dom['weapon-feedback'].hidden,false);
 context.HOST.weaponFeedback.clear();assert.equal(dom['weapon-feedback'].hidden,true);
 """
-    result = subprocess.run(['node', '-e', script], cwd=ROOT, text=True, capture_output=True)
+    result = subprocess.run(['node', '-e', script], cwd=ROOT, text=True, encoding='utf-8', capture_output=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_hf_offline_action_respects_existing_mission_repair_rule():
+    script = r"""
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const HOST={};
+const context=vm.createContext({HOST});
+vm.runInContext(fs.readFileSync('src/app/65-weapons.js','utf8')+'\nthis.WeaponRig=WeaponRig;',context);
+const node={visible:true};
+const rig=Object.assign(Object.create(context.WeaponRig.prototype),{
+  hfAmmo:8,_hfOff:true,hfList:[node],launched:new Set()
+});
+const snapshot=()=>JSON.stringify({ammo:rig.hfAmmo,offline:rig._hfOff,visible:node.visible,launched:rig.launched.size});
+for(const variant of [undefined,'standard','limited_ammo']){
+  if(variant===undefined)delete HOST.S;
+  else HOST.S={_mission:{variant}};
+  const before=snapshot(),result=rig.weaponReadiness('hf');
+  assert.equal(result.state,'offline');
+  assert.equal(result.action,variant==='limited_ammo'?'本任务无法维修，切换可用武器':'返场检修武器系统');
+  assert.equal(snapshot(),before,'readiness must preserve all firing gates and ammo');
+}
+"""
+    result = subprocess.run(['node', '-e', script], cwd=ROOT, text=True, encoding='utf-8', capture_output=True)
     assert result.returncode == 0, result.stdout + result.stderr

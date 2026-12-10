@@ -36,3 +36,11 @@
 ## 提交范围
 
 仅提交本任务业务文件、module-contracts、两项新增定向测试、本报告及最终/命中专项证据。未纳入 Task 1 的 test_visual_identity.py 修改、天气baseline/脚本、其他设计/计划文件。最终commit号由提交后回报提供。
+
+## Important1 窄修补充
+
+独立复审指出 limited_ammo 在89-resources禁用返场窗口，旧HF离线action在此变体无法执行。现仅在65-weapons的既有offline分支只读 HOST.S._mission.variant：limited_ammo显示“本任务无法维修，切换可用武器”；普通任务或无任务上下文仍显示“返场检修武器系统”。没有修改维修、武器门控、弹药、伤害或随机规则，也没有增加依赖。
+
+新增纯测实际加载完整65-weapons源文件，通过真实WeaponRig.weaponReadiness调用同一个helper，覆盖无上下文、standard和limited_ammo。每种上下文仍返回offline，且校验调用前后弹量、_hfOff、节点visible和launched数量完全不变。首次红测输出受Windows默认GBK解码影响，先将测试子进程解码显式设为UTF-8，再观察真实文案断言失败：exit1，1 failed/1 passed；生产窄修后执行相同命令 uv run --with pytest pytest -q tools/tests_pure/test_weapon_feedback_contract.py，exit0，2 passed in 0.39s。
+
+本补充未构建、未运行浏览器；原run-04源码绑定属于窄修前版本，不能据此声明新提示已经浏览器验收。已通知主代理业务源码稳定，由weather代理统一构建包含本次修正。本次提交仅65-weapons.js、上述纯测和本报告，等待Important1独立复核。

@@ -24,7 +24,11 @@ function weaponReadiness(weapon, out) {
       }
       if (!present) { state = 'unmounted'; reason = '未挂载地狱火'; action = '检查任务挂载配置'; }
       else if (this.hfAmmo <= 0 || !available) { state = 'empty'; reason = '地狱火弹药耗尽'; action = HOST.weaponReloadHint ? HOST.weaponReloadHint() : '前往补给点装填'; }
-      else if (this._hfOff) { state = 'offline'; reason = '地狱火系统离线'; action = '返场检修武器系统'; }
+      else if (this._hfOff) {
+        state = 'offline'; reason = '地狱火系统离线';
+        const mission = HOST.S && HOST.S._mission;
+        action = mission && mission.variant === 'limited_ammo' ? '本任务无法维修，切换可用武器' : '返场检修武器系统';
+      }
     }
   } else {
     state = 'offline'; reason = '未知武器'; action = '检查武器配置';
