@@ -20,6 +20,21 @@ PHYSICS = """() => {
   theater.dispose(); return found;
 }"""
 
+BUDGET = """() => {
+  const theater = __dbg.HOST.theater, found = {};
+  for (const profile of ['outpost', 'delta', 'mine', 'canyon', 'rail', 'reservoir']) {
+    theater.apply({ profile, seed: 417, offset: { x: 420, z: 180 },
+      center: { x: 420, z: 150 }, home: { x: 0, z: 0 }, rally: { x: 420, z: 110 } });
+    const root = __dbg.W.scene.children.find(o => o.name === '战区-' + profile);
+    // 基线和候选均从同一 parts 合并结果计数；地形有索引，标牌没有顶点色。
+    const merged = root.children.filter(o => o.isMesh && !o.geometry.index && o.geometry.attributes.color);
+    if (merged.length !== 1) throw new Error('静态合并批次定位失败: ' + profile);
+    found[profile] = { triangles: merged[0].geometry.attributes.position.count / 3,
+      batches: theater.state().batches, markers: theater.state().routeMarkers || 0 };
+  }
+  theater.dispose(); return found;
+}"""
+
 def baseline_physics(pg):
     # 单独页面只替换原战区模块，运行同 seed、同采样点和同碰撞序列的历史实现。
     source = subprocess.check_output(['git', 'show', '12b45e1:src/app/31-theater.js'], encoding='utf-8')
@@ -35,7 +50,7 @@ def baseline_physics(pg):
         baseline.route(re.compile(r'.*/\?nocine=1&nocut=1$'), replace_theater)
         baseline.goto(H.BASE + '/?nocine=1&nocut=1', wait_until='domcontentloaded')
         baseline.wait_for_function('() => !!(window.__dbg && __dbg.HOST.theater)', timeout=60000)
-        result = baseline.evaluate(PHYSICS)
+        result = { 'physics': baseline.evaluate(PHYSICS), 'budget': baseline.evaluate(BUDGET) }
         assert not errors, errors
         return result
     finally:
@@ -43,8 +58,23 @@ def baseline_physics(pg):
 
 def run(pg):
     pg.wait_for_function("() => !!(window.__dbg && __dbg.HOST && __dbg.W)", timeout=60000)
-    old_physics, new_physics = baseline_physics(pg), pg.evaluate(PHYSICS)
+    baseline = baseline_physics(pg)
+    old_physics, new_physics = baseline['physics'], pg.evaluate(PHYSICS)
     assert old_physics == new_physics, '相同 seed 的地形、遮挡或碰撞结果偏离 12b45e1'
+    candidate_budget, budget_summary = pg.evaluate(BUDGET), {}
+    triangles_per_marker = { 'outpost': 36, 'delta': 48, 'mine': 48, 'canyon': 36, 'rail': 48, 'reservoir': 48 }
+    for profile, candidate in candidate_budget.items():
+        before = baseline['budget'][profile]
+        delta_triangles = candidate['triangles'] - before['triangles']
+        delta_batches = candidate['batches'] - before['batches']
+        assert candidate['markers'] == 24, ('固定标记预算 fixture 失效', profile, candidate)
+        assert delta_triangles == candidate['markers'] * triangles_per_marker[profile], ('标记三角形增量异常', profile, before, candidate)
+        assert 0 < delta_triangles <= 1152, ('新增三角形超过固定上限', profile, delta_triangles)
+        assert delta_batches == 0, ('标记新增绘制批次', profile, before, candidate)
+        budget_summary[profile] = { 'baseline': before, 'candidate': candidate,
+          'addedTriangles': delta_triangles, 'addedBatches': delta_batches, 'triangleLimit': 1152 }
+        print('geometry budget %s: triangles %d -> %d (+%d <= 1152); batches %d -> %d (+%d)' %
+          (profile, before['triangles'], candidate['triangles'], delta_triangles, before['batches'], candidate['batches'], delta_batches))
     physics_summary = {profile: { 'heightSamples': len(data['heights']), 'occlusionSamples': len(data['occlusion']),
       'collisionSamples': len(data['collision']), 'nonzeroHeights': sum(h > 0 for h in data['heights']),
       'blockedRays': sum(data['occlusion']), 'strikes': sum(c['event'] == 'strike' for c in data['collision']) }
@@ -122,7 +152,8 @@ def run(pg):
     assert missions[0]['env'] == 'night' and missions[0]['theater']['profile'] == 'rail'
     assert missions[1]['theater']['profile'] == 'reservoir'
     with open(H.output_path('visual_identity.json'), 'w', encoding='utf-8') as evidence:
-        json.dump({**result, 'baseline': '12b45e1', 'physicsEqual': True, 'physics': physics_summary, 'missions': missions}, evidence, ensure_ascii=False, indent=2)
+        json.dump({**result, 'baseline': '12b45e1', 'physicsEqual': True, 'physics': physics_summary,
+          'geometryBudget': budget_summary, 'missions': missions}, evidence, ensure_ascii=False, indent=2)
     print('visual identity: six profiles have bounded markers; ground query and disposal pass')
 
 H.guarded_main(run, hard_timeout=180)
