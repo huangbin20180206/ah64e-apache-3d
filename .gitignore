@@ -63,3 +63,23 @@ tools/tests/*.jpg
 
 # 军事玩家改进的原始截图、日志及运行快照留在本地；已入库终审报告继续跟踪。
 /artifacts/military-player/
+
+# 公开 Preview 排除：再分发条款未明确的本地无线电语音（保留原件）。
+/assets/audio/radio/air1.mp3
+/assets/audio/radio/civ1.mp3
+/assets/audio/radio/civ2.mp3
+/assets/audio/radio/done1.mp3
+/assets/audio/radio/done2.mp3
+/assets/audio/radio/fail1.mp3
+/assets/audio/radio/hit1.mp3
+/assets/audio/radio/hit2.mp3
+/assets/audio/radio/inf1.mp3
+/assets/audio/radio/kill1.mp3
+/assets/audio/radio/kill2.mp3
+/assets/audio/radio/kill3.mp3
+/assets/audio/radio/kill4.mp3
+/assets/audio/radio/lock1.mp3
+/assets/audio/radio/multi1.mp3
+/assets/audio/radio/multi2.mp3
+/assets/audio/radio/start1.mp3
+/assets/audio/radio/start2.mp3

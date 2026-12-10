@@ -273,15 +273,11 @@ for (const f of fs.readdirSync(path.join(ROOT, 'assets', 'audio', 'sfx'))) {
     if (f.endsWith('.mp3')) _sfxN++;
   }
 }
-// E2 无线电喊话（AI 合成语音 + 无线电处理，assets/audio/radio/*.mp3 + NOTE.txt）
+// 公开 Preview：无线电仅保留字幕，条款未明确的语音文件不进入发布产物。
+// 即使本地仍留存 mp3，构建也只复制说明文件。
 fs.mkdirSync(path.join(DIST, 'assets', 'audio', 'radio'), { recursive: true });
-let _radioN = 0;
-for (const f of fs.readdirSync(path.join(ROOT, 'assets', 'audio', 'radio'))) {
-  if (f.endsWith('.mp3') || f.endsWith('.txt')) {
-    fs.copyFileSync(path.join(ROOT, 'assets', 'audio', 'radio', f), path.join(DIST, 'assets', 'audio', 'radio', f));
-    if (f.endsWith('.mp3')) _radioN++;
-  }
-}
+fs.copyFileSync(path.join(ROOT, 'assets', 'audio', 'radio', 'NOTE.txt'),
+  path.join(DIST, 'assets', 'audio', 'radio', 'NOTE.txt'));
 // AI 生成的高质量靶标模型（FBX 原始产物体积大，不入库不复制）
 fs.mkdirSync(path.join(DIST, 'assets', 'targets'), { recursive: true });
 let _tgtN = 0;
@@ -323,7 +319,7 @@ console.log('dist/index.html  ' + kb(Buffer.byteLength(html)));
 console.log('  three          ' + kb(Buffer.byteLength(three.js)));
 console.log('  loader         ' + kb(Buffer.byteLength(loaderJs)) + '（解构 ' + needs.length + ' 个符号）');
 console.log('  app            ' + kb(Buffer.byteLength(appJs)));
-console.log('dist/assets/     apache_v2.glb + skin_army.jpg + targets/' + _tgtN + ' glb + details/' + _detN + ' glb + audio/' + _audioN + ' wav + sfx/' + _sfxN + ' mp3 + radio/' + _radioN + ' mp3 + scenery/trees.webp');
+console.log('dist/assets/     apache_v2.glb + skin_army.jpg + targets/' + _tgtN + ' glb + details/' + _detN + ' glb + audio/' + _audioN + ' wav + sfx/' + _sfxN + ' mp3 + radio/NOTE.txt（仅字幕） + scenery/trees.webp');
 
 // 2026-11-08 P2-1 选项 A：报告部署侧压缩后的真实传输量。线上 GitHub Pages
 // 由 CDN 自动 gzip/brotli，本地 tools/serve_dist.py 复现同一效果。只算体积、

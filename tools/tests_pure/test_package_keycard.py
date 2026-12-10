@@ -167,6 +167,12 @@ def test_cli_default_count_reaches_gate_before_any_product_work(monkeypatch):
         package.main()
 
 
+def test_preview_keycard_supports_skip_touch_rebind_repeat_privacy_and_help():
+    result = subprocess.run(['node', 'tools/tests_pure/keycard_preview_drive.js'], cwd=ROOT, capture_output=True, text=True, encoding='utf-8', timeout=30)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert json.loads(result.stdout)['result'] == 'PASS'
+
+
 def test_keycard_reading_gestures_and_explicit_dismiss_execute_production_source():
     script = r'''
 const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict');
