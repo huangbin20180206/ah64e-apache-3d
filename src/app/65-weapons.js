@@ -4,6 +4,46 @@
 // 2026-11-08 P2-2：贴图工厂与常量已拆到 64-weapontex.js（见模块契约）。
 // ============================================================
 
+function weaponReadiness(weapon, out) {
+  const result = out || {};
+  result.weapon = weapon;
+  let state = 'ready', reason = '武器就绪', action = '可立即发射';
+  if (weapon === 'gun') {
+    if (!this.barrel || !this.barrel.visible) { state = 'unmounted'; reason = '未挂载机炮'; action = '检查任务挂载配置'; }
+    else if (this.gunAmmo <= 0) { state = 'empty'; reason = '机炮弹药耗尽'; action = HOST.weaponReloadHint ? HOST.weaponReloadHint() : '前往补给点装填'; }
+    else if (this._jam) { state = 'jammed'; reason = '机炮卡壳'; action = '执行机炮上膛'; }
+  } else if (weapon === 'rk') {
+    if (!this.pod || !this.pod.visible) { state = 'unmounted'; reason = '未挂载火箭巢'; action = '检查任务挂载配置'; }
+    else if (this.rocketAmmo <= 0) { state = 'empty'; reason = '火箭弹药耗尽'; action = HOST.weaponReloadHint ? HOST.weaponReloadHint() : '前往补给点装填'; }
+  } else if (weapon === 'hf') {
+    {
+      let present = false, available = false;
+      for (const node of this.hfList) {
+        if (node.visible || this.launched.has(node)) present = true;
+        if (node.visible && !this.launched.has(node)) available = true;
+      }
+      if (!present) { state = 'unmounted'; reason = '未挂载地狱火'; action = '检查任务挂载配置'; }
+      else if (this.hfAmmo <= 0 || !available) { state = 'empty'; reason = '地狱火弹药耗尽'; action = HOST.weaponReloadHint ? HOST.weaponReloadHint() : '前往补给点装填'; }
+      else if (this._hfOff) { state = 'offline'; reason = '地狱火系统离线'; action = '返场检修武器系统'; }
+    }
+  } else {
+    state = 'offline'; reason = '未知武器'; action = '检查武器配置';
+  }
+  result.state = state; result.reason = reason; result.action = action;
+  return result;
+}
+
+function emitTerrainOutcome(weapon, at) {
+  if (weapon === 'gun') {
+    const times = this._terrainGunOutcomeTimes || (this._terrainGunOutcomeTimes = []);
+    while (times.length && at - times[0] >= 1) times.shift();
+    if (times.length >= 2 || (times.length && at - times[times.length - 1] < .5)) return false;
+    times.push(at);
+  }
+  if (this.onShotOutcome) this.onShotOutcome({ weapon, kind: 'terrain-blocked', at });
+  return true;
+}
+
 class WeaponRig {
   constructor(scene, apache) {
     this.apache = apache;
@@ -27,6 +67,7 @@ class WeaponRig {
     this._lastHitKind = '';
     this.onAmmo = null;            // 弹药变化回调
     this.onShot = null;            // 实际扣弹事件（装填不触发，用于任务累计用弹）
+    this.onShotOutcome = null;     // 弹体真实终止反馈
     this.onEffectiveHit = null;    // 非地面目标直接命中（地面沿 targets.onHitFx 统计）
 
     this._gt = 0;                  // 机炮发射计时
@@ -197,6 +238,7 @@ class WeaponRig {
   get rocketOn() { return this._triggers.state.rocket; }
   set rocketOn(on) { if (on) this._triggers.set('direct', 'rocket', true); else this._triggers.clearKey('rocket'); }
   setTrigger(source, weapon, on) { this._triggers.set(source, weapon, on); }
+  weaponReadiness(weapon, out) { return weaponReadiness.call(this, weapon, out); }
 
   // 弹尽判定必须等仍能造成伤害的弹体落定；烟、碎片与跳弹尾迹不延长任务。
   hasPendingDamage() {
@@ -866,6 +908,8 @@ class WeaponRig {
   // 只清表现层：弹药、扳机、挂载可见性、launched 集合都不动——清理不破坏
   // 复用池与装填状态（G3 回归断言：清理后可直接再发射）。
   clearTransient() {
+    this._terrainGunOutcomeTimes = null;
+    if (HOST.weaponFeedback) HOST.weaponFeedback.clear();
     for (const t of this.tracers) t.m.visible = false;
     for (const r of this.ricochetTracers) r.m.visible = false;
     for (const f of this.flashes) f.m.visible = false;
@@ -934,6 +978,7 @@ class WeaponRig {
       let _rkHit = false;
       for (let _k = 0; _k < _rkN && !_rkHit; _k++) {
       if (this._terrainAdvanceBlocked(r.g.position, r.dir, _rkLen / _rkN)) {
+        emitTerrainOutcome.call(this, 'rk', HOST.S ? HOST.S.time : 0);
         this.explosion(r.g.position.x, this._groundH(r.g.position.x, r.g.position.z) + 0.1, r.g.position.z, 2);
         r.g.visible = false; _rkHit = true; break;
       }
@@ -969,6 +1014,7 @@ class WeaponRig {
       // 触地：扬起尘土后消失（不用等到 life 耗尽；适配沙丘与峡谷地形高程）
       const gy = this._groundH(r.g.position.x, r.g.position.z);
       if (r.g.position.y <= gy + 0.03) {
+        emitTerrainOutcome.call(this, 'rk', HOST.S ? HOST.S.time : 0);
         const p = r.g.position;
         this._puff(p.x, gy + 0.05, p.z, { color: 0x9a8f7c, s0: 0.3, s1: 1.7, life: 0.8, base: 0.55, rise: 0.6 });
         this._puff(p.x, gy + 0.05, p.z, { color: 0xc9b896, s0: 0.15, s1: 0.6, life: 0.4, base: 0.5, rise: 0.8 });
@@ -1012,7 +1058,10 @@ class WeaponRig {
       const segN = Math.min(12, Math.max(1, Math.ceil(stepLen / 0.8)));
       let consumed = false;
       for (let si = 0; si < segN && !consumed; si++) {
-        if (this._terrainAdvanceBlocked(t.m.position, t.dir, stepLen / segN)) { t.m.visible = false; consumed = true; break; }
+        if (this._terrainAdvanceBlocked(t.m.position, t.dir, stepLen / segN)) {
+          emitTerrainOutcome.call(this, 'gun', HOST.S ? HOST.S.time : 0);
+          t.m.visible = false; consumed = true; break;
+        }
         // 空中目标命中（机炮对空：无人机/靶机/气球气球皮，0.5u 容错余量提升命中手感）
         if (this.airTargets && this.airTargets.enabled) {
           const ah = this.airTargets.hitTest(t.m.position, 1, 0.5);
@@ -1104,6 +1153,7 @@ class WeaponRig {
         // 触地（适配沙丘与峡谷地形高程）
         const gy = this._groundH(t.m.position.x, t.m.position.z);
         if (t.m.position.y <= gy + 0.05) {
+          emitTerrainOutcome.call(this, 'gun', HOST.S ? HOST.S.time : 0);
           this._puff(t.m.position.x, gy + 0.06, t.m.position.z,
             { color: 0xa49277, s0: 0.16, s1: 0.72, life: 0.38, base: 0.42, rise: 0.38 });
           this._puff(t.m.position.x + (rnd() - 0.5) * 0.2, gy + 0.04, t.m.position.z + (rnd() - 0.5) * 0.2,
@@ -1146,6 +1196,7 @@ class WeaponRig {
       let _hfHit = false;
       for (let _k = 0; _k < _hfN && !_hfHit; _k++) {
       if (this._terrainAdvanceBlocked(f.g.position, f.dir, _hfLen / _hfN)) {
+        emitTerrainOutcome.call(this, 'hf', HOST.S ? HOST.S.time : 0);
         this.explosion(f.g.position.x, this._groundH(f.g.position.x, f.g.position.z) + 0.1, f.g.position.z, 3);
         this.scene.remove(f.g); this.flying.splice(i, 1); _hfHit = true; break;
       }
@@ -1190,6 +1241,7 @@ class WeaponRig {
       // 触地爆炸：未锁定或丢失目标的地狱火撞地时引爆，不钻入地下
       const gy = this._groundH(f.g.position.x, f.g.position.z);
       if (f.g.position.y <= gy + 0.1) {
+        emitTerrainOutcome.call(this, 'hf', HOST.S ? HOST.S.time : 0);
         this.explosion(f.g.position.x, gy + 0.2, f.g.position.z, 3);
         f.g.visible = false;
         this.scene.remove(f.g);

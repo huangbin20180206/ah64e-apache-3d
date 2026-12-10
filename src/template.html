@@ -1418,9 +1418,9 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
       <div class="chip" id="btn-gun" title="按住连发">机炮 (按住 G)</div>
     </div>
     <div class="rotor-info" style="margin-top:5px">
-      <span>链炮 <b id="v-gun">1200</b></span>
-      <span>火箭 <b id="v-rk">38</b></span>
-      <span>地狱火 <b id="v-hf">8</b></span>
+      <span>链炮 <b id="v-gun">1200</b> <small id="ready-gun"></small></span>
+      <span>火箭 <b id="v-rk">38</b> <small id="ready-rk"></small></span>
+      <span>地狱火 <b id="v-hf">8</b> <small id="ready-hf"></small></span>
     </div>
     <div class="chip" style="width:100%;margin-top:6px" id="btn-v" title="装填全部弹药">装填弹药 (V)</div>
   </div>
@@ -1589,6 +1589,7 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
 <div id="streak" aria-hidden="true"></div>
 <div id="canyon-hud" aria-hidden="true"><span>雷达暴露</span><i><b></b></i><em></em></div>
 <div id="hud-hitmarker" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+<div id="weapon-feedback" role="status" aria-live="polite" hidden></div>
 <div id="fp-hud">
   <div id="fp-reticle" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
   <div id="fp-tip">W/S 前后 · A/D 转向 · R/Q 升降 · Z/E 侧飞 · 鼠标 瞄准 · 左键机炮 · 右键火箭 · F 地狱火 · V 装填 · J 干扰弹 · O 夜视循环 · Y 照明弹 · C 退出</div>

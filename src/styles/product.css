@@ -578,3 +578,7 @@ body.app-play #mission.has-preparation.briefing #mission-body{grid-row:3;min-wid
   #pause-dialog .session-shell > #session-reading { padding:4px 16px; }
   #pause-dialog .session-footer { padding:4px 16px; }
 }
+#weapon-feedback{position:fixed;left:50%;top:calc(50% - 74px);transform:translateX(-50%);max-width:calc(100vw - 32px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px));box-sizing:border-box;padding:7px 10px;border:1px solid #c9a361;border-radius:6px;background:#12202bed;color:#ffe1a3;font-size:12px;text-align:center;pointer-events:none;z-index:43}
+#weapon-feedback[hidden],.app-menu #weapon-feedback{display:none}
+[id^="ready-"]{font-size:10px;color:#a2c9bc}
+[id^="ready-"]:not([data-state="ready"]){color:#efc47d}

@@ -257,6 +257,7 @@ function finish() {
   rig.onBattlefieldRumble = (strength, ms) => { if (gamepad) gamepad.rumble(strength, ms); };
   rig.onTreeHit = (p, d) => scenery.bulletHit(p, d);         // 机炮打树：飞叶/打断
   rig.onShot = weapon => { recordMissionShot(weapon); stopSortieCruise(); };
+  rig.onShotOutcome = event => HOST.weaponFeedback.outcome(event);
   rig.onEffectiveHit = power => recordMissionHit(power);
   rig.onHitMark = (isKill, kind) => {
     hitMark(isKill, kind);

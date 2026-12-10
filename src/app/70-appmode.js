@@ -266,6 +266,7 @@ function setAppMode(m, opts) {
   const panel = UI('panel');
   if (m !== 'play') hideLevelMap();
   if (m === 'menu') {
+    if (HOST.weaponFeedback) HOST.weaponFeedback.clear();
     if (HOST.releaseGameplayInput) HOST.releaseGameplayInput();
     // 先交还各序列持有的飞行/相机，再设置菜单机位，避免退出恢复覆盖菜单构图。
     if (HOST.routeStop) HOST.routeStop(true);

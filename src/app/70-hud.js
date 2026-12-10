@@ -4,6 +4,47 @@
 // 2026-10-12 自 70-app.js 拆出（纯搬移 + 帧逻辑提成具名函数，行为不变）。
 // 同前缀 70-* 文件在拓扑检查里同级（互引不算反向引用），拼接顺序按文件名。
 
+// 缓存节点和派生对象；帧循环仅比较值，不读取布局。
+const _weaponHud = { notice: null, until: 0, text: '', shown: '', states: {}, nodes: {}, out: {} };
+const _weaponHudWeapons = ['gun', 'rk', 'hf'];
+function _weaponFeedbackWrite(text) {
+  if (!_weaponHud.notice) _weaponHud.notice = UI('weapon-feedback');
+  if (_weaponHud.shown === text) return;
+  _weaponHud.shown = text;
+  if (_weaponHud.notice) { _weaponHud.notice.textContent = text; _weaponHud.notice.hidden = !text; }
+}
+function _weaponFeedbackClear() {
+  _weaponHud.until = 0; _weaponHud.text = '';
+  for (const weapon of _weaponHudWeapons) delete _weaponHud.states[weapon];
+  _weaponFeedbackWrite('');
+}
+function _weaponFeedbackOutcome(event) {
+  if (S.app === 'menu' || event.kind !== 'terrain-blocked') return;
+  const name = event.weapon === 'gun' ? '机炮' : event.weapon === 'rk' ? '火箭' : '地狱火';
+  _weaponHud.text = name + '被地形拦截 · 调整射角';
+  _weaponHud.until = S.time + .8;
+  _weaponFeedbackWrite(_weaponHud.text);
+}
+function _tickWeaponFeedback() {
+  if (!rig || S.app === 'menu') { _weaponFeedbackClear(); return; }
+  for (const weapon of _weaponHudWeapons) {
+    const r = rig.weaponReadiness(weapon, _weaponHud.out);
+    const key = r.state + '|' + r.reason + '|' + r.action;
+    if (_weaponHud.states[weapon] === key) continue;
+    const hadState = _weaponHud.states[weapon] !== undefined;
+    _weaponHud.states[weapon] = key;
+    const node = _weaponHud.nodes[weapon] || (_weaponHud.nodes[weapon] = UI('ready-' + weapon));
+    if (node) { node.textContent = r.reason; node.title = r.action; node.dataset.state = r.state; }
+    if (hadState && r.state !== 'ready') {
+      _weaponHud.text = r.reason + ' · ' + r.action;
+      _weaponHud.until = S.time + .8;
+      _weaponFeedbackWrite(_weaponHud.text);
+    }
+  }
+  if (_weaponHud.until && S.time >= _weaponHud.until) { _weaponHud.until = 0; _weaponFeedbackWrite(''); }
+}
+HOST.weaponFeedback = { clear: _weaponFeedbackClear, outcome: _weaponFeedbackOutcome };
+
 function _hudKey(action, fallback) {
   return HOST.keyBindings && HOST.keyBindings.display ? HOST.keyBindings.display(action) || fallback : fallback;
 }
@@ -275,6 +316,7 @@ function _tickRenderFps(renderDt) {
 }
 
 function _tickHud(dt, s, rpm) {
+  _tickWeaponFeedback();
   // HUD：RPM 变化超过 1 才刷 DOM
   const ri = Math.round(rpm);
   if (ri !== S._rpmShown) {
