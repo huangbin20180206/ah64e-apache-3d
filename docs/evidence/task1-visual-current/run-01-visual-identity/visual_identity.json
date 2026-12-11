@@ -1,0 +1,461 @@
+{
+  "found": {
+    "outpost": {
+      "identity": "border-watch",
+      "markers": 24,
+      "height": 0,
+      "unchanged": true,
+      "deterministic": true,
+      "batches": 4,
+      "roles": [
+        0.92,
+        0,
+        0.98,
+        0.46,
+        0.28
+      ]
+    },
+    "delta": {
+      "identity": "delta-crossing",
+      "markers": 24,
+      "height": 0,
+      "unchanged": true,
+      "deterministic": true,
+      "batches": 5,
+      "roles": [
+        0.92,
+        0,
+        0.98,
+        0.46,
+        0.28
+      ]
+    },
+    "mine": {
+      "identity": "open-pit",
+      "markers": 24,
+      "height": 0,
+      "unchanged": true,
+      "deterministic": true,
+      "batches": 4,
+      "roles": [
+        0.92,
+        0,
+        0.98,
+        0.46,
+        0.28
+      ]
+    },
+    "canyon": {
+      "identity": "canyon-entry",
+      "markers": 24,
+      "height": 0,
+      "unchanged": true,
+      "deterministic": true,
+      "batches": 4,
+      "roles": [
+        0.92,
+        0,
+        0.98,
+        0.46,
+        0.28
+      ]
+    },
+    "rail": {
+      "identity": "rail-junction",
+      "markers": 24,
+      "height": 0,
+      "unchanged": true,
+      "deterministic": true,
+      "batches": 4,
+      "roles": [
+        0.92,
+        0,
+        0.98,
+        0.46,
+        0.28
+      ]
+    },
+    "reservoir": {
+      "identity": "reservoir-dam",
+      "markers": 24,
+      "height": 0,
+      "unchanged": true,
+      "deterministic": true,
+      "batches": 5,
+      "roles": [
+        0.92,
+        0,
+        0.98,
+        0.46,
+        0.28
+      ]
+    }
+  },
+  "disposed": {
+    "profile": null,
+    "landmark": null,
+    "visualIdentity": null,
+    "routeMarkers": 0,
+    "hills": 0,
+    "roads": 0,
+    "water": 0,
+    "assets": 0,
+    "batches": 0,
+    "cacheEntries": 0
+  },
+  "roots": 0,
+  "baseline": "12b45e1",
+  "physicsEqual": true,
+  "physics": {
+    "outpost": {
+      "heightSamples": 441,
+      "occlusionSamples": 441,
+      "collisionSamples": 441,
+      "nonzeroHeights": 112,
+      "blockedRays": 245,
+      "strikes": 13
+    },
+    "delta": {
+      "heightSamples": 441,
+      "occlusionSamples": 441,
+      "collisionSamples": 441,
+      "nonzeroHeights": 41,
+      "blockedRays": 56,
+      "strikes": 5
+    },
+    "mine": {
+      "heightSamples": 441,
+      "occlusionSamples": 441,
+      "collisionSamples": 441,
+      "nonzeroHeights": 47,
+      "blockedRays": 177,
+      "strikes": 9
+    },
+    "canyon": {
+      "heightSamples": 441,
+      "occlusionSamples": 441,
+      "collisionSamples": 441,
+      "nonzeroHeights": 33,
+      "blockedRays": 92,
+      "strikes": 11
+    },
+    "rail": {
+      "heightSamples": 441,
+      "occlusionSamples": 441,
+      "collisionSamples": 441,
+      "nonzeroHeights": 112,
+      "blockedRays": 245,
+      "strikes": 13
+    },
+    "reservoir": {
+      "heightSamples": 441,
+      "occlusionSamples": 441,
+      "collisionSamples": 441,
+      "nonzeroHeights": 47,
+      "blockedRays": 76,
+      "strikes": 6
+    }
+  },
+  "geometryBudget": {
+    "outpost": {
+      "baseline": {
+        "triangles": 228,
+        "batches": 4,
+        "markers": 0
+      },
+      "candidate": {
+        "triangles": 1092,
+        "batches": 4,
+        "markers": 24
+      },
+      "addedTriangles": 864,
+      "addedBatches": 0,
+      "triangleLimit": 1152
+    },
+    "delta": {
+      "baseline": {
+        "triangles": 300,
+        "batches": 5,
+        "markers": 0
+      },
+      "candidate": {
+        "triangles": 1452,
+        "batches": 5,
+        "markers": 24
+      },
+      "addedTriangles": 1152,
+      "addedBatches": 0,
+      "triangleLimit": 1152
+    },
+    "mine": {
+      "baseline": {
+        "triangles": 384,
+        "batches": 4,
+        "markers": 0
+      },
+      "candidate": {
+        "triangles": 1536,
+        "batches": 4,
+        "markers": 24
+      },
+      "addedTriangles": 1152,
+      "addedBatches": 0,
+      "triangleLimit": 1152
+    },
+    "canyon": {
+      "baseline": {
+        "triangles": 216,
+        "batches": 4,
+        "markers": 0
+      },
+      "candidate": {
+        "triangles": 1080,
+        "batches": 4,
+        "markers": 24
+      },
+      "addedTriangles": 864,
+      "addedBatches": 0,
+      "triangleLimit": 1152
+    },
+    "rail": {
+      "baseline": {
+        "triangles": 756,
+        "batches": 4,
+        "markers": 0
+      },
+      "candidate": {
+        "triangles": 1908,
+        "batches": 4,
+        "markers": 24
+      },
+      "addedTriangles": 1152,
+      "addedBatches": 0,
+      "triangleLimit": 1152
+    },
+    "reservoir": {
+      "baseline": {
+        "triangles": 276,
+        "batches": 5,
+        "markers": 0
+      },
+      "candidate": {
+        "triangles": 1428,
+        "batches": 5,
+        "markers": 24
+      },
+      "addedTriangles": 1152,
+      "addedBatches": 0,
+      "triangleLimit": 1152
+    }
+  },
+  "missions": [
+    {
+      "id": "4-2",
+      "env": "night",
+      "weather": "storm",
+      "theater": {
+        "profile": "rail",
+        "landmark": "铁路枢纽",
+        "visualIdentity": "rail-junction",
+        "routeMarkers": 24,
+        "hills": 7,
+        "roads": 7,
+        "water": 0,
+        "assets": 7,
+        "batches": 4,
+        "terrainTriangles": 18000,
+        "roadSegments": [
+          {
+            "a": {
+              "x": 0,
+              "z": 0,
+              "alt": 0,
+              "yaw": 0.1176803363880099
+            },
+            "b": {
+              "x": 84.777,
+              "z": 717.075
+            },
+            "width": 5.5
+          },
+          {
+            "a": {
+              "x": 84.777,
+              "z": 717.075
+            },
+            "b": {
+              "x": 120,
+              "z": 860
+            },
+            "width": 5.5
+          },
+          {
+            "a": {
+              "x": 120,
+              "z": 860
+            },
+            "b": {
+              "x": 120,
+              "z": 987
+            },
+            "width": 5.5
+          },
+          {
+            "a": {
+              "x": 120,
+              "z": 987
+            },
+            "b": {
+              "x": 120,
+              "z": 994
+            },
+            "width": 2.4
+          },
+          {
+            "a": {
+              "x": 151,
+              "z": 828.8
+            },
+            "b": {
+              "x": 151,
+              "z": 938
+            },
+            "width": 0.18
+          },
+          {
+            "a": {
+              "x": 153,
+              "z": 828.8
+            },
+            "b": {
+              "x": 153,
+              "z": 938
+            },
+            "width": 0.18
+          },
+          {
+            "a": {
+              "x": 120,
+              "z": 860.3
+            },
+            "b": {
+              "x": 162,
+              "z": 860.3
+            },
+            "width": 4
+          }
+        ],
+        "waterAreas": [],
+        "cacheEntries": 1
+      }
+    },
+    {
+      "id": "5-2",
+      "env": "dusk",
+      "weather": "none",
+      "theater": {
+        "profile": "reservoir",
+        "landmark": "水库大坝",
+        "visualIdentity": "reservoir-dam",
+        "routeMarkers": 24,
+        "hills": 7,
+        "roads": 7,
+        "water": 1,
+        "assets": 3,
+        "batches": 5,
+        "terrainTriangles": 18000,
+        "roadSegments": [
+          {
+            "a": {
+              "x": 0,
+              "z": 0,
+              "alt": 0,
+              "yaw": -0.13613896085314076
+            },
+            "b": {
+              "x": -109.284,
+              "z": 797.776
+            },
+            "width": 5.5
+          },
+          {
+            "a": {
+              "x": -109.284,
+              "z": 797.776
+            },
+            "b": {
+              "x": -150,
+              "z": 940
+            },
+            "width": 5.5
+          },
+          {
+            "a": {
+              "x": -150,
+              "z": 940
+            },
+            "b": {
+              "x": -150,
+              "z": 1067
+            },
+            "width": 5.5
+          },
+          {
+            "a": {
+              "x": -150,
+              "z": 1067
+            },
+            "b": {
+              "x": -150,
+              "z": 1074
+            },
+            "width": 2.4
+          },
+          {
+            "a": {
+              "x": -150,
+              "z": 921.4
+            },
+            "b": {
+              "x": -116,
+              "z": 940.3
+            },
+            "width": 3.2
+          },
+          {
+            "a": {
+              "x": -116,
+              "z": 940.3
+            },
+            "b": {
+              "x": -116,
+              "z": 973.9
+            },
+            "width": 3.2
+          },
+          {
+            "a": {
+              "x": -116,
+              "z": 973.9
+            },
+            "b": {
+              "x": -150,
+              "z": 997
+            },
+            "width": 3.2
+          }
+        ],
+        "waterAreas": [
+          {
+            "x": -295,
+            "z": 1040,
+            "w": 75,
+            "depth": 150,
+            "angle": 0
+          }
+        ],
+        "cacheEntries": 1
+      }
+    }
+  ]
+}

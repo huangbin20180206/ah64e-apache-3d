@@ -1,6 +1,6 @@
 # Task 2 武器就绪与地形终止反馈实施报告
 
-状态：实施及定向自验完成；等待独立规格/质量复审与主代理裁决。当前功能分支 feat-visuals-aerodynamics，基线 40c849a。
+状态：实现及定向自验完成；独立代码审计确认原 limited_ammo 指引问题已修复，纯测覆盖通过。2026-12-11 当前构建的浏览器专项已验证受限弹药文案与真实武器反馈。功能分支 feat-visuals-aerodynamics，基线 40c849a。
 
 ## 实施内容
 
@@ -43,4 +43,12 @@
 
 新增纯测实际加载完整65-weapons源文件，通过真实WeaponRig.weaponReadiness调用同一个helper，覆盖无上下文、standard和limited_ammo。每种上下文仍返回offline，且校验调用前后弹量、_hfOff、节点visible和launched数量完全不变。首次红测输出受Windows默认GBK解码影响，先将测试子进程解码显式设为UTF-8，再观察真实文案断言失败：exit1，1 failed/1 passed；生产窄修后执行相同命令 uv run --with pytest pytest -q tools/tests_pure/test_weapon_feedback_contract.py，exit0，2 passed in 0.39s。
 
-本补充未构建、未运行浏览器；原run-04源码绑定属于窄修前版本，不能据此声明新提示已经浏览器验收。已通知主代理业务源码稳定，由weather代理统一构建包含本次修正。本次提交仅65-weapons.js、上述纯测和本报告，等待Important1独立复核。
+本补充当时未构建、未运行浏览器；原run-04源码绑定属于窄修前版本，不能据此声明新提示已经浏览器验收。后续整合阶段已在完整当前构建补齐浏览器复核，详见下文。
+
+## 当前构建浏览器复核（2026-12-11）
+
+- `uv run --offline --with playwright==1.62.0 python tools/tests/test_weapon_feedback.py`，exit 0；`docs/evidence/task2-evidence/run-11-weapon-limited-hf/result.json` 为 PASS、`errors=[]`。完整生产 `dist` 中测试真实 `WeaponRig`、真实地表终止分支和生产 HUD；机炮、火箭、HF 各消耗一发并各报告一次 `terrain-blocked`，发射统计各增加一，命中为零、目标 HP 不变、无待处理伤害；提示在 0.8 秒后消失，重试/换任务/菜单均清理。
+- 测试先把正式 `DamageSystem.sys.weapons` 设至离线级别并重算派生状态，之后将任务变体置为 `limited_ammo`；HUD 显示“本任务无法维修，切换可用武器”。这个状态注入只用于定向检查生产读状态和 DOM 映射，不代表通过真实任务选择器开出完整 `limited_ammo` 自然任务。
+- 同目录 `source-dist-binding.json` 保存 94 项当前应用源、模板、构建脚本、`dist/index.html` 与测试脚本的运行前后 SHA256。两份清单一致，Git HEAD 均为 `f6f36d5b4d128224dd7e3a0e1fc03b80008786de`；构建内嵌 SHA 与完整 HEAD 相符。
+- `run-09-weapon-current`、`run-10-weapon-diagnostic` 的旧失败原件仍保留；run-09/10 的断言失败暴露出测试夹具未建立由机务系统派生的 HF 离线状态，本次只修正专项触发方式，无生产源改动。
+- 结果包含桌面与 320×568、390×844、667×375、844×390 截图；四个移动视口的提示矩形均在边界内且避开中心准星安全线。此视口检查不等同实体设备或完整任务 HUD 验收。

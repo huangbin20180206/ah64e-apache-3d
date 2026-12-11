@@ -1,0 +1,25 @@
+{
+  "keyboard_with_neutral_pad": {
+    "key": true,
+    "gun": true,
+    "x": 0,
+    "z": 2.4542000000039073,
+    "ammo": 1196
+  },
+  "menu_bindings_blocked": [
+    "ArrowRight",
+    "F2",
+    "Semicolon",
+    "NumpadAdd"
+  ],
+  "disconnect_preserves_keyboard": true,
+  "armory_releases_inputs": true,
+  "touch_cancel_and_mixed_release": true,
+  "fp_exit_discards_old_snapshot": {
+    "fp": false,
+    "gun": false,
+    "rocket": false,
+    "ammo": 8,
+    "hf": 8
+  }
+}

@@ -21,6 +21,16 @@ def run(pg):
         'gunJam':'jammed', 'rocketWithJam':'ready', 'hfOffline':'offline',
         'noMount':'unmounted', 'spent':'empty', 'noLock':'ready'}, readiness
 
+    # 当前生产 HUD 的 HF 操作提示须随 limited_ammo 任务门控而改变。
+    pg.evaluate("__dbg.S._mission.variant='limited_ammo'; __dbg.damageSys.sys.weapons=100; __dbg.damageSys.recompute(); __dbg.rig._hfOff=true")
+    hud_step = H.step(pg, .1)
+    pg.wait_for_function("() => document.getElementById('ready-hf')?.title === '本任务无法维修，切换可用武器'", timeout=10000)
+    hf_action = pg.locator('#ready-hf').get_attribute('title')
+    hf_state = pg.evaluate("() => ({app:__dbg.S.app, paused:!!(__dbg.HOST.uiSession && __dbg.HOST.uiSession.paused), mission:__dbg.S._mission && __dbg.S._mission.variant, readiness:__dbg.rig.weaponReadiness('hf')})")
+    assert hf_action == '本任务无法维修，切换可用武器', {'title':hf_action,'step':hud_step,'state':hf_state}
+    pg.evaluate("__dbg.S._mission.variant='standard'; __dbg.damageSys.sys.weapons=0; __dbg.damageSys.recompute(); __dbg.rig._hfOff=false")
+    pg.wait_for_function("() => document.getElementById('ready-hf')?.title === '可立即发射'", timeout=10000)
+
     # 实际发射后让三种弹体在当前地表以下的小段内终止；没有替换地形/命中/伤害函数。
     result = pg.evaluate("""() => {
       const D=__dbg,R=D.rig,H=D.HOST,S=D.S,root=D.apache.root;
@@ -75,7 +85,7 @@ def run(pg):
         bounds.append({'width':w,'height':h,'box':box})
         pg.screenshot(path=H.output_path(f'weapon_feedback_{w}x{h}.png'))
     with open(H.output_path('weapon_feedback.json'),'w',encoding='utf-8') as f:
-        json.dump({'readiness':readiness,'actualTermination':result,'expiry':expiry,'lifecycle':lifecycle,'bounds':bounds},f,ensure_ascii=False,indent=2)
+        json.dump({'readiness':readiness,'limitedAmmoHFAction':hf_action,'actualTermination':result,'expiry':expiry,'lifecycle':lifecycle,'bounds':bounds},f,ensure_ascii=False,indent=2)
     print('PASS weapon feedback actual shots:', result, 'lifecycle:', lifecycle)
 
 

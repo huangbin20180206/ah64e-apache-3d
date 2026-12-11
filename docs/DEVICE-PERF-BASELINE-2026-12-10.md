@@ -1,6 +1,6 @@
 # 设备与性能基线（Preview）
 
-日期：2026-12-10（Asia/Shanghai）
+更新日期：2026-12-11（Asia/Shanghai）
 
 本文用于帮助试玩者判断设备是否适合体验，并收集性能反馈。它不是当前版本的全设备认证，也不承诺所有浏览器、手机或低端显卡都能稳定运行。
 
@@ -18,7 +18,11 @@
 
 沙尘保留 280 实例容量，低画质 `0.75` 活跃 154 个，`1/1.5/2` 活跃 280 个；未知档使用统一质量表的正常档默认值。稳定帧只推进活跃粒子的运动、寿命和矩阵，CPU 复制与 GL `bufferSubData` 也只覆盖活跃前缀；首次 GL `bufferData` 仍按固定容量分配。切档复用原网格、几何、材质和实例缓冲，升档先补新矩阵再扩大显示数量。
 
-这证明低档实例工作量下降 45%，不直接代表 FPS、GPU 耗时或整帧改善。独立同条件采样基线见 `evidence/weather-20261210T155354690817Z-baseline/`；候选采样与独立复核尚未完成，性能收益保持 `INCONCLUSIVE`。专项不覆盖历史 `perf.json`。
+这证明低档活跃实例及矩阵写入/复制、稳定帧上传前缀的工作量下降 45%，不直接代表 FPS、GPU 耗时或整帧改善。baseline 原件见 `evidence/weather-20261210T155354690817Z-baseline/`；候选已采集，原件见 `evidence/weather-20261211T-candidate/`。候选 HEAD `15085f3`、Chromium `151.0.7922.34`、NVIDIA RTX 4060 Laptop GPU，在 1280×800、沙漠/正午/沙暴/0.75 档三次 FPS 为 60.00、60.00、54.70，实例状态 154/280。
+
+baseline HEAD `40c849a` 使用相同版本 Chromium，但实际 GPU 为 Intel Iris Xe；候选还包含 Task 2 武器/HUD 等源码差异。两批不满足同设备、同产品范围的归因条件，FPS 收益继续保持 `INCONCLUSIVE`。专项未覆盖历史 `perf.json`。
+
+2026-12-11 已补充同设备、weather-only 单变量对照：同一 RTX 4060 Laptop GPU、Chromium `151.0.7922.34`，从 `40c849a` 基线对照只叠加天气预算提交 `c84b085` 的候选，保持 1280×800、沙漠/正午/沙暴/0.75、固定镜头与采样脚本一致。三次两侧均约 60 FPS，候选活跃/分配为 154/280，三角形数 564,975→564,471，draw calls 均为142；三次短样本受60Hz呈现节奏限制，未观察到 FPS 增益。两份原始证据位于 `evidence/weather-20261211-samegpu-baseline/` 和 `evidence/weather-20261211-samegpu-weather-only-candidate/`，完整条件、原始间隔和 CPU 微测限制见 `.superpowers/sdd/2026-12-10-experience-upgrade/weather-benchmark-report.md`。因此实例与稳定帧矩阵工作量减少45%有专项支持，FPS/GPU/整帧收益仍为 `INCONCLUSIVE`。
 
 ## 推荐试玩范围
 

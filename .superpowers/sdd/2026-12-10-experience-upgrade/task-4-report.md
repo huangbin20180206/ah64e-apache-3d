@@ -37,3 +37,9 @@
 - 本轮只跑了 uv run --offline --with pytest pytest -q tools/tests_pure/test_damage.py tools/tests_pure/test_mission_ammo.py（27 passed in 2.94s）、专项 Python 文件 py_compile 与 git diff --check。按负责人安排，本补丁未运行构建或浏览器；待负责人执行构建及 held-key/失焦扳机整合验证后更新此报告。
 - 追加修正入口按钮 service-toggle：与面板内动作按钮相同，仅在重复 Enter/Space keydown 时 preventDefault，首次按键保留原生 click。专项新增入口 Enter 打开一次、Space 关闭一次的长按断言。补丁本轮纯测27 passed、专项 py_compile 与 diff 检查通过；仍由负责人负责构建和浏览器验证。
 - 修正专项测试顺序：验证入口长按 Enter 打开、Space 关闭后，显式重新打开面板并断言可见，再继续测面板内触控按钮。纯测27 passed（2.45s），专项 py_compile 与 git diff --check 通过；未运行浏览器/构建。
+
+## 最终专项复验（2026-12-11）
+
+- 负责人在修正后重跑标准专项：`uv run --offline --with playwright==1.62.0 python tools/tests/test_service_actions.py`，exit 0；320×568、390×844、667×375、844×390 全部 PASS，ERRORS none。新证据保存在 `docs/evidence/task4-service-actions/run-08-final/`，四视口截图及 `result.json` 状态 PASS、errors=[]；此前 `run-07-final` 失败原件保留。
+- 本次修复的是面板关闭时继续读取隐藏按钮坐标的测试顺序问题；最新运行已覆盖入口长按 Enter/Space、面板内动作长按、触摸点击、卡壳/航电/超温处置与任务补弹限制。
+- 本轮展示模式模拟视口不等同真实任务 HUD 布局、真实浏览器标签页隐藏/恢复或实体触控验收；这些仍是未验证边界。未运行全量门禁。

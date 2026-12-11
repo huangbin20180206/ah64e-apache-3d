@@ -1,0 +1,6 @@
+{
+ "status": "FAIL",
+ "reason": "AssertionError: {'title': '可立即发射', 'step': 0.1, 'state': {'app': 'show', 'paused': False, 'mission': 'limited_ammo', 'readiness': {'weapon': 'hf', 'state': 'ready', 'reason': '武器就绪', 'action': '可立即发射'}}}",
+ "time": "2026-12-11 18:37:43",
+ "errors": []
+}

@@ -1,0 +1,79 @@
+{
+  "keyboard_with_neutral_pad": {
+    "key": true,
+    "gun": true,
+    "x": 0,
+    "z": 2.558500000000002,
+    "ammo": 1196
+  },
+  "menu_return_focus": {
+    "app": "show",
+    "mapOpen": false,
+    "blocked": false,
+    "inputBlocked": false,
+    "pageFocused": true,
+    "visibility": "visible",
+    "focusTag": "BUTTON",
+    "focusId": "",
+    "focusHtml": "<button class=\"lm-dchip\" data-diff=\"rookie\" role=\"radio\" aria-checked=\"false\" tabindex=\"-1\">新手</button>",
+    "focusRects": 0,
+    "focusVisibility": "visible",
+    "focusOpacity": "1"
+  },
+  "menu_focus_stable": {
+    "focusTag": "BODY",
+    "focusId": "",
+    "pageFocused": true,
+    "blocked": false
+  },
+  "menu_key_event_trace": [
+    {
+      "phase": "window-capture",
+      "key": "ArrowUp",
+      "code": "ArrowUp",
+      "defaultPrevented": false,
+      "target": "BODY",
+      "active": "BODY"
+    },
+    {
+      "phase": "document-capture",
+      "key": "ArrowUp",
+      "code": "ArrowUp",
+      "defaultPrevented": false,
+      "target": "BODY",
+      "active": "BODY"
+    },
+    {
+      "phase": "document-bubble",
+      "key": "ArrowUp",
+      "code": "ArrowUp",
+      "defaultPrevented": false,
+      "target": "BODY",
+      "active": "BODY"
+    },
+    {
+      "phase": "window-bubble",
+      "key": "ArrowUp",
+      "code": "ArrowUp",
+      "defaultPrevented": false,
+      "target": "BODY",
+      "active": "BODY"
+    }
+  ],
+  "menu_bindings_blocked": [
+    "ArrowRight",
+    "F2",
+    "Semicolon",
+    "NumpadAdd"
+  ],
+  "disconnect_preserves_keyboard": true,
+  "armory_releases_inputs": true,
+  "touch_cancel_and_mixed_release": true,
+  "fp_exit_discards_old_snapshot": {
+    "fp": false,
+    "gun": false,
+    "rocket": false,
+    "ammo": 8,
+    "hf": 8
+  }
+}

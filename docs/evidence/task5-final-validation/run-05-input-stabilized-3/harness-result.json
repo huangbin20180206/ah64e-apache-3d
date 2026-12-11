@@ -1,0 +1,6 @@
+{
+ "status": "FAIL",
+ "reason": "TimeoutError: Page.wait_for_function: Timeout 1000ms exceeded.",
+ "time": "2026-12-11 22:06:32",
+ "errors": []
+}

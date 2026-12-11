@@ -1,0 +1,79 @@
+{
+  "keyboard_with_neutral_pad": {
+    "key": true,
+    "gun": true,
+    "x": 0,
+    "z": 2.4549000000013006,
+    "ammo": 1196
+  },
+  "menu_return_focus": {
+    "app": "show",
+    "mapOpen": false,
+    "blocked": false,
+    "inputBlocked": false,
+    "pageFocused": true,
+    "visibility": "visible",
+    "focusTag": "BUTTON",
+    "focusId": "btn-pause",
+    "focusHtml": "<button class=\"iconbtn\" id=\"btn-pause\" type=\"button\" title=\"暂停与设置 (Esc)\" aria-label=\"暂停与设置\" aria-expanded=\"false\" aria-controls=\"pause-dialog\">Ⅱ</button>",
+    "focusRects": 1,
+    "focusVisibility": "visible",
+    "focusOpacity": "1"
+  },
+  "menu_focus_stable": {
+    "focusTag": "BUTTON",
+    "focusId": "btn-pause",
+    "pageFocused": true,
+    "blocked": false
+  },
+  "menu_key_event_trace": [
+    {
+      "phase": "window-capture",
+      "key": "ArrowUp",
+      "code": "ArrowUp",
+      "defaultPrevented": false,
+      "target": "BUTTON",
+      "active": "BUTTON"
+    },
+    {
+      "phase": "document-capture",
+      "key": "ArrowUp",
+      "code": "ArrowUp",
+      "defaultPrevented": false,
+      "target": "BUTTON",
+      "active": "BUTTON"
+    },
+    {
+      "phase": "document-bubble",
+      "key": "ArrowUp",
+      "code": "ArrowUp",
+      "defaultPrevented": false,
+      "target": "BUTTON",
+      "active": "BUTTON"
+    },
+    {
+      "phase": "window-bubble",
+      "key": "ArrowUp",
+      "code": "ArrowUp",
+      "defaultPrevented": false,
+      "target": "BUTTON",
+      "active": "BUTTON"
+    }
+  ],
+  "menu_bindings_blocked": [
+    "ArrowRight",
+    "F2",
+    "Semicolon",
+    "NumpadAdd"
+  ],
+  "disconnect_preserves_keyboard": true,
+  "armory_releases_inputs": true,
+  "touch_cancel_and_mixed_release": true,
+  "fp_exit_discards_old_snapshot": {
+    "fp": false,
+    "gun": false,
+    "rocket": false,
+    "ammo": 8,
+    "hf": 8
+  }
+}

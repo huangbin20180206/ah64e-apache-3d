@@ -1,0 +1,13 @@
+拓扑检查：无反向引用，跨文件依赖符合契约（详见 docs/module-contracts.md）
+id 契约检查：template 283 个 / 代码引用 244 个 / 死引用 0
+顶层声明重名检查：406 个顶层函数 / var，0 重名
+app 模块顺序：00-utils.js → 01-host.js → 05-config.js → 06-paint.js → 07-airflow.js → 10-tex.js → 15-terrain.js → 16-course.js → 16-targetmodels.js → 16-targetprops.js → 16-targets.js → 16-targetscenery.js → 16-town.js → 16-valley.js → 17-washfx.js → 18-audio.js → 19-reflect.js → 20-scene.js → 21-washground.js → 22-washdecal.js → 23-washmedia.js → 24-navlights.js → 26-airtargets.js → 27-infantry.js → 27-life.js → 28-washfx.js → 30-world.js → 31-scenery.js → 31-theater.js → 32-envpreset.js → 33-knowcards.js → 34-routes.js → 35-armorydata.js → 40-post.js → 45-flight.js → 46-fpview.js → 47-betty.js → 48-rescue.js → 50-controls.js → 60-model.js → 62-detailparts.js → 64-weapontex.js → 65-weapons.js → 69-operations.js → 70-app.js → 70-appmode.js → 70-battlefield.js → 70-camera.js → 70-combat.js → 70-hud.js → 70-killcam.js → 70-labels.js → 70-loop.js → 70-mission.js → 70-missiontick.js → 70-nightops.js → 70-operationui.js → 70-play.js → 70-radio.js → 70-sessionui.js → 70-sortie.js → 70-start.js → 71-armory.js → 72-uibind.js → 73-coach.js → 73-keycard.js → 74-tour.js → 75-routes.js → 76-mobile.js → 77-mobilefire.js → 78-cinematic.js → 79-weather.js → 80-music.js → 81-cutscene-tour.js → 81-narrative.js → 82-cutscene.js → 83-arcade.js → 84-samwar.js → 85-samvis.js → 86-damage.js → 87-enemyair.js → 88-enemyvis.js → 89-resources.js → 90-campaign.js → 91-levels.js → 92-progress.js → 93-battlefield.js → 94-nightvision.js → 95-gamepad.js → 96-keybindings.js
+构建期注释剥离：3170 行 / 264.0 KB（APACHE_KEEP_COMMENTS=1 可关闭）
+buildId git_sha=040fa5712ef0cda3a2f0071d91713a81ba0e7ceb bundle_sha256=62c6e8780feddbb781342961d360c634ee1e40c22bc762aaf0bfb659e6617aee
+资源引用检查：66 个静态引用，dist 全覆盖
+dist/index.html  2367 KB
+  three          654 KB
+  loader         167 KB（解构 67 个符号）
+  app            1394 KB
+dist/assets/     apache_v2.glb + skin_army.jpg + targets/61 glb + details/2 glb + audio/4 wav + sfx/12 mp3 + radio/NOTE.txt（仅字幕） + scenery/trees.webp
+部署压缩后      gzip 706 KB / brotli 539 KB（相对原始 −77.2%）

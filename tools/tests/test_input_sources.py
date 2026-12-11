@@ -79,8 +79,53 @@ def run(pg):
         assert not pg.evaluate('__dbg.rig.gunOn || __dbg.keys.arrowright'), ('战役地图改绑键穿透', code)
         menu_checks.append(code)
     pg.evaluate('__dbg.HOST.keyBindings.reset(); __dbg.HOST.appMode.set("show")')
+    input_focus = pg.evaluate("""() => ({app:__dbg.HOST.appMode.mode, mapOpen:__dbg.HOST.appMode.mapOpen,
+      blocked:__dbg.HOST.isGameplayInputBlocked(), inputBlocked:__dbg.HOST.isKeyboardInputBlocked({
+        key:'ArrowUp', code:'ArrowUp', target:document.activeElement}),
+      pageFocused:document.hasFocus(), visibility:document.visibilityState,
+      focusTag:document.activeElement?.tagName, focusId:document.activeElement?.id,
+      focusHtml:document.activeElement?.outerHTML?.slice(0,240), focusRects:document.activeElement?.getClientRects().length,
+      focusVisibility:getComputedStyle(document.activeElement).visibility, focusOpacity:getComputedStyle(document.activeElement).opacity})""")
+    # hideLevelMap() restores the opener or its configured fallback. Wait until
+    # that focus target remains stable across polls before injecting ArrowUp;
+    # otherwise the key can land during the menu/map focus handoff.
+    pg.evaluate('window.__inputFocusCandidate=null; window.__inputFocusStableTicks=0')
+    try:
+        pg.wait_for_function("""() => {
+          const el=document.activeElement;
+          const ready=__dbg.HOST.appMode.mode==='show' && !__dbg.HOST.appMode.mapOpen
+            && !__dbg.HOST.isKeyboardInputBlocked({key:'ArrowUp',code:'ArrowUp',target:el})
+            && !!(el && el.isConnected && el.getClientRects().length);
+          if (!ready) { window.__inputFocusCandidate=null; window.__inputFocusStableTicks=0; return false; }
+          if (window.__inputFocusCandidate===el) window.__inputFocusStableTicks++;
+          else { window.__inputFocusCandidate=el; window.__inputFocusStableTicks=0; }
+          return window.__inputFocusStableTicks>=2;
+        }""" , timeout=2000)
+    except Exception as exc:
+        focus_failure = pg.evaluate("""() => ({app:__dbg.HOST.appMode.mode, mapOpen:__dbg.HOST.appMode.mapOpen,
+          blocked:__dbg.HOST.isGameplayInputBlocked(), pageFocused:document.hasFocus(),
+          focusTag:document.activeElement?.tagName, focusId:document.activeElement?.id,
+          focusHtml:document.activeElement?.outerHTML?.slice(0,240), focusRects:document.activeElement?.getClientRects().length,
+          focusVisibility:getComputedStyle(document.activeElement).visibility, focusOpacity:getComputedStyle(document.activeElement).opacity})""")
+        raise AssertionError(('地图关闭后焦点未恢复到驾驶入口', input_focus, focus_failure)) from exc
+    input_focus_restored = pg.evaluate("""() => ({focusTag:document.activeElement?.tagName, focusId:document.activeElement?.id,
+      pageFocused:document.hasFocus(), blocked:__dbg.HOST.isKeyboardInputBlocked({key:'ArrowUp',code:'ArrowUp',target:document.activeElement})})""")
+    pg.evaluate("""() => { window.__inputKeyTrace=[];
+      for (const [target, phase] of [[window,'window-capture'],[document,'document-capture'],[document,'document-bubble'],[window,'window-bubble']])
+        target.addEventListener('keydown', e => { if (e.key==='ArrowUp') __inputKeyTrace.push({phase,key:e.key,code:e.code,defaultPrevented:e.defaultPrevented,target:e.target?.tagName,active:document.activeElement?.tagName}); }, phase.endsWith('capture'));
+    }""")
     pg.keyboard.down('ArrowUp')
+    try:
+        pg.wait_for_function("() => __dbg.keys.arrowup", timeout=1000)
+    except Exception as exc:
+        after_menu = pg.evaluate("""() => ({app:__dbg.HOST.appMode.mode, mapOpen:__dbg.HOST.appMode.mapOpen,
+          blocked:__dbg.HOST.isGameplayInputBlocked(), paused:__dbg.HOST.uiSession?.paused,
+          armoryOpen:__dbg.S.armoryOpen, capturing:__dbg.HOST.keyBindings.isCapturing(),
+          pageFocused:document.hasFocus(), visibility:document.visibilityState,
+          focusTag:document.activeElement?.tagName, focusId:document.activeElement?.id, key:__dbg.keys.arrowup, trace:__inputKeyTrace})""")
+        raise AssertionError(('菜单关闭后驾驶未恢复', input_focus, after_menu)) from exc
     assert pg.evaluate('__dbg.keys.arrowup'), '菜单关闭后驾驶未恢复'
+    input_key_trace = pg.evaluate('__inputKeyTrace')
     pg.keyboard.up('ArrowUp')
     # 退出FPV会废弃同帧余下的手柄意图与held，不得恢复开火或发射地狱火。
     exit_state = pg.evaluate("""() => {
@@ -93,7 +138,9 @@ def run(pg):
     assert not exit_state['fp'] and not exit_state['gun'] and not exit_state['rocket'], ('退出后旧手柄快照复活', exit_state)
     assert exit_state['ammo'] == exit_state['hf'], ('退出后仍消费旧单发意图', exit_state)
     pg.screenshot(path=H.output_path('shot_input_sources.jpg'), type='jpeg', quality=90)
-    report = {'keyboard_with_neutral_pad': active, 'menu_bindings_blocked': menu_checks,
+    report = {'keyboard_with_neutral_pad': active, 'menu_return_focus': input_focus,
+              'menu_focus_stable': input_focus_restored,
+              'menu_key_event_trace': input_key_trace, 'menu_bindings_blocked': menu_checks,
               'disconnect_preserves_keyboard': True, 'armory_releases_inputs': True,
               'touch_cancel_and_mixed_release': True, 'fp_exit_discards_old_snapshot': exit_state}
     Path(H.output_path('input-sources-metrics.json')).write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')

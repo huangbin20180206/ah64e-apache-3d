@@ -1,6 +1,6 @@
 # Task 3 天气质量预算实施与自验
 
-日期：2026-12-11。业务实现与相关专项已通过；独立规格/质量复核、同条件 candidate 性能采样待主代理协调，FPS 收益保持 `INCONCLUSIVE`。
+日期：2026-12-11。业务实现与相关专项已通过；独立审计确认预算实现和定向功能证据符合 brief。candidate 性能样本已采集，但 GPU 与源码范围不同，未满足同条件性能归因要求，FPS 收益保持 `INCONCLUSIVE`。
 
 ## 实现
 
@@ -23,4 +23,12 @@
 
 自验构建的基础HEAD为 `040fa5712ef0cda3a2f0071d91713a81ba0e7ceb`，加本任务尚未提交的天气源码；本次天气源码SHA256：`a37684ac77dbf7fe22fa009279370e4a231cf7d07d53f26759217dfdd834b565`。产物 `dist/index.html` SHA256：`f80c69b56382fad6e628265dde326a2d2bec1bf2767a2c50abe3d408e215c88f`；app bundle SHA256：`62c6e8780feddbb781342961d360c634ee1e40c22bc762aaf0bfb659e6617aee`。身份原件：`task3-evidence/candidate-identity.json`。
 
-8657服务及浏览器已关闭；本代理未运行全量门禁或重复baseline，没有运行candidate性能采样，没有写历史 `docs/perf.json`。基线采样后还包含Task2武器/HUD代码，后续对比须保留这个归因边界。低档154/280只能证明实例、矩阵写入/复制与持续上传量减少45%，整帧/FPS收益以独立采样为准。源码现在保持稳定，供主代理恢复后安排benchmark代理；CHANGES由主代理统一补记。
+8657服务及浏览器已关闭；实施代理未运行全量门禁或重复 baseline，没有写历史 `docs/perf.json`。后续 candidate 采样已由整合阶段完成，原件为 `docs/evidence/weather-20261211T-candidate/samples.json`：HEAD `15085f3`、Chromium `151.0.7922.34`、NVIDIA RTX 4060 Laptop GPU，1280×800、沙漠/正午/沙暴/0.75 档，三次 FPS 为 60.00、60.00、54.70，活跃/容量为 154/280。采样前后源码和 dist 保持不变。
+
+baseline HEAD `40c849a` 使用相同版本 Chromium，实际 GPU 为 Intel Iris Xe；candidate 范围除天气预算外，还包含 Task 2 武器/HUD 等代码变化。独立审计见 `task2-task3-audit.md`，后续采样结论见 `weather-benchmark-report.md`。两批尚不满足同设备、同产品范围的性能归因条件，不能据此宣称 FPS、GPU 时间或整帧改善，结论继续为 `INCONCLUSIVE`。低档 154/280 证明活跃实例、矩阵写入/复制及稳定帧上传前缀工作量减少 45%；固定容量和首次 GL 分配仍为 280。
+
+## 同GPU单变量补充采样（2026-12-11）
+
+整合阶段在同一台 RTX 4060 Laptop GPU / Chromium `151.0.7922.34` 主机补做 weather-only 对照：baseline `40c849a`，候选只叠加 Task 3 天气预算提交 `c84b085`。两边都使用 1280×800 沙漠/正午/沙暴/0.75、相同固定镜头与相同 3×3 秒采样脚本；两侧各三次均为 60.00 FPS，候选活跃粒子为 154/280。三次 P99均约16.8ms，场景 draw calls 均142，三角形数由564,975降至564,471。原始完整记录和源码/产物逐项哈希分别在 `docs/evidence/weather-20261211-samegpu-baseline/` 与 `docs/evidence/weather-20261211-samegpu-weather-only-candidate/`；两次采样期间源码和 dist 均未变化。
+
+该同设备、单变量样本支持实例及矩阵稳定帧工作量减少，但 rAF 受60Hz呈现上限约束，未观察到 FPS 提升；CPU `_updateDust` 微测中位数方向改善只是辅助观察，样本分辨率有限且不包含后续 GPU 上传/绘制。因此不把它解读为可量化 FPS、GPU 时间或整帧收益，性能结论仍为 `INCONCLUSIVE`。

@@ -1,0 +1,9 @@
+M4 默认: {'mode': 'none', 'sand': 0, 'uSand': 0, 'uLflash': 0, 'fogDensity': 0.0038, 'fogBase': None, 'dustVisible': False, 'dustActive': 280, 'dustAllocated': 280, 'flashCount': 0, 'thunder': 0, 'windLevel': 0}
+M4 沙暴: {'mode': 'sand', 'sand': 0.958, 'uSand': 0.958, 'uLflash': 0, 'fogDensity': 0.0118, 'fogBase': 0.0038, 'dustVisible': True, 'dustActive': 280, 'dustAllocated': 280, 'flashCount': 0, 'thunder': 0, 'windLevel': 1} | audio: {'wind': 0.213, 'out': 1, 'bus': 'ambient', 'rms': 0.0184}
+M4 dusk 雾基准: 0.007
+M4 god 加成对比: sand= 0.594 none= 0.33
+M4 闪电 OK: flashCount = 1
+M4 雷声 OK: thunder = 1
+M4 复位: {'mode': 'none', 'sand': 0, 'uSand': 0, 'uLflash': 0, 'fogDensity': 0.007, 'fogBase': 0.0038, 'dustVisible': False, 'dustActive': 280, 'dustAllocated': 280, 'flashCount': 1, 'thunder': 1, 'windLevel': 0}
+ERRORS: none
+RESULT PASS
