@@ -47,6 +47,29 @@ def run(root_page):
             assert rect and rect['width'] >= 44 and rect['height'] >= 44, (
                 '按钮命中区不足 44px', width, height, action_id, rect)
 
+        # 服务提示与按钮标签读取当前键位映射；没有映射的旧动作保留默认键名。
+        labels = page.evaluate("""() => {
+            const keys = __dbg.HOST.keyBindings, old = keys.display;
+            const damage = __dbg.damageSys, wasJammed = damage.jammed, oldCooldown = damage.wcCool;
+            keys.display = action => ({cycle:'C', reboot:'B', power:'P', reload:'R'})[action] || '';
+            damage.jammed = true; damage.wcCool = 0;
+            __dbg.HOST.serviceActions.sync();
+            const value = {
+                cycle: document.getElementById('service-cycle').textContent,
+                reboot: document.getElementById('service-reboot').textContent,
+                power: document.getElementById('service-power').textContent,
+                reload: document.getElementById('service-reload').textContent,
+                guidance: __dbg.HOST.serviceActions.state().guidance
+            };
+            damage.jammed = wasJammed; damage.wcCool = oldCooldown;
+            keys.display = old;
+            __dbg.HOST.serviceActions.sync();
+            return value;
+        }""")
+        assert 'C' in labels['cycle'] and 'B' in labels['reboot']
+        assert 'P' in labels['power'] and 'R' in labels['reload'], labels
+        assert '按 C' in labels['guidance'], labels
+
         # 鼠标/触控 click 与 Enter 都只触发一次，并保持全局飞行键隔离。
         page.evaluate("__dbg.damageSys.mitigate=false")
         page.locator('#service-power').click()
@@ -55,6 +78,41 @@ def run(root_page):
         page.keyboard.press('Enter')
         assert page.evaluate('__dbg.damageSys.mitigate') is False, 'Enter 应单次恢复功率，不得双触发'
         assert page.evaluate("__dbg.S.running") is False, '按钮 Enter 不得冒泡成全局空格启旋'
+
+        # 浏览器真实重复 keydown：不依赖最终开关状态（偶数次切换可能掩盖重复执行）。
+        def assert_one_held_activation(button_id, key):
+            button = page.locator('#' + button_id)
+            button.focus()
+            page.evaluate("""id => {
+                const button = document.getElementById(id);
+                const probe = window.__task4HeldProbe = { clicks: 0, repeats: 0 };
+                const clicked = () => probe.clicks++;
+                const keyed = event => { if (event.repeat) probe.repeats++; };
+                button.addEventListener('click', clicked);
+                button.addEventListener('keydown', keyed);
+                probe.cleanup = () => {
+                    button.removeEventListener('click', clicked);
+                    button.removeEventListener('keydown', keyed);
+                };
+            }""", button_id)
+            for _ in range(4):
+                page.keyboard.down(key)
+            page.keyboard.up(key)
+            probe = page.evaluate("""() => {
+                const probe = window.__task4HeldProbe;
+                probe.cleanup();
+                return {clicks: probe.clicks, repeats: probe.repeats};
+            }""")
+            assert probe['repeats'] == 3, ('应产生真实长按重复keydown', button_id, key, probe)
+            assert probe['clicks'] == 1, ('长按仅首次按键允许原生激活', button_id, key, probe)
+
+        assert_one_held_activation('service-power', 'Enter')
+        assert page.evaluate('__dbg.damageSys.mitigate') is True
+        assert_one_held_activation('service-power', 'Space')
+        assert page.evaluate('__dbg.damageSys.mitigate') is False
+        assert_one_held_activation('service-reload', 'Enter')
+        assert page.evaluate('__dbg.rig.gunAmmo') == 1200
+        assert page.evaluate('__dbg.S.running') is False, '长按机务按钮不得触发启旋'
         power_box = page.locator('#service-power').bounding_box()
         page.evaluate("__dbg.damageSys.mitigate=false")
         page.touchscreen.tap(power_box['x'] + power_box['width'] / 2, power_box['y'] + power_box['height'] / 2)

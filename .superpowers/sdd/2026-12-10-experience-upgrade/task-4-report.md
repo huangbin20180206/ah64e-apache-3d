@@ -28,3 +28,10 @@
 - run-02保留失败证据：过宽的提示条测试断言误报667横屏短文案。断言已限定为<=600px的窄屏，后续run-03和run-04全通过。
 - Chrome包装仅用于本机浏览器缺失情况下执行同一run()，留在被忽略的scratch目录。提交的标准脚本不含固定Chrome路径，标准护具运行仍受本机Chromium下载失败限制。
 - 这是Task 4专项结论；其余任务证据、完整视觉/触发器整合验收和最终发布由负责人整合。
+
+## 独立复审修正（2026-12-11）
+
+- 修正长按按钮键盘重复激活：机务面板仍消费 Enter/Space 冒泡；仅在 keydown.repeat 时阻止该次默认激活，首次按键继续走原生 click。由此保留按钮语义和全局飞行输入隔离，避免 power/reload 在按住键时反复执行。
+- 专项新增真实长按序列：按住 Enter 或 Space 四次 keydown 后松开，要求观察到3次 repeat keydown、仅1次 click；覆盖 power Enter、power Space 与 reload Enter，并验证飞行启旋未受影响。
+- 修正显示键位：服务按钮、收起故障徽标及处置建议通过 HOST.keyBindings.display(action) 读取显示值，并为 cycle/reboot/power/reload 提供 N/I/U/V 兼容回退。浏览器专项已加显示映射替换断言，确认按钮和卡壳建议跟随显示 API。
+- 本轮只跑了 uv run --offline --with pytest pytest -q tools/tests_pure/test_damage.py tools/tests_pure/test_mission_ammo.py（27 passed in 2.94s）、专项 Python 文件 py_compile 与 git diff --check。按负责人安排，本补丁未运行构建或浏览器；待负责人执行构建及 held-key/失焦扳机整合验证后更新此报告。

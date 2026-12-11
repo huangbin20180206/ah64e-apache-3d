@@ -59,6 +59,10 @@ HOST.dispenseChaff = actChaff;
 // 机务处置的唯一入口：复用原损伤状态机与任务装填门控，不复制计时/冷却规则。
 HOST.serviceActions = (() => {
   let expanded = false;
+  const displayKey = (action, fallback) => {
+    const key = HOST.keyBindings && HOST.keyBindings.display ? HOST.keyBindings.display(action) : '';
+    return key || fallback;
+  };
   const buttons = () => ({ cycle: UI('service-cycle'), reboot: UI('service-reboot'),
     power: UI('service-power'), reload: UI('service-reload') });
   const blocked = () => !!((HOST.uiSession && HOST.uiSession.paused)
@@ -77,11 +81,13 @@ HOST.serviceActions = (() => {
     const cooldown = !!(s && (s.jamCool > 0 || s.rebootCool > 0));
     let guidance = '';
     if (s && s.jammed && !s.jamBusy) guidance = s.jamCool > 0
-      ? '上膛机构冷却中 · ' + Math.ceil(s.jamCool) + ' 秒后可重新上膛' : '武器卡壳 · 按 N 重新上膛';
+      ? '上膛机构冷却中 · ' + Math.ceil(s.jamCool) + ' 秒后可重新上膛'
+      : '武器卡壳 · 按 ' + displayKey('cycle', 'N') + ' 重新上膛';
     else if (s && s.hudDead) guidance = '航电重启中 · 读数恢复后继续任务';
     else if (s && s.hudFail) guidance = s.rebootCool > 0
-      ? '航电读数间歇失效 · 重启冷却 ' + Math.ceil(s.rebootCool) + ' 秒' : '航电读数间歇失效 · 按 I 重启';
-    else if (s && s.overheat >= 1 && !s.mitigate) guidance = '引擎超温 · 按 U 降功率持续冷却';
+      ? '航电读数间歇失效 · 重启冷却 ' + Math.ceil(s.rebootCool) + ' 秒'
+      : '航电读数间歇失效 · 按 ' + displayKey('reboot', 'I') + ' 重启';
+    else if (s && s.overheat >= 1 && !s.mitigate) guidance = '引擎超温 · 按 ' + displayKey('power', 'U') + ' 降功率持续冷却';
     else if (s && s.mitigate) guidance = '引擎降功率处置中 · ' + Math.round(s.overheat * 100) + '% 温度';
     else if (busy) guidance = '机务处置进行中';
     else if (cooldown) guidance = '机务处置冷却中';
@@ -118,9 +124,9 @@ HOST.serviceActions = (() => {
     const s = state(), b = buttons();
     // 收起时仍给出可执行建议；航电读数失效也不遮挡独立机务入口。
     const alert = UI('service-alert'), faults = [];
-    if (s.jammed) faults.push(s.jamBusy ? '上膛中' : s.jamCool > 0 ? '卡壳 · 上膛冷却中' : '卡壳 → 上膛');
-    if (s.hudDead || s.hudFail) faults.push(s.rebootBusy ? '航电重启中' : s.rebootCool > 0 ? '航电失效 · 重启冷却中' : '航电失效 → 重启');
-    if (s.overheat >= 1) faults.push(s.mitigate ? '超温 · 降功率冷却中' : '超温 → 降功率');
+    if (s.jammed) faults.push(s.jamBusy ? '上膛中' : s.jamCool > 0 ? '卡壳 · 上膛冷却中' : '卡壳 → 上膛 · ' + displayKey('cycle', 'N'));
+    if (s.hudDead || s.hudFail) faults.push(s.rebootBusy ? '航电重启中' : s.rebootCool > 0 ? '航电失效 · 重启冷却中' : '航电失效 → 重启 · ' + displayKey('reboot', 'I'));
+    if (s.overheat >= 1) faults.push(s.mitigate ? '超温 · 降功率冷却中' : '超温 → 降功率 · ' + displayKey('power', 'U'));
     if (alert) {
       const text = faults.join(' / ');
       if (alert.textContent !== text) alert.textContent = text;
@@ -128,10 +134,10 @@ HOST.serviceActions = (() => {
     }
     if (toggle.getAttribute('aria-expanded') !== String(expanded)) toggle.setAttribute('aria-expanded', String(expanded));
     if (panel.hidden === expanded) panel.hidden = !expanded;
-    if (b.power) { b.power.textContent = s.mitigate ? '恢复功率 · U' : '降功率 · U'; b.power.setAttribute('aria-pressed', String(s.mitigate)); }
-    if (b.cycle) b.cycle.textContent = s.jamBusy ? '重新上膛中…' : s.jamCool > 0 ? '上膛冷却 ' + Math.ceil(s.jamCool) + '秒' : '重新上膛 · N';
-    if (b.reboot) b.reboot.textContent = s.hudDead ? '航电重启中…' : s.rebootCool > 0 ? '重启冷却 ' + Math.ceil(s.rebootCool) + '秒' : '航电重启 · I';
-    if (b.reload) b.reload.textContent = s.reloadAllowed ? '装填弹药 · V' : s.limitedAmmo ? '补弹受限 · V' : '返场补给 · V';
+    if (b.power) { b.power.textContent = (s.mitigate ? '恢复功率 · ' : '降功率 · ') + displayKey('power', 'U'); b.power.setAttribute('aria-pressed', String(s.mitigate)); }
+    if (b.cycle) b.cycle.textContent = s.jamBusy ? '重新上膛中…' : s.jamCool > 0 ? '上膛冷却 ' + Math.ceil(s.jamCool) + '秒' : '重新上膛 · ' + displayKey('cycle', 'N');
+    if (b.reboot) b.reboot.textContent = s.hudDead ? '航电重启中…' : s.rebootCool > 0 ? '重启冷却 ' + Math.ceil(s.rebootCool) + '秒' : '航电重启 · ' + displayKey('reboot', 'I');
+    if (b.reload) b.reload.textContent = (s.reloadAllowed ? '装填弹药 · ' : s.limitedAmmo ? '补弹受限 · ' : '返场补给 · ') + displayKey('reload', 'V');
     for (const key of ['cycle', 'reboot', 'power', 'reload']) {
       if (b[key]) b[key].disabled = !s.available || (key === 'cycle' && s.jamBusy)
         || (key === 'reboot' && s.rebootBusy);
@@ -161,7 +167,11 @@ function bindUI() {
     servicePanel.addEventListener('pointerdown', e => e.stopPropagation());
     servicePanel.addEventListener('click', e => e.stopPropagation());
     servicePanel.addEventListener('keydown', e => {
-      if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.stopPropagation();
+        // 首次按键保留原生 click；长按重复 keydown 不得再次执行机务动作。
+        if (e.repeat) e.preventDefault();
+      }
     });
     for (const [id, action] of [['service-cycle', 'cycle'], ['service-reboot', 'reboot'],
       ['service-power', 'power'], ['service-reload', 'reload']]) {
