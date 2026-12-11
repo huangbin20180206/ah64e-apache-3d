@@ -145,6 +145,8 @@ def run(root_page):
         page.evaluate("__dbg.HOST.serviceActions.close(); __dbg.HOST.serviceActions.sync()")
         assert_one_held_toggle('Enter', True)
         assert_one_held_toggle('Space', False)
+        toggle.click()
+        assert page.locator('#service-panel').is_visible(), '长按入口断言后应恢复打开机务面板'
         power_box = page.locator('#service-power').bounding_box()
         page.evaluate("__dbg.damageSys.mitigate=false")
         page.touchscreen.tap(power_box['x'] + power_box['width'] / 2, power_box['y'] + power_box['height'] / 2)
