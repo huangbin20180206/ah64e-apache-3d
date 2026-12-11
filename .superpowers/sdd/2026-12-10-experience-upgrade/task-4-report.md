@@ -35,3 +35,4 @@
 - 专项新增真实长按序列：按住 Enter 或 Space 四次 keydown 后松开，要求观察到3次 repeat keydown、仅1次 click；覆盖 power Enter、power Space 与 reload Enter，并验证飞行启旋未受影响。
 - 修正显示键位：服务按钮、收起故障徽标及处置建议通过 HOST.keyBindings.display(action) 读取显示值，并为 cycle/reboot/power/reload 提供 N/I/U/V 兼容回退。浏览器专项已加显示映射替换断言，确认按钮和卡壳建议跟随显示 API。
 - 本轮只跑了 uv run --offline --with pytest pytest -q tools/tests_pure/test_damage.py tools/tests_pure/test_mission_ammo.py（27 passed in 2.94s）、专项 Python 文件 py_compile 与 git diff --check。按负责人安排，本补丁未运行构建或浏览器；待负责人执行构建及 held-key/失焦扳机整合验证后更新此报告。
+- 追加修正入口按钮 service-toggle：与面板内动作按钮相同，仅在重复 Enter/Space keydown 时 preventDefault，首次按键保留原生 click。专项新增入口 Enter 打开一次、Space 关闭一次的长按断言。补丁本轮纯测27 passed、专项 py_compile 与 diff 检查通过；仍由负责人负责构建和浏览器验证。

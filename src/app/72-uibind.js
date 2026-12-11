@@ -164,6 +164,13 @@ function bindUI() {
   const serviceActions = HOST.serviceActions;
   if (serviceToggle && servicePanel) {
     serviceToggle.addEventListener('click', e => { e.stopPropagation(); serviceActions.toggle(); });
+    serviceToggle.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.stopPropagation();
+        // 首次按键保留原生 click；长按重复 keydown 不得反复展开/收起面板。
+        if (e.repeat) e.preventDefault();
+      }
+    });
     servicePanel.addEventListener('pointerdown', e => e.stopPropagation());
     servicePanel.addEventListener('click', e => e.stopPropagation());
     servicePanel.addEventListener('keydown', e => {

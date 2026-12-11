@@ -113,6 +113,38 @@ def run(root_page):
         assert_one_held_activation('service-reload', 'Enter')
         assert page.evaluate('__dbg.rig.gunAmmo') == 1200
         assert page.evaluate('__dbg.S.running') is False, '长按机务按钮不得触发启旋'
+
+        def assert_one_held_toggle(key, expected_open):
+            toggle.focus()
+            page.evaluate("""() => {
+                const button = document.getElementById('service-toggle');
+                const probe = window.__task4ToggleProbe = { clicks: 0, repeats: 0 };
+                const clicked = () => probe.clicks++;
+                const keyed = event => { if (event.repeat) probe.repeats++; };
+                button.addEventListener('click', clicked);
+                button.addEventListener('keydown', keyed);
+                probe.cleanup = () => {
+                    button.removeEventListener('click', clicked);
+                    button.removeEventListener('keydown', keyed);
+                };
+            }""")
+            for _ in range(4):
+                page.keyboard.down(key)
+            page.keyboard.up(key)
+            probe = page.evaluate("""() => {
+                const probe = window.__task4ToggleProbe;
+                probe.cleanup();
+                return {clicks: probe.clicks, repeats: probe.repeats,
+                        hidden: document.getElementById('service-panel').hidden};
+            }""")
+            assert probe['repeats'] == 3, ('入口应产生真实长按重复keydown', key, probe)
+            assert probe['clicks'] == 1, ('入口长按仅首次按键允许原生激活', key, probe)
+            assert probe['hidden'] is (not expected_open), ('入口长按状态应只切换一次', key, probe)
+
+        # 当前面板关闭：Enter 只打开一次；Space 再只关闭一次。
+        page.evaluate("__dbg.HOST.serviceActions.close(); __dbg.HOST.serviceActions.sync()")
+        assert_one_held_toggle('Enter', True)
+        assert_one_held_toggle('Space', False)
         power_box = page.locator('#service-power').bounding_box()
         page.evaluate("__dbg.damageSys.mitigate=false")
         page.touchscreen.tap(power_box['x'] + power_box['width'] / 2, power_box['y'] + power_box['height'] / 2)
