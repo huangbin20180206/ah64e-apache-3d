@@ -56,9 +56,128 @@ function actChaff() {
 }
 HOST.dispenseChaff = actChaff;
 
+// 机务处置的唯一入口：复用原损伤状态机与任务装填门控，不复制计时/冷却规则。
+HOST.serviceActions = (() => {
+  let expanded = false;
+  const buttons = () => ({ cycle: UI('service-cycle'), reboot: UI('service-reboot'),
+    power: UI('service-power'), reload: UI('service-reload') });
+  const blocked = () => !!((HOST.uiSession && HOST.uiSession.paused)
+    || HOST.isGameplayInputBlocked()
+    || (HOST.cutsceneState && HOST.cutsceneState.isOn && HOST.cutsceneState.isOn()));
+  const close = () => {
+    expanded = false;
+    const panel = UI('service-panel'), toggle = UI('service-toggle');
+    if (panel) panel.hidden = true;
+    if (toggle) toggle.setAttribute('aria-expanded', 'false');
+  };
+  const state = () => {
+    const d = damageSys, s = d && d.state ? d.state() : null;
+    const m = S._mission;
+    const busy = !!(s && (s.jamBusy || s.rebootBusy));
+    const cooldown = !!(s && (s.jamCool > 0 || s.rebootCool > 0));
+    let guidance = '';
+    if (s && s.jammed && !s.jamBusy) guidance = s.jamCool > 0
+      ? '上膛机构冷却中 · ' + Math.ceil(s.jamCool) + ' 秒后可重新上膛' : '武器卡壳 · 按 N 重新上膛';
+    else if (s && s.hudDead) guidance = '航电重启中 · 读数恢复后继续任务';
+    else if (s && s.hudFail) guidance = s.rebootCool > 0
+      ? '航电读数间歇失效 · 重启冷却 ' + Math.ceil(s.rebootCool) + ' 秒' : '航电读数间歇失效 · 按 I 重启';
+    else if (s && s.overheat >= 1 && !s.mitigate) guidance = '引擎超温 · 按 U 降功率持续冷却';
+    else if (s && s.mitigate) guidance = '引擎降功率处置中 · ' + Math.round(s.overheat * 100) + '% 温度';
+    else if (busy) guidance = '机务处置进行中';
+    else if (cooldown) guidance = '机务处置冷却中';
+    else guidance = '待命 · 卡壳时上膛，航电失效时重启，引擎超温时降功率';
+    return Object.freeze({ available: !!d, jammed: !!(s && s.jammed), jamBusy: !!(s && s.jamBusy),
+      jamCool: s ? s.jamCool : 0, hudFail: !!(s && s.hudFail), hudDead: !!(s && s.hudDead),
+      rebootBusy: !!(s && s.rebootBusy), rebootCool: s ? s.rebootCool : 0,
+      overheat: s ? s.overheat : 0, mitigate: !!(s && s.mitigate),
+      reloadAllowed: !m, limitedAmmo: !!(m && m.variant === 'limited_ammo'), guidance });
+  };
+  const action = name => {
+    if (blocked() || !damageSys && name !== 'reload') { close(); return false; }
+    if (name === 'power') {
+      damageSys.mitigate = !damageSys.mitigate;
+      toast(damageSys.mitigate ? '引擎降功率处置——功率上限 -15%，持续降温' : '引擎恢复正常功率');
+      return true;
+    }
+    if (name === 'cycle') {
+      if (!damageSys.jammed) { toast('武器未卡壳，无需上膛'); return false; }
+      if (damageSys.weaponsCycle()) { toast('重新上膛中…（3 秒）'); return true; }
+      toast(damageSys.wcCool > 0 ? '上膛机构冷却中…' : '上膛进行中…'); return false;
+    }
+    if (name === 'reboot') {
+      if (damageSys.avionicsReboot()) { toast('航电重启中…（2 秒，读数全黑）'); return true; }
+      toast(damageSys.abCool > 0 ? '航电重启冷却中…' : '重启进行中…'); return false;
+    }
+    if (name === 'reload') return HOST.requestWeaponReload();
+    return false;
+  };
+  const sync = () => {
+    const panel = UI('service-panel'), toggle = UI('service-toggle');
+    if (!panel || !toggle) return state();
+    if (blocked() || S.app === 'menu' || document.hidden) close();
+    const s = state(), b = buttons();
+    // 收起时仍给出可执行建议；航电读数失效也不遮挡独立机务入口。
+    const alert = UI('service-alert'), faults = [];
+    if (s.jammed) faults.push(s.jamBusy ? '上膛中' : s.jamCool > 0 ? '卡壳 · 上膛冷却中' : '卡壳 → 上膛');
+    if (s.hudDead || s.hudFail) faults.push(s.rebootBusy ? '航电重启中' : s.rebootCool > 0 ? '航电失效 · 重启冷却中' : '航电失效 → 重启');
+    if (s.overheat >= 1) faults.push(s.mitigate ? '超温 · 降功率冷却中' : '超温 → 降功率');
+    if (alert) {
+      const text = faults.join(' / ');
+      if (alert.textContent !== text) alert.textContent = text;
+      alert.hidden = expanded || !text;
+    }
+    if (toggle.getAttribute('aria-expanded') !== String(expanded)) toggle.setAttribute('aria-expanded', String(expanded));
+    if (panel.hidden === expanded) panel.hidden = !expanded;
+    if (b.power) { b.power.textContent = s.mitigate ? '恢复功率 · U' : '降功率 · U'; b.power.setAttribute('aria-pressed', String(s.mitigate)); }
+    if (b.cycle) b.cycle.textContent = s.jamBusy ? '重新上膛中…' : s.jamCool > 0 ? '上膛冷却 ' + Math.ceil(s.jamCool) + '秒' : '重新上膛 · N';
+    if (b.reboot) b.reboot.textContent = s.hudDead ? '航电重启中…' : s.rebootCool > 0 ? '重启冷却 ' + Math.ceil(s.rebootCool) + '秒' : '航电重启 · I';
+    if (b.reload) b.reload.textContent = s.reloadAllowed ? '装填弹药 · V' : s.limitedAmmo ? '补弹受限 · V' : '返场补给 · V';
+    for (const key of ['cycle', 'reboot', 'power', 'reload']) {
+      if (b[key]) b[key].disabled = !s.available || (key === 'cycle' && s.jamBusy)
+        || (key === 'reboot' && s.rebootBusy);
+    }
+    const note = UI('service-status');
+    if (note && note.textContent !== s.guidance) note.textContent = s.guidance;
+    toggle.title = expanded ? '收起机务处置' : '展开机务处置';
+    return s;
+  };
+  const syncBlock = () => {
+    if (expanded && (blocked() || S.app === 'menu' || document.hidden)) close();
+  };
+  return {
+    state, action, sync, syncBlock, close,
+    open() { if (blocked() || S.app === 'menu' || document.hidden) return false; expanded = true; sync(); return true; },
+    toggle() { if (expanded) close(); else this.open(); sync(); return expanded; },
+  };
+})();
+
 function bindUI() {
   const bindingHint = text => HOST.keyBindings ? HOST.keyBindings.formatHint(text) : text;
   const btnStart = UI('btn-start');
+  const serviceToggle = UI('service-toggle'), servicePanel = UI('service-panel');
+  const serviceActions = HOST.serviceActions;
+  if (serviceToggle && servicePanel) {
+    serviceToggle.addEventListener('click', e => { e.stopPropagation(); serviceActions.toggle(); });
+    servicePanel.addEventListener('pointerdown', e => e.stopPropagation());
+    servicePanel.addEventListener('click', e => e.stopPropagation());
+    servicePanel.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
+    });
+    for (const [id, action] of [['service-cycle', 'cycle'], ['service-reboot', 'reboot'],
+      ['service-power', 'power'], ['service-reload', 'reload']]) {
+      const button = UI(id);
+      if (button) button.addEventListener('click', e => {
+        e.stopPropagation(); serviceActions.action(action); serviceActions.sync();
+      });
+    }
+    UI('service-close').addEventListener('click', e => { e.stopPropagation(); serviceActions.close(); });
+    const closeOnPageState = new MutationObserver(() => {
+      if (document.body.classList.contains('app-menu') || document.body.classList.contains('session-paused')) serviceActions.close();
+    });
+    closeOnPageState.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    addEventListener('blur', serviceActions.close);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) serviceActions.close(); });
+  }
   // P6：三模式定位（展示/训练/任务）+ 任务入口
   const modeRow = UI('mode-row');
   const setMode = key => {
@@ -200,7 +319,8 @@ function bindUI() {
     if (rig && !rig.launchHf()) toast('地狱火已打完或未挂载，' + weaponReloadHint());
   };
   UI('btn-v').onclick = () => {
-    requestWeaponReload();
+    HOST.serviceActions.action('reload');
+    HOST.serviceActions.sync();
   };
 
   // 靶场：显隐 + 重置（湖面场地强制隐藏——靶车浮在湖面上不合理）
@@ -526,7 +646,7 @@ function bindUI() {
     if (action === 'gun') { if (rig) rig.setTrigger('keyboard', 'gun', true); return; }
     if (action === 'rocket') { if (rig) rig.setTrigger('keyboard', 'rocket', true); return; }
     if (action === 'hellfire') { if (rig && !rig.launchHf()) toast('地狱火已打完或未挂载，' + weaponReloadHint()); return; }
-    if (action === 'reload') { requestWeaponReload(); return; }
+    if (action === 'reload') { HOST.serviceActions.action('reload'); return; }
     if (action === 'chaff') { actChaff(); return; }
     if (action === 'hoist') { actHoist(); return; }
     if (action === 'nightVision') { cycleNightVision(); return; }
@@ -591,23 +711,19 @@ function bindUI() {
     else if (key === 'a' && !fpOn && !(S.running && FLY.state !== 'ground')) toggleArcade();
     else if (key === 'f') { if (rig && !rig.launchHf()) toast('地狱火已打完或未挂载，' + weaponReloadHint()); }
     else if (key === 'k') actHoist();                    // 与 77-mobilefire 触屏键同一份逻辑
-    else if (key === 'v') { requestWeaponReload(); }
+    else if (key === 'v') { HOST.serviceActions.action('reload'); }
     // Phase 19：J 投放干扰弹（一次性操作，repeat 守卫已拦长按连发）
     else if (key === 'j') actChaff();                    // 与 77-mobilefire 触屏键同一份逻辑
     // Phase 19 机务处置：U 引擎降功率（持续开关）/ N 武器重新上膛 /
     // I 航电重启（一次性；hudFail 窗口中提示条不可见——信息战语义）
     else if (key === 'u') {
-      if (damageSys) { damageSys.mitigate = !damageSys.mitigate;
-        toast(damageSys.mitigate ? '引擎降功率处置——功率上限 -15%，持续降温' : '引擎恢复正常功率'); }
+      serviceActions.action('power');
     }
     else if (key === 'n') {
-      if (damageSys) { if (!damageSys.jammed) { toast('武器未卡壳，无需上膛'); }
-        else if (damageSys.weaponsCycle()) toast('重新上膛中…（3 秒）');
-        else toast(damageSys.wcCool > 0 ? '上膛机构冷却中…' : '上膛进行中…'); }
+      serviceActions.action('cycle');
     }
     else if (key === 'i') {
-      if (damageSys) { if (damageSys.avionicsReboot()) toast('航电重启中…（2 秒，读数全黑）');
-        else toast(damageSys.abCool > 0 ? '航电重启冷却中…' : '重启进行中…'); }
+      serviceActions.action('reboot');
     }
     // game4：游戏线关卡里 B = 重打本关（与"重试"按钮同一入口）；旧版 all 模式/无关卡仍是靶场重置
     else if (key === 'b') {

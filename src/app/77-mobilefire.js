@@ -95,6 +95,7 @@ class MobileFire {
     for (const f of this._held.values()) f();
     this._held.clear();
     for (const b of this._taps) b.classList.remove('on');
+    if (HOST.serviceActions) HOST.serviceActions.close();
   }
   state() { return { held: this._held.size, gun: !!(rig && rig.gunOn), rocket: !!(rig && rig.rocketOn) }; }
 }

@@ -582,3 +582,28 @@ body.app-play #mission.has-preparation.briefing #mission-body{grid-row:3;min-wid
 #weapon-feedback[hidden],.app-menu #weapon-feedback{display:none}
 [id^="ready-"]{font-size:10px;color:#a2c9bc}
 [id^="ready-"]:not([data-state="ready"]){color:#efc47d}
+
+/* 机务快捷处置：常态只占一个小入口，展开后保持触屏与键盘命中区。 */
+#service-actions{position:fixed;left:12px;top:calc(var(--top-height,48px) + 8px);z-index:31}
+#service-toggle,#service-panel button{box-sizing:border-box;min-width:44px;min-height:44px;border:1px solid #58716f;
+  border-radius:4px;background:#102029ed;color:#e5efec;cursor:pointer;touch-action:manipulation}
+#service-toggle{padding:0 10px;font-size:12px;font-weight:700;letter-spacing:.08em}
+#service-toggle{max-width:calc(100vw - 24px);white-space:normal}
+#service-alert{display:block;max-width:260px;padding:3px 0;color:#ffe1a3;font-size:11px;line-height:1.4;letter-spacing:0;overflow-wrap:anywhere}
+#service-alert[hidden]{display:none}
+#service-toggle[aria-expanded="true"]{border-color:var(--ui-action);color:var(--ui-action)}
+#service-panel{width:min(284px,calc(100vw - 24px));box-sizing:border-box;margin-top:6px;padding:8px;
+  border:1px solid #58716f;border-top:2px solid var(--ui-action);border-radius:4px;background:#0b151ced;
+  box-shadow:0 8px 28px #0008;backdrop-filter:blur(10px)}
+#service-panel[hidden]{display:none}
+.service-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;color:var(--ui-ready);font-size:12px}
+#service-panel .service-head button{min-height:44px;padding:0 10px;color:#dbe6e4}
+.service-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+#service-panel .service-grid button{width:100%;padding:5px;font-size:11px;line-height:1.3;overflow-wrap:anywhere}
+#service-panel button:disabled{opacity:.56}
+#service-panel button:focus-visible,#service-toggle:focus-visible{outline:2px solid var(--ui-action);outline-offset:2px}
+#service-status{margin:7px 0 0;color:#cfdbd8;font-size:11px;line-height:1.45;overflow-wrap:anywhere}
+.app-menu #service-actions{display:none}
+@media(max-width:360px){#service-panel{width:calc(100vw - 24px)}#service-panel .service-grid button{font-size:10px;padding:4px}}
+/* 展示模式没有任务 HUD 布局，窄屏提示条保持整句可读。 */
+@media(pointer:coarse) and (max-width:600px){.app-show #guide{width:calc(100vw - 24px);max-width:calc(100vw - 24px);box-sizing:border-box;overflow-wrap:anywhere}}

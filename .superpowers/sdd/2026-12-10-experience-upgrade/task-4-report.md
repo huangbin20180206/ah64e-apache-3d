@@ -1,0 +1,30 @@
+# Task 4：统一机务处置专项报告
+
+日期：2026-12-11。基线：c7165db47a32fa0d0a3828216052dccb3996be9f。
+
+## 实现与自审
+
+- 72-uibind 注册 HOST.serviceActions，action(cycle/reboot/power/reload) 委托原 damageSys 和 requestWeaponReload；state() 返回冻结快照。未增加处置计时器、冷却规则或补弹例外。
+- N/I/U/V、已有装填按钮与机务面板共用动作入口。按钮原生 Enter 产生一次 click，面板隔离事件，不触发旋翼全局输入；进行中的上膛/重启按钮禁用重复激活。
+- 紧凑入口默认收起，收起状态独立显示卡壳→上膛、航电失效→重启、超温→降功率建议，包含冷却或进行中语义。航电失效不遮挡该入口。
+- 所有操作项与关闭按钮命中区至少44px。320px 展示模式提示条改为可用屏宽，截图中已恢复横向句子。
+- 暂停、菜单、过场、失焦、隐藏页收起面板。失焦与隐藏页沿用现有触屏扳机释放逻辑；未新增持续输入源。专项实测暂停/菜单/失焦与过场守卫；隐藏页有 visibilitychange 路由，尚未实测真实标签页切换。
+- HUD 只同步显示，不写损伤/弹药/飞行状态。模块契约与变更记录已更新，原武器反馈契约保留。
+- 浏览器专项纳入 test-manifest.json，标准入口为 H.guarded_main；每个新增页面均监听 pageerror 与 console.error。
+
+## 本轮命令及结果
+
+1. node build.mjs：exit 0；拓扑、293个模板id/253个代码引用（死引用0）、顶层声明、静态资源检查通过。
+2. node --check dist/app-check.mjs：exit 0。
+3. uv run --offline --with pytest pytest -q tools/tests_pure/test_damage.py tools/tests_pure/test_mission_ammo.py：27 passed in 2.78s。
+4. Playwright指定Chromium安装：下载多次被服务器关闭或30秒超时，最终安装失败；未修改通用护具。
+5. 独立本地 Chrome 启动包装：APACHE_TEST_OUT=docs/evidence/task4-service-actions/run-04、APACHE_PW_RESULT=.../run-04/result.json，运行 uv run --offline --with playwright python scratch/task4_chrome_fallback.py。四视口320×568、390×844、667×375、844×390均打印PASS；ERRORS: none；RESULT PASS。result.json状态PASS且errors=[]。
+6. git diff --check：通过（仅既有CRLF转LF提示）。未运行全量门禁。
+
+## 验收证据与边界
+
+- 本地截图：docs/evidence/task4-service-actions/run-04/shot_service_actions_*.png；四视口真实click、触屏tap、Enter、卡壳3秒/冷却、航电2秒/修复/冷却、超温降功率、N/I/U/V、任务补弹限制及面板关闭专项通过。
+- 已实际查看run-03的320×568截图，提示条恢复整句，机务入口可见。其产品代码与run-04一致，run-04只增加失焦/过场测试。
+- run-02保留失败证据：过宽的提示条测试断言误报667横屏短文案。断言已限定为<=600px的窄屏，后续run-03和run-04全通过。
+- Chrome包装仅用于本机浏览器缺失情况下执行同一run()，留在被忽略的scratch目录。提交的标准脚本不含固定Chrome路径，标准护具运行仍受本机Chromium下载失败限制。
+- 这是Task 4专项结论；其余任务证据、完整视觉/触发器整合验收和最终发布由负责人整合。

@@ -33,6 +33,7 @@ function setup(variant = 'standard', phase = 'active') {
   vm.runInContext(src('65-weapons.js') + ';globalThis.W = WeaponRig;', c);
   c.rig.reload = c.W.prototype.reload;
   vm.runInContext(missionSrc, c);
+  c.HOST.serviceActions = { action(name) { return name === 'reload' ? c.HOST.requestWeaponReload() : false; }, sync() {} };
   vm.runInContext(src('70-sortie.js'), c);
   // 安装生产中的事件回调，避免测试自行实现射击/命中计数。
   for (const name of ['onShot', 'onEffectiveHit']) {
@@ -98,7 +99,7 @@ const cases = {
   },
   all_routes_share_rule() {
     return { directReload: (bindSrc.match(/rig[.]reload/g) || []).length,
-      sharedRoutes: (bindSrc.match(/requestWeaponReload[(][)]/g) || []).length };
+      sharedRoutes: (bindSrc.match(/serviceActions[.]action\(['"]reload['"]\)/g) || []).length };
   },
   cumulative() {
     const x = setup(); x.init();

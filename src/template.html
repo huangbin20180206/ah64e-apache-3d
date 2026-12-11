@@ -1275,6 +1275,20 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
     <button class="iconbtn on" id="btn-panel" tabindex="9" title="隐藏控制面板" aria-label="隐藏控制面板" aria-expanded="true" aria-controls="panel">☰</button>
   </div>
 </div>
+<!-- 机务快捷处置：默认收起；按钮复用现有损伤系统与装填门控。 -->
+<div id="service-actions" role="group" aria-label="机务快捷处置">
+  <button id="service-toggle" type="button" aria-expanded="false" aria-controls="service-panel" title="展开机务处置">机务<span id="service-alert" role="status" aria-live="polite" hidden></span></button>
+  <section id="service-panel" aria-label="机务处置操作" hidden>
+    <div class="service-head"><b>机务处置</b><button id="service-close" type="button" aria-label="收起机务处置">收起</button></div>
+    <div class="service-grid">
+      <button id="service-cycle" type="button">重新上膛 · N</button>
+      <button id="service-reboot" type="button">航电重启 · I</button>
+      <button id="service-power" type="button" aria-pressed="false">降功率 · U</button>
+      <button id="service-reload" type="button">装填弹药 · V</button>
+    </div>
+    <p id="service-status" role="status" aria-live="polite">待命 · 卡壳时上膛，航电失效时重启，引擎超温时降功率</p>
+  </section>
+</div>
 
 <div id="panel" role="region" aria-label="控制面板">
   <!-- P1（2026-10-13）：展示模式分页标签（app-show 才显示；legacy/all 模式全部分节平铺） -->

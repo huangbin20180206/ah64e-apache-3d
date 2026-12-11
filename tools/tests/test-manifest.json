@@ -391,6 +391,11 @@
       "mobile": false
     },
     {
+      "name": "test_service_actions",
+      "pillow": false,
+      "mobile": true
+    },
+    {
       "name": "test_jam_trigger",
       "pillow": false,
       "mobile": false

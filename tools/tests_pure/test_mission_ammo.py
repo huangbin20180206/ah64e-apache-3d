@@ -18,7 +18,7 @@ def test_all_mission_phases_reject_manual_rearm():
 def test_show_mode_keeps_manual_rearm():
     assert drive('show_reload')['ammo'] == [1200, 38, 8]
 
-def test_all_existing_reload_routes_share_one_rule():
+def test_reload_routes_share_service_action_and_original_rule():
     out = drive('all_routes_share_rule')
     assert out['directReload'] == 0
     assert out['sharedRoutes'] == 3

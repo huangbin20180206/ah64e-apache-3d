@@ -2,6 +2,8 @@
 
 2026-12-10 武器反馈：WeaponRig.weaponReadiness(weapon,out?) 只读返回 weapon/state/reason/action，weapon 为 gun/rk/hf；state 为 ready/unmounted/empty/jammed/offline，中文 reason/action 可展示。HF 的 visible 或 launched 记录区分耗尽与未挂载，无锁允许发射。onShotOutcome({weapon,kind:'terrain-blocked',at}) 只在原有真实地形终止分支发出，at 为模拟秒；机炮每秒最多两条且间隔至少0.5秒。70-hud 注册 HOST.weaponFeedback.clear()/outcome(event)，70-start 连接事件；clearTransient、任务清场和菜单退出清掉短提示及节流状态。HUD 缓存节点及派生对象，变化才写入，提示0.8模拟秒，不读布局，不改统计/伤害/随机序列。
 
+2026-12-10 统一机务处置（Task 4）：72-uibind 注册 `HOST.serviceActions`；`action('cycle'|'reboot'|'power'|'reload')` 分别复用原 `damageSys.weaponsCycle()`、`avionicsReboot()`、`mitigate` 与 `HOST.requestWeaponReload()`，不另建计时器或冷却。`state()` 返回冻结只读快照（卡壳/航电/超温、进行中与冷却、装填可用性及中文提示）；N/I/U/V 键仍转入同一动作。机务入口默认收起，按钮均至少44px；Enter 与原生 click 共用一次 click 路由。暂停、菜单、失焦、隐藏页及过场会收起面板；HUD 仅同步建议与状态，不改变任务、伤害或飞行规则。
+
 2026-12-10 任务间战役连续性（P3）：`HOST.makeProgress().campaignIntel('3-1')` 返回防御性副本或 `null`；只有 `record('3-1', ..., continuityResult)` 收到版本 1 且 `radarSuppressed === true` 的确认事实，才会与本次关卡记录通过同一次 `ah64_progress` 写入持久化。progress schema 3 兼容迁移 schema 2 与旧 campaign v1；无效/缺失数据保持未知。`70-mission` 仅在 3-1 SEAD 成功归队并从真实 narrative 状态同时确认雷达与 SAM 被摧毁时提交事实；`70-play` 与 `70-mission` 仅在 3-2 已解锁时读取，`70-operationui` 复用同一情报文案 helper 渲染预览和简报。
 
 2026-12-10 任务准备界面（Task 5）：`HOST.operationUI.briefing(level,deployment,preparation,locked,onSelect,effectiveAmmo)` 的前两参数保持旧调用兼容；有效弹量由 `HOST.missionPreparation.ammo(m)` 在任务层读取后传入。`capturePreparationState()` / `restorePreparationState(state)` 在简报内容替换前后保留选项焦点与正文/面板滚动；`syncPreparationLock(locked)` 仅在状态变化时更新现有原生 radio 的 disabled 和锁定提示，不重建DOM。`updateMissionPanel` 在早退前同步锁定；一键起飞写入 `_autoTO` 或 `FLY.state='up'` 的同周期也同步同一锁。`82-cutscene.js` 的cutStart在request成功、on=true后，cutCancel在on=false、owner释放/view恢复后，cutEnd在owner释放、原spawn/beginMission后，三处guarded复用 `HOST.operationUI.syncPreparationLock(HOST.missionPreparation.locked())`；依据最终状态求锁，不强制传false，不改变过场节奏、owner生命周期、物理或任务规则。`result()` / `clear()` 移除准备控件，选择操作隔离游戏输入并保留 radio 默认键盘行为。
@@ -2899,7 +2901,7 @@
 
 - **提供**: bindUI, enhanceA11y
 - **依赖**: 70-app.js（LABELS, S, W, _kills, air, apache, applyQuality, audio, beginMission, buildLabels, canvas, composer, fp, hideLabelInfo, labelBox, nlights, orbit, refl, renderer, rescue, retryMission, rig, setView, shotPending, startMission, syncFlyText, targets, updateLabels, updateMissionPanel, updateTargetHUD, washfx）；32-envpreset.js（applyPreset）；47-betty.js（betty）；45-flight.js（FLY, flyUpdate）；01-host.js（HOST, UI, toast）；46-fpview.js（keys）；15-terrain.js（TERRAINS）；50-controls.js（VIEWS）
-- **调用时机**: UI 绑定与事件路由：70-app finish 经 HOST.bindUI() 调用；尾部注册 HOST.bindUI 供其取用。P6 新增三模式 chip（show/train/mission）+ 开始/重试任务按钮；resetRange 统一靶场/空中目标/救援/任务/瞬态全清理（键盘 B 与按钮同语义）。Phase 11：训练引导入口（setMode train 分支启动 S._train、Esc/点击画面跳过、拖拽环绕=第③步观察完成）；模式/变体 chip aria-pressed（enhanceA11y 扩展 data-mode/data-variant）；变体 chip 方向键切换（#mission-variants keydown）；__dbg 暴露 setMissionVariant。
+- **调用时机**: UI 绑定与事件路由：70-app finish 经 HOST.bindUI() 调用；尾部注册 HOST.bindUI 供其取用。P6 新增三模式 chip（show/train/mission）+ 开始/重试任务按钮；resetRange 统一靶场/空中目标/救援/任务/瞬态全清理（键盘 B 与按钮同语义）。Phase 11：训练引导入口（setMode train 分支启动 S._train、Esc/点击画面跳过、拖拽环绕=第③步观察完成）；模式/变体 chip aria-pressed（enhanceA11y 扩展 data-mode/data-variant）；变体 chip 方向键切换（#mission-variants keydown）；__dbg 暴露 setMissionVariant。Task 4：`HOST.serviceActions.state()` 为只读快照，`action()` 委托原损伤与装填入口；N/I/U/V 与折叠机务面板同路由，服务按钮键事件止于面板且保留原生 Enter 激活。
 
 ## 73-coach.js
 
@@ -2923,7 +2925,7 @@
 
 - **提供**: MobileFire, mobileFire
 - **依赖**: 01-host.js（HOST, UI, toast）；70-app.js（rig, fp）；70-nightops.js（NIGHT, setFlir, launchFlare）；72-uibind.js（actHoist, actChaff）
-- **调用时机**: Q1 触屏浮动操作键 #mfire（3×3：启旋/起降/热成像/机炮/火箭/地狱火/绞车/干扰弹/照明弹）：构造于脚本求值期；仅 pointer:coarse 显示，面板打开时由 CSS 让位，第一人称下保留；机炮/火箭按住期间写 rig.gunOn/rocketOn，pointerup/cancel/lostpointercapture/blur/页面隐藏即释放；启旋/起降复用 #btn-start/#btn-fly 点击；遥测经 __dbg.mobileFire。
+- **调用时机**: Q1 触屏浮动操作键 #mfire（3×3：启旋/起降/热成像/机炮/火箭/地狱火/绞车/干扰弹/照明弹）：构造于脚本求值期；仅 pointer:coarse 显示，面板打开时由 CSS 让位，第一人称下保留；机炮/火箭按住期间写 rig.gunOn/rocketOn，pointerup/cancel/lostpointercapture/blur/页面隐藏即释放；启旋/起降复用 #btn-start/#btn-fly 点击；遥测经 __dbg.mobileFire。Task 4：失焦/页面隐藏清理同周期收起机务面板，不保留临时 UI 状态。
 
 ## 79-weather.js
 

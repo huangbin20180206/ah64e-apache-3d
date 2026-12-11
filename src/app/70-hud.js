@@ -234,6 +234,7 @@ function _tickPostFx(rawDt) {
   // modeState() 本体保留给 __dbg 与 P14 测试契约。**注意：首版声称"零行为差异"
   // 与事实不符**——cutscene 活跃态读错属性名，造成两条既有测试回归，已修（见下方注释）。
 function _tickModeChip() {
+  if (HOST.serviceActions) HOST.serviceActions.syncBlock();
   const fpOn = !!(fp && fp.active);
   const cinOn = !!(HOST.cinemaState && HOST.cinemaState.on);
   // cutscene 活跃态必须与 01-host modeState() 同源：该对象暴露的是 state() 方法，
@@ -429,8 +430,23 @@ function _tickHud(dt, s, rpm) {
     // 重绑后即使飞行状态不变，按钮和提示也应在下一次 HUD 刷新时同步。
     if (FLY.state !== S._fs || S._hudTakeoffKey !== takeoffKey || S._hudFpvKey !== fpvKey) { S._fs = FLY.state; syncFlyText(); }
     const tip = _hudContextTip(rotorKey, takeoffKey, fpvKey);
-    const gEl = UI('guide');
-    if (gEl.dataset.tip !== tip) { gEl.dataset.tip = tip; gEl.textContent = tip; gEl.style.opacity = tip ? 1 : 0; }
+    const service = HOST.serviceActions ? HOST.serviceActions.sync() : null;
+    if (service && service.jammed && !service.jamBusy) {
+      const serviceTip = service.jamCool > 0 ? '武器卡壳 · 机务处置将在冷却后开放' : '武器卡壳 · 展开「机务」重新上膛';
+      const gEl = UI('guide');
+      if (gEl.dataset.tip !== serviceTip) { gEl.dataset.tip = serviceTip; gEl.textContent = serviceTip; gEl.style.opacity = 1; }
+    } else if (service && service.hudFail && !service.hudDead) {
+      const serviceTip = service.rebootCool > 0 ? '航电失效 · 机务重启冷却中' : '航电失效 · 展开「机务」重启';
+      const gEl = UI('guide');
+      if (gEl.dataset.tip !== serviceTip) { gEl.dataset.tip = serviceTip; gEl.textContent = serviceTip; gEl.style.opacity = 1; }
+    } else if (service && service.overheat >= 1 && !service.mitigate) {
+      const serviceTip = '引擎超温 · 展开「机务」降功率冷却';
+      const gEl = UI('guide');
+      if (gEl.dataset.tip !== serviceTip) { gEl.dataset.tip = serviceTip; gEl.textContent = serviceTip; gEl.style.opacity = 1; }
+    } else {
+      const gEl = UI('guide');
+      if (gEl.dataset.tip !== tip) { gEl.dataset.tip = tip; gEl.textContent = tip; gEl.style.opacity = tip ? 1 : 0; }
+    }
     S._hudTime = 0;
   }
 }
