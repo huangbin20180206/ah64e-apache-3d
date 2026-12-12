@@ -187,9 +187,13 @@ function hitMark(isKill = false, kind = '') {
       }
       hm._ricLines = true;
     }
+    if (hm._raf) cancelAnimationFrame(hm._raf);
     hm.style.animation = 'none';
     hm.className = cls;
-    requestAnimationFrame(() => { if (hm.className === cls) hm.style.animation = ''; });
+    hm._raf = requestAnimationFrame(() => {
+      hm._raf = 0;
+      if (hm.className === cls) hm.style.animation = '';
+    });
   }
   const r = UI('fp-reticle');
   if (r) {

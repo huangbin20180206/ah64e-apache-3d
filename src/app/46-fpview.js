@@ -304,7 +304,11 @@ class FPView {
       const face = deg < 25 ? '正前方'
         : deg > 155 ? '正后方（掉头）'
         : rightC > 0 ? `右前方 ${deg}°` : `左前方 ${deg}°`;
-      setTimeout(() => toast(`敌方基地：${face} · 约 ${dist}m`), 2600);
+      if (this._baseToastTimer) { clearTimeout(this._baseToastTimer); this._baseToastTimer = 0; }
+      this._baseToastTimer = setTimeout(() => {
+        this._baseToastTimer = 0;
+        if (this.active) toast(`敌方基地：${face} · 约 ${dist}m`);
+      }, 2600);
     }
   }
 
@@ -332,6 +336,7 @@ class FPView {
     this.active = false;
     if (HOST.releaseGameplayInput) HOST.releaseGameplayInput();
     // 无指针锁定时不会派发解锁事件，退出也必须同步释放真实武器扳机。
+    if (this._baseToastTimer) { clearTimeout(this._baseToastTimer); this._baseToastTimer = 0; }
     if (this.rig) { this.rig.gunOn = false; this.rig.rocketOn = false; }
     if (document.pointerLockElement) document.exitPointerLock();
     this._plAcq = null;                       // 退出即释放：下次 enter 重建新 guard
@@ -870,8 +875,16 @@ class FPView {
     const hdgDeg = (((FLY.yaw * 180 / PI) % 360) + 360) % 360;
     const navEl = UI('sortie-nav');
     const navVis = !!(navEl && !navEl.hidden && document.body.classList.contains('sortie-visible'));
-    const tapeY = navVis ? Math.min(Math.max(158, (navEl.offsetTop + navEl.offsetHeight) + 42), Math.floor(h * 0.26)) : 74;
-    const tapeW = Math.min(340, w * 0.42);
+    const navRect = navVis && navEl.getBoundingClientRect ? navEl.getBoundingClientRect() : null;
+    let tapeW = Math.min(340, w * 0.42);
+    if (navRect && navRect.width > 0 && h < 500 && navRect.left > cx + 70) {
+      tapeW = Math.max(120, Math.min(tapeW, (navRect.left - cx - 12) * 2));
+    }
+    const tapeHalf = tapeW * 0.5;
+    const navOverlapsCenter = !!(navRect && navRect.width > 0 && navRect.left < cx + tapeHalf + 8 && navRect.right > cx - tapeHalf - 8);
+    const tapeY = navOverlapsCenter
+      ? Math.min(Math.max(158, Math.round(navRect.bottom) + 42), Math.max(120, Math.floor(h * 0.34)))
+      : 74;
     const pxPerDeg = tapeW / 90;
     ctx.save();
     ctx.beginPath();

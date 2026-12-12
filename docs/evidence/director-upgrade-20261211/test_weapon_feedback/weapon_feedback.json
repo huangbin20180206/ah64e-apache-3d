@@ -43,17 +43,17 @@
       {
         "weapon": "rk",
         "kind": "terrain-blocked",
-        "at": 1.1531999999992546
+        "at": 1.1595999999940398
       },
       {
         "weapon": "gun",
         "kind": "terrain-blocked",
-        "at": 1.1531999999992546
+        "at": 1.1595999999940398
       },
       {
         "weapon": "hf",
         "kind": "terrain-blocked",
-        "at": 1.1531999999992546
+        "at": 1.1595999999940398
       }
     ],
     "ammoBefore": [

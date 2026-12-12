@@ -94,14 +94,22 @@ const read = p => fs.readFileSync(p, 'utf8');
   const startSrc = read('src/app/70-start.js');
   assert.match(startSrc, /deltaDmg !== undefined && deltaDmg !== null\)\s*\?\s*hitDelta \* 6\.5\s*:\s*hitDelta/);
 
+  const weaponsSrc = read('src/app/65-weapons.js');
+  assert.match(weaponsSrc, /const hudLocked = !!tgtRef;/);
+  assert.match(weaponsSrc, /!hudLocked && this\.enemyAir/);
+  assert.match(weaponsSrc, /this\.narrative\.hitTest\(/);
+
   const hudSrc = read('src/app/70-hud.js');
   assert.match(hudSrc, /air\.list \|\| air\.targets/);
   assert.match(hudSrc, /enemyAir\.units/);
   assert.match(hudSrc, /fEl\.classList\.add\('rtb-active'\)/);
   assert.match(hudSrc, /S\._mission\.deployment\.home/);
+
+  const fpSrc = read('src/app/46-fpview.js');
+  assert.match(fpSrc, /navOverlapsCenter/);
 }
 
-// 6. 支柱 4：空间音频正反符号与相机 -Z 前向、SFX 总线独立、BPF 去 4x 错误
+// 6. 支柱 4：空间音频正反符号与相机 -Z 前向、SFX 总线独立+卷积混响、BPF 去 4x 错误
 {
   const ctx = vm.createContext({
     mulberry32: () => () => 0.5,
@@ -121,6 +129,7 @@ const read = p => fs.readFileSync(p, 'utf8');
   const audioSrc = read('src/app/18-audio.js');
   assert.match(audioSrc, /const bpf = 19\.3 \* spin;/);
   assert.match(audioSrc, /this\.sfxBus = ctx\.createGain\(\)/);
+  assert.match(audioSrc, /this\.sfxConvolver = ctx\.createConvolver\(\)/);
 }
 
 // 7. 支柱 5：build.mjs 使用数字前缀排序并与拓扑检查一致

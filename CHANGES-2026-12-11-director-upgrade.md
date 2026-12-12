@@ -1,8 +1,8 @@
 # 变更记录：复核建议修复与制作人级五大支柱全面升级（2026-12-11）
 
 - **所在分支**：`feat-visuals-aerodynamics`
-- **基线提交**：`d9be6804e0d90a449fac34bd0c286f2dab470f20`（本次修改已合并提交至本分支）
-- **最终构建哈希**：`bundle_sha256=305871aeab779090942a3debfc11265084049363183d762f6e9414cbcca4abdb`
+- **基线提交**：`d9be6804e0d90a449fac34bd0c286f2dab470f20`（首版提交 `2f8b8e1ced2b96c947e5fe42ac69bcf2a6933664`，含后续收尾修补）
+- **最终构建哈希**：`bundle_sha256=5475eb5b169dfd8ea7a1bb04c78223fc594ca1d3f580ccbefe4e5f85dc25d9c6`
 
 ---
 
@@ -44,23 +44,21 @@
 - **支柱 2 — 正统 AH-64E IHADSS / TADS 座舱平显系统**（`src/template.html`、`src/app/46-fpview.js`、`src/styles/product.css`）
   - 新增高分屏 `<canvas id="fp-ihadss">` 平显：动态避让 `#sortie-nav` 的顶部航向带与 FARP/目标方位游标、实时 `pitch/roll` 人工地平线与俯仰梯、左侧空速/`TRQ%`/`IGE`/`VRS PULL UP`、右侧 `AGL`/`VSI`/`LASER ON` 与运动空中目标前置提前量环；配合样式下移 `#fp-capture` 与 `#fp-tip` / 桌面 FPV `#toast`，完全让出航向带视野。
 - **支柱 3 — 统一弹道、目标锁定、战术雷达与战损闭环**（`src/app/46-fpview.js`、`65-weapons.js`、`81-narrative.js`、`70-hud.js`、`16-targets.js`、`70-start.js`、`70-app.js`、`70-sortie.js`、`72-uibind.js`）
-  - 统一 `fp.aimDir` 视线发射消除 15° 俯冲视差；修复后方屏外目标箭头 `v.z > 1` 倒反；新增 `Tab` 手切目标（`fp.cycleTarget()`）与 `shoot()`/`launchHf()` 一致锁定优先级；地狱火扩充锁定 `tank/sam/radar/truck` 及 SEAD 建筑设施（`narrative.strikeTargets()`）；火箭/地狱火落地溅射接入 `targets.splash()`；拆分高炮 `tr.willHit`/`tr.hitDone`；恢复实景撞击伤害 `6.5×` 缩放并守卫既有 `2-arg` 契约；修复战术雷达圆环连线毛刺、随桅旋转扇区、FARP 与敌机/SEAD/救援点接入及 `#farp-hud.rtb-active`；`hitMark()` 节点封顶 6 个并消除强制重排；修复 `70-sortie.js` FPV→巡航空中坠地及 `72-uibind.js` `pointerlockchange` 异步误停巡航竞态。
+  - 统一 `fp.aimDir` 视线发射消除 15° 俯冲视差；修复后方屏外目标箭头 `v.z > 1` 倒反；新增 `Tab` 手切目标（`fp.cycleTarget()`）与 `shoot()`/`launchHf()` 一致锁定优先级（并以 `hudLocked` 守卫防止 `enemyAir`/无人机/地面车反超覆盖手动锁定）；地狱火扩充锁定 `tank/sam/radar/truck` 及 SEAD 建筑设施（`narrative.strikeTargets()`）；火箭/地狱火落地溅射接入 `targets.splash()` 与 `narrative.hitTest()`；拆分高炮 `tr.willHit`/`tr.hitDone`；恢复实景撞击伤害 `6.5×` 缩放并守卫既有 `2-arg` 契约；修复战术雷达圆环连线毛刺、随桅旋转扇区、FARP 与敌机/SEAD/救援点接入及 `#farp-hud.rtb-active`；`hitMark()` 节点封顶 6 个并消除强制重排（取消未完成的上一帧 `rAF`）；修复 `70-sortie.js` FPV→巡航空中坠地及 `72-uibind.js` `pointerlockchange` 异步误停巡航竞态。
 - **支柱 4 — 空间声场、电台静噪与音乐/语音生命周期**（`src/app/18-audio.js`、`70-start.js`、`70-radio.js`、`80-music.js`、`47-betty.js`）
-  - 新增不随旋翼静音归零的 `sfxBus`/`sfxDry`/`sfxWet` 独立总线，停机亦可清晰听见武器、爆炸、锁定与电台静噪（`'squelch'`）；修复 `_spatialPan` 航向符号与相机 `-Z` 前向；修正 `bpf = 19.3 * spin` 与共池噪声缓冲；暂停/后台停止音乐与语音调度并在恢复后对齐下一拍，防止积压爆音。
+  - 新增不随旋翼静音归零的 `sfxBus`/`sfxDry`/`sfxWet` 独立总线，并为 `sfxWet` 接通同步场地 IR 的 `sfxConvolver` 卷积混响，停机亦可清晰听见带真实空间混响的武器、爆炸、锁定与电台静噪（`'squelch'`）；修复 `_spatialPan` 航向符号与相机 `-Z` 前向；修正 `bpf = 19.3 * spin` 与共池噪声缓冲；暂停/后台停止音乐与语音调度并在恢复后对齐下一拍，防止积压爆音。
 - **支柱 5 — 飞行手感、AI 视线遮挡、特写克制与构建一致**（`src/app/46-fpview.js`、`70-combat.js`、`87-enemyair.js`、`70-killcam.js`、`build.mjs`）
-  - 帧率无关 VRS 抖动积分与低俯冲死区阻尼；敌机接通地形/建筑遮挡防止穿山开火并增加撤离预警；自动特写镜头收敛至最终目标避免打断连续空地交战；`build.mjs` 对齐数字前缀排序。
+  - 帧率无关 VRS 抖动积分与低俯冲死区阻尼；IHADSS 航向带按 `#sortie-nav` 水平重叠矩形动态避让并适配短横屏宽度；清理 `46-fpview.js` 退出 FPV 后残留的 `2600ms` 敌方基地方位定时器；修复 `test_service_actions.py` 航电失效周期性 `t % 8` 相位竞态（补 `d.t = 0`）；敌机接通地形/建筑遮挡防止穿山开火并增加撤离预警；自动特写镜头收敛至最终目标避免打断连续空地交战；`build.mjs` 对齐数字前缀排序。
 
 ---
 
 ## 第三部分：实测验证记录与截图留档
 
 ### 最终编辑后的校验命令与实测结果
-1. **构建与契约门禁**：`node build.mjs`（**PASS**，`bundle_sha256=305871aeab779090942a3debfc11265084049363183d762f6e9414cbcca4abdb`，0 拓扑/ID/重名/资源错误）+ `node --check dist/app-check.mjs`（**PASS**）。
-2. **全量纯测回归**：`uv run --offline --with pytest pytest -q tools/tests_pure` → **539 passed in 43.11s（0 failed）**，含新建 `tools/tests_pure/test_director_upgrade.py`。
-3. **天气源静态嵌入检查**：`weatherSourceEmbeddedInDist: True`（紧邻最终构建在相同 JS 包上验证通过）。
-4. **Playwright 浏览器回归（`playwright==1.62.0` + `http.server.ThreadingHTTPServer` 托管真实 `dist/`）**：
-   - 在最终构建（1 行 `#toast` CSS 调整前相同 JS 包 `305871ae...`）上 **15/15 全量通过**；
-   - 在最后 1 行 `product.css` 修改并重编后，定向重跑 **5/5 全量通过**（`test_director_upgrade.py`、`test_service_actions.py`、`test_phase14_feedback.py`、`test_fpv.py`、`test_fp_aim.py`）。
+1. **构建与契约门禁**：`node build.mjs`（**PASS**，`bundle_sha256=5475eb5b169dfd8ea7a1bb04c78223fc594ca1d3f580ccbefe4e5f85dc25d9c6`，0 拓扑/ID/重名/资源错误）+ `node --check dist/app-check.mjs`（**PASS**）。
+2. **全量纯测回归**：`uv run --offline --with pytest pytest -q tools/tests_pure` → **539 passed in 61.62s（0 failed）**，含新建 `tools/tests_pure/test_director_upgrade.py`。
+3. **Playwright 浏览器回归（`playwright==1.62.0` + `http.server.ThreadingHTTPServer` 托管真实 `dist/`）**：
+   - 在最终源码 `bundle_sha256=5475eb5b...` 上完成 15 项回归（14 项首次即通过，`test_service_actions.py` 暴露预存 `d.t % 8` 相位竞态，补充 `d.t=0` 后**连续复跑 2 次均四视口全绿**，15/15 全覆盖通过）。
 
 ### 截图留档目录与双轮只读视觉核对
 - 截图归档目录：`docs/evidence/director-upgrade-20261211/`（独立留档，未修改/删除任何历史 `task*` 或 `weather-*` 证据目录）。

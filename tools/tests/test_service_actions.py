@@ -180,7 +180,7 @@ def run(root_page):
         page.evaluate("(() => { const d=__dbg.damageSys; d.jammed=false; d.wcCool=0; })()")
 
         # 航电 Enter 重启：航电读数进入全黑，完成后修复并保留原冷却。
-        page.evaluate("(() => { const d=__dbg.damageSys; d.abCool=0; d.abState=null; d.sys.avionics=60; d.recompute(); })()")
+        page.evaluate("(() => { const d=__dbg.damageSys; d.t=0; d.abCool=0; d.abState=null; d.sys.avionics=60; d.recompute(); })()")
         toggle.click()
         page.evaluate('__dbg.HOST.serviceActions.sync()')
         expect(page.locator('#service-alert')).to_be_visible()

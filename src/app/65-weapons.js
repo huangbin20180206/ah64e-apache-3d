@@ -763,9 +763,10 @@ class WeaponRig {
         }
       }
     }
+    const hudLocked = !!tgtRef;
 
     // 对空火控锥放宽至 32°（容错提升）。当视线朝上或空中瞄准时优先锁定空中目标（无人机/巡飞弹/敌机）
-    if (!tgtRef && this.airTargets && this.airTargets.enabled && (airborne || lookingUp || !this.targets || !this.targets.enabled)) {
+    if (!hudLocked && this.airTargets && this.airTargets.enabled && (airborne || lookingUp || !this.targets || !this.targets.enabled)) {
       const at = this.airTargets.nearest(c, lockDir, 32);
       if (at && this._clearTerrainSight(c, at.t.pos)) {
         const to = at.t.pos.clone().sub(c).normalize();
@@ -779,7 +780,7 @@ class WeaponRig {
       }
     }
     // Phase 20-A：A2A 敌机参与角偏移竞争
-    if (this.enemyAir && this.enemyAir.enabled && (airborne || lookingUp || !this.targets || !this.targets.enabled)) {
+    if (!hudLocked && this.enemyAir && this.enemyAir.enabled && (airborne || lookingUp || !this.targets || !this.targets.enabled)) {
       const et = this.enemyAir.nearest(c, lockDir, 32);
       if (et && this._clearTerrainSight(c, et.t.pos)) {
         const to = et.t.pos.clone().sub(c).normalize();
@@ -793,7 +794,7 @@ class WeaponRig {
       }
     }
     // 空中巡逻无人机参与地狱火锁定角偏移竞争
-    if (this.narrative && this.narrative.enabled && this.narrative.nearest && (airborne || lookingUp || !this.targets || !this.targets.enabled)) {
+    if (!hudLocked && this.narrative && this.narrative.enabled && this.narrative.nearest && (airborne || lookingUp || !this.targets || !this.targets.enabled)) {
       const nt = this.narrative.nearest(c, lockDir, 32);
       if (nt && this._clearTerrainSight(c, nt.t.pos)) {
         const to = nt.t.pos.clone().sub(c).normalize();
@@ -807,7 +808,7 @@ class WeaponRig {
       }
     }
     // SEAD 关键基地设施（雷达站 / SAM 阵地 / 弹药库）纳入地狱火锁定候选
-    if (this.narrative && this.narrative.enabled && this.narrative.strikeTargets && (!lookingUp || !tgtRef)) {
+    if (!hudLocked && this.narrative && this.narrative.enabled && this.narrative.strikeTargets && (!lookingUp || !tgtRef)) {
       for (const st of this.narrative.strikeTargets()) {
         const sp = st.pos || (st.group && st.group.position);
         if (!sp) continue;
@@ -821,7 +822,7 @@ class WeaponRig {
     }
 
     // 地面车辆候选（30° 锥）：优先装甲与防空车，也支持锁定补给卡车
-    if (this.targets && this.targets.enabled && (!lookingUp || !tgtRef)) {
+    if (!hudLocked && this.targets && this.targets.enabled && (!lookingUp || !tgtRef)) {
       const tgt = this.targets.nearestAhead(a.root.position, lockDir, 30, ['tank', 'sam', 'radar', 'truck']);
       if (tgt) {
         const gAim = new THREE.Vector3(tgt.pos.x, (tgt.pos.y || 0) + 0.9, tgt.pos.z);
@@ -1021,6 +1022,7 @@ class WeaponRig {
         emitTerrainOutcome.call(this, 'rk', HOST.S ? HOST.S.time : 0);
         this.explosion(r.g.position.x, this._groundH(r.g.position.x, r.g.position.z) + 0.1, r.g.position.z, 2);
         if (this.targets && this.targets.splash) this.targets.splash(r.g.position.x, r.g.position.z, 4.5, 2, null, true, r.dir);
+        if (this.narrative && this.narrative.enabled && this.narrative.hitTest) this.narrative.hitTest(r.g.position, 2);
         r.g.visible = false; _rkHit = true; break;
       }
       // 命中检测：火箭威力中（卡车/油桶一发，装甲车两发）
@@ -1060,6 +1062,7 @@ class WeaponRig {
         this._puff(p.x, gy + 0.05, p.z, { color: 0x9a8f7c, s0: 0.3, s1: 1.7, life: 0.8, base: 0.55, rise: 0.6 });
         this._puff(p.x, gy + 0.05, p.z, { color: 0xc9b896, s0: 0.15, s1: 0.6, life: 0.4, base: 0.5, rise: 0.8 });
         if (this.targets && this.targets.splash) this.targets.splash(p.x, p.z, 4.5, 2, null, true, r.dir);
+        if (this.narrative && this.narrative.enabled && this.narrative.hitTest) this.narrative.hitTest(p, 2);
         r.g.visible = false; _rkHit = true; break;
       }
       }
@@ -1241,6 +1244,7 @@ class WeaponRig {
         emitTerrainOutcome.call(this, 'hf', HOST.S ? HOST.S.time : 0);
         this.explosion(f.g.position.x, this._groundH(f.g.position.x, f.g.position.z) + 0.1, f.g.position.z, 3);
         if (this.targets && this.targets.splash) this.targets.splash(f.g.position.x, f.g.position.z, 5.5, 3, null, true, f.dir);
+        if (this.narrative && this.narrative.enabled && this.narrative.hitTest) this.narrative.hitTest(f.g.position, 3);
         this.scene.remove(f.g); this.flying.splice(i, 1); _hfHit = true; break;
       }
       // 命中检测：地狱火威力大（一发毁任何地面靶标）
@@ -1287,6 +1291,7 @@ class WeaponRig {
         emitTerrainOutcome.call(this, 'hf', HOST.S ? HOST.S.time : 0);
         this.explosion(f.g.position.x, gy + 0.2, f.g.position.z, 3);
         if (this.targets && this.targets.splash) this.targets.splash(f.g.position.x, f.g.position.z, 5.5, 3, null, true, f.dir);
+        if (this.narrative && this.narrative.enabled && this.narrative.hitTest) this.narrative.hitTest(f.g.position, 3);
         f.g.visible = false;
         this.scene.remove(f.g);
         this.flying.splice(i, 1);

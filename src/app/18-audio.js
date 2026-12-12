@@ -85,7 +85,9 @@ class RotorAudio {
     this.musicBus.connect(this.musicProbe);
 
     // 混响（卷积）：程序化生成指数衰减噪声 IR，长度/亮度按场地切换
+    const initIr = this._makeIR(0.45, 5.0, 0.35);
     this.convolver = ctx.createConvolver();
+    this.convolver.buffer = initIr;
     this.reverbGain = ctx.createGain();
     this.reverbGain.gain.value = 0.25;
     this.convolver.connect(this.reverbGain).connect(this.master);
@@ -97,7 +99,7 @@ class RotorAudio {
     this.dry.connect(this.dryGain).connect(this.master);
     this.wet = this.convolver;            // 湿声总线入口
 
-    // 独立战斗/事件 SFX 总线（仅受全局 enabled 门控，停机仍可闻武器、爆炸、无线电与告警）
+    // 独立战斗/事件 SFX 总线（仅受全局 enabled 门控，停机仍可闻武器、爆炸、无线电与告警，并经独立卷积享真实场地混响）
     this.sfxBus = ctx.createGain();
     this.sfxBus.gain.value = 1;
     this.sfxBus.connect(ctx.destination);
@@ -105,8 +107,12 @@ class RotorAudio {
     this.sfxDry.gain.value = 0.85;
     this.sfxDry.connect(this.sfxBus);
     this.sfxWet = ctx.createGain();
-    this.sfxWet.gain.value = 0.16;
-    this.sfxWet.connect(this.sfxBus);
+    this.sfxWet.gain.value = 1.0;
+    this.sfxConvolver = ctx.createConvolver();
+    this.sfxConvolver.buffer = initIr;
+    this.sfxReverbGain = ctx.createGain();
+    this.sfxReverbGain.gain.value = 0.22;
+    this.sfxWet.connect(this.sfxConvolver).connect(this.sfxReverbGain).connect(this.sfxBus);
 
     // —— 1. 桨叶拍击：周期性短脉冲（振荡器 + 增益包络按 BPF 触发不可靠，
     //     改用"整形噪声"：白噪声 → 峰化滤波器（BPF 频率处谐振尖峰）→ 波形整形 ——
@@ -380,8 +386,11 @@ class RotorAudio {
       spray: { ir: [1.40, 3.2, 0.55], wet: 0.42, hiss: 1250 },  // 水面强反射：长而亮
       sand:  { ir: [0.70, 4.0, 0.28], wet: 0.22, hiss: 950 },   // 沙漠：略散
     }[m] || { ir: [0.45, 5.0, 0.35], wet: 0.14, hiss: 900 };
-    this.convolver.buffer = this._makeIR(...cfg.ir);
+    const irBuf = this._makeIR(...cfg.ir);
+    this.convolver.buffer = irBuf;
     this.reverbGain.gain.setTargetAtTime(cfg.wet, this.ctx.currentTime, 0.3);
+    if (this.sfxConvolver) this.sfxConvolver.buffer = irBuf;
+    if (this.sfxReverbGain) this.sfxReverbGain.gain.setTargetAtTime(Math.max(0.14, cfg.wet), this.ctx.currentTime, 0.3);
     this._mediumHiss = cfg.hiss;
     this.hissBP.frequency.setTargetAtTime(cfg.hiss, this.ctx.currentTime, 0.3);
   }
