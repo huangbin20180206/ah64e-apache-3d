@@ -92,7 +92,8 @@ const read = p => fs.readFileSync(p, 'utf8');
   assert.match(targetsSrc, /if \(tr\.willHit && !tr\.hitDone && curDist < 1\.0\)/);
 
   const startSrc = read('src/app/70-start.js');
-  assert.match(startSrc, /deltaDmg !== undefined && deltaDmg !== null\)\s*\?\s*hitDelta \* 6\.5\s*:\s*hitDelta/);
+  assert.match(startSrc, /function damageSystemDelta\(hitDelta, deltaDmg, hitSrc\)/);
+  assert.match(startSrc, /hitSrc !== 'collision'/);
 
   const weaponsSrc = read('src/app/65-weapons.js');
   assert.match(weaponsSrc, /const hudLocked = !!tgtRef;/);
@@ -106,7 +107,7 @@ const read = p => fs.readFileSync(p, 'utf8');
   assert.match(hudSrc, /S\._mission\.deployment\.home/);
 
   const fpSrc = read('src/app/46-fpview.js');
-  assert.match(fpSrc, /navOverlapsCenter/);
+  assert.match(fpSrc, /fpHeadingTapeLayout/);
 }
 
 // 6. 支柱 4：空间音频正反符号与相机 -Z 前向、SFX 总线独立+卷积混响、BPF 去 4x 错误

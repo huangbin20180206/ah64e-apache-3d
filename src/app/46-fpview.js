@@ -56,6 +56,24 @@ function shortestAngle(cur, target) {
   return d;
 }
 
+function fpHeadingTapeLayout(w, h, navRect) {
+  const cx = w * 0.5;
+  let tapeW = Math.min(340, w * 0.42);
+  let tapeY = 74;
+  if (navRect && navRect.width > 0 && navRect.height > 0 && h < 500) {
+    const overlaps = cx - tapeW * 0.5 < navRect.right
+      && cx + tapeW * 0.5 > navRect.left
+      && tapeY - 36 < navRect.bottom && tapeY + 10 > navRect.top;
+    if (overlaps) {
+      const sideGap = navRect.left >= cx ? (navRect.left - cx - 8) * 2
+        : navRect.right <= cx ? (cx - navRect.right - 8) * 2 : 0;
+      if (sideGap > 0) tapeW = Math.min(tapeW, sideGap);
+      else tapeY = navRect.top >= 84 ? navRect.top - 48 : navRect.bottom + 46;
+    }
+  }
+  return { tapeW, tapeY };
+}
+
 class FPView {
   constructor(opts) {
     this.apache = opts.apache; this.W = opts.W; this.orbit = opts.orbit;
@@ -876,15 +894,10 @@ class FPView {
     const navEl = UI('sortie-nav');
     const navVis = !!(navEl && !navEl.hidden && document.body.classList.contains('sortie-visible'));
     const navRect = navVis && navEl.getBoundingClientRect ? navEl.getBoundingClientRect() : null;
-    let tapeW = Math.min(340, w * 0.42);
-    if (navRect && navRect.width > 0 && h < 500 && navRect.left > cx + 70) {
-      tapeW = Math.max(120, Math.min(tapeW, (navRect.left - cx - 12) * 2));
-    }
+    const tapeLayout = fpHeadingTapeLayout(w, h, navRect);
+    const tapeW = tapeLayout.tapeW;
     const tapeHalf = tapeW * 0.5;
-    const navOverlapsCenter = !!(navRect && navRect.width > 0 && navRect.left < cx + tapeHalf + 8 && navRect.right > cx - tapeHalf - 8);
-    const tapeY = navOverlapsCenter
-      ? Math.min(Math.max(158, Math.round(navRect.bottom) + 42), Math.max(120, Math.floor(h * 0.34)))
-      : 74;
+    const tapeY = tapeLayout.tapeY;
     const pxPerDeg = tapeW / 90;
     ctx.save();
     ctx.beginPath();

@@ -71,6 +71,9 @@ class Composer {
     // |focus-depth| 环形采样——光斑近似；仅 FPV/锁定目标启用，0.75 档关闭）
     this.dofRT = new THREE.WebGLRenderTarget(2, 2, { ...passOpts, samples: 0 });
     const SAFE_HDR_GLSL = /* glsl */`
+      float safeUnit(float x){
+        return x >= 0.0 && x < 1.0 ? x : (x >= 1.0 ? 1.0 : 0.0);
+      }
       vec3 safeHdr(vec3 x){
         return vec3(
           x.r >= 0.0 && x.r < 64.0 ? x.r : (x.r >= 64.0 ? 64.0 : 0.0),
@@ -298,7 +301,7 @@ class Composer {
           // 按 CoC 权重混合半分辨率景深散焦层：对焦区 100% 保留全分辨率锐利，避免整屏 1/4 像素糊。
           if (uDof > 0.005) {
             vec4 dofS = texture2D(tDof, uv);
-            col = mix(col, safeHdr(dofS.rgb), clamp(dofS.a * uDof, 0.0, 1.0));
+            col = mix(col, safeHdr(dofS.rgb), clamp(safeUnit(dofS.a) * uDof, 0.0, 1.0));
           }
 
           col += safeHdr(texture2D(tBloom, uv).rgb) * uBloom;

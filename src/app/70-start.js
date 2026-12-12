@@ -276,6 +276,11 @@ function finish() {
     rig._lastHitKind = kind || (isKill ? 'kill' : 'impact');
     recordMissionHit(targets._hitPow);
   };
+  function damageSystemDelta(hitDelta, deltaDmg, hitSrc) {
+    return deltaDmg !== undefined && deltaDmg !== null && hitSrc !== 'collision'
+      ? hitDelta * 6.5 : hitDelta;
+  }
+
   // P8：机体受击反馈——损伤分级 toast + 受损后果（散布惩罚/武器卡壳）在此派生
   targets.onHeliHit = (dmg, hitPos, deltaDmg) => {
     const hitDelta = deltaDmg !== undefined ? deltaDmg : dmg;
@@ -299,11 +304,12 @@ function finish() {
     _hitFeedback(targets._lastHitFrom || hitPos, isHeavy);
     if (S._mission && !S._mission.done) S._mission.hitsTaken = (S._mission.hitsTaken || 0) + 1;   // P5-G4 战报：中弹次数
     // 死因分析：记录来源/增量/时钟方位（来源标签由各伤害入口写入，消费即清）
-    _dmgLogPush(targets._hitSrc || 'other', hitDelta, targets._lastHitFrom || hitPos);
+    const hitSrc = targets._hitSrc || 'other';
+    _dmgLogPush(hitSrc, hitDelta, targets._lastHitFrom || hitPos);
     targets._hitSrc = null;
     targets._lastHitFrom = null;
     // Phase 19：命中方位 → 四子系统确定性分配（真实战斗增量按 6.5x 映射入 0..100 损伤区，2 参直调保 D2 契约兼容）
-    const sysDelta = (deltaDmg !== undefined && deltaDmg !== null) ? hitDelta * 6.5 : hitDelta;
+    const sysDelta = damageSystemDelta(hitDelta, deltaDmg, hitSrc);
     _dmgApply(sysDelta, hitPos ? hitPos.x : null, hitPos ? hitPos.y : null, hitPos ? hitPos.z : null);
   };
   // 敌方防空高炮近失弹呼啸与微震

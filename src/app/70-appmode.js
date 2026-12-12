@@ -248,6 +248,10 @@ function updateLauncherProgress() {
   }
 }
 
+function shouldAutoHideControlPanel(width, touchPlay) {
+  return width <= 600 || (touchPlay && width <= 820);
+}
+
 function setAppMode(m, opts) {
   if (APP_MODES.indexOf(m) < 0) return false;
   const o = opts || {};
@@ -314,7 +318,7 @@ function setAppMode(m, opts) {
       }
     }
     // polish3c：竖屏手机（宽 ≤600）或触屏进入玩法模式时收起控制面板，避免遮住任务卡与摇杆
-    else if (panel && !panel.classList.contains('hide') && (window.innerWidth <= 600 || touchPlay) && !o.fromPanel) {
+    else if (panel && !panel.classList.contains('hide') && shouldAutoHideControlPanel(window.innerWidth, touchPlay) && !o.fromPanel) {
       panel.classList.add('hide');
       const bp = UI('btn-panel');
       if (bp) {
