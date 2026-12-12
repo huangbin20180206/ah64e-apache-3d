@@ -41,6 +41,8 @@ canvas.addEventListener('webglcontextrestored', () => {
   _ctxLost = false;
   // 丢失期间也可能完成装配并排入首帧；恢复边界必须再次废弃这些回调。
   invalidateStartupPaint();
+  if (typeof W !== 'undefined' && W && W.bakeEnv) W.bakeEnv();
+  if (typeof composer !== 'undefined' && composer && composer.rebuildOnContextRestore) composer.rebuildOnContextRestore();
   resize();
   const l = UI('loading');
   if (!l || l.dataset.error !== _ctxError) return;
@@ -173,23 +175,28 @@ function streakBanner(text) {
 // 有效命中为白色/红色叉号；跳弹用六条放射火花线，穿透用短竖线，形状不只靠颜色。
 function hitMark(isKill = false, kind = '') {
   if (typeof isKill === 'string') { kind = isKill; isKill = false; }
+  const cls = kind === 'ricochet' ? 'ricochet' : kind === 'penetration' ? 'penetration' : isKill ? 'kill' : 'hit';
   const hm = UI('hud-hitmarker');
   if (hm) {
-    hm.className = '';
-    void hm.offsetWidth;
+    // 跳弹只需补齐到 6 根辐射火花，额外节点通过 .ric-extra 仅在 ricochet 态显示，不污染普通叉号。
     if (kind === 'ricochet' && !hm._ricLines) {
-      for (let i = 0; i < 6; i++) hm.appendChild(document.createElement('i'));
+      while (hm.querySelectorAll('i').length < 6) {
+        const extra = document.createElement('i');
+        extra.className = 'ric-extra';
+        hm.appendChild(extra);
+      }
       hm._ricLines = true;
     }
-    hm.className = kind === 'ricochet' ? 'ricochet' : kind === 'penetration' ? 'penetration'
-      : isKill ? 'kill' : 'hit';
+    hm.style.animation = 'none';
+    hm.className = cls;
+    requestAnimationFrame(() => { if (hm.className === cls) hm.style.animation = ''; });
   }
   const r = UI('fp-reticle');
   if (r) {
     r.classList.remove('hit', 'kill', 'ricochet', 'penetration');
-    void r.offsetWidth;
-    r.classList.add(kind === 'ricochet' ? 'ricochet' : kind === 'penetration' ? 'penetration' : isKill ? 'kill' : 'hit');
-    setTimeout(() => r.classList.remove('hit', 'kill', 'ricochet', 'penetration'), isKill ? 260 : 180);
+    r.classList.add(cls);
+    clearTimeout(hitMark._t);
+    hitMark._t = setTimeout(() => r.classList.remove('hit', 'kill', 'ricochet', 'penetration'), isKill ? 260 : 180);
   }
 }
 

@@ -125,7 +125,7 @@ def test_storage_reports_only_confirmed_persistence(workspace):
     assert workspace["saved"]["state"] == "saved"
     assert workspace["reloaded"]["state"] == "saved"
     assert workspace["snapshotIndependent"] == "saved"
-    assert workspace["schema"] == 2
+    assert workspace["schema"] == 3
 
 
 def test_storage_write_failure_recovers_without_losing_progress(workspace):

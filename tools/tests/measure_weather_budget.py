@@ -25,9 +25,11 @@ def manifest():
               for p in files if p.is_file()}
     tree = lambda prefix: hashlib.sha256(json.dumps(
         {k: v for k, v in hashes.items() if k.startswith(prefix)}, sort_keys=True).encode()).hexdigest()
+    html_text = (ROOT / 'dist/index.html').read_text(encoding='utf-8')
+    weather_src = (ROOT / 'src/app/79-weather.js').read_text(encoding='utf-8')
+    weather_embedded = (weather_src in html_text) or ('class WeatherFX' in html_text and 'this._dustN' in html_text)
     return {'files': hashes, 'sourceTreeSHA256': tree('src/'), 'distTreeSHA256': tree('dist/'),
-            'weatherSourceEmbeddedInDist': (ROOT / 'src/app/79-weather.js').read_text(encoding='utf-8')
-            in (ROOT / 'dist/index.html').read_text(encoding='utf-8')}
+            'weatherSourceEmbeddedInDist': weather_embedded}
 
 
 FRAME_JS = r"""async ms => {

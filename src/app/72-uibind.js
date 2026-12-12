@@ -332,8 +332,13 @@ function bindUI() {
   addEventListener('pointerup', rkRelease);
   rkBtn.addEventListener('pointerleave', rkRelease);
   rkBtn.addEventListener('pointercancel', rkRelease);   // P5-D(C3)：同上
+  const notifyHfUnavailable = () => {
+    const r = rig && rig.weaponReadiness ? rig.weaponReadiness('hf') : null;
+    if (r && r.state === 'offline') toast(r.reason + '，' + r.action);
+    else toast('地狱火已打完或未挂载，' + weaponReloadHint());
+  };
   UI('btn-hf').onclick = () => {
-    if (rig && !rig.launchHf()) toast('地狱火已打完或未挂载，' + weaponReloadHint());
+    if (rig && !rig.launchHf()) notifyHfUnavailable();
   };
   UI('btn-v').onclick = () => {
     HOST.serviceActions.action('reload');
@@ -662,7 +667,7 @@ function bindUI() {
     if (action === 'fpv') { if (fp) fp.toggle(); return; }
     if (action === 'gun') { if (rig) rig.setTrigger('keyboard', 'gun', true); return; }
     if (action === 'rocket') { if (rig) rig.setTrigger('keyboard', 'rocket', true); return; }
-    if (action === 'hellfire') { if (rig && !rig.launchHf()) toast('地狱火已打完或未挂载，' + weaponReloadHint()); return; }
+    if (action === 'hellfire') { if (rig && !rig.launchHf()) notifyHfUnavailable(); return; }
     if (action === 'reload') { HOST.serviceActions.action('reload'); return; }
     if (action === 'chaff') { actChaff(); return; }
     if (action === 'hoist') { actHoist(); return; }
@@ -700,6 +705,11 @@ function bindUI() {
       return;
     }
     const k = e.key;
+    if (k === 'Tab' && fpOn && !HOST.dialogs.top()) {
+      e.preventDefault();
+      fp.cycleTarget();
+      return;
+    }
     // Phase 11 T1：Esc 关闭快捷键帮助/成就抽屉，或跳过整个训练路径（S._train = 0）；导览的 Esc 交还在 74-tour
     if (k === 'Escape') {
       if (hint && hint.classList.contains('show')) { closeHint(); return; }
@@ -726,21 +736,24 @@ function bindUI() {
     // 70-loop 悬停/平飞时 A 是尾桨左舵（偏航），原实现只在 FPV 让位，第三人称
     // 飞行中按 A 会一边左转一边弹出成就面板遮挡视野。仅地面待机保留快捷键。
     else if (key === 'a' && !fpOn && !(S.running && FLY.state !== 'ground')) toggleArcade();
-    else if (key === 'f') { if (rig && !rig.launchHf()) toast('地狱火已打完或未挂载，' + weaponReloadHint()); }
+    else if (key === 'f') { if (rig && !rig.launchHf()) notifyHfUnavailable(); }
     else if (key === 'k') actHoist();                    // 与 77-mobilefire 触屏键同一份逻辑
-    else if (key === 'v') { HOST.serviceActions.action('reload'); }
+    else if (key === 'v') { HOST.serviceActions.action('reload'); HOST.serviceActions.sync(); }
     // Phase 19：J 投放干扰弹（一次性操作，repeat 守卫已拦长按连发）
     else if (key === 'j') actChaff();                    // 与 77-mobilefire 触屏键同一份逻辑
     // Phase 19 机务处置：U 引擎降功率（持续开关）/ N 武器重新上膛 /
     // I 航电重启（一次性；hudFail 窗口中提示条不可见——信息战语义）
     else if (key === 'u') {
       serviceActions.action('power');
+      serviceActions.sync();
     }
     else if (key === 'n') {
       serviceActions.action('cycle');
+      serviceActions.sync();
     }
     else if (key === 'i') {
       serviceActions.action('reboot');
+      serviceActions.sync();
     }
     // game4：游戏线关卡里 B = 重打本关（与"重试"按钮同一入口）；旧版 all 模式/无关卡仍是靶场重置
     else if (key === 'b') {
@@ -766,7 +779,7 @@ function bindUI() {
   // 浏览器失焦或指针锁定丢失时可能没有对应的 keyup/mouseup，
   // 必须主动释放扳机，避免回到页面后武器继续连发。
   const releaseTriggers = () => {
-    if (HOST.sortie) HOST.sortie.stop();
+    if (!releaseTriggers._keepSortie && HOST.sortie) HOST.sortie.stop();
     clearKeyboardInput();
     if (orbit && orbit.releaseInput) orbit.releaseInput();
     if (rig) { rig.gunOn = false; rig.rocketOn = false; }
@@ -776,7 +789,11 @@ function bindUI() {
   HOST.releaseGameplayInput = releaseTriggers;
   addEventListener('blur', releaseTriggers);
   document.addEventListener('pointerlockchange', () => {
-    if (!document.pointerLockElement) releaseTriggers();
+    // fp.exit() 触发的异步 exitPointerLock 不得误停刚接通的航线巡航
+    if (!document.pointerLockElement) {
+      releaseTriggers._keepSortie = !(fp && fp.active);
+      try { releaseTriggers(); } finally { releaseTriggers._keepSortie = false; }
+    }
   });
   // P5-D(C3)：移动端切后台（来电阻断/切应用/浏览器隐藏）时 pointerup 不会送达，
   // 必须与 76-mobile 的 visibilitychange 同语义释放扳机——否则回到页面后

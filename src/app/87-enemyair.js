@@ -355,7 +355,11 @@ class EnemyAirModule {
       }
       this._fire(u, env, dist, 1);
       // 转移：受损超阈/被持续锁定 → 规避；弹药耗尽或重损 → 撤出
-      if (u.dmg >= C.WITHDRAW_DMG || (u.gunN <= 0 && u.rkN <= 0)) { u.phase = 'withdraw'; u.pt = 0; return; }
+      if (u.dmg >= C.WITHDRAW_DMG || (u.gunN <= 0 && u.rkN <= 0)) {
+        u.phase = 'withdraw'; u.pt = 0;
+        this.withdrawEvent = { i: u.i, label: u.label || '敌武装直升机' };
+        return;
+      }
       if (u.dmg >= C.EVADE_DMG || u.aimT >= C.LOCKED_T) { u.phase = 'evade'; u.pt = 0; }
       return;
     }
@@ -444,9 +448,10 @@ class EnemyAirModule {
     if (clampPosition || this.bounds) this._clampPos(u);
   }
 
-  // 开火（rateMul：attack=1 / evade=0.5）：命中概率 = 基础 × 距离衰减 × 玩家稳定度因子
+  // 开火（rateMul：attack=1 / evade=0.5）：先检查地形/城镇建筑视线遮挡，避免穿山透射
   _fire(u, env, dist, rateMul) {
     if (env.safe) return;   // 若玩家在地面或处于安全期，敌机不得开火或消耗弹药
+    if (env.occluded && env.occluded(u.x, u.y, u.z, env.heli.x, env.heli.y, env.heli.z)) return;
     const C = ENEMYCFG;
     const aaRate = env.aaRate || 1;
     // 本地修补 2026-10-30：距离衰减方向调正：贴脸 1.0 → P_DIST0 外 0.5

@@ -189,7 +189,8 @@ function finish() {
   window.__rigFx = rig;   // 靶标爆炸特效借用武器烟尘池
   washfx = new WashFX(W.scene, W);
   audio = new RotorAudio();
-  audio.setListener(W.camera.position, W.camera.quaternion);   // 空间音效随真实机位/朝向投影
+  HOST.audio = audio;
+  audio.setListener(W.camera.position, W.camera.quaternion, true);   // 空间音效随真实机位/朝向投影（标记相机 -Z 前向）
   // Phase 13-M4：动态天气（沙暴/夜雷暴）——先建 audio（雷声/风声走样本层）。
   // 构造器经 HOST 工厂取用（79 高编号不得被 70 反向引用，拓扑硬规则）
   weather = HOST.makeWeather(renderer, W, audio, S.quality);
@@ -301,8 +302,9 @@ function finish() {
     _dmgLogPush(targets._hitSrc || 'other', hitDelta, targets._lastHitFrom || hitPos);
     targets._hitSrc = null;
     targets._lastHitFrom = null;
-    // Phase 19：命中方位 → 四子系统确定性分配（86-damage 纯逻辑；传单次增量伤害避免累计叠加二次方暴增，2参直调兼容测试）
-    _dmgApply(hitDelta, hitPos ? hitPos.x : null, hitPos ? hitPos.y : null, hitPos ? hitPos.z : null);
+    // Phase 19：命中方位 → 四子系统确定性分配（真实战斗增量按 6.5x 映射入 0..100 损伤区，2 参直调保 D2 契约兼容）
+    const sysDelta = (deltaDmg !== undefined && deltaDmg !== null) ? hitDelta * 6.5 : hitDelta;
+    _dmgApply(sysDelta, hitPos ? hitPos.x : null, hitPos ? hitPos.y : null, hitPos ? hitPos.z : null);
   };
   // 敌方防空高炮近失弹呼啸与微震
   targets.onFlyby = (pos) => {

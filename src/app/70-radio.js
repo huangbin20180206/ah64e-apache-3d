@@ -59,6 +59,7 @@ function radioSay(kind) {
   RADIO.curP = L.p; RADIO.until = now + dur;
   RADIO.hideT = dur + 0.6;
   _radioSub(L.who, L.txt[i]);
+  if (HOST.audio && HOST.audio.playSfx) HOST.audio.playSfx('squelch');
   return true;
 }
 

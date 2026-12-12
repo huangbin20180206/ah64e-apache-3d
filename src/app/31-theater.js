@@ -31,7 +31,7 @@ HOST.makeTheater = function (W) {
     river: ['river-bridgehead', 'gate', 0xaacfc0], urban: ['urban-edge', 'bar', 0xd8cfb9],
     canyon: ['canyon-entry', 'fin', 0xe4bd83], rail: ['rail-junction', 'bar', 0xd0b67b],
     headquarters: ['command-base', 'post', 0xbad0ad], badlands: ['eroded-badlands', 'fin', 0xdbad8b],
-    reservoir: ['reservoir-dam', 'gate', 0xa9cacc], plateau: ['plateau-front', 'step', 0xd4d0ac],
+    reservoir: ['reservoir-dam', 'dam', 0xb6dee0], plateau: ['plateau-front', 'step', 0xd4d0ac],
   };
   const materialRoles = { structure: [0.92, 0], routeBase: [0.98, 0], routeTrim: [0.46, 0.28] };
   let live = null, generation = 0, strikeCd = 0, previous = null;
@@ -225,13 +225,28 @@ HOST.makeTheater = function (W) {
       ctx.strokeStyle = tint; ctx.lineWidth = 7; ctx.strokeRect(5, 5, 502, 118);
       ctx.fillStyle = tint; ctx.font = 'bold 46px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(text, 256, 82);
       const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
-      const g = new THREE.PlaneGeometry(13, 3.25), m = new THREE.MeshBasicMaterial({ map: t, side: THREE.DoubleSide });
+      // 正反两面各朝 +Z/-Z 合并进单份 BufferGeometry，保持单 draw call 且正反两面文字都不镜像。
+      const front = new THREE.PlaneGeometry(13, 3.25).toNonIndexed();
+      const back = new THREE.PlaneGeometry(13, 3.25).rotateY(PI).toNonIndexed();
+      const g = new THREE.BufferGeometry();
+      const fPos = front.attributes.position.array, bPos = back.attributes.position.array;
+      const fUv = front.attributes.uv.array, bUv = back.attributes.uv.array;
+      const posArr = new Float32Array(fPos.length + bPos.length);
+      posArr.set(fPos, 0); posArr.set(bPos, fPos.length);
+      for (let i = 2; i < fPos.length; i += 3) posArr[i] += 0.04;
+      for (let i = fPos.length + 2; i < posArr.length; i += 3) posArr[i] -= 0.04;
+      const uvArr = new Float32Array(fUv.length + bUv.length);
+      uvArr.set(fUv, 0); uvArr.set(bUv, fUv.length);
+      g.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
+      g.setAttribute('uv', new THREE.BufferAttribute(uvArr, 2));
+      front.dispose(); back.dispose();
+      const m = new THREE.MeshBasicMaterial({ map: t, side: THREE.FrontSide });
       const s = new THREE.Mesh(g, m); s.position.set(x, 4, z); root.add(s);
       A.geometries.add(g); A.materials.add(m); A.textures.add(t); A.batches++;
       box(x - 5, 0, z, 0.25, 4, 0.25, 0x607264); box(x + 5, 0, z, 0.25, 4, 0.25, 0x607264);
     }
     sign(home.x, home.z - 14, '友军 FARP · 补给', '#d4f4c7');
-    sign(rally.x + 9, rally.z, '前沿集结区', '#f1d887');
+    sign(rally.x + 12, rally.z, '前沿集结区', '#f1d887');
     function asset(key, x, z, length, yaw = 0) {
       _loadPropModels()[key].then(src => {
         if (!src || live !== A || generation !== token) return;
@@ -294,6 +309,11 @@ HOST.makeTheater = function (W) {
           markerBox(x, y + 3.2, z, 0.6, 0.65, 1.65, trim, yaw);
         } else if (pattern === 'step') {
           for (let tier = 0; tier < 3; tier++) markerBox(x, y + 0.35 + tier * 0.8, z, 2.1 - tier * 0.5, 0.8, 1.2, tier === 1 ? dark : trim, yaw);
+        } else if (pattern === 'dam') {
+          // 水库独立闸墩轮廓（基座 + 非对称双塔 + 闸梁 = 4 box / 48 三角形）：与三角洲门框造型区分。
+          markerBox(x - dz * 0.55, y + 0.35, z + dx * 0.55, 0.5, 2.2, 0.9, trim, yaw);
+          markerBox(x + dz * 0.55, y + 0.35, z - dx * 0.55, 0.55, 3.8, 0.9, trim, yaw);
+          markerBox(x, y + 2.55, z, 1.85, 0.36, 0.55, trim, yaw);
         } else {
           markerBox(x, y + 0.35, z, 0.4, 2.7, 0.4, dark, yaw);
           markerBox(x, y + 2.5, z, pattern === 'bar' ? 2.3 : 0.9, 0.45, pattern === 'bar' ? 0.4 : 0.9, trim, yaw);
@@ -321,7 +341,8 @@ HOST.makeTheater = function (W) {
           .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMaterialRole = materialRole;');
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vMaterialRole;')
           .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= vMaterialRole.x;')
-          .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= vMaterialRole.y;');
+          .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= vMaterialRole.y;')
+          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (vMaterialRole.y > 0.2) totalEmissiveRadiance += diffuseColor.rgb * 0.32;');
       };
       m.customProgramCacheKey = () => 'theater-material-roles-v1';
       const mm = new THREE.Mesh(g, m); mm.receiveShadow = true; root.add(mm); A.geometries.add(g); A.materials.add(m); A.batches++;

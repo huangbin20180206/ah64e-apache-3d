@@ -585,6 +585,30 @@ body.app-play #mission.has-preparation.briefing #mission-body{grid-row:3;min-wid
 
 /* 机务快捷处置：常态只占一个小入口，展开后保持触屏与键盘命中区。 */
 #service-actions{position:fixed;left:12px;top:calc(var(--top-height,48px) + 8px);z-index:31}
+/* 任务进行态（#mission 在左上）：桌面放右下角上方并向上展开，触屏放右侧雷达/反馈下方，彻底避免遮挡任务卡与标题。 */
+body.app-play #service-actions{left:auto;right:12px;top:auto;bottom:56px;display:flex;flex-direction:column-reverse;align-items:flex-end}
+body.app-play #service-panel{margin-top:0;margin-bottom:6px}
+@media(min-width:821px) and (pointer:fine){
+  body.app-play #service-actions{right:282px;bottom:56px}
+}
+@media(pointer:coarse) and (orientation:landscape){
+  body.app-play #service-actions{left:auto;right:12px;top:calc(var(--hud-top,56px) + 8px);bottom:auto;flex-direction:column;align-items:flex-end}
+  body.app-play #service-panel{margin-top:6px;margin-bottom:0}
+}
+@media(pointer:coarse) and (orientation:portrait) and (max-width:600px){
+  body.app-play #service-actions{left:auto;right:12px;top:calc(var(--hud-guide-bottom,270px) + 8px);bottom:auto;flex-direction:column;align-items:flex-end}
+  body.app-play #service-panel{margin-top:6px;margin-bottom:0}
+}
+@media(pointer:coarse) and (max-height:420px){
+  body.app-show #toast{top:auto;bottom:68px}
+}
+#tac-radar .tr-head{white-space:nowrap;gap:6px}
+#tac-radar-cnt{white-space:nowrap;flex-shrink:0}
+body.app-play.sortie-visible #fp-tip{top:auto;bottom:44px}
+@media(pointer:fine){
+  body.app-play.sortie-visible #fp-capture{top:auto;bottom:82px}
+  body.app-play.sortie-visible.fp-mode #toast{top:auto;bottom:124px}
+}
 #service-toggle,#service-panel button{box-sizing:border-box;min-width:44px;min-height:44px;border:1px solid #58716f;
   border-radius:4px;background:#102029ed;color:#e5efec;cursor:pointer;touch-action:manipulation}
 #service-toggle{padding:0 10px;font-size:12px;font-weight:700;letter-spacing:.08em}

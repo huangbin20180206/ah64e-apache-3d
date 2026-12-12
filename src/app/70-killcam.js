@@ -59,7 +59,10 @@ function killcamTry(t, final) {
   if (!_kcPrefOn()) return false;
   const now = performance.now();
   if (!final) {
-    if (t.type === 'barrel' || t._chain) return false;
+    // 常规战斗击毁默认不打断玩家驾驶连贯性，仅最终收官目标（或用户显式开启 all）触发特写。
+    let allMode = false;
+    try { allMode = localStorage.getItem('ah64_killcam') === 'all'; } catch (_) {}
+    if (!allMode || t.type === 'barrel' || t._chain) return false;
     if (now - KC.last < 14000) return false;
   }
   KC.last = now;

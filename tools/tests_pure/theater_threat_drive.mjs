@@ -40,10 +40,11 @@ check('weapons_slice_terrain_and_los',()=>{
  assert.equal(rig._terrainAdvanceBlocked(p,dir,2),true);assert.equal(p.x,6);
  const source=read('65-weapons.js');
  const tracerUpdate=source.slice(source.indexOf('// ---- 曳光运动/衰减'),source.indexOf('// ---- 炮口焰衰减'));
+ const emitHelper=source.slice(source.indexOf('function emitTerrainOutcome'),source.indexOf('class WeaponRig'));
  let phantomHits=0;
  rig.tracers=[{m:new THREE.Object3D(),life:1,vel:30,dir:new THREE.Vector3(1,0,0)}];rig.tracers[0].m.position.set(4.8,10,900);
  rig.airTargets={enabled:true,hitTest:()=>{phantomHits++;return {};}};
- new Function('dt',tracerUpdate).call(rig,0.1);
+ new Function('dt', 'HOST', emitHelper+'\n'+tracerUpdate).call(rig, 0.1, HOST);
  assert.equal(rig.tracers[0].m.visible,false);assert.equal(phantomHits,0,'实际子弹更新不能先伤害山后敌机');
  HOST.theater.occluded=()=>false;HOST.groundHeightAt=()=>0;
  assert.equal(rig._terrainAdvanceBlocked(new THREE.Vector3(0,10,900),dir,2),false);

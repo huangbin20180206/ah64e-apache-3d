@@ -43,7 +43,7 @@ function _tickWeaponFeedback() {
   }
   if (_weaponHud.until && S.time >= _weaponHud.until) { _weaponHud.until = 0; _weaponFeedbackWrite(''); }
 }
-HOST.weaponFeedback = { clear: _weaponFeedbackClear, outcome: _weaponFeedbackOutcome };
+if (typeof HOST !== 'undefined') HOST.weaponFeedback = { clear: _weaponFeedbackClear, outcome: _weaponFeedbackOutcome };
 
 function _hudKey(action, fallback) {
   return HOST.keyBindings && HOST.keyBindings.display ? HOST.keyBindings.display(action) || fallback : fallback;
@@ -183,7 +183,7 @@ function _tickPostFx(rawDt) {
   composer.god = onScreen
     ? clamp(ENV_PRESETS[S.env].skySunI * 0.22 * (S.weather === 'sand' ? 1.8 : 1), 0, 0.9)
     : 0;
-  composer.godCol.copy(W.sun.color);
+  composer.godCol.set(W.sun.color.r, W.sun.color.g, W.sun.color.b);
   // E3 浓烟遮日：相机→太阳视线穿过燃烧残骸烟柱时，光晕/光柱减弱、阳光变暗（最多 −45%）
   const occ = _smokeSunOcc();
   S._smokeOcc = lerp(S._smokeOcc || 0, occ, Math.min(1, rawDt * 3));
@@ -430,7 +430,7 @@ function _tickHud(dt, s, rpm) {
     // 重绑后即使飞行状态不变，按钮和提示也应在下一次 HUD 刷新时同步。
     if (FLY.state !== S._fs || S._hudTakeoffKey !== takeoffKey || S._hudFpvKey !== fpvKey) { S._fs = FLY.state; syncFlyText(); }
     const tip = _hudContextTip(rotorKey, takeoffKey, fpvKey);
-    const service = HOST.serviceActions ? HOST.serviceActions.sync() : null;
+    const service = (typeof HOST !== 'undefined' && HOST.serviceActions) ? HOST.serviceActions.sync() : null;
     if (service && service.jammed && !service.jamBusy) {
       const serviceTip = service.jamCool > 0 ? '武器卡壳 · 机务处置将在冷却后开放' : '武器卡壳 · 展开「机务」重新上膛';
       const gEl = UI('guide');
@@ -503,13 +503,14 @@ function updateTacticalRadar(dt) {
   ctx.arc(cx, cy, cr, 0, Math.PI * 2);
   ctx.fill();
 
-  // 同心距离圈 (40u, 80u, 120u)
+  // 同心距离圈 (40u, 80u, 120u)：每次圆弧起笔 moveTo 避免连接出右侧水平射线伪影
   ctx.strokeStyle = 'rgba(95, 208, 168, 0.22)';
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.arc(cx, cy, cr * (40 / maxR), 0, Math.PI * 2);
-  ctx.arc(cx, cy, cr * (80 / maxR), 0, Math.PI * 2);
-  ctx.arc(cx, cy, cr, 0, Math.PI * 2);
+  for (const rRing of [cr * (40 / maxR), cr * (80 / maxR), cr]) {
+    ctx.moveTo(cx + rRing, cy);
+    ctx.arc(cx, cy, rRing, 0, Math.PI * 2);
+  }
   ctx.stroke();
 
   // 十字十字基线（Heading-up：上方为机头方向）
@@ -519,9 +520,9 @@ function updateTacticalRadar(dt) {
   ctx.moveTo(cx - cr, cy); ctx.lineTo(cx + cr, cy);
   ctx.stroke();
 
-  // 雷达扫描线扇区（若旋翼启动或开启雷达）
+  // 雷达扫描线扇区：同步 3D 长弓桅杆 ±150° 往复扫描角（上方 -PI/2 为机头前方）
   if (S.running) {
-    const swAng = (S.radarPhase || (S.time * 2)) % (Math.PI * 2);
+    const swAng = -Math.PI / 2 + Math.sin(S.radarPhase || 0) * (150 * Math.PI / 180);
     ctx.strokeStyle = 'rgba(95, 208, 168, 0.45)';
     ctx.beginPath();
     ctx.moveTo(cx, cy);
@@ -558,8 +559,9 @@ function updateTacticalRadar(dt) {
     return o;
   }
 
-  // 1. 标绘 FARP 前线停机坪 (0, 0)
-  const farp = toRadar(0, 0);
+  // 1. 标绘 FARP 真实前线停机坪（取当前部署 home，不再写死原点）
+  const farpHome = (S._mission && S._mission.deployment && S._mission.deployment.home) || { x: 0, z: 0 };
+  const farp = toRadar(farpHome.x, farpHome.z);
   if (farp.d <= maxR * 1.5) {
     const cpx = clamp(farp.px, cx - cr + 4, cx + cr - 4);
     const cpy = clamp(farp.py, cy - cr + 4, cy + cr - 4);
@@ -602,12 +604,15 @@ function updateTacticalRadar(dt) {
     }
   }
 
-  // 3. 标绘敌方空中战机与神风无人机
-  if (air && air.targets) {
-    for (const at of air.targets) {
-      if (at.off || !at.g || !at.g.visible) continue;
+  // 3. 标绘敌方空中战机、靶机与神风无人机（兼容 air.list / air.targets）
+  const airList = air && (air.list || air.targets);
+  if (air && air.enabled && airList) {
+    for (const at of airList) {
+      if (!at.alive || at.off || (at.group && !at.group.visible) || (at.g && !at.g.visible)) continue;
+      const ap = at.pos || (at.g && at.g.position);
+      if (!ap) continue;
       threatCount++;
-      const r = toRadar(at.g.position.x, at.g.position.z);
+      const r = toRadar(ap.x, ap.z);
       if (r.d < nearestDist) {
         nearestDist = r.d;
         let deg = Math.atan2(r.rx, r.rz) * 180 / Math.PI;
@@ -625,18 +630,27 @@ function updateTacticalRadar(dt) {
       ctx.fill();
     }
   }
-  if (enemyAir && enemyAir.alive && enemyAir.group && enemyAir.group.visible) {
-    threatCount++;
-    const r = toRadar(enemyAir.group.position.x, enemyAir.group.position.z);
-    const cpx = clamp(r.px, cx - cr + 3, cx + cr - 3);
-    const cpy = clamp(r.py, cy - cr + 3, cy + cr - 3);
-    ctx.fillStyle = '#ff1744';
-    ctx.beginPath();
-    ctx.arc(cpx, cpy, 3.5, 0, Math.PI * 2);
-    ctx.fill();
+  if (enemyAir && enemyAir.enabled && enemyAir.units) {
+    for (const u of enemyAir.units) {
+      if (!u.on || u.phase === 'down') continue;
+      threatCount++;
+      const r = toRadar(u.x, u.z);
+      if (r.d < nearestDist) {
+        nearestDist = r.d;
+        let deg = Math.atan2(r.rx, r.rz) * 180 / Math.PI;
+        if (deg < 0) deg += 360;
+        nearestClock = Math.round(deg / 30) || 12;
+      }
+      const cpx = clamp(r.px, cx - cr + 3, cx + cr - 3);
+      const cpy = clamp(r.py, cy - cr + 3, cy + cr - 3);
+      ctx.fillStyle = '#ff1744';
+      ctx.beginPath();
+      ctx.arc(cpx, cpy, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
-  // 3.5 标绘环境侦察/巡逻无人机
+  // 3.5 标绘环境侦察/巡逻无人机与 SEAD 雷达/SAM 设施
   if (narrative && narrative.enabled && narrative.patrol) {
     for (const p of narrative.patrol) {
       if (!p.alive || p.crashed) continue;
@@ -659,10 +673,29 @@ function updateTacticalRadar(dt) {
       ctx.fill();
     }
   }
+  if (narrative && narrative.enabled && narrative.strikeTargets) {
+    for (const st of narrative.strikeTargets()) {
+      const sp = st.pos || (st.group && st.group.position);
+      if (!sp) continue;
+      threatCount++;
+      const r = toRadar(sp.x, sp.z);
+      if (r.d < nearestDist) {
+        nearestDist = r.d;
+        let deg = Math.atan2(r.rx, r.rz) * 180 / Math.PI;
+        if (deg < 0) deg += 360;
+        nearestClock = Math.round(deg / 30) || 12;
+      }
+      const cpx = clamp(r.px, cx - cr + 3, cx + cr - 3);
+      const cpy = clamp(r.py, cy - cr + 3, cy + cr - 3);
+      ctx.fillStyle = '#ff4d4f';
+      ctx.fillRect(cpx - 2.5, cpy - 2.5, 5, 5);
+    }
+  }
 
-  // 4. 标绘绞车救援幸存者
-  if (rescue && rescue.targetPos && rescue.state !== 'delivered') {
-    const rp = toRadar(rescue.targetPos.x, rescue.targetPos.z);
+  // 4. 标绘绞车救援幸存者（兼容 rescue._home 与 rescue.targetPos）
+  const rescuePos = rescue && rescue.ok && rescue.state !== 'delivered' ? (rescue.targetPos || rescue._home) : null;
+  if (rescuePos) {
+    const rp = toRadar(rescuePos.x, rescuePos.z);
     if (rp.d <= maxR * 1.5) {
       const cpx = clamp(rp.px, cx - cr + 3, cx + cr - 3);
       const cpy = clamp(rp.py, cy - cr + 3, cy + cr - 3);
@@ -729,15 +762,19 @@ function updateFarpHud() {
   const damaged = heliDmg >= 4;
   const needSupply = lowFuel || lowAmmo || damaged;
 
-  // 离前线停机坪 (0, 0) 的距离
-  const distToPad = Math.hypot(FLY.x || 0, FLY.z || 0);
+  // 离当前部署真实前线停机坪的距离与方位
+  const farpHome = (S._mission && S._mission.deployment && S._mission.deployment.home) || { x: 0, z: 0 };
+  const dx = farpHome.x - (FLY.x || 0), dz = farpHome.z - (FLY.z || 0);
+  const distToPad = Math.hypot(dx, dz);
 
   if (rs.rtbOn) {
     if (fEl.style.display !== 'block') fEl.style.display = 'block';
+    fEl.classList.add('rtb-active');
     const pct = Math.round(rs.rtbP * 100);
     _farpWrite(`FARP 战地抢修与弹药再装填... ${pct}%`, pct);
     return;
   }
+  fEl.classList.remove('rtb-active');
 
   if (needSupply || distToPad < 14) {
     if (fEl.style.display !== 'block') fEl.style.display = 'block';
@@ -746,7 +783,6 @@ function updateFarpHud() {
     if (distToPad < 6) {
       txt = FLY.state === 'hover' ? '已抵达 FARP · 降落或悬停 3 秒开始再装填' : 'FARP 准备补给中';
     } else {
-      const dx = 0 - (FLY.x || 0), dz = 0 - (FLY.z || 0);
       const yaw = FLY.yaw || 0;
       const rx = dx * Math.cos(yaw) - dz * Math.sin(yaw);
       const rz = dx * Math.sin(yaw) + dz * Math.cos(yaw);

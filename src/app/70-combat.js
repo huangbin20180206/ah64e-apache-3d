@@ -371,7 +371,14 @@ function _tickEnemyAir(dt) {
     E.aaRate = cd ? cd.aaRate : 1; E.aaDmg = cd ? cd.aaDmg : 1;
     E.res = cd ? cd.res : 1;
     E.safe = !isCombatReady;
+    E.occluded = _swEnv.occluded;
     enemyAir.update(E);
+    if (enemyAir.withdrawEvent) {
+      const we = enemyAir.withdrawEvent;
+      enemyAir.withdrawEvent = null;
+      toast(`⚠ ${we.label || '敌机'} 重创撤离中——立即追击拦截！`);
+      if (typeof radioSay === 'function') radioSay('air');
+    }
     // B5 敌机开火有声：偷看单槽 fireEvent（真实发射坐标），走现有距离衰减
     // 接口发声；事件本体留给 enemyVis.update 消费做曳光——本函数先于它执行，
     // 同帧先声后光，恰好一次，不双消费。

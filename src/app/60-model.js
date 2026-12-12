@@ -733,29 +733,36 @@ function makeRotorDisc(radius, inner = 0.30) {
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
-    uniforms: { uOpacity: { value: 0 }, uTime: { value: 0 }, uTint: { value: new THREE.Color(0x0d1113) } },
+    uniforms: {
+      uOpacity: { value: 0 },
+      uTime: { value: 0 },
+      uTint: { value: new THREE.Color(0x0d1113) },
+      uInner: { value: radius * inner },
+      uOuter: { value: radius },
+    },
     vertexShader: /* glsl */`
-      varying vec2 vUv;
+      varying vec2 vPos;
       varying float vR;
       void main(){
-        vUv = uv;
+        vPos = position.xy;
         vR = length(position.xy);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }`,
     fragmentShader: /* glsl */`
       precision highp float;
-      varying vec2 vUv;
+      varying vec2 vPos;
       varying float vR;
-      uniform float uOpacity, uTime;
+      uniform float uOpacity, uTime, uInner, uOuter;
       uniform vec3 uTint;
       void main(){
-        // 沿周向的低频条纹，模拟桨叶残影
-        float a = atan(vUv.y - 0.5, vUv.x - 0.5);
+        // 真实径向距离与周向桨叶频闪残影，配合外缘淡出消除笛卡尔 UV 偏心。
+        float a = atan(vPos.y, vPos.x);
         float band = 0.55 + 0.45 * sin(a * 4.0 + uTime * 6.0);
-        // 外缘更实（线速度高），内缘透出桨毂
-        float rad = smoothstep(0.10, 0.62, vUv.y);
-        float al = uOpacity * (0.28 + 0.72 * band) * (0.35 + 0.65 * rad);
-        gl_FragColor = vec4(uTint, clamp(al, 0.0, 1.0));
+        float sheen = 0.14 * pow(0.5 + 0.5 * cos(a * 2.0 + 0.6), 4.0);
+        float rNorm = clamp((vR - uInner) / max(0.001, uOuter - uInner), 0.0, 1.0);
+        float rad = smoothstep(0.0, 0.32, rNorm) * (1.0 - smoothstep(0.88, 1.0, rNorm) * 0.45);
+        float al = uOpacity * (0.28 + 0.72 * band) * (0.30 + 0.70 * rad);
+        gl_FragColor = vec4(uTint + vec3(sheen), clamp(al, 0.0, 1.0));
       }`,
   });
   const mesh = new THREE.Mesh(g, m);

@@ -87,7 +87,15 @@ class FilmMusic {
   // 前瞻调度：把 250ms 以内到期的节拍全部排入 AudioContext 时间线
   _schedule() {
     if (!this._ctx || !this._battleOn) return;
-    const ahead = this._ctx.currentTime + 0.25;
+    if ((typeof document !== 'undefined' && document.hidden)
+      || (HOST.uiSession && HOST.uiSession.paused)
+      || (this.audio && !this.audio.enabled)) {
+      this._nextBeat = this._ctx.currentTime + 0.05;
+      return;
+    }
+    const now = this._ctx.currentTime;
+    if (this._nextBeat < now - 0.1) this._nextBeat = now + 0.05;
+    const ahead = now + 0.25;
     const spb = 60 / 132;                 // 132 BPM
     while (this._nextBeat < ahead) {
       this._playBeat(this._beat, this._nextBeat);
@@ -165,14 +173,17 @@ class FilmMusic {
     }
   }
 
-  _noiseBuf(seconds) {
+  _noiseBuf() {
     const ctx = this._ctx;
-    const len = Math.max(1, Math.floor(ctx.sampleRate * seconds));
-    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    if (!this._sharedNoise) {
+      const len = Math.max(1, Math.floor(ctx.sampleRate * 0.5));
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      this._sharedNoise = buf;
+    }
     const src = ctx.createBufferSource();
-    src.buffer = buf;
+    src.buffer = this._sharedNoise;
     return src;
   }
 

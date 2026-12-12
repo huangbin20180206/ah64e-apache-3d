@@ -181,7 +181,10 @@ const sessionUI = (() => {
     bind('session-help', () => UI('btn-help')?.click());
     bind('session-map', () => {
       resume();
-      if (HOST.appMode) { HOST.appMode.set('play'); HOST.appMode.showLevelMap(); }
+      if (HOST.appMode) {
+        HOST.appMode.set('play');
+        if (!HOST.appMode.mapOpen) HOST.appMode.showLevelMap();
+      }
     });
     bind('session-home', () => { resume(); if (HOST.appMode) HOST.appMode.set('menu'); });
     const quality = UI('session-quality');

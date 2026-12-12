@@ -531,7 +531,18 @@ class NarrativeFX {
     });
   }
 
-  // 空中巡逻机对空瞄准与火控锁定捕获支持（供 65-weapons 与 46-fpview 锁定框调用）
+  // 空中巡逻机与关键基地设施对地/对空瞄准锁定支持（供 65-weapons 与 46-fpview 调用）
+  strikeTargets() {
+    if (!this.enabled || !this.strikes) return [];
+    const out = [];
+    for (const s of this.strikes) {
+      if (!s.alive) continue;
+      if (!s.pos && s.group && s.group.position) s.pos = s.group.position;
+      if (!s.type) s.type = s.key;
+      out.push(s);
+    }
+    return out;
+  }
   nearest(from, dir, coneDeg = 45) {
     if (!this.enabled || !this.patrol) return null;
     let best = null, bestD = 1e9;

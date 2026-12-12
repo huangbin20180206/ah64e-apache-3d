@@ -27,7 +27,9 @@ function weaponReadiness(weapon, out) {
       else if (this._hfOff) {
         state = 'offline'; reason = '地狱火系统离线';
         const mission = HOST.S && HOST.S._mission;
-        action = mission && mission.variant === 'limited_ammo' ? '本任务无法维修，切换可用武器' : '返场检修武器系统';
+        action = mission && mission.variant === 'limited_ammo'
+          ? '本任务无法维修，切换可用武器'
+          : (HOST.S && HOST.S.app === 'show' && !mission ? '使用机务面板检修或切换可用武器' : '返场检修武器系统');
       }
     }
   } else {
@@ -622,6 +624,12 @@ class WeaponRig {
     return best ? { t: best, d: bestD } : null;
   }
 
+  _aimForward(out) {
+    const f = typeof HOST !== 'undefined' && HOST.fp;
+    if (f && f.active && f.aimDir) return out.copy(f.aimDir).normalize();
+    return out.set(0, 0, 1).applyQuaternion(this.apache.root.quaternion).normalize();
+  }
+
   shoot() {
     const a = this.apache;
     if (this.gunAmmo <= 0) return;
@@ -632,43 +640,52 @@ class WeaponRig {
     const from = _W_MZL.copy(this.muzzle);
     from.x += (rnd() - 0.5) * 0.03;
     a.root.localToWorld(from);
-    let dir = _W_DIR.set(0, 0, 1).applyQuaternion(a.root.quaternion);
-    // 炮塔瞄准：机头锥角内取"最近的"目标——地面软目标与空中目标（无人机/
-    // 靶机/气球）同台竞争，谁近打谁（M230 炮塔可上仰，对空射击符合实装）。
-    // 对空散布减半、收敛更快（空中目标小且机动，精度要求高）
+    let dir = this._aimForward(_W_DIR);
+    // 炮塔瞄准：机头/视线锥角内取目标——FPV 时按座舱准星视线收束到 24° 提升真实手感，
+    // 优先咬住 HUD 已锁定目标；非 FPV 维持原有 60° 软锁。
     let aim = null, aimD = 1e9, aimAir = false;
-    // 空中目标优先软锁：机头 10° 内有飞行目标就死咬它——FPV 十字线指着谁
-    // 就打谁。此前炮塔会被 45° 大锥角内的地面目标拽走，十字线明明压着
-    // 无人机、曳光却飞向别处，是"对空瞄准难控制"的手感根因（用户实测）。
-    // #6 鼠标容错③：自瞄锥角整体放宽（对空 10→14° / 敌机 25→30° / 地面 45→60°），
-    // 十字线离目标更远也能咬住——补偿指针锁定瞄准的抖动与低容错。
-    if (this.airTargets && this.airTargets.enabled) {
-      // 2026-10-20 展示线：展示模式飞机不能转向/抬头，只靠十字线 14° 锥永远打不到
-      // 机头外的无人机/气球。展示模式改按 M230 炮塔真实射界自动找目标：左右各 86°，
-      // 上仰最多 11°、下俯最多 60°。所以停在地面打不到高处的无人机（真机也打不到），
-      // 起飞悬停后无人机在下方，炮塔下俯即可打。游戏关卡仍是 14° 十字线软锁，不变。
+    const fpOn = !!(typeof HOST !== 'undefined' && HOST.fp && HOST.fp.active);
+    const locked = fpOn ? HOST.fp.lockedTarget : null;
+    if (locked && locked.alive && !locked.crashed && !locked.off && (locked.pos || (locked.group && locked.group.position))) {
+      const lp = locked.pos || locked.group.position;
+      const isAirLock = ['drone', 'balloon', 'plane', 'enemy'].includes(locked.type || '');
+      const lPos = _W_AIM.set(lp.x, isAirLock ? lp.y : (lp.y || 0) + 0.9, lp.z);
+      const lTo = _W_TO.copy(lPos).sub(from);
+      const ld = lTo.length();
+      if (ld > 1e-4 && lTo.divideScalar(ld).dot(dir) >= Math.cos(24 * Math.PI / 180) && this._clearTerrainSight(from, lPos)) {
+        aim = lPos; aimD = ld; aimAir = isAirLock;
+      }
+    }
+    if (!aim && this.airTargets && this.airTargets.enabled) {
       const at = (HOST.S && HOST.S.app === 'show')
         ? this._turretAir(from) : this.airTargets.nearest(from, dir, 14);
       if (at && this._clearTerrainSight(from, at.t.pos)) { aim = _W_AIM.copy(at.t.pos); aimD = at.d; aimAir = true; }
     }
-    // Phase 20-A：A2A 敌机同台竞争软锁（锥角放宽到 30°——敌机更远更大，
-    // 与无人机同优先级取近；airTargets 未命中时才轮到它）
-    if (!aimAir && this.enemyAir && this.enemyAir.enabled) {
-      const et = this.enemyAir.nearest(from, dir, 30);
+    // Phase 20-A：A2A 敌机同台竞争软锁
+    if (!aim && !aimAir && this.enemyAir && this.enemyAir.enabled) {
+      const et = this.enemyAir.nearest(from, dir, fpOn ? 24 : 30);
       if (et && this._clearTerrainSight(from, et.t.pos)) { aim = _W_AIM.copy(et.t.pos); aimD = et.d; aimAir = true; }
     }
     // 空中巡逻无人机竞争软锁
-    if (!aimAir && this.narrative && this.narrative.enabled && this.narrative.nearest) {
-      const nt = this.narrative.nearest(from, dir, 30);
+    if (!aim && !aimAir && this.narrative && this.narrative.enabled && this.narrative.nearest) {
+      const nt = this.narrative.nearest(from, dir, fpOn ? 24 : 30);
       if (nt && this._clearTerrainSight(from, nt.t.pos)) { aim = _W_AIM.copy(nt.t.pos); aimD = nt.d; aimAir = true; }
     }
-    if (!aimAir && this.targets && this.targets.enabled) {
-      // P16 验收修复：地面导引从 ['truck','barrel'] 扩入 'tank'——悬停平射时
-      // 曳光沿机头水平飞行，飞越地面目标上方 13.7u（hitTest 判定半径 2.05u
-      // 必 miss），坦克被排除在导引外导致"剩余目标用任何武器都无法攻击"
-      //（用户验收实测）。命中表现保持钢芯弹跳弹火花（未穿甲观感），伤害
-      // 1/发（现有数值模型不变，坦克 hp2 两发击毁）。
-      const tgt = this.targets.nearestAhead(a.root.position, dir, 60, ['truck', 'barrel', 'tank']);
+    if (!aim && !aimAir && this.narrative && this.narrative.enabled && this.narrative.strikeTargets) {
+      let bestS = null, bestSD = 1e9;
+      const cosS = Math.cos((fpOn ? 24 : 45) * Math.PI / 180);
+      for (const st of this.narrative.strikeTargets()) {
+        const sp = st.pos || (st.group && st.group.position);
+        if (!sp) continue;
+        const to = _W_TO.set(sp.x - from.x, (sp.y || 0) + 0.9 - from.y, sp.z - from.z);
+        const sd = to.length();
+        if (sd < 1e-4 || sd >= bestSD) continue;
+        if (to.divideScalar(sd).dot(dir) >= cosS && this._clearTerrainSight(from, sp)) { bestS = st; bestSD = sd; }
+      }
+      if (bestS) { aim = _W_AIM.set(bestS.pos.x, (bestS.pos.y || 0) + 0.9, bestS.pos.z); aimD = bestSD; }
+    }
+    if (!aim && !aimAir && this.targets && this.targets.enabled) {
+      const tgt = this.targets.nearestAhead(a.root.position, dir, fpOn ? 24 : 60, ['truck', 'barrel', 'tank']);
       if (tgt) { aim = _W_AIM.set(tgt.pos.x, (tgt.pos.y || 0) + 0.9, tgt.pos.z); aimD = aim.distanceTo(from); }
     }
     if (aim) {
@@ -727,22 +744,28 @@ class WeaponRig {
 
     node.updateWorldMatrix(true, false);
     const c = new THREE.Box3().setFromObject(node).getCenter(new THREE.Vector3());
-    let dir = new THREE.Vector3(0, 0, 1).applyQuaternion(a.root.quaternion);
-    // 制导武器锁定：收窄锥角（地面 75°→30°、空中 60°→25°）。
-    // 此前 75°/60° 的宽锥把完全不在画面里的目标也锁进来，比例导引再保证
-    // 必中——这就是用户实测的"空中发射导弹击中视线外目标"盲狙 bug。
-    // FPV 下机头=视线，"指着哪儿打哪儿"语义成立；环绕模式沿用"沿机头发射"
-    // 的既有语义（曾试过用相机朝向做锁定轴，但环绕相机永远正对机体，
-    // 投影轴会退化成零向量——谁也锁不上，已回退）。
-    // 空中优先判优仍保留离地高度逻辑（贴地打装甲、升空打飞行目标）。
+    let dir = this._aimForward(new THREE.Vector3());
     const airborne = a.root.position.y - this._groundH(a.root.position.x, a.root.position.z) > 4;
-    const lockDir = dir;
+    const lockDir = dir.clone();
     let tgtRef = null, tgtAir = false, aimP = null, bestAng = 1e9;
-    // 视线在水平线以上（机头平飞或仰视，或处于空中且明显瞄准空域）
     const lookingUp = lockDir.y > -0.05;
 
+    // 火控统一：FPV 下优先锁定当前 HUD 已锁定目标（保证指哪打哪、HUD 与导引一致）。
+    const fpLocked = (typeof HOST !== 'undefined' && HOST.fp && HOST.fp.active) ? HOST.fp.lockedTarget : null;
+    if (fpLocked && fpLocked.alive && !fpLocked.crashed && !fpLocked.off && (fpLocked.pos || (fpLocked.group && fpLocked.group.position))) {
+      const lp = fpLocked.pos || fpLocked.group.position;
+      const isAirLock = ['drone', 'balloon', 'plane', 'enemy'].includes(fpLocked.type || fpLocked.key || '');
+      const candPos = new THREE.Vector3(lp.x, isAirLock ? lp.y : (lp.y || 0) + 0.9, lp.z);
+      if (this._clearTerrainSight(c, candPos)) {
+        const ang = Math.acos(Math.max(-1, Math.min(1, candPos.clone().sub(c).normalize().dot(lockDir))));
+        if (ang <= 40 * Math.PI / 180) {
+          aimP = candPos; tgtRef = fpLocked; tgtAir = isAirLock; bestAng = ang;
+        }
+      }
+    }
+
     // 对空火控锥放宽至 32°（容错提升）。当视线朝上或空中瞄准时优先锁定空中目标（无人机/巡飞弹/敌机）
-    if (this.airTargets && this.airTargets.enabled && (airborne || lookingUp || !this.targets || !this.targets.enabled)) {
+    if (!tgtRef && this.airTargets && this.airTargets.enabled && (airborne || lookingUp || !this.targets || !this.targets.enabled)) {
       const at = this.airTargets.nearest(c, lockDir, 32);
       if (at && this._clearTerrainSight(c, at.t.pos)) {
         const to = at.t.pos.clone().sub(c).normalize();
@@ -783,12 +806,23 @@ class WeaponRig {
         }
       }
     }
+    // SEAD 关键基地设施（雷达站 / SAM 阵地 / 弹药库）纳入地狱火锁定候选
+    if (this.narrative && this.narrative.enabled && this.narrative.strikeTargets && (!lookingUp || !tgtRef)) {
+      for (const st of this.narrative.strikeTargets()) {
+        const sp = st.pos || (st.group && st.group.position);
+        if (!sp) continue;
+        const gAim = new THREE.Vector3(sp.x, (sp.y || 0) + 0.9, sp.z);
+        if (!this._clearTerrainSight(c, gAim)) continue;
+        const gAng = Math.acos(Math.max(-1, Math.min(1, gAim.clone().sub(c).normalize().dot(lockDir))));
+        if (gAng <= 30 * Math.PI / 180 && (!tgtRef || (!lookingUp && gAng < bestAng))) {
+          aimP = gAim; tgtRef = st; bestAng = gAng; tgtAir = false;
+        }
+      }
+    }
 
-    // 地面装甲候选（30° 锥）：
-    // 若机头视线水平以上且已有空中锁定，则不被地面坦克截断锁定；
-    // 否则参与角偏移竞争（谁更贴轴谁赢）
+    // 地面车辆候选（30° 锥）：优先装甲与防空车，也支持锁定补给卡车
     if (this.targets && this.targets.enabled && (!lookingUp || !tgtRef)) {
-      const tgt = this.targets.nearestAhead(a.root.position, lockDir, 30, ['tank']);
+      const tgt = this.targets.nearestAhead(a.root.position, lockDir, 30, ['tank', 'sam', 'radar', 'truck']);
       if (tgt) {
         const gAim = new THREE.Vector3(tgt.pos.x, (tgt.pos.y || 0) + 0.9, tgt.pos.z);
         const to = gAim.clone().sub(a.root.position).normalize();
@@ -804,7 +838,7 @@ class WeaponRig {
     if (aimP) {
       dir = dir.lerp(aimP.sub(c).normalize(), 0.95).normalize();
       // 锁定播报：玩家必须知道这一发去打谁，否则"弹体飞出画面"永远像 bug
-      if (this.onToast) this.onToast(`地狱火锁定：${tgtRef.label}`);
+      if (this.onToast) this.onToast(`地狱火锁定：${tgtRef.label || tgtRef.type || '目标'}`);
     }
 
     // 弹体替身：深灰弹身 + 白弹头 + X 形尾舵 + 中段弹翼（AGM-114 实弹布局），
@@ -860,8 +894,10 @@ class WeaponRig {
       // 演示模式下向靶区半瞄准（模拟飞行员压坡度进入射击航线）。
       // 高空不做对地半瞄准：地面靶标全在机腹下方，半瞄准会把整巢火箭拽成
       // 向下扎的弹雨（与地狱火同一类问题），高空按机头直射更符合观感。
-      let dir0 = new THREE.Vector3((rnd() - 0.5) * 0.02, (rnd() - 0.5) * 0.015, 1)
-        .applyQuaternion(a.root.quaternion).normalize();
+      let dir0 = this._aimForward(new THREE.Vector3());
+      dir0.x += (rnd() - 0.5) * 0.02;
+      dir0.y += (rnd() - 0.5) * 0.015;
+      dir0.normalize();
       // 对地半瞄准门（2026-09-19 #6 修复）：旧门 `y<=4` 在悬停高度（14）永远
       // 为假——火箭只会沿机头水平飞出、从地面目标头顶掠过，"火箭对地打不着"。
       // 改为「低空 或 机头已下俯」：dir0 是机头朝向单位向量，下俯时 dir0.y<0。
@@ -984,6 +1020,7 @@ class WeaponRig {
       if (this._terrainAdvanceBlocked(r.g.position, r.dir, _rkLen / _rkN)) {
         emitTerrainOutcome.call(this, 'rk', HOST.S ? HOST.S.time : 0);
         this.explosion(r.g.position.x, this._groundH(r.g.position.x, r.g.position.z) + 0.1, r.g.position.z, 2);
+        if (this.targets && this.targets.splash) this.targets.splash(r.g.position.x, r.g.position.z, 4.5, 2, null, true, r.dir);
         r.g.visible = false; _rkHit = true; break;
       }
       // 命中检测：火箭威力中（卡车/油桶一发，装甲车两发）
@@ -1022,6 +1059,7 @@ class WeaponRig {
         const p = r.g.position;
         this._puff(p.x, gy + 0.05, p.z, { color: 0x9a8f7c, s0: 0.3, s1: 1.7, life: 0.8, base: 0.55, rise: 0.6 });
         this._puff(p.x, gy + 0.05, p.z, { color: 0xc9b896, s0: 0.15, s1: 0.6, life: 0.4, base: 0.5, rise: 0.8 });
+        if (this.targets && this.targets.splash) this.targets.splash(p.x, p.z, 4.5, 2, null, true, r.dir);
         r.g.visible = false; _rkHit = true; break;
       }
       }
@@ -1202,6 +1240,7 @@ class WeaponRig {
       if (this._terrainAdvanceBlocked(f.g.position, f.dir, _hfLen / _hfN)) {
         emitTerrainOutcome.call(this, 'hf', HOST.S ? HOST.S.time : 0);
         this.explosion(f.g.position.x, this._groundH(f.g.position.x, f.g.position.z) + 0.1, f.g.position.z, 3);
+        if (this.targets && this.targets.splash) this.targets.splash(f.g.position.x, f.g.position.z, 5.5, 3, null, true, f.dir);
         this.scene.remove(f.g); this.flying.splice(i, 1); _hfHit = true; break;
       }
       // 命中检测：地狱火威力大（一发毁任何地面靶标）
@@ -1247,6 +1286,7 @@ class WeaponRig {
       if (f.g.position.y <= gy + 0.1) {
         emitTerrainOutcome.call(this, 'hf', HOST.S ? HOST.S.time : 0);
         this.explosion(f.g.position.x, gy + 0.2, f.g.position.z, 3);
+        if (this.targets && this.targets.splash) this.targets.splash(f.g.position.x, f.g.position.z, 5.5, 3, null, true, f.dir);
         f.g.visible = false;
         this.scene.remove(f.g);
         this.flying.splice(i, 1);

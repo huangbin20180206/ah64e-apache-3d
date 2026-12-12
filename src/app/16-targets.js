@@ -642,7 +642,8 @@ class TargetRange {
             tr.dir.copy(d);
             tr.t = 0; tr.life = (this._burstDist + 16) / tr.v;
             tr.flyby = false;
-            tr.hit = rnd() < this._burstHitP;
+            tr.willHit = rnd() < this._burstHitP;
+            tr.hitDone = false;
           }
         }
       }
@@ -653,14 +654,14 @@ class TargetRange {
         tr.m.position.addScaledVector(tr.dir, tr.v * dt);
         if (this._terrainSegmentBlocked(prev, tr.m.position) || tr.m.position.y <= this._groundAt(tr.m.position.x, tr.m.position.z) + 0.03) { tr.m.visible = false; continue; }
         const curDist = tr.m.position.distanceTo(heliPos);
-        // 近失弹呼啸判定（距离直升机 1.0~4.2u 且未命中、已飞行一段距离）
-        if (!tr.hit && !tr.flyby && curDist < 4.2 && curDist > 1.0 && tr.t > 0.08) {
+        // 近失弹呼啸判定（仅非命中弹在距离直升机 1.0~4.2u 触发）
+        if (!tr.willHit && !tr.flyby && curDist < 4.2 && curDist > 1.0 && tr.t > 0.08) {
           tr.flyby = true;
           if (this.onFlyby) this.onFlyby(tr.m.position);
         }
-        // 命中判定：曳光到达机体 1.0u 内
-        if (!tr.hit && curDist < 1.0) {
-          tr.hit = true;
+        // 命中判定：预判定命中且曳光到达机体 1.0u 内
+        if (tr.willHit && !tr.hitDone && curDist < 1.0) {
+          tr.hitDone = true;
           tr.m.visible = false;
           const aaD = (this._aaDmgMul || 1);
           this._heliDmg += aaD;

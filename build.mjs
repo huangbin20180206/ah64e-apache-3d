@@ -69,7 +69,8 @@ function stripModule(file) {
 // ---------- 3. 按数字前缀拼接 app 模块 ----------
 function buildApp() {
   const dir = path.join(SRC, 'app');
-  const files = fs.readdirSync(dir).filter(f => f.endsWith('.js')).sort();
+  const files = fs.readdirSync(dir).filter(f => f.endsWith('.js'))
+    .sort((a, b) => (parseInt(a, 10) - parseInt(b, 10)) || a.localeCompare(b));
   console.log('app 模块顺序：' + files.join(' → '));
   // 2026-11-07 P2-1：产物里剥掉「整行独占注释」（app 包 17.4%），源码注释
   // 完整保留。保守策略与自证见 tools/strip_comments.mjs / _selftest.mjs；

@@ -81,7 +81,11 @@ class MobileFire {
     tap('mf-fly', () => { if (fp && fp.active) fp.exit(); UI('btn-fly').click(); });
     hold('mf-gun', source => { if (rig) rig.setTrigger(source, 'gun', true); }, source => { if (rig) rig.setTrigger(source, 'gun', false); });
     hold('mf-rk', source => { if (rig) rig.setTrigger(source, 'rocket', true); }, source => { if (rig) rig.setTrigger(source, 'rocket', false); });
-    tap('mf-hf', () => { if (rig && !rig.launchHf()) toast('地狱火已打完或未挂载'); });
+    tap('mf-hf', () => {
+      if (!rig || rig.launchHf()) return;
+      const r = rig.weaponReadiness ? rig.weaponReadiness('hf') : null;
+      toast(r && r.state === 'offline' ? (r.reason + '，' + r.action) : '地狱火已打完或未挂载');
+    });
     tap('mf-hoist', actHoist);
     tap('mf-chaff', actChaff);
     tap('mf-flare', () => launchFlare());

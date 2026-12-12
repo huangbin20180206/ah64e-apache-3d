@@ -21,8 +21,20 @@ class Betty {
     }
   }
 
+  _mutedOrPaused() {
+    return !!(
+      (HOST.audio && HOST.audio.enabled === false)
+      || (HOST.uiSession && HOST.uiSession.paused)
+      || (typeof document !== 'undefined' && document.hidden)
+    );
+  }
+
   speak(word) {
     if (!this.ok) return;
+    if (this._mutedOrPaused()) {
+      try { speechSynthesis.cancel(); } catch (_) {}
+      return;
+    }
     const u = new SpeechSynthesisUtterance(word);
     u.lang = 'en-US'; u.rate = 1.15; u.pitch = 1.12; u.volume = 0.9;
     if (this.voice) u.voice = this.voice;
@@ -31,6 +43,10 @@ class Betty {
 
   // 带冷却的警告触发
   warn(word, cooldown) {
+    if (this._mutedOrPaused()) {
+      try { speechSynthesis.cancel(); } catch (_) {}
+      return;
+    }
     const now = performance.now() / 1000;
     if (now - (this._cool[word] || -99) < cooldown) return;
     this._cool[word] = now;
@@ -39,9 +55,11 @@ class Betty {
 
   update(dt) {
     if (!this.ok) return;
+    if (this._mutedOrPaused()) {
+      try { speechSynthesis.cancel(); } catch (_) {}
+      return;
+    }
     // ALTITUDE：低空（<4u）下降中（下降率 >1.0u/s）——坠地风险警告。
-    // 注意游戏下降速率刻意温和（'down' 态 1.6u/s 上限），阈值不能照抄
-    // 真实机的 2.5m/s，否则正常降落永远触发不了（实测教训）。
     const alt = FLY.alt;
     if (typeof this._prevAlt === 'number' && !isNaN(alt)) {
       const vy = (alt - this._prevAlt) / Math.max(dt, 1e-4);
@@ -53,10 +71,14 @@ class Betty {
       this.warn('PULL UP', 3.0);
     }
 
-    // AMMO：总弹药 < 初始 20%（gun 1200 + hf 8 ≈ 1208 → 阈值 ~242）
+    // AMMO：按当前任务实际可用弹药基数计算低弹药阈值（兼容减半装填任务）
     if (HOST.rig && HOST.rig.gunAmmo !== undefined) {
-      const total = (HOST.rig.gunAmmo || 0) + (HOST.rig.hfAmmo || 0);
-      if (total < 1208 * 0.2) this.warn('AMMO', 14);
+      const m = HOST.S && HOST.S._mission;
+      const cap = (HOST.missionPreparation && HOST.missionPreparation.ammo && m)
+        ? HOST.missionPreparation.ammo(m) : null;
+      const totalMax = cap ? (cap.gun + cap.rocket + cap.hf) : 1246;
+      const totalCur = (HOST.rig.gunAmmo || 0) + (HOST.rig.rocketAmmo || 0) + (HOST.rig.hfAmmo || 0);
+      if (totalMax > 0 && totalCur < totalMax * 0.2) this.warn('AMMO', 14);
     }
   }
 }

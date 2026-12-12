@@ -114,9 +114,15 @@ function syncWorldLighting(W, F, deployment) {
   const length = Math.max(.001, Math.hypot(dx, dy, dz));
   // 低角度阳光也须容纳机体到地面的整段光路，避免高度超过旧42u远裁面。
   const distance = Math.max(64, agl / Math.max(.04, Math.abs(dy / length)) + 32);
-  W.sun.target.position.set(F.x, F.alt, F.z);
-  W.sun.position.set(F.x + dx / length * distance, F.alt + dy / length * distance, F.z + dz / length * distance);
   const span = Math.max(16, 16 + agl * .5), far = distance * 2 + 64;
+  // 按阴影图世界纹素宽度对齐中心，保持定向光方向不变同时消除低空移动时阴影边缘抖动。
+  const mapW = (W.sun.shadow && W.sun.shadow.mapSize && W.sun.shadow.mapSize.x) || 2048;
+  const texel = (span * 2) / mapW;
+  const sx = texel > 1e-6 ? Math.round(F.x / texel) * texel : F.x;
+  const sy = texel > 1e-6 ? Math.round(F.alt / texel) * texel : F.alt;
+  const sz = texel > 1e-6 ? Math.round(F.z / texel) * texel : F.z;
+  W.sun.target.position.set(sx, sy, sz);
+  W.sun.position.set(sx + dx / length * distance, sy + dy / length * distance, sz + dz / length * distance);
   if (sc.right !== span || sc.far !== far) {
     sc.left = -span; sc.right = span; sc.top = span; sc.bottom = -span;
     sc.near = .5; sc.far = far; sc.updateProjectionMatrix();

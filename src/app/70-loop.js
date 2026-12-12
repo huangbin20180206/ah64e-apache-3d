@@ -408,9 +408,10 @@ function _frame(dt, doRender, renderDt = null) {
     if (refl) refl.update(apache.root, S.time);
     // 程序化旋翼音效（转速+下洗驱动音量/音高）
     if (audio) {
-      const cockpit = audio.cockpit || (audio.cockpit = { speed: 0, gust: 0 });
+      const cockpit = audio.cockpit || (audio.cockpit = { speed: 0, gust: 0, fp: false });
       cockpit.speed = fp && fp.active ? Math.hypot(fp.spd, fp.vSide) : 0;
       cockpit.gust = _afWind.gust || 0;
+      cockpit.fp = !!(fp && fp.active);
       audio.update(s, washfx ? washfx.strength : 0, dt);
     }
     // Phase 13-M4：动态天气（沙暴 fog/沙尘粒子/天空橙化、雷暴闪电+雷声）
@@ -464,8 +465,11 @@ function _frame(dt, doRender, renderDt = null) {
   killcamUpdate(rawDt);
   radioTick(rawDt);       // E2 无线电字幕/静音/锁定检测（70-radio.js）   // E1 击毁特写：覆盖本帧相机（70-killcam.js）
   W.skyMat.uniforms.uTime.value = S.time;
+  if (W.sky) W.sky.position.copy(W.camera.position);
   // 最终飞行位置已确定，先更新阴影光位，再同步水面与后处理的太阳方向。
-  syncWorldLighting(W, FLY, S._mission && S._mission.deployment);
+  const _lightFollow = (S._mission && S._mission.deployment)
+    || (Math.hypot(FLY.x || 0, FLY.z || 0) > 6 ? true : null);
+  syncWorldLighting(W, FLY, _lightFollow);
   if (W.terrainKey === 'water') W.updateWater(S.time, washfx ? washfx.strength : 0, FLY.alt, apache.root.position.x, apache.root.position.z);
 
   // 电影镜头包 S2/S3（光晕/体积光/景深/白闪/震屏）+ 慢动作 timeScale：见 70-hud.js

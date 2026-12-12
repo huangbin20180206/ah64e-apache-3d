@@ -164,7 +164,8 @@ function buildWorld(renderer) {
         vec2 e = vec2(0.035, 0.0);
         float dx = (wave(q + e.xy) - wave(q - e.xy)) / (2.0 * e.x);
         float dy = (wave(q + e.yx) - wave(q - e.yx)) / (2.0 * e.x);
-        vNormal = normalize(normalMatrix * vec3(-dx, -dy, 1.0));
+        // 与片元世界坐标 viewDir / uSunDir 对齐到同一世界法线空间。
+        vNormal = normalize(mat3(modelMatrix) * vec3(-dx, -dy, 1.0));
         vec4 wp = modelMatrix * vec4(p, 1.0);
         vWorld = wp.xyz;
         vec4 mv = viewMatrix * wp;

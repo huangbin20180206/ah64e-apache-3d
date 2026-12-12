@@ -164,6 +164,12 @@ HOST.dialogs = (() => {
   const stack = [];
   const visible = el => !!(el && el.isConnected && !el.closest('[hidden],[inert]') && el.getClientRects().length
     && getComputedStyle(el).visibility !== 'hidden');
+  const focusable = el => {
+    if (!visible(el) || el === document.body || el === document.documentElement) return false;
+    if (el.disabled || el.getAttribute('aria-disabled') === 'true') return false;
+    if (/^(BUTTON|INPUT|SELECT|TEXTAREA)$/.test(el.tagName) || (el.tagName === 'A' && el.hasAttribute('href'))) return true;
+    return el.tabIndex >= 0;
+  };
   const controls = root => Array.from(root.querySelectorAll(
     'button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex="0"]'
   )).filter(el => visible(el) && el.getAttribute('aria-disabled') !== 'true');
@@ -191,9 +197,12 @@ HOST.dialogs = (() => {
       if (!wasTop) return;
       const parent = stack[stack.length - 1];
       const target = entry.previous;
-      if (parent) focus(parent, parent.root.contains(target) ? target : null);
-      else if (visible(target)) target.focus({ preventScroll: true });
-      else if (visible(entry.options.returnFocus)) entry.options.returnFocus.focus({ preventScroll: true });
+      if (parent) focus(parent, parent.root.contains(target) && focusable(target) ? target : null);
+      else if (focusable(target)) target.focus({ preventScroll: true });
+      else if (focusable(entry.options.returnFocus)) entry.options.returnFocus.focus({ preventScroll: true });
+      else if (document.activeElement && (root.contains(document.activeElement) || !visible(document.activeElement))) {
+        try { document.activeElement.blur(); } catch (_) {}
+      }
     },
     top() { return stack.length ? stack[stack.length - 1].root : null; },
   };

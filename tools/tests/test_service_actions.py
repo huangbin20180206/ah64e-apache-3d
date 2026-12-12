@@ -248,9 +248,38 @@ def run(root_page):
         assert page.locator('#service-panel').is_hidden()
         page.evaluate("__dbg.HOST.appMode.set('show')")
         toggle.click()
+        assert page.locator('#service-panel').is_visible()
+        page.screenshot(path=H.output_path('shot_service_actions_open_%dx%d.png' % (width, height)))
         page.locator('#service-close').click()
         assert page.locator('#service-panel').is_hidden()
         page.screenshot(path=H.output_path('shot_service_actions_%dx%d.png' % (width, height)))
+
+        # 真实 play 模式下机务按钮与展开面板不得溢出视口，且不得遮挡 #mission 或 #guide。
+        page.evaluate("(() => { __dbg.HOST.appMode.set('play'); document.querySelector('#levelmap .lm-close')?.click(); __dbg.startLevel('1-1'); })()")
+        page.wait_for_function("() => document.body.classList.contains('app-play') && !!document.getElementById('mission')?.offsetHeight", timeout=10000)
+        toggle.click()
+        expect(panel).to_be_visible()
+        play_boxes = page.evaluate("""() => {
+          const rect = id => {
+            const el = document.getElementById(id);
+            if (!el) return null;
+            const r = el.getBoundingClientRect();
+            return { x: r.left, y: r.top, w: r.width, h: r.height, right: r.right, bottom: r.bottom };
+          };
+          const inter = (a, b) => {
+            if (!a || !b || a.w <= 0 || a.h <= 0 || b.w <= 0 || b.h <= 0) return 0;
+            const x = Math.max(0, Math.min(a.right, b.right) - Math.max(a.x, b.x));
+            const y = Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.y, b.y));
+            return x * y;
+          };
+          const t = rect('service-toggle'), p = rect('service-panel'), m = rect('mission'), g = rect('guide');
+          return { t, p, m, g, tm: inter(t, m), pm: inter(p, m), tg: inter(t, g), pg: inter(p, g) };
+        }""")
+        assert play_boxes['t']['w'] > 0 and play_boxes['p']['x'] >= 0 and play_boxes['p']['y'] >= 0, play_boxes
+        assert play_boxes['p']['right'] <= width + 1 and play_boxes['p']['bottom'] <= height + 1, play_boxes
+        assert play_boxes['tm'] == 0 and play_boxes['pm'] == 0 and play_boxes['tg'] == 0 and play_boxes['pg'] == 0, (
+            'play 模式下机务入口或面板遮挡了任务卡/提示条', width, height, play_boxes)
+        page.locator('#service-close').click()
         print('PASS viewport %dx%d: hit targets/click/Enter, jam/reboot/engine/reload, close rules' % (width, height))
         page.close()
         context.close()

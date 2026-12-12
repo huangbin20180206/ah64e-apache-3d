@@ -93,9 +93,20 @@ class RotorAudio {
     // 干声直通
     this.dryGain = ctx.createGain();
     this.dryGain.gain.value = 0.8;
-    this.dry = ctx.createGain();          // 干声总线
+    this.dry = ctx.createGain();          // 干声总线（旋翼归属 master）
     this.dry.connect(this.dryGain).connect(this.master);
     this.wet = this.convolver;            // 湿声总线入口
+
+    // 独立战斗/事件 SFX 总线（仅受全局 enabled 门控，停机仍可闻武器、爆炸、无线电与告警）
+    this.sfxBus = ctx.createGain();
+    this.sfxBus.gain.value = 1;
+    this.sfxBus.connect(ctx.destination);
+    this.sfxDry = ctx.createGain();
+    this.sfxDry.gain.value = 0.85;
+    this.sfxDry.connect(this.sfxBus);
+    this.sfxWet = ctx.createGain();
+    this.sfxWet.gain.value = 0.16;
+    this.sfxWet.connect(this.sfxBus);
 
     // —— 1. 桨叶拍击：周期性短脉冲（振荡器 + 增益包络按 BPF 触发不可靠，
     //     改用"整形噪声"：白噪声 → 峰化滤波器（BPF 频率处谐振尖峰）→ 波形整形 ——
@@ -134,7 +145,14 @@ class RotorAudio {
     this.rumbleNoise.connect(this.rumbleLP).connect(this.rumbleGain);
     this.rumbleGain.connect(this.dry);
 
+    this.cabLP = ctx.createBiquadFilter();
+    this.cabLP.type = 'lowpass';
+    this.cabLP.frequency.value = 18000;
+    this.dryGain.disconnect();
+    this.dryGain.connect(this.cabLP).connect(this.master);
+
     this.started = true;
+    this._mediumHiss = 900;
     // A1：真实样本层——合成做不出来的手感（引擎轰鸣/风声/短促铜管/氛围垫乐）
     this.loadSamples();
   }
@@ -364,6 +382,7 @@ class RotorAudio {
     }[m] || { ir: [0.45, 5.0, 0.35], wet: 0.14, hiss: 900 };
     this.convolver.buffer = this._makeIR(...cfg.ir);
     this.reverbGain.gain.setTargetAtTime(cfg.wet, this.ctx.currentTime, 0.3);
+    this._mediumHiss = cfg.hiss;
     this.hissBP.frequency.setTargetAtTime(cfg.hiss, this.ctx.currentTime, 0.3);
   }
 
@@ -374,23 +393,26 @@ class RotorAudio {
     const on = this.enabled && spin > 0.015;
     const target = on ? 0.16 + 0.5 * spin * spin + wash * 0.1 : 0;
     this.master.gain.setTargetAtTime(target, t, 0.08);
+    if (this.sfxBus) this.sfxBus.gain.setTargetAtTime(this.enabled ? 1 : 0, t, 0.05);
     // 环境总线（可闻性修复）：仅受全局静音控制，不受旋翼转速门控——
     // 停机+未静音时环境风声路径保持开放；静音后所有最终可听输出归零
     this.ambient.gain.setTargetAtTime(this.enabled ? 1 : 0, t, 0.08);
     // 音乐总线（路由语义修复）：同环境总线，仅受 enabled 门控，不受 spin 门控
     this.musicBus.gain.setTargetAtTime(this.enabled ? 1 : 0, t, 0.08);
 
-    // 桨叶拍击频率：4 叶 × (289 × spin) / 60 ≈ 19.3×spin Hz；2 次谐波在滤波器 Q 峰上更亮
-    const bpf = 19.3 * spin * 4;               // 基频×4 叶 = 桨叶通过频率
-    this.bladePeak.frequency.setTargetAtTime(Math.max(30, Math.min(bpf, 260)), t, 0.05);
-    // 转速升高 → 嘶声更亮
-    this.hissBP.frequency.setTargetAtTime(700 + 600 * spin + wash * 400, t, 0.1);
-    // 贴地下洗与座舱动压：低频隆隆加重，旋翼停转时由 on 守卫退出。
+    // 桨叶拍击频率：4 叶 × (289 × spin) / 60 ≈ 19.3×spin Hz；保留基频与 2 次谐波范围
+    const bpf = 19.3 * spin;
+    this.bladePeak.frequency.setTargetAtTime(Math.max(24, Math.min(bpf * 1.5, 110)), t, 0.05);
+    // 转速与地形协同调制涡流嘶声中心频率（草地闷、水面亮）
+    const baseHiss = this._mediumHiss || 900;
+    this.hissBP.frequency.setTargetAtTime(baseHiss * 0.72 + 520 * spin + wash * 380, t, 0.1);
+    // 贴地下洗与座舱动压：低频隆隆加重，FPV 关舱带轻微高频隔音
     const windG = 0.04 + (this.windLevel || 0) * 0.26;
     this.setLoopGain('engine', on ? 0.10 + spin * 0.16 : 0, 0.15);
     const windTarget = !this.enabled ? 0 : (on ? windG : (this.windLevel > 0 ? windG : 0.02));
     // 座舱基线：随空速/下洗增强低频，旋翼停转时退出，不改变停机可闻的风声总线。
     const cab = this.cockpit || {};
+    if (this.cabLP) this.cabLP.frequency.setTargetAtTime(cab.fp ? 2200 : 18000, t, 0.12);
     const spd = clamp((+cab.speed || 0) / 16, 0, 1.5);
     const cabTarget = on ? clamp(spd * 0.055 + (cab.gust || 0) * 0.012 + wash * 0.012, 0, 0.09) : 0;
     this.rumbleLP.frequency.setTargetAtTime(on ? 95 + spd * 55 : 110, t, 0.12);
@@ -422,7 +444,10 @@ class RotorAudio {
       if (delay > 0.03) setTimeout(go, delay * 1000); else go();
       return;
     }
-    this._playSfxNow(type, power);
+    const dry0 = this.dry, wet0 = this.wet;
+    if (this.sfxDry) this.dry = this.sfxDry;
+    if (this.sfxWet) this.wet = this.sfxWet;
+    try { this._playSfxNow(type, power); } finally { this.dry = dry0; this.wet = wet0; }
   }
   // 已知距离（米）直接播：远处衰减 + 变闷（雷声由天气按闪电距离调用，延迟它自己算）
   playSfxFar(type, power, dm) {
@@ -436,24 +461,30 @@ class RotorAudio {
     const s = spatial && Number.isFinite(spatial.distance) ? spatial : null;
     this._playSfxAt(type, power, s ? s.volume : 1, s ? s.lpHz : 18000, s);
   }
-  setListener(pos, quat) {
-    this.listener = { position: pos, quaternion: quat };
+  setListener(pos, quat, isCamera = false) {
+    this.listener = { position: pos, quaternion: quat, isCamera };
   }
   _spatialPan(pos, ear) {
     const fx = pos.x - ear.x, fz = pos.z - ear.z;
     const len = Math.max(0.001, Math.hypot(fx, fz));
     const q = (this.listener && this.listener.quaternion) || null;
-    let right = 1, front = 0;
+    const isCam = !!(this.listener && this.listener.isCamera);
+    let rx = 1, rz = 0, fwX = 0, fwZ = isCam ? -1 : 1;
     if (q) {
-      // 四元数逆旋转听者局部→世界，得到听者右向/前向在水平面的投影。
-      const x = 1 - 2 * (q.y * q.y + q.z * q.z);
-      const z = 2 * (q.x * q.z + q.y * q.w);
-      right = x; front = z;
+      // 右手四元数旋转局部 +X 得世界右向：(1 - 2(y²+z²), 2(xz - yw))
+      rx = 1 - 2 * (q.y * q.y + q.z * q.z);
+      rz = 2 * (q.x * q.z - q.y * q.w);
+      // 相机局部视线为 -Z，非相机（默认 +Z 朝前模型/测试基线）为 +Z
+      const sgn = isCam ? -1 : 1;
+      fwX = sgn * 2 * (q.x * q.z + q.y * q.w);
+      fwZ = sgn * (1 - 2 * (q.x * q.x + q.y * q.y));
     }
-    const rl = Math.hypot(right, front) || 1;
-    right /= rl; front /= rl;
-    return { pan: clamp((fx * right + fz * front) / len, -1, 1),
-             front: (fx * -front + fz * right) / len };
+    const rl = Math.hypot(rx, rz) || 1;
+    const fl = Math.hypot(fwX, fwZ) || 1;
+    rx /= rl; rz /= rl;
+    fwX /= fl; fwZ /= fl;
+    return { pan: clamp((fx * rx + fz * rz) / len, -1, 1),
+             front: (fx * fwX + fz * fwZ) / len };
   }
   _spatialChain(vol, lpHz, spatial) {
     if (!this.ctx || typeof this.ctx.createStereoPanner !== 'function') return null;
@@ -473,15 +504,16 @@ class RotorAudio {
   _playSfxAt(type, power, vol, lpHz, spatial) {
     if (!this.started || !this.ctx || !this.enabled) return;
     const ctx = this.ctx, dry0 = this.dry, wet0 = this.wet;
+    const dstDry = this.sfxDry || dry0, dstWet = this.sfxWet || wet0;
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = lpHz;
     const gd = ctx.createGain(); gd.gain.value = vol;
     const gw = ctx.createGain(); gw.gain.value = Math.min(1, vol * 1.6);   // 远处混响占比相对更大
-    gd.connect(lp).connect(dry0); gw.connect(wet0);
+    gd.connect(lp).connect(dstDry); gw.connect(dstWet);
     const chain = this._spatialChain(vol, lpHz, spatial);
     if (chain) {
-      lp.disconnect(dry0);
+      lp.disconnect(dstDry);
       lp.connect(chain.input);
-      chain.output.connect(dry0); chain.output.connect(wet0);
+      chain.output.connect(dstDry); chain.output.connect(dstWet);
     }
     this._lastSpatial = chain ? {
       type, pan: +(chain.node.pan.value || 0).toFixed(3),
@@ -730,6 +762,15 @@ class RotorAudio {
         g.gain.exponentialRampToValueAtTime(0.001, t + 0.40);
         nl.connect(bp).connect(g).connect(this.dry);
         nl.start(t); nl.stop(t + 0.42);
+      } else if (type === 'squelch') {
+        // 无线电静噪脉冲（短促高频脉冲+咔哒包络）
+        const nl = this._noiseSrc(0.075);
+        const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2100; bp.Q.value = 1.8;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.18, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.065);
+        nl.connect(bp).connect(g).connect(this.dry);
+        nl.start(t); nl.stop(t + 0.075);
       }
     } catch (e) {
       this._sfxActive = Math.max(0, this._sfxActive - 1);
@@ -769,15 +810,22 @@ class RotorAudio {
     return { src, out: lp };
   }
 
-  // 一次性白噪声源（无滤波器预接，由调用者自由接滤波链）
+  // 复用共享 2 秒白噪声池 + 随机播放偏移，避免每次开火/爆炸分配新 AudioBuffer 制造 GC 尖峰。
   _noiseSrc(seconds) {
     const ctx = this.ctx;
-    const len = Math.max(1, Math.floor(ctx.sampleRate * seconds));
-    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = this._noiseRnd() * 2 - 1;
+    if (!this._sharedNoiseBuf) {
+      const poolLen = Math.max(1, ctx.sampleRate * 2);
+      const buf = ctx.createBuffer(1, poolLen, ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < poolLen; i++) d[i] = this._noiseRnd() * 2 - 1;
+      this._sharedNoiseBuf = buf;
+    }
     const src = ctx.createBufferSource();
-    src.buffer = buf;
+    src.buffer = this._sharedNoiseBuf;
+    src.loop = true;
+    const origStart = src.start.bind(src);
+    const offset = this._noiseRnd() * 1.5;
+    src.start = (when = 0) => origStart(when, offset);
     return src;
   }
 

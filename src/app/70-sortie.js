@@ -97,7 +97,7 @@ function toggleSortieCruise() {
   if (!d || d.training || m.frozen) return;
   if (FLY.state !== 'hover' || S.spin < FLY.MIN_SPIN) { toast('先启动旋翼，按 T 起飞至悬停，再接通航线'); return; }
   if (HOST.isGameplayInputBlocked() || (HOST.camSeq && HOST.camSeq.owner)) return;
-  if (fp && fp.active) fp.exitNormalized();
+  if (fp && fp.active) { fp.exit(); FLY.userAlt = null; }
   if (m.phase === 'briefing') beginMission();
   const homeward = sortieHomeward(m);
   sortie.points = sortieRemainingRoute(d, homeward, FLY);

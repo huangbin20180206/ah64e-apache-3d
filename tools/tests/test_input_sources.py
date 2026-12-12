@@ -86,6 +86,9 @@ def run(pg):
       focusTag:document.activeElement?.tagName, focusId:document.activeElement?.id,
       focusHtml:document.activeElement?.outerHTML?.slice(0,240), focusRects:document.activeElement?.getClientRects().length,
       focusVisibility:getComputedStyle(document.activeElement).visibility, focusOpacity:getComputedStyle(document.activeElement).opacity})""")
+    assert not input_focus['inputBlocked'], ('地图/菜单关闭后同步焦点仍阻断驾驶按键', input_focus)
+    assert input_focus['focusTag'] == 'BODY' or (input_focus['focusRects'] or 0) > 0, (
+        '地图关闭后同步焦点仍停留在隐藏元素上', input_focus)
     # hideLevelMap() restores the opener or its configured fallback. Wait until
     # that focus target remains stable across polls before injecting ArrowUp;
     # otherwise the key can land during the menu/map focus handoff.

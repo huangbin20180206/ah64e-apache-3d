@@ -206,6 +206,10 @@ select{width:100%;padding:6px 8px;border:1px solid rgba(95,208,168,.30);border-r
 /* ---------- 第一人称 HUD ---------- */
 #fp-hud{position:fixed;inset:0;z-index:18;pointer-events:none;display:none;
   font-family:var(--mono)}
+#fp-ihadss{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
+#fp-hud::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:0;
+  background:radial-gradient(ellipse at center,rgba(0,0,0,0) 64%,rgba(4,12,9,.46) 100%);
+  box-shadow:inset 0 28px 36px rgba(2,6,8,.55),inset 0 -38px 42px rgba(2,6,8,.42)}
 #fp-reticle{position:absolute;left:50%;top:50%;width:44px;height:44px;
   transform:translate(-50%,-50%)}
 #fp-reticle::before{content:'';position:absolute;left:50%;top:50%;width:4px;height:4px;
@@ -377,6 +381,10 @@ body.fp-mode #mstick{display:none!important}
 #hud-hitmarker{position:fixed;left:50%;top:50%;width:32px;height:32px;transform:translate(-50%,-50%);pointer-events:none;z-index:42;opacity:0}
 #hud-hitmarker.hit{animation:hmPop .16s ease-out}
 #hud-hitmarker.kill{animation:hmPopKill .26s ease-out}
+#hud-hitmarker.ricochet{animation:hmPop .18s ease-out}
+#hud-hitmarker.penetration{animation:hmPop .16s ease-out}
+#hud-hitmarker .ric-extra{display:none}
+#hud-hitmarker.ricochet .ric-extra{display:block}
 #hud-hitmarker i{position:absolute;background:#fff;box-shadow:0 0 5px rgba(255,255,255,.95);width:7px;height:2px;border-radius:1px}
 #hud-hitmarker i:nth-child(1){left:4px;top:4px;transform:rotate(45deg);transform-origin:center}
 #hud-hitmarker i:nth-child(2){right:4px;top:4px;transform:rotate(-45deg);transform-origin:center}
@@ -1605,8 +1613,9 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
 <div id="hud-hitmarker" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 <div id="weapon-feedback" role="status" aria-live="polite" hidden></div>
 <div id="fp-hud">
+  <canvas id="fp-ihadss" aria-hidden="true"></canvas>
   <div id="fp-reticle" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-  <div id="fp-tip">W/S 前后 · A/D 转向 · R/Q 升降 · Z/E 侧飞 · 鼠标 瞄准 · 左键机炮 · 右键火箭 · F 地狱火 · V 装填 · J 干扰弹 · O 夜视循环 · Y 照明弹 · C 退出</div>
+  <div id="fp-tip">W/S 前后 · A/D 转向 · R/Q 升降 · Z/E 侧飞 · 鼠标瞄准 · 左键机炮 · 右键火箭 · F 地狱火 · Tab 切目标 · V 装填 · J 干扰弹 · O 夜视 · C 退出</div>
   <div id="fp-lock" aria-hidden="true"><span id="fp-lock-d"></span><span id="fp-lock-w"></span></div>
   <div id="fp-arr" aria-hidden="true">➤</div>
   <div id="fp-arr-label" aria-hidden="true"></div>

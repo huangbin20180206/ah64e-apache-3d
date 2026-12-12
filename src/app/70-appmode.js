@@ -313,8 +313,8 @@ function setAppMode(m, opts) {
         bp.setAttribute('title', '隐藏控制面板');
       }
     }
-    // polish3c：竖屏手机（宽 ≤600）面板默认整屏盖住直升机——进入时收起，右上 ☰ 再打开
-    else if (panel && !panel.classList.contains('hide') && window.innerWidth <= 600 && !o.fromPanel) {
+    // polish3c：竖屏手机（宽 ≤600）或触屏进入玩法模式时收起控制面板，避免遮住任务卡与摇杆
+    else if (panel && !panel.classList.contains('hide') && (window.innerWidth <= 600 || touchPlay) && !o.fromPanel) {
       panel.classList.add('hide');
       const bp = UI('btn-panel');
       if (bp) {
