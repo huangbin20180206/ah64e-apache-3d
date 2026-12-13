@@ -10,53 +10,108 @@
 // 同前缀 70-* 互为同级，可直接用 70-app 的 composer/targets/infantry/air/enemyVis/narrative。
 // ============================================================
 
-const NIGHT = { flir: false, scan: 0, mats: new Map(), flares: 4, fl: null };
+const NIGHT = { flir: false, scan: 0, mats: new Map(), materialCache: new WeakMap(), flares: 4, fl: null };
 
 function _flirCss() {
   if (document.getElementById('p5-flir-css')) return;
   const st = document.createElement('style');
   st.id = 'p5-flir-css';
-  st.textContent = 'body.p5-flir::after{content:"FLIR  ·  WHT";position:fixed;top:64px;left:50%;transform:translateX(-50%);' +
+  st.textContent = 'body.p5-flir::after{content:attr(data-nv-label);position:fixed;top:116px;left:50%;transform:translateX(-50%);' +
     'font:600 13px/1 monospace;letter-spacing:3px;color:#d8ffd8;text-shadow:0 0 6px #6f6;pointer-events:none;z-index:39;opacity:.85}';
   document.head.appendChild(st);
 }
 
 function setFlir(on) {
-  NIGHT.flir = !!on;
+  const nv = HOST.nightVision;
+  if (nv) nv.setMode(on ? 'whitehot' : 'off');
+  else NIGHT.flir = !!on;
   _flirCss();
-  document.body.classList.toggle('p5-flir', NIGHT.flir);
-  if (composer) composer.thermal = NIGHT.flir ? 1 : 0;
+  document.body.classList.toggle('p5-flir', !!on);
+  document.body.dataset.nvLabel = on ? 'FLIR · WHT' : '';
+  if (composer) composer.thermal = on ? 1 : 0;
   NIGHT.scan = 0;
-  if (!NIGHT.flir) _flirRestore();
-  toast(NIGHT.flir ? '热成像开启（白色 = 热：人、车、发动机）—— 再按 O 关闭' : '热成像关闭');
+  if (!on) _flirRestore();
+  toast(on ? '热成像开启（白色 = 热：人、车、发动机）—— 再按 O 关闭' : '热成像关闭');
+}
+
+// O 键/触屏/手柄统一循环四档；旧 setFlir 仅保留给既有调用方。
+function cycleNightVision() {
+  const nv = HOST.nightVision;
+  if (!nv) { setFlir(!NIGHT.flir); return; }
+  const mode = nv.cycle();
+  const on = mode !== 'off';
+  NIGHT.flir = on;
+  _flirCss();
+  document.body.classList.toggle('p5-flir', on);
+  document.body.dataset.nvLabel = ({ flir: 'FLIR', whitehot: 'WHT', blackhot: 'BLK', off: '' })[mode] || '';
+  if (composer) { composer.thermal = on ? 1 : 0; composer.thermalPolarity = mode === 'blackhot' ? 1 : 0; }
+  if (!on) _flirRestore();
+  toast('夜视传感器：' + ({ off: '关闭', flir: 'FLIR 前视红外', whitehot: '白热成像', blackhot: '黑热成像' }[mode] || mode));
+}
+HOST.cycleNightVision = cycleNightVision;
+
+// 缓存材质去重结果；每次校验节点子项及材质身份，模型/材质被替换立即重建。
+function _flirMaterials(obj) {
+  let cache = NIGHT.materialCache.get(obj);
+  let valid = !!cache;
+  if (cache) for (const n of cache.nodes) {
+    const children = n.object.children || [];
+    if (children.length !== n.children.length || n.material !== n.object.material) { valid = false; break; }
+    for (let i = 0; i < children.length; i++) if (children[i] !== n.children[i]) { valid = false; break; }
+    if (!valid) break;
+    if (Array.isArray(n.material)) {
+      if (n.material.length !== n.materials.length) { valid = false; break; }
+      for (let i = 0; i < n.material.length; i++) if (n.material[i] !== n.materials[i]) { valid = false; break; }
+      if (!valid) break;
+    }
+  }
+  if (valid) return cache.materials;
+  cache = { nodes: [], materials: [] };
+  const unique = new Set();
+  obj.traverse(o => {
+    cache.nodes.push({ object: o, children: (o.children || []).slice(), material: o.material,
+      materials: Array.isArray(o.material) ? o.material.slice() : null });
+    if (!o.isMesh || !o.material) return;
+    const materials = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of materials) if (m && m.emissive && !unique.has(m)) {
+      unique.add(m); cache.materials.push(m);
+    }
+  });
+  NIGHT.materialCache.set(obj, cache);
+  return cache.materials;
 }
 
 function _flirHeat(obj, heat, seen) {
   if (!obj) return;
-  obj.traverse(o => {
-    if (!o.isMesh || !o.material) return;
-    const ms = Array.isArray(o.material) ? o.material : [o.material];
-    for (const m of ms) {
-      if (!m || !m.emissive || seen.has(m)) continue;
-      seen.add(m);
-      if (m.userData._bk === undefined) m.userData._bk = m.emissive.getHex();   // 16-targets flashHit 的还原值先记原色
-      if (!NIGHT.mats.has(m)) NIGHT.mats.set(m, { e: m.emissive.getHex(), i: m.emissiveIntensity, map: m.emissiveMap || null });
-      m.emissive.setRGB(1, 1, 1);
-      m.emissiveMap = null;
-      m.emissiveIntensity = heat;
-    }
-  });
+  for (const m of _flirMaterials(obj)) {
+    if (!m || !m.emissive || seen.has(m)) continue;
+    seen.add(m);
+    if (m.userData._bk === undefined) m.userData._bk = m.emissive.getHex();   // 16-targets flashHit 的还原值先记原色
+    if (!NIGHT.mats.has(m)) NIGHT.mats.set(m, { e: m.emissive.getHex(), i: m.emissiveIntensity, map: m.emissiveMap || null });
+    m.emissive.setRGB(1, 1, 1);
+    // 贴图有无改变 shader 分支；只在真正切换时重编，稳定热帧只改 uniform。
+    if (m.emissiveMap) { m.emissiveMap = null; m.needsUpdate = true; }
+    m.emissiveIntensity = heat;
+  }
 }
 
 function _flirRestore(keep) {
   for (const [m, b] of NIGHT.mats) {
     if (keep && keep.has(m)) continue;
-    m.emissive.setHex(b.e); m.emissiveIntensity = b.i; m.emissiveMap = b.map;
+    // 传感器与命中闪烁共用 _bk；只恢复仍属于自己的白色热态，避免覆盖后续命中反馈。
+    if (m.emissive.getHex() === 0xffffff) {
+      m.emissive.setHex(b.e);
+      m.emissiveIntensity = b.i;
+    }
+    // 命中闪烁可接管颜色；夜视移除的贴图仍须独立归还，避免退出后丢贴图。
+    if (m.emissiveMap === null && b.map) { m.emissiveMap = b.map; m.needsUpdate = true; }
     NIGHT.mats.delete(m);
   }
 }
 
 function _flirScan() {
+  const nv = HOST.nightVision;
+  if (nv && (nv.getMode ? nv.getMode() : nv.state().mode) !== 'off') return;
   const seen = new Set();
   if (targets) for (const t of targets.targets) if (t.alive && t.group.visible) _flirHeat(t.group, 1.6, seen);
   if (infantry && infantry.meshes) for (const k in infantry.meshes) {
@@ -153,13 +208,11 @@ function _tickNightOps(dt) {
 
 function resetNightOps() {
   NIGHT.flares = 4;
+  NIGHT.flir = false;
+  if (composer) { composer.thermal = 0; composer.thermalPolarity = 0; }
+  document.body.classList.remove('p5-flir');
+  document.body.dataset.nvLabel = '';
+  _flirRestore();
   const F = NIGHT.fl;
   if (F) { F.on = false; F.light.intensity = 0; F.sp.visible = false; F.chute.visible = false; }
 }
-
-// 审核 70#6：照明弹点光源预建——旧实现首次按 Y 才 add PointLight，点光源数量变化
-// 导致所有受光材质当场重编（战斗中卡顿）。这里在文件求值时就建好（强度 0、sprite/伞
-// 不可见）：70-app 顶层已 buildWorld，W.scene 就绪；70-start finish 的 compileAsync
-// 会把它并进加载期预编译。代价：常驻一盏强度 0 的点光源（与 65-weapons rig._xLight 同先例）。
-// 必须放在文件末尾：_flareInit → scorchGlowTex 依赖上方 let _glowTex 已初始化（TDZ）。
-try { _flareInit(); } catch (e) { /* 场景未就绪时退回首发懒建（旧行为） */ }

@@ -19,7 +19,7 @@
 // 由 70-app 构造注入）。
 // ============================================================
 
-// 城镇中心（基地 BC=05-config BASE_C 再往北 24u；r>49.5 处 duneFarH 恒为 0——全平地。
+// 城镇中心（基地 BC=05-config BASE_C 再往北 24u；r>48 处 duneFarH 恒为 0——全平地。
 // 位于基地 HESCO 北墙（BC+15，正中留门）之外。
 // 2026-10-15 P4f 修正：围墙北缘由 BC+12 扩到 BC+15 后，若城镇仍停在 BC+21，
 // 南排建筑（南缘 BC+13.5）会横穿围墙线、地面也会插进墙内 2.5u——故同步北移 3u，
@@ -97,36 +97,14 @@ function townBodyGeo(w, h, d) {
 }
 
 // 线段 a→b 与 AABB 相交（slab 法）；用于视线遮挡
-// 审核 g1#6：逐轴展开、零分配（旧实现每次 new 4 个数组，城镇局每帧 ~200 个短命数组）；
-// 判定逻辑与旧 for 循环逐位一致（同样的比较顺序与 1e-9 平行判据）
 function townSegBox(ax, ay, az, bx, by, bz, x0, y0, z0, x1, y1, z1) {
-  let t0 = 0, t1 = 1, d, ta, tb, s;
-  // X 轴
-  d = bx - ax;
-  if (Math.abs(d) < 1e-9) { if (ax < x0 || ax > x1) return false; }
-  else {
-    ta = (x0 - ax) / d; tb = (x1 - ax) / d;
-    if (ta > tb) { s = ta; ta = tb; tb = s; }
-    if (ta > t0) t0 = ta;
-    if (tb < t1) t1 = tb;
-    if (t0 > t1) return false;
-  }
-  // Y 轴
-  d = by - ay;
-  if (Math.abs(d) < 1e-9) { if (ay < y0 || ay > y1) return false; }
-  else {
-    ta = (y0 - ay) / d; tb = (y1 - ay) / d;
-    if (ta > tb) { s = ta; ta = tb; tb = s; }
-    if (ta > t0) t0 = ta;
-    if (tb < t1) t1 = tb;
-    if (t0 > t1) return false;
-  }
-  // Z 轴
-  d = bz - az;
-  if (Math.abs(d) < 1e-9) { if (az < z0 || az > z1) return false; }
-  else {
-    ta = (z0 - az) / d; tb = (z1 - az) / d;
-    if (ta > tb) { s = ta; ta = tb; tb = s; }
+  let t0 = 0, t1 = 1;
+  const d = [bx - ax, by - ay, bz - az], o = [ax, ay, az];
+  const lo = [x0, y0, z0], hi = [x1, y1, z1];
+  for (let k = 0; k < 3; k++) {
+    if (Math.abs(d[k]) < 1e-9) { if (o[k] < lo[k] || o[k] > hi[k]) return false; continue; }
+    let ta = (lo[k] - o[k]) / d[k], tb = (hi[k] - o[k]) / d[k];
+    if (ta > tb) { const s = ta; ta = tb; tb = s; }
     if (ta > t0) t0 = ta;
     if (tb < t1) t1 = tb;
     if (t0 > t1) return false;
@@ -136,6 +114,7 @@ function townSegBox(ax, ay, az, bx, by, bz, x0, y0, z0, x1, y1, z1) {
 
 class TownDistrict {
   constructor(scene, range) {
+    this._operationOffset = { x: 0, z: 0 };
     this.scene = scene;
     this.range = range;            // TargetRange（伏兵车辆挂进 range.targets 统一走命中/击毁/计数链）
     this.active = false;
@@ -151,7 +130,7 @@ class TownDistrict {
   _build() {
     if (this._built) return;
     this._built = true;
-    const C = TOWN_CENTER;
+    const C = { x: TOWN_CENTER.x + this._operationOffset.x, z: TOWN_CENTER.z + this._operationOffset.z };
     const g = new THREE.Group();
     g.name = 'town';
     // —— 地面：夯土广场 + 柏油街道（各 1 mesh）——
@@ -173,7 +152,9 @@ class TownDistrict {
     road(0, 0, 35, 2.8);              // 横街（东西）
     road(0, 9.7, 30, 2.2);            // 北巷
     road(0, -9, 3.2, 3);              // 南口：穿过基地北墙门洞
-    const roads = new THREE.Mesh(mergeGeos(roadGeos),
+    const roadGeo = mergeGeos(roadGeos);
+    disposeMergeInputs(roadGeos, roadGeo);   // road() 里逐块 new 的临时平面
+    const roads = new THREE.Mesh(roadGeo,
       new THREE.MeshStandardMaterial({ color: 0x57524a, roughness: 0.95, metalness: 0,
         polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
     roads.receiveShadow = true;
@@ -206,7 +187,9 @@ class TownDistrict {
       }
       // 门（南立面）
       rb(0.7, 1.1, 0.06, -w * 0.18, 0.55, -d / 2 - 0.02);
-      const roof = new THREE.Mesh(mergeGeos(rg), roofMat);
+      const roofGeo = mergeGeos(rg);
+      disposeMergeInputs(rg, roofGeo);   // rb()/tk 均为本次 new 的临时几何
+      const roof = new THREE.Mesh(roofGeo, roofMat);
       roof.castShadow = true; roof.receiveShadow = true;
       bg.add(roof);
       g.add(bg);
@@ -241,12 +224,9 @@ class TownDistrict {
       this.scene.add(group);
       const mov = peek ? { kind: 'peek', hx: C.x + hx, hz: C.z + hz, ox: C.x + ox, oz: C.z + oz,
         st: 'hide', t: 0, v: 2.4 } : null;
-      const t = {
-        group, type, mdl, hp, hp0: hp, radius, label: '城镇伏兵·' + (mdl ? VARIANT_LABEL[mdl] : label), mov,
-        pos: group.position.clone(), alive: true, town: true, cover,
-        hidden: true, _peekOut: false,
-        home: { x: group.position.x, z: group.position.z, ry: group.rotation.y, mov },
-      };
+      const t = makeTargetRecord(group, {
+        type, mdl, hp, radius, label: '城镇伏兵·' + (mdl ? VARIANT_LABEL[mdl] : label), mov,
+      }, { town: true, cover, hidden: true, _peekOut: false });
       mergeTargetStatics(t);
       this.ambush.push(t);
     }
@@ -255,13 +235,22 @@ class TownDistrict {
       for (const t of this.ambush) if (models[targetModelKey(t)]) applyModelToTarget(t, models[targetModelKey(t)]);
     });
     // 损伤烟：与 range 同款 sprite（range._tgtSmokes 每帧纯派生，激活时挂入）
-    this._smokes = this.ambush.map(t => {
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: this.range._dmgSmoke.material.map, transparent: true, depthWrite: false, opacity: 0 }));
-      sp.visible = false; sp.renderOrder = 3;
-      this.scene.add(sp);
-      return { t, sp, ph: rnd(TAU), y: t.type === 'tank' ? 2.05 : 1.55, s0: t.type === 'tank' ? 3.0 : 2.4 };
-    });
+    this._smokes = this.ambush.map(t => makeDamageSmoke(this.scene,
+      this.range._dmgSmoke.material.map, t,
+      t.type === 'tank' ? 2.05 : 1.55, t.type === 'tank' ? 3.0 : 2.4));
+  }
+
+  setOffset(offset) {
+    const x = offset ? offset.x : 0, z = offset ? offset.z : 0;
+    const dx = x - this._operationOffset.x, dz = z - this._operationOffset.z;
+    this.center.set(TOWN_CENTER.x + x, 0, TOWN_CENTER.z + z);
+    if (!dx && !dz) return;
+    if (this._built) {
+      for (const child of this.group.children) { child.position.x += dx; child.position.z += dz; }
+      for (const b of this.buildings) { b.x += dx; b.z += dz; }
+      for (const t of this.ambush) HOST.operations.shiftTarget(t, dx, dz);
+    }
+    this._operationOffset.x = x; this._operationOffset.z = z;
   }
 
   // 开关城镇：伏兵挂入/摘出 range.targets（aliveCount/totalCount/命中/SAM 站点自动跟随）
@@ -313,7 +302,7 @@ class TownDistrict {
       b.group.position.y = 0;
       b.group.rotation.set(0, 0, 0);
       b.mat.color.setHex(b.tint);
-      if (b.skinMats) for (const m of b.skinMats) m.color.setScalar(1);
+      if (b.skinMats) for (const m of b.skinMats) if (m.userData.c0) m.color.copy(m.userData.c0); else m.color.setScalar(1);
       if (b.rubble) { this.scene.remove(b.rubble); disposeObject3D(b.rubble); b.rubble = null; }
     }
     this._resetAmbush();
@@ -375,7 +364,9 @@ class TownDistrict {
       bx.translate(b.x + rx, Math.max(0.1, (1 - edge) * Math.min(1.4, b.h * 0.32)) + rnd() * 0.15, b.z + rz);
       geos.push(bx);
     }
-    const rubble = new THREE.Mesh(mergeGeos(geos), targetMat(0x8f8270, 0.98, 0.02));
+    const rubbleGeo = mergeGeos(geos);
+    disposeMergeInputs(geos, rubbleGeo);   // 逐块 new 的 BoxGeometry
+    const rubble = new THREE.Mesh(rubbleGeo, targetMat(0x8f8270, 0.98, 0.02));
     rubble.castShadow = false; rubble.receiveShadow = true;
     this.scene.add(rubble);
     b.rubble = rubble;

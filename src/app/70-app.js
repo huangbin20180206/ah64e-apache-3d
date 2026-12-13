@@ -23,26 +23,54 @@ renderer.setClearColor(0x07090c, 1);
 // 控制台一句警告——用户只看到"卡死"。这里显式接住：阻止默认行为让浏览器
 // 有机会恢复，并把状态说清楚；恢复后 three 会重建资源，只需重新 resize。
 let _ctxLost = false;
+const _ctxError = '显卡上下文丢失，正在尝试恢复（若长时间无响应请刷新页面）';
+let _ctxTitle = '';
 canvas.addEventListener('webglcontextlost', e => {
   e.preventDefault();
   _ctxLost = true;
-  if (canvas._title0 == null) canvas._title0 = document.title;   // 审核 70#20：恢复时还原标题
-  window.__showErr('显卡上下文丢失，正在尝试恢复（若长时间无响应请刷新页面）');
+  // 撤销旧淡出并废弃旧帧回调，每次恢复都只接受本次恢复后的两帧。
+  invalidateStartupPaint();
+  // 保留先前独立故障；只有自己写出的恢复提示才能在恢复事件中清除。
+  const l = UI('loading');
+  if (l && !l.dataset.error) {
+    _ctxTitle = document.title;
+    window.__showErr(_ctxError);
+  }
 }, false);
 canvas.addEventListener('webglcontextrestored', () => {
   _ctxLost = false;
-  const l = UI('loading');
-  if (l) l.classList.add('done');
-  // 审核 70#20：__showErr 改过的红字与「错误 · AH-64E」标题一并复原
-  const t = UI('load-txt'); if (t) { t.style.color = ''; t.textContent = '就绪'; }
-  if (canvas._title0 != null) { document.title = canvas._title0; canvas._title0 = null; }
+  // 丢失期间也可能完成装配并排入首帧；恢复边界必须再次废弃这些回调。
+  invalidateStartupPaint();
+  if (typeof W !== 'undefined' && W && W.bakeEnv) W.bakeEnv();
+  if (typeof composer !== 'undefined' && composer && composer.rebuildOnContextRestore) composer.rebuildOnContextRestore();
   resize();
+  const l = UI('loading');
+  if (!l || l.dataset.error !== _ctxError) return;
+  delete l.dataset.error;
+  const t = UI('load-txt');
+  if (t) { t.style.color = ''; t.textContent = '恢复画面…'; }
+  document.title = _ctxTitle;
+  const reload = UI('load-reload');
+  if (reload) reload.remove();
+  // 装配尚未完成时保留加载层；已经排首帧时等恢复后的真实帧再淡出。
+  if (_startupStarted) queueStartupPaint();
 }, false);
 
 const W = buildWorld(renderer);
+// 飞行、近地气动和弹道共享当前地面；峡谷隐藏沙丘后由自身地形接管。
+HOST.groundHeightAt = (x, z) => {
+  const cy = targets && targets.canyon;
+  const base = W.groundHeightAt(x, z);
+  const theater = HOST.theater ? HOST.theater.groundHeightAt(x, z) : 0;
+  return Math.max(base, theater, cy && cy.active ? cy.heightAt(x, z) : 0);
+};
 const scenery = buildWorldScenery(W);   // P4c 远山/树线/湖岸/停机坪设施（31-scenery）
+HOST.theater = HOST.makeTheater(W);
 const composer = new Composer(renderer, W);
 const orbit = new Orbit(W.camera, canvas);
+const airflow = new AirflowModel({ intensity: 0 });   // 展示/训练零影响，实战任务按场景开启
+const _afWind = { x: 0, y: 0, z: 0, gust: 0 };
+const _afOpt = { bx: 0, bz: 0 };
 
 const S = {
   quality: 1,
@@ -76,6 +104,7 @@ const S = {
 HOST.renderer = renderer; HOST.orbit = orbit; HOST.S = S;
 
 let apache = null, disc = null, discMat = null, shotPending = false, rig = null, targets = null, washfx = null, audio = null, refl = null, air = null, nlights = null, fp = null, rescue = null, dp = null, weather = null, music = null, narrative = null, arcade = null, samwar = null, samvis = null, damageSys = null, enemyAir = null, enemyVis = null, resources = null, campaign = null, progress = null, course = null, infantry = null, life = null;
+let battlefield = null, nightVision = null, gamepad = null;
 
 // 靶场 HUD：存活/击毁计数
 let _kills = 0;
@@ -92,12 +121,7 @@ function updateTargetHUD(hit) {
     // 电影镜头包 S3：击毁慢动作 + 白闪 + 震屏（连续击毁不叠加，取峰值语义）
     S._slowmo = 0.55; S._flash = 0.5; S._shake = 1.0;
     // B3 终结镜头：任务局清掉最后一个地面目标 → 慢动作拉长到 1.3s、震屏加重
-    // 审核 70#17：多目标变体（限时救援/SEAD/终关）清完地面并不等于任务完成——附加目标
-    // 未达成时不触发终结镜头、不吞击毁台词。_goalMet 由 70-mission 0.5s 节流块派生
-    //（variantGoalMet；目标只进不退，未派生前按达成处理）；制空作战与地面无关，直接排除
-    const _m = S._mission;
-    const _final = !!(targets && targets.aliveCount === 0 && _m && _m.phase === 'active'
-      && _m.variant !== 'air_superiority' && _m._goalMet !== false);
+    const _final = !!(targets && targets.aliveCount === 0 && S._mission && S._mission.phase === 'active');
     if (_final) {
       S._slowmo = 1.3; S._flash = 0.7; S._shake = 1.4;
     }
@@ -148,18 +172,36 @@ function streakBanner(text) {
   streakBanner._t = setTimeout(() => el.classList.remove('show'), 1400);
 }
 
-// FPV 命中标记：十字线收缩闪白 180ms（加色感，不遮挡瞄准）
-function hitMark() {
+// 有效命中为白色/红色叉号；跳弹用六条放射火花线，穿透用短竖线，形状不只靠颜色。
+function hitMark(isKill = false, kind = '') {
+  if (typeof isKill === 'string') { kind = isKill; isKill = false; }
+  const cls = kind === 'ricochet' ? 'ricochet' : kind === 'penetration' ? 'penetration' : isKill ? 'kill' : 'hit';
+  const hm = UI('hud-hitmarker');
+  if (hm) {
+    // 跳弹只需补齐到 6 根辐射火花，额外节点通过 .ric-extra 仅在 ricochet 态显示，不污染普通叉号。
+    if (kind === 'ricochet' && !hm._ricLines) {
+      while (hm.querySelectorAll('i').length < 6) {
+        const extra = document.createElement('i');
+        extra.className = 'ric-extra';
+        hm.appendChild(extra);
+      }
+      hm._ricLines = true;
+    }
+    if (hm._raf) cancelAnimationFrame(hm._raf);
+    hm.style.animation = 'none';
+    hm.className = cls;
+    hm._raf = requestAnimationFrame(() => {
+      hm._raf = 0;
+      if (hm.className === cls) hm.style.animation = '';
+    });
+  }
   const r = UI('fp-reticle');
-  if (!r) return;
-  // 审核 70#14：连发命中（机炮 ~100ms 一次）时清掉上一次的定时器，避免它把新一轮
-  // 闪烁提前摘掉；距上次 <60ms 只续期、不重启动画（省一次强制同步布局）
-  const now = performance.now();
-  clearTimeout(hitMark._t);
-  if (!r.classList.contains('hit')) r.classList.add('hit');
-  else if (now - (hitMark._at || 0) >= 60) { r.classList.remove('hit'); void r.offsetWidth; r.classList.add('hit'); }
-  hitMark._at = now;
-  hitMark._t = setTimeout(() => r.classList.remove('hit'), 180);
+  if (r) {
+    r.classList.remove('hit', 'kill', 'ricochet', 'penetration');
+    r.classList.add(cls);
+    clearTimeout(hitMark._t);
+    hitMark._t = setTimeout(() => r.classList.remove('hit', 'kill', 'ricochet', 'penetration'), isKill ? 260 : 180);
+  }
 }
 
 function resize() {
@@ -187,6 +229,7 @@ function applyQuality(q) {
   const P = qualityPreset(q);
   composer.setQuality(q);
   if (washfx) washfx.setQualityEffects(P.effects);
+  if (weather) weather.setQuality(q);
   // P0-② 阴影/倒影/各向异性按质量档统一下发
   if (W.setShadowQuality) W.setShadowQuality(P.shadow, P.shadowRadius);
   if (refl) refl.setUpdateRate(P.reflect);

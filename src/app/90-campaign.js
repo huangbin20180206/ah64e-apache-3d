@@ -71,10 +71,6 @@ class CampaignModule {
   constructor(opts = {}) {
     this.cfg = Object.assign({}, GRADECFG, opts.cfg || {});
     this.levels = CAMPAIGN_LEVELS;
-    // 审核#1（2026-11-30）：Chrome「阻止所有 Cookie」/ sandbox iframe 下，**读
-    // localStorage 属性本身**就抛 SecurityError——必须包在 try 里取值，失败按
-    // undefined 走内存降级（原写法在 try 外取值，整局初始化中断）。
-    // 用局部箭头函数而非顶层函数：不新增跨文件顶层符号。
     this.storage = opts.storage !== undefined ? opts.storage
       : (() => { try { return typeof globalThis !== 'undefined' ? globalThis.localStorage : undefined; } catch (e) { return undefined; } })();
     this._mem = null;                 // 内存降级档（storage 不可用/损坏时）
@@ -117,12 +113,9 @@ class CampaignModule {
         impact: (ctx.fuelPct == null ? 100 : ctx.fuelPct) < C.FUEL_DROP ? '告急（评级-1档）' : '充足' },
       { label: '弹药', value: ctx.ammoDry ? '耗尽' : '有余',
         impact: ctx.ammoDry ? '火力管理失当（评级-1档）' : '正常' },
-      // 审核#16（2026-11-30）：损伤是小数累计（AA/SAM/敌机按难度系数），保留 1 位小数，
-      // 去掉 2.0999999999999996 这类浮点尾巴
       { label: '机体损伤', value: String(Math.round(dmg * 10) / 10),
         impact: dmg >= C.DMG_T2 ? '重损（评级-2档）' : dmg >= C.DMG_T1 ? '受损（评级-1档）' : '完好' },
       { label: '最高连击', value: '×' + (ctx.comboMax || 1),
-        // 审核#16：原先写死 kept.item（恒为 combo）——应写被抵消的那一项 kept.by，并译成中文
         impact: kept ? '火力压制（保档：抵消' + ({ damage: '损伤', fuel: '燃油', ammoDry: '弹药' }[kept.by] || kept.by) + '降档）' : (ctx.comboMax || 0) >= C.COMBO_KEEP ? '火力压制（无降档可抵）' : '常规' },
       { label: '难度', value: ctx.difficulty || 'standard',
         impact: ctx.difficulty === 'rookie' ? '新手（封顶 A）' : ctx.difficulty === 'veteran' ? '老兵' : '标准' },
@@ -168,9 +161,6 @@ class CampaignModule {
     }
     return out;
   }
-  // 审核#19（2026-11-30）：存档「非空但无法采用」（JSON 损坏 / 非对象 / 未来版本）时，
-  // 先把原串原样备份到 ah64_campaign_bak（固定一份，覆盖旧备份），再降级全新档——
-  // 否则下一次 _persist 会把原内容覆盖，进度永久丢失（回滚旧版本游戏时最易触发）。
   _load() {
     let raw = null, s = null;
     try {

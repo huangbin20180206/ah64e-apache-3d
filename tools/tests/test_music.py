@@ -33,6 +33,10 @@ def run(pg):
     st2 = pg.evaluate("__dbg.music.state()")
     print('S4 battle:', st2)
     assert st2['battleOn'] and st2['scheduled'], ('S4: 鼓机调度未启动', st2)
+    # 配乐可在简报态启动；胜利链须先确认任务，简报清场不再自动结算。
+    assert pg.evaluate("__dbg.mission.phase === 'briefing'"), 'S4: 应从简报确认任务'
+    pg.evaluate("__dbg.beginMission()")
+    assert pg.evaluate("__dbg.mission.phase === 'active'"), 'S4: 清场前任务必须已激活'
     # 3) 击毁 → 铜管（真实链：destroy→onHit→updateTargetHUD→music.brass）
     pg.evaluate("__dbg.air.enabled = false")
     pg.evaluate("__dbg.targets.targets.forEach(t => { if (t.alive) __dbg.targets.destroy(t,3); })")
@@ -42,6 +46,7 @@ def run(pg):
     print('S4 brass OK:', b)
     # 4) 全歼 → 完成 → victory → 回落 ambient（loop 0.5s 节流后判定）
     pg.wait_for_function("() => __dbg.music.state().victory === 1", timeout=8000)
+    assert pg.evaluate("__dbg.mission.phase === 'done' && __dbg.mission.frozen"), 'S4: 胜利音乐须来自真实任务结算'
     print('S4 victory 触发 OK')
     pg.wait_for_function("() => __dbg.music.state().mode === 'ambient' && __dbg.music.state().victory === 0",
                          timeout=8000)   # 1.6s 后自动回落

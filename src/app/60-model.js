@@ -583,7 +583,6 @@ class Apache {
   }
 
   setExplode(t) {
-    this._explodeT = t;   // 审核 #5：供 65-weapons 炮管后坐以分解态基准 z 为零点
     // 批 E 阴影代理：分解态各节点外移，烘焙代理不再贴合 → 退回逐 mesh 投影
     if (this._shadowProxy) this._setProxyActive(!(t > 0.01));
     for (const [o, p0] of this.origin) {
@@ -668,8 +667,12 @@ class Apache {
     this._shadowProxy = [];
     this._shadowStatic = [];
     for (const b of buckets.values()) {
-      if (b.geos.length < 2) continue;      // 单个 mesh 合了也省不下 draw
+      if (b.geos.length < 2) {              // 单个 mesh 合了也省不下 draw
+        disposeMergeInputs(b.geos, null);   // 临时几何没被消费，照样释放
+        continue;
+      }
       const mg = mergeGeos(b.geos);
+      disposeMergeInputs(b.geos, mg);        // 全为新建的临时 BufferGeometry
       if (!mg) continue;                      // 保底：该桶保持逐 mesh 投影
       mg.computeBoundingSphere();
       const mat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: b.side });
@@ -730,29 +733,36 @@ function makeRotorDisc(radius, inner = 0.30) {
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
-    uniforms: { uOpacity: { value: 0 }, uTime: { value: 0 }, uTint: { value: new THREE.Color(0x0d1113) } },
+    uniforms: {
+      uOpacity: { value: 0 },
+      uTime: { value: 0 },
+      uTint: { value: new THREE.Color(0x0d1113) },
+      uInner: { value: radius * inner },
+      uOuter: { value: radius },
+    },
     vertexShader: /* glsl */`
-      varying vec2 vUv;
+      varying vec2 vPos;
+      varying float vR;
       void main(){
-        vUv = uv;
+        vPos = position.xy;
+        vR = length(position.xy);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }`,
     fragmentShader: /* glsl */`
       precision highp float;
-      varying vec2 vUv;
-      uniform float uOpacity, uTime;
+      varying vec2 vPos;
+      varying float vR;
+      uniform float uOpacity, uTime, uInner, uOuter;
       uniform vec3 uTint;
       void main(){
-        // 沿周向的低频条纹，模拟桨叶残影
-        float a = atan(vUv.y - 0.5, vUv.x - 0.5);
+        // 真实径向距离与周向桨叶频闪残影，配合外缘淡出消除笛卡尔 UV 偏心。
+        float a = atan(vPos.y, vPos.x);
         float band = 0.55 + 0.45 * sin(a * 4.0 + uTime * 6.0);
-        // 外缘更实（线速度高），内缘透出桨毂
-        // 审核 #7：RingGeometry 的 uv 是平面映射 (pos/outerR+1)/2，vUv.y 不是半径——旧写法是
-        // "半个盘浓、半个盘淡"并随主旋翼转动形成旋转明暗扇区；改为真正的归一化半径 [inner,1]
-        float rn = length(vUv - 0.5) * 2.0;
-        float rad = smoothstep(${inner.toFixed(3)}, 1.0, rn);
-        float al = uOpacity * (0.28 + 0.72 * band) * (0.35 + 0.65 * rad);
-        gl_FragColor = vec4(uTint, clamp(al, 0.0, 1.0));
+        float sheen = 0.14 * pow(0.5 + 0.5 * cos(a * 2.0 + 0.6), 4.0);
+        float rNorm = clamp((vR - uInner) / max(0.001, uOuter - uInner), 0.0, 1.0);
+        float rad = smoothstep(0.0, 0.32, rNorm) * (1.0 - smoothstep(0.88, 1.0, rNorm) * 0.45);
+        float al = uOpacity * (0.28 + 0.72 * band) * (0.30 + 0.70 * rad);
+        gl_FragColor = vec4(uTint + vec3(sheen), clamp(al, 0.0, 1.0));
       }`,
   });
   const mesh = new THREE.Mesh(g, m);

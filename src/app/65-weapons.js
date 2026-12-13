@@ -1,55 +1,53 @@
 // ============================================================
-// 65-weapons.js — 武器系统：M230 机炮曳光 / 地狱火 / 火箭 / 弹药装填
-// 地面下洗特效不在这里，统一由 17-washfx.js 的 WashFX 负责
+// 65-weapons.js — WeaponRig 武器运行时状态机
+// ============================================================
+// 2026-11-08 P2-2：贴图工厂与常量已拆到 64-weapontex.js（见模块契约）。
 // ============================================================
 
-// 柔光径向渐变贴图（炮口焰 / 尾烟共用）
-function makeGlowTex(N = 64) {
-  const { c, x } = canvas2d(N);
-  const g = x.createRadialGradient(N / 2, N / 2, 0, N / 2, N / 2, N / 2);
-  g.addColorStop(0.00, 'rgba(255,255,255,1)');
-  g.addColorStop(0.30, 'rgba(255,255,255,.50)');
-  g.addColorStop(0.65, 'rgba(255,255,255,.16)');
-  g.addColorStop(1.00, 'rgba(255,255,255,0)');
-  x.fillStyle = g;
-  x.fillRect(0, 0, N, N);
-  return tex(c, { wrap: THREE.ClampToEdgeWrapping });
+function weaponReadiness(weapon, out) {
+  const result = out || {};
+  result.weapon = weapon;
+  let state = 'ready', reason = '武器就绪', action = '可立即发射';
+  if (weapon === 'gun') {
+    if (!this.barrel || !this.barrel.visible) { state = 'unmounted'; reason = '未挂载机炮'; action = '检查任务挂载配置'; }
+    else if (this.gunAmmo <= 0) { state = 'empty'; reason = '机炮弹药耗尽'; action = HOST.weaponReloadHint ? HOST.weaponReloadHint() : '前往补给点装填'; }
+    else if (this._jam) { state = 'jammed'; reason = '机炮卡壳'; action = '执行机炮上膛'; }
+  } else if (weapon === 'rk') {
+    if (!this.pod || !this.pod.visible) { state = 'unmounted'; reason = '未挂载火箭巢'; action = '检查任务挂载配置'; }
+    else if (this.rocketAmmo <= 0) { state = 'empty'; reason = '火箭弹药耗尽'; action = HOST.weaponReloadHint ? HOST.weaponReloadHint() : '前往补给点装填'; }
+  } else if (weapon === 'hf') {
+    {
+      let present = false, available = false;
+      for (const node of this.hfList) {
+        if (node.visible || this.launched.has(node)) present = true;
+        if (node.visible && !this.launched.has(node)) available = true;
+      }
+      if (!present) { state = 'unmounted'; reason = '未挂载地狱火'; action = '检查任务挂载配置'; }
+      else if (this.hfAmmo <= 0 || !available) { state = 'empty'; reason = '地狱火弹药耗尽'; action = HOST.weaponReloadHint ? HOST.weaponReloadHint() : '前往补给点装填'; }
+      else if (this._hfOff) {
+        state = 'offline'; reason = '地狱火系统离线';
+        const mission = HOST.S && HOST.S._mission;
+        action = mission && mission.variant === 'limited_ammo'
+          ? '本任务无法维修，切换可用武器'
+          : (HOST.S && HOST.S.app === 'show' && !mission ? '使用机务面板检修或切换可用武器' : '返场检修武器系统');
+      }
+    }
+  } else {
+    state = 'offline'; reason = '未知武器'; action = '检查武器配置';
+  }
+  result.state = state; result.reason = reason; result.action = action;
+  return result;
 }
 
-// 弹体几何长轴方向（弹身沿 +Z：body.rotation.x=PI/2 后的朝向）。
-// 发射/飞行时用 setFromUnitVectors(HF_FWD, dir) 把弹体对齐飞行方向——
-// 复用一个模块级向量，避免每帧 new（对象池纪律：逐帧短命对象会喂 GC）
-const HF_FWD = new THREE.Vector3(0, 0, 1);
-// Phase 19 性能审计 A2/A3/A4：发射与飞行热路径的 scratch 向量池——
-// 曳光散布/炮口与巢口起点/导引目标点等全部复用模块级向量，单线程同步
-// 顺序使用无重入（同一帧内后写覆盖前写，用完即弃）。
-const _W_SPREAD = new THREE.Vector3();    // 曳光散布项
-const _W_MZL = new THREE.Vector3();       // 机炮/火箭发射起点（局部→世界）
-const _W_DIR = new THREE.Vector3();       // 机炮方向（机头四元数应用）
-const _W_AIM = new THREE.Vector3();       // 瞄准点（发射时构造）
-const _W_TUR = new THREE.Vector3(), _W_TUR2 = new THREE.Vector3();   // 炮塔射界 scratch
-const _W_TO = new THREE.Vector3();       // 火箭半瞄准修正向量
-const _HF_TO = new THREE.Vector3();       // 地狱火导引目标点（每弹每帧）
-
-// Q3：各时段烟尘受光系数（乘到烟尘颜色上；与 32-envpreset 的环境键一致）
-const SMOKE_TINT = { day: [1, 1, 1], afternoon: [1, 0.96, 0.9], dawn: [0.92, 0.8, 0.74],
-  dusk: [0.9, 0.68, 0.5], night: [0.24, 0.26, 0.32], studio: [1, 1, 1] };
-const _SMOKE_C = new THREE.Color();
-
-// E3：团状烟贴图——固定种子的多个软圆叠加（不用 Math.random，不占视觉 PRNG 流）
-function makeSmokeTex() {
-  const c = document.createElement('canvas'); c.width = c.height = 128;
-  const g = c.getContext('2d');
-  const r = mulberry32(0x5A0E3);
-  for (let i = 0; i < 14; i++) {
-    const a = r() * TAU, d = r() * 26, x = 64 + Math.cos(a) * d, y = 64 + Math.sin(a) * d, R = 26 + r() * 22;
-    const gr = g.createRadialGradient(x, y, 0, x, y, R);
-    gr.addColorStop(0, 'rgba(255,255,255,0.6)'); gr.addColorStop(0.6, 'rgba(255,255,255,0.3)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+function emitTerrainOutcome(weapon, at) {
+  if (weapon === 'gun') {
+    const times = this._terrainGunOutcomeTimes || (this._terrainGunOutcomeTimes = []);
+    while (times.length && at - times[0] >= 1) times.shift();
+    if (times.length >= 2 || (times.length && at - times[times.length - 1] < .5)) return false;
+    times.push(at);
   }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
+  if (this.onShotOutcome) this.onShotOutcome({ weapon, kind: 'terrain-blocked', at });
+  return true;
 }
 
 class WeaponRig {
@@ -57,16 +55,26 @@ class WeaponRig {
     this.apache = apache;
     this.scene = scene;
     this._initImpactFx();
+    this._initRicochetFx();
+    this.retainImpacts = false;
+    this.persistent = null;
     this.gunAmmo = GUN.AMMO;
     this.hfAmmo = 8;
     this.rocketAmmo = ROCKET.AMMO;
+    this._triggers = HOST.makeHeldInputs(['gun', 'rocket']);
     this.gunOn = false;            // 扳机（按住连发）
     this.rocketOn = false;         // 火箭扳机（按住连发，左右巢交替）
     this.launched = new Set();     // 已离架的地狱火节点
     this.onToast = null;           // 提示回调（由 app 注入）
     this.onSfx = null;             // 武器/命中音效回调（由 app 注入 → RotorAudio.playSfx）
-    this.onHitMark = null;         // 命中标记回调（FPV 十字线收缩闪白）
+    this.onHitMark = null;         // 有效命中回调（FPV 十字线收缩闪白）
+    this.onRicochet = null;        // 跳弹反馈（HUD/声音/火花，由 app 注入）
+    this._ricochetCount = 0;
+    this._lastHitKind = '';
     this.onAmmo = null;            // 弹药变化回调
+    this.onShot = null;            // 实际扣弹事件（装填不触发，用于任务累计用弹）
+    this.onShotOutcome = null;     // 弹体真实终止反馈
+    this.onEffectiveHit = null;    // 非地面目标直接命中（地面沿 targets.onHitFx 统计）
 
     this._gt = 0;                  // 机炮发射计时
     this._kick = 0;                // 炮管后坐量
@@ -97,7 +105,7 @@ class WeaponRig {
     const tmat = {
       body: new THREE.MeshStandardMaterial({ color: 0x8a6a35, roughness: 0.35, metalness: 0.6 }),
       tip: new THREE.MeshStandardMaterial({ color: 0x3a3d40, roughness: 0.3, metalness: 0.4 }),
-      burn: new THREE.MeshBasicMaterial({ color: 0xffb043 }),     // 曳光火焰不受光照
+      burn: new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.4, 0.45) }),     // 曳光火焰不受光照（HDR 激发 Bloom 辉光）
     };
     for (let i = 0; i < 20; i++) {
       const g = new THREE.Group();
@@ -120,7 +128,7 @@ class WeaponRig {
     const fg = new THREE.PlaneGeometry(1, 1);
     for (let i = 0; i < 6; i++) {
       const m = new THREE.Mesh(fg, new THREE.MeshBasicMaterial({
-        map: this.glow, color: 0xffc27a, transparent: true, opacity: 0, depthWrite: false,
+        map: this.glow, color: new THREE.Color(2.4, 1.8, 1.1), transparent: true, opacity: 0, depthWrite: false,
         blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
       m.visible = false; m.renderOrder = 9;
       this.scene.add(m);
@@ -216,7 +224,7 @@ class WeaponRig {
     }
     const shTex = new THREE.CanvasTexture(shCv);
     const shGeo = new THREE.PlaneGeometry(2, 2);
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < 6; i++) {
       const m = new THREE.Mesh(shGeo, new THREE.MeshBasicMaterial({ map: shTex,
         color: 0xb8a483, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
       m.rotation.x = -PI / 2;
@@ -229,9 +237,69 @@ class WeaponRig {
     this.airTargets = null;
   }
 
-  // 取一个可用烟尘对象
-  // 审核 #4：opt.prio=true（爆炸火光/烟柱）在池满时回收剩余寿命最短的非优先烟团，
-  // 避免弹道尾烟占满池子后命中爆炸被静默丢弃；非 prio 调用池满仍返回 null（行为不变）
+  // 反射曳光独立池：入射弹立即消失，反射弹继续飞，不会复用原弹对象造成“隐形反转”。
+  // 各输入设备只释放自己的扳机；旧的 false 赋值仍是安全总释放。
+  get gunOn() { return this._triggers.state.gun; }
+  set gunOn(on) { if (on) this._triggers.set('direct', 'gun', true); else this._triggers.clearKey('gun'); }
+  get rocketOn() { return this._triggers.state.rocket; }
+  set rocketOn(on) { if (on) this._triggers.set('direct', 'rocket', true); else this._triggers.clearKey('rocket'); }
+  setTrigger(source, weapon, on) { this._triggers.set(source, weapon, on); }
+  weaponReadiness(weapon, out) { return weaponReadiness.call(this, weapon, out); }
+
+  // 弹尽判定必须等仍能造成伤害的弹体落定；烟、碎片与跳弹尾迹不延长任务。
+  hasPendingDamage() {
+    for (const t of this.tracers) if (t.m.visible && t.life > 0) return true;
+    for (const r of this.rockets) if (r.g.visible && r.life > 0) return true;
+    for (const f of this.flying) if (f.t <= 5.2) return true;
+    return false;
+  }
+
+  _initRicochetFx() {
+    this.ricochetTracers = [];
+    const geo = new THREE.CylinderGeometry(0.022, 0.022, 0.7, 6);
+    geo.rotateX(PI / 2);
+    const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.2, 2.1, 0.65),
+      blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
+    for (let i = 0; i < 12; i++) {
+      const m = new THREE.Mesh(geo, mat);
+      m.visible = false; m.renderOrder = 8;
+      this.scene.add(m);
+      this.ricochetTracers.push({ m, dir: new THREE.Vector3(), t: 0, life: 0, reflected: true });
+    }
+  }
+
+  ricochet(pos, dir) {
+    if (!dir || !pos) return;
+    this._ricochetCount = (this._ricochetCount || 0) + 1;
+    this._lastHitKind = 'ricochet';
+    for (const r of this.ricochetTracers) {
+      if (r.m.visible) continue;
+      r.m.visible = true; r.m.position.copy(pos);
+      r.dir.set(-dir.x, -dir.y, -dir.z).normalize();
+      r.m.quaternion.setFromUnitVectors(HF_FWD, r.dir);
+      r.t = 0; r.life = 0.22;
+      break;
+    }
+    for (let i = 0; i < 6; i++) {
+      const a = rnd(TAU), len = 0.12 + rnd(0.2);
+      this._puff(pos.x, pos.y, pos.z,
+        { color: i % 2 ? 0xfff2b0 : 0xff9b32, s0: 0.05, s1: len, life: 0.12 + rnd(0.12), base: 1, add: true, hdr: 1.5 });
+    }
+    if (this.onRicochet) this.onRicochet(pos);
+    if (this.onBattlefieldRumble) this.onBattlefieldRumble(0.25, 110);
+  }
+
+  _updateRicochetTracers(dt) {
+    for (const r of this.ricochetTracers) {
+      if (!r.m.visible) continue;
+      r.t += dt;
+      if (r.t >= r.life) { r.m.visible = false; continue; }
+      if (this._terrainAdvanceBlocked(r.m.position, r.dir, 150 * dt)) { r.m.visible = false; continue; }
+      r.m.scale.setScalar(Math.max(0.05, 1 - r.t / r.life));
+    }
+  }
+
+  // 取一个可用烟尘对象（opt.prio=true 时池满可回收剩余寿命最短的非优先烟团，保障爆炸闪光/黑烟不被尾烟挤掉）
   _puff(x, y, z, opt) {
     let p = null;
     for (const q of this.puffs) { if (!q.m.visible) { p = q; break; } }
@@ -249,6 +317,7 @@ class WeaponRig {
       p.lin = !!opt.lin;
       p.m.material.map = p.lin ? this.smokeTex : this.glow;   // E3：烟柱用线性淡出（默认平方淡出太快，浓烟看不见）
       p.m.material.color.setHex(opt.color ?? 0x8b949c);
+      if (opt.add && opt.hdr) p.m.material.color.multiplyScalar(opt.hdr);
       // Q3 烟尘受环境光：烟/尘是不发光的材质，黄昏偏暖、夜里压暗，
       // 不再在夜空里发灰白光（火光/闪光这类叠加发光的不受影响）
       if (!opt.add) { const k = SMOKE_TINT[(HOST.S && HOST.S.env) || 'day'] || SMOKE_TINT.day; p.m.material.color.multiply(_SMOKE_C.setRGB(k[0], k[1], k[2])); }
@@ -333,12 +402,50 @@ class WeaponRig {
       this.scene.add(m);
       this._craters.push(m);
     }
+    // 30mm 链炮枪口动态火光（常驻点光源）
+    this._mzlLight = new THREE.PointLight(0xffbe44, 0, 16, 2);
+    this._mzlLight.castShadow = false;
+    this.scene.add(this._mzlLight);
+    // 30mm 黄铜抛壳池（24 枚）
+    this._shells = [];
+    const shellGeo = new THREE.CylinderGeometry(0.016, 0.016, 0.07, 6);
+    const shellMat = new THREE.MeshBasicMaterial({ color: 0xdfb440 });
+    for (let i = 0; i < 24; i++) {
+      const m = new THREE.Mesh(shellGeo, shellMat);
+      m.visible = false;
+      this.scene.add(m);
+      this._shells.push({ m, v: new THREE.Vector3(), w: new THREE.Vector3(), t: 0, life: 0, groundH: 0 });
+    }
+  }
+  _ejectShell(from) {
+    for (const sh of this._shells) {
+      if (sh.m.visible) continue;
+      sh.m.visible = true;
+      sh.m.position.copy(from).addScaledVector(new THREE.Vector3(0.08, -0.12, -0.15).applyQuaternion(this.apache.root.quaternion), 1);
+      sh.v.set(1.6 + rnd() * 1.4, -0.6 - rnd() * 0.6, -0.5 + (rnd() - 0.5) * 0.8).applyQuaternion(this.apache.root.quaternion);
+      sh.w.set(rnd(-18, 18), rnd(-18, 18), rnd(-18, 18));
+      sh.t = 0; sh.life = 1.3;
+      sh.groundH = this._groundH(sh.m.position.x, sh.m.position.z);
+      return;
+    }
   }
   _groundH(x, z) {
+    if (HOST.groundHeightAt) return HOST.groundHeightAt(x, z);
     const cv = this.targets && this.targets.canyon;
     if (cv && cv.active && cv.inZone({ x, z })) return cv.heightAt(x, z);
     if (this.terrainKey === 'desert') return Math.max(0, duneFarH(x, z));
     return 0;
+  }
+  _clearTerrainSight(from, to) {
+    return !(HOST.theater && HOST.theater.occluded(from.x, from.y, from.z, to.x, to.y, to.z));
+  }
+
+  // 每个弹道切片先判山体，再判目标，避免山坡另一侧的目标先吃到伤害。
+  _terrainAdvanceBlocked(position, dir, distance) {
+    const x = position.x, y = position.y, z = position.z;
+    position.addScaledVector(dir, distance);
+    return position.y <= this._groundH(position.x, position.z) + 0.03
+      || !!(HOST.theater && HOST.theater.occluded(x, y, z, position.x, position.y, position.z));
   }
   _crater(x, z, size) {
     if (this.terrainKey === 'water') return;
@@ -351,10 +458,65 @@ class WeaponRig {
     m.visible = true;
   }
   clearImpacts() {
-    for (const m of this._craters) m.visible = false;
+    if (!this.retainImpacts) {
+      for (const m of this._craters) m.visible = false;
+      if (this.persistent) this.persistent.reset();
+    }
     this._xl.t = this._xl.life; this._xLight.intensity = 0;
+    if (this._mzlLight) this._mzlLight.intensity = 0;
+    if (this._shells) for (const sh of this._shells) sh.m.visible = false;
+  }
+
+  // 战场持续痕迹：独立小池保留最近 24 处焦痕/燃烧残片，跨无尽波次保留，新任务清理。
+  _initPersistentFx() {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+    const g = cv.getContext('2d');
+    const gr = g.createRadialGradient(32,32,2,32,32,30);
+    gr.addColorStop(0,'rgba(20,16,12,.95)'); gr.addColorStop(.48,'rgba(45,32,22,.55)');
+    gr.addColorStop(1,'rgba(30,20,10,0)');
+    g.fillStyle=gr; g.fillRect(0,0,64,64);
+    const tex=new THREE.CanvasTexture(cv), geo=new THREE.PlaneGeometry(1,1);
+    const mats=[0x14100c,0x34271c,0x0f0d0b].map(c=>new THREE.MeshBasicMaterial({map:tex,color:c,
+      transparent:true,opacity:.72,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));
+    const nodes=[];
+    for(let i=0;i<24;i++){
+      const m=new THREE.Mesh(geo,mats[i%mats.length]); m.rotation.x=-PI/2; m.visible=false; m.renderOrder=2;
+      m.matrixAutoUpdate=false; this.scene.add(m); nodes.push(m);
+    }
+    this.persistent={nodes,i:0,reset:()=>{for(const m of nodes)m.visible=false;this.persistent.i=0;}};
+  }
+
+  _persistBlast(x,y,z,tier) {
+    if (!this.persistent) this._initPersistentFx();
+    const P=this.persistent, m=P.nodes[P.i]; P.i=(P.i+1)%P.nodes.length;
+    m.position.set(x,this._groundH(x,z)+.035,z);
+    m.rotation.z=rnd(TAU);
+    const s=(tier>=3?3.4:tier<=1?1.0:2.0)*(.85+rnd()*.35);
+    m.scale.set(s,s,1); m.updateMatrix(); m.visible=true;
   }
   _updateImpactFx(dt) {
+    if (this._mzlLight && this._mzlLight.intensity > 0.02) {
+      this._mzlLight.intensity *= Math.max(0, 1 - dt * 26);
+      if (this._mzlLight.intensity <= 0.05) this._mzlLight.intensity = 0;
+    }
+    if (this._shells) {
+      for (const sh of this._shells) {
+        if (!sh.m.visible) continue;
+        sh.t += dt;
+        if (sh.t >= sh.life) { sh.m.visible = false; continue; }
+        sh.v.y -= 15 * dt;
+        sh.m.position.addScaledVector(sh.v, dt);
+        sh.m.rotation.x += sh.w.x * dt;
+        sh.m.rotation.y += sh.w.y * dt;
+        sh.m.rotation.z += sh.w.z * dt;
+        if (sh.m.position.y <= sh.groundH + 0.035) {
+          sh.m.position.y = sh.groundH + 0.035;
+          sh.v.y = -sh.v.y * 0.38;
+          sh.v.x *= 0.7; sh.v.z *= 0.7;
+          sh.w.multiplyScalar(0.6);
+        }
+      }
+    }
     const tk = this.terrainKey || null;   // 70-loop 每帧写入（避免反向引用 W）
     if (tk !== this._craterTerr) { this._craterTerr = tk; for (const m of this._craters) m.visible = false; }
     const L = this._xl;
@@ -389,13 +551,14 @@ class WeaponRig {
         L.peak = peak; L.t = 0; L.life = tier >= 3 ? 0.55 : tier <= 1 ? 0.25 : 0.4;
         this._xLight.position.set(x, y + 1.4, z);
       }
-      if (y < 1.6) this._crater(x, z, tier >= 3 ? 3.4 : tier <= 1 ? 1.1 : 2.3);
+      if (y - this._groundH(x, z) < 1.6) { this._crater(x, z, tier >= 3 ? 3.4 : tier <= 1 ? 1.1 : 2.3); this._persistBlast(x, y, z, tier); }
     }
     if (this.onBlast) this.onBlast(x, y, z, tier);   // 31-scenery：附近树木摇晃/折倒/起火
+    if (this.onBattlefieldRumble) this.onBattlefieldRumble(Math.min(1, tier * 0.3), 130 + tier * 50);
     const T = tier >= 3 ? 1.45 : tier <= 1 ? 0.55 : 1.0;
-    // 三层爆闪
-    this._puff(x, y, z, { color: 0xffffff, s0: 0.6 * T, s1: 2.6 * T, life: 0.18, base: 0.95, add: true, prio: true });
-    this._puff(x, y, z, { color: 0xffb054, s0: 0.8 * T, s1: 3.4 * T, life: 0.4, base: 0.85, add: true, prio: true });
+    // 三层爆闪（HDR 超亮辉光核）
+    this._puff(x, y, z, { color: 0xffffff, s0: 0.6 * T, s1: 2.6 * T, life: 0.18, base: 0.95, add: true, hdr: 2.6, prio: true });
+    this._puff(x, y, z, { color: 0xffb054, s0: 0.8 * T, s1: 3.4 * T, life: 0.4, base: 0.85, add: true, hdr: 1.8, prio: true });
     this._puff(x, y + 0.3 * T, z, { color: 0xd8651e, s0: 1.0 * T, s1: 4.2 * T, life: 0.65, base: 0.55, rise: 0.8, prio: true });
     // 黑烟柱（威力越大越厚越长）
     const col = tier >= 3 ? 8 : tier <= 1 ? 2 : 5;
@@ -412,7 +575,7 @@ class WeaponRig {
     }
     // 实体破片 + 冲击波环（火箭以上）
     this.spawnFrags(x, y, z, tier >= 3 ? 10 : tier <= 1 ? 2 : 5);
-    if (tier >= 3) this._shock(x, Math.max(0.06, y * 0.25), z);
+    if (tier >= 2) this._shock(x, Math.max(0.06, y * 0.25), z, tier);
   }
 
   // 抛射 n 块实体破片（径向散开 + 重力 + 翻滚，落地停留至寿命结束）
@@ -421,10 +584,9 @@ class WeaponRig {
       if (n <= 0) break;
       if (f.m.visible) continue;
       f.m.visible = true;
-      f.m.position.set(x, y, z);
-      // 审核 #2：池复用时复位尺寸/朝向——上一轮寿命尾段把 scale 缩到 ~0.01，不复位会整段几乎不可见
       f.m.scale.setScalar(1);
       f.m.rotation.set(0, 0, 0);
+      f.m.position.set(x, y, z);
       const a = rnd(TAU);
       f.v.set(Math.cos(a) * rnd(2, 7), rnd(2.5, 6.5), Math.sin(a) * rnd(2, 7));
       f.w.set(rnd(-12, 12), rnd(-12, 12), rnd(-12, 12));
@@ -435,14 +597,15 @@ class WeaponRig {
   }
 
   // 大威力爆炸的贴地冲击波环
-  _shock(x, y, z) {
+  _shock(x, y, z, tier = 2) {
     for (const s of this.shocks) {
       if (s.m.visible) continue;
       s.m.visible = true;
       s.m.position.set(x, y, z);
+      s.tier = tier;
       s.t = 0;
       s.m.scale.setScalar(0.5);
-      s.m.material.opacity = 0.6;
+      s.m.material.opacity = tier >= 3 ? 0.85 : 0.65;
       return;
     }
   }
@@ -460,11 +623,17 @@ class WeaponRig {
       const m = _W_TUR2.copy(this.muzzle);
       v.sub(m);
       const h = Math.hypot(v.x, v.z), d = v.length();
-      const el = Math.atan2(v.y, h) * 57.2958, az = Math.atan2(v.x, v.z) * 57.2958;   // 弧度→度
+      const el = Math.atan2(v.y, h) * RAD2DEG, az = Math.atan2(v.x, v.z) * RAD2DEG;   // 弧度→度
       if (Math.abs(az) > 86 || el > 11 || el < -60 || d > 150) continue;
       if (d < bestD) { best = t; bestD = d; }
     }
     return best ? { t: best, d: bestD } : null;
+  }
+
+  _aimForward(out) {
+    const f = typeof HOST !== 'undefined' && HOST.fp;
+    if (f && f.active && f.aimDir) return out.copy(f.aimDir).normalize();
+    return out.set(0, 0, 1).applyQuaternion(this.apache.root.quaternion).normalize();
   }
 
   shoot() {
@@ -472,43 +641,58 @@ class WeaponRig {
     if (this.gunAmmo <= 0) return;
     if (this._jam) return;   // Phase 19：武器卡壳（86-damage 状态机经 70-app 写入；undefined=falsy 零变化）
     this.gunAmmo--;
+    if (this.onShot) this.onShot('gun');
     a.root.updateMatrixWorld(true);
     const from = _W_MZL.copy(this.muzzle);
     from.x += (rnd() - 0.5) * 0.03;
     a.root.localToWorld(from);
-    let dir = _W_DIR.set(0, 0, 1).applyQuaternion(a.root.quaternion);
-    // 炮塔瞄准：机头锥角内取"最近的"目标——地面软目标与空中目标（无人机/
-    // 靶机/气球）同台竞争，谁近打谁（M230 炮塔可上仰，对空射击符合实装）。
-    // 对空散布减半、收敛更快（空中目标小且机动，精度要求高）
+    let dir = this._aimForward(_W_DIR);
+    // 炮塔瞄准：机头/视线锥角内取目标——FPV 时按座舱准星视线收束到 24° 提升真实手感，
+    // 优先咬住 HUD 已锁定目标；非 FPV 维持原有 60° 软锁。
     let aim = null, aimD = 1e9, aimAir = false;
-    // 空中目标优先软锁：机头 10° 内有飞行目标就死咬它——FPV 十字线指着谁
-    // 就打谁。此前炮塔会被 45° 大锥角内的地面目标拽走，十字线明明压着
-    // 无人机、曳光却飞向别处，是"对空瞄准难控制"的手感根因（用户实测）。
-    // #6 鼠标容错③：自瞄锥角整体放宽（对空 10→14° / 敌机 25→30° / 地面 45→60°），
-    // 十字线离目标更远也能咬住——补偿指针锁定瞄准的抖动与低容错。
-    if (this.airTargets && this.airTargets.enabled) {
-      // 2026-10-20 展示线：展示模式飞机不能转向/抬头，只靠十字线 14° 锥永远打不到
-      // 机头外的无人机/气球。展示模式改按 M230 炮塔真实射界自动找目标：左右各 86°，
-      // 上仰最多 11°、下俯最多 60°。所以停在地面打不到高处的无人机（真机也打不到），
-      // 起飞悬停后无人机在下方，炮塔下俯即可打。游戏关卡仍是 14° 十字线软锁，不变。
+    const fpOn = !!(typeof HOST !== 'undefined' && HOST.fp && HOST.fp.active);
+    const locked = fpOn ? HOST.fp.lockedTarget : null;
+    if (locked && locked.alive && !locked.crashed && !locked.off && (locked.pos || (locked.group && locked.group.position))) {
+      const lp = locked.pos || locked.group.position;
+      const isAirLock = ['drone', 'balloon', 'plane', 'enemy'].includes(locked.type || '');
+      const lPos = _W_AIM.set(lp.x, isAirLock ? lp.y : (lp.y || 0) + 0.9, lp.z);
+      const lTo = _W_TO.copy(lPos).sub(from);
+      const ld = lTo.length();
+      if (ld > 1e-4 && lTo.divideScalar(ld).dot(dir) >= Math.cos(24 * Math.PI / 180) && this._clearTerrainSight(from, lPos)) {
+        aim = lPos; aimD = ld; aimAir = isAirLock;
+      }
+    }
+    if (!aim && this.airTargets && this.airTargets.enabled) {
       const at = (HOST.S && HOST.S.app === 'show')
         ? this._turretAir(from) : this.airTargets.nearest(from, dir, 14);
-      if (at) { aim = _W_AIM.copy(at.t.pos); aimD = at.d; aimAir = true; }
+      if (at && this._clearTerrainSight(from, at.t.pos)) { aim = _W_AIM.copy(at.t.pos); aimD = at.d; aimAir = true; }
     }
-    // Phase 20-A：A2A 敌机同台竞争软锁（锥角放宽到 30°——敌机更远更大，
-    // 与无人机同优先级取近；airTargets 未命中时才轮到它）
-    if (!aimAir && this.enemyAir && this.enemyAir.enabled) {
-      const et = this.enemyAir.nearest(from, dir, 30);
-      if (et) { aim = _W_AIM.copy(et.t.pos); aimD = et.d; aimAir = true; }
+    // Phase 20-A：A2A 敌机同台竞争软锁
+    if (!aim && !aimAir && this.enemyAir && this.enemyAir.enabled) {
+      const et = this.enemyAir.nearest(from, dir, fpOn ? 24 : 30);
+      if (et && this._clearTerrainSight(from, et.t.pos)) { aim = _W_AIM.copy(et.t.pos); aimD = et.d; aimAir = true; }
     }
-    if (!aimAir && this.targets && this.targets.enabled) {
-      // P16 验收修复：地面导引从 ['truck','barrel'] 扩入 'tank'——悬停平射时
-      // 曳光沿机头水平飞行，飞越地面目标上方 13.7u（hitTest 判定半径 2.05u
-      // 必 miss），坦克被排除在导引外导致"剩余目标用任何武器都无法攻击"
-      //（用户验收实测）。命中表现保持钢芯弹跳弹火花（未穿甲观感），伤害
-      // 1/发（现有数值模型不变，坦克 hp2 两发击毁）。
-      const tgt = this.targets.nearestAhead(a.root.position, dir, 60, ['truck', 'barrel', 'tank']);
-      if (tgt) { aim = _W_AIM.set(tgt.pos.x, 0.9, tgt.pos.z); aimD = aim.distanceTo(from); }
+    // 空中巡逻无人机竞争软锁
+    if (!aim && !aimAir && this.narrative && this.narrative.enabled && this.narrative.nearest) {
+      const nt = this.narrative.nearest(from, dir, fpOn ? 24 : 30);
+      if (nt && this._clearTerrainSight(from, nt.t.pos)) { aim = _W_AIM.copy(nt.t.pos); aimD = nt.d; aimAir = true; }
+    }
+    if (!aim && !aimAir && this.narrative && this.narrative.enabled && this.narrative.strikeTargets) {
+      let bestS = null, bestSD = 1e9;
+      const cosS = Math.cos((fpOn ? 24 : 45) * Math.PI / 180);
+      for (const st of this.narrative.strikeTargets()) {
+        const sp = st.pos || (st.group && st.group.position);
+        if (!sp) continue;
+        const to = _W_TO.set(sp.x - from.x, (sp.y || 0) + 0.9 - from.y, sp.z - from.z);
+        const sd = to.length();
+        if (sd < 1e-4 || sd >= bestSD) continue;
+        if (to.divideScalar(sd).dot(dir) >= cosS && this._clearTerrainSight(from, sp)) { bestS = st; bestSD = sd; }
+      }
+      if (bestS) { aim = _W_AIM.set(bestS.pos.x, (bestS.pos.y || 0) + 0.9, bestS.pos.z); aimD = bestSD; }
+    }
+    if (!aim && !aimAir && this.targets && this.targets.enabled) {
+      const tgt = this.targets.nearestAhead(a.root.position, dir, fpOn ? 24 : 60, ['truck', 'barrel', 'tank']);
+      if (tgt) { aim = _W_AIM.set(tgt.pos.x, (tgt.pos.y || 0) + 0.9, tgt.pos.z); aimD = aim.distanceTo(from); }
     }
     if (aim) {
       const to = aim.sub(from).normalize();
@@ -520,9 +704,30 @@ class WeaponRig {
     }
     this._tracer(from, dir, aimAir);
     this._flash(from);
+    if (this._mzlLight) {
+      this._mzlLight.intensity = 5.2;
+      this._mzlLight.position.copy(from);
+    }
+    this._ejectShell(from);
     this._kick = 0.10;
     if (this.onSfx) this.onSfx('gun');
     if (this.onAmmo) this.onAmmo('gun');
+  }
+
+  // B1 载机速度投影（私有）：FPV 前向/侧飞/垂直速度经机体四元数转世界系，
+  // 再向发射方向投影；非 FPV（环绕平移无显式速度）或 HOST.fp 不可用时为 0。
+  // 机体系：前向 +Z=spd，右向体现在 -X（与 46 位移公式同约定），垂直 +Y=vy。
+  _carrierBoost(dir) {
+    const f = (typeof HOST === 'undefined' ? null : HOST.fp) || null;
+    if (!f || !f.active || !dir) return 0;
+    const sp = +f.spd || 0, vs = +f.vSide || 0, vy = +f.vy || 0;
+    if (!sp && !vs && !vy) return 0;
+    const q = this.apache && this.apache.root && this.apache.root.quaternion;
+    if (!q) return 0;
+    const v = this._cbV || (this._cbV = new THREE.Vector3());
+    v.set(-vs, vy, sp).applyQuaternion(q);
+    const b = v.dot(dir);
+    return b > 0 ? b : 0;   // 只继承前向分量，后退不扣初速
   }
 
   // 发射一枚地狱火（下一枚挂架位），弹体离架后直线飞出
@@ -540,63 +745,107 @@ class WeaponRig {
     this.launched.add(node);
     node.visible = false;
     this.hfAmmo--;
+    if (this.onShot) this.onShot('hf');
     if (this.onSfx) this.onSfx('hf');
 
     node.updateWorldMatrix(true, false);
     const c = new THREE.Box3().setFromObject(node).getCenter(new THREE.Vector3());
-    let dir = new THREE.Vector3(0, 0, 1).applyQuaternion(a.root.quaternion);
-    // 制导武器锁定：收窄锥角（地面 75°→30°、空中 60°→25°）。
-    // 此前 75°/60° 的宽锥把完全不在画面里的目标也锁进来，比例导引再保证
-    // 必中——这就是用户实测的"空中发射导弹击中视线外目标"盲狙 bug。
-    // FPV 下机头=视线，"指着哪儿打哪儿"语义成立；环绕模式沿用"沿机头发射"
-    // 的既有语义（曾试过用相机朝向做锁定轴，但环绕相机永远正对机体，
-    // 投影轴会退化成零向量——谁也锁不上，已回退）。
-    // 空中优先判优仍保留离地高度逻辑（贴地打装甲、升空打飞行目标）。
-    const airborne = a.root.position.y > 4;
-    const lockDir = dir;
-    // 角偏移竞争锁定：谁更贴近锁定轴谁赢——而不是"空中无条件优先"。
-    // 旧规则会在机头明确指向地面装甲时，被 25° 锥内任意飞行目标劫持，
-    // 弹道看着"匪夷所思"（用户实测）。贴地无地面候选时空中目标仍可锁。
+    let dir = this._aimForward(new THREE.Vector3());
+    const airborne = a.root.position.y - this._groundH(a.root.position.x, a.root.position.z) > 4;
+    const lockDir = dir.clone();
     let tgtRef = null, tgtAir = false, aimP = null, bestAng = 1e9;
-    if (this.targets && this.targets.enabled) {
-      const tgt = this.targets.nearestAhead(a.root.position, lockDir, 30, ['tank']);
-      if (tgt) {
-        aimP = new THREE.Vector3(tgt.pos.x, 0.9, tgt.pos.z);
-        tgtRef = tgt;
-        const to = aimP.clone().sub(a.root.position).normalize();
-        bestAng = Math.acos(Math.max(-1, Math.min(1, to.dot(lockDir))));
-      }
-    }
-    if (this.airTargets && this.airTargets.enabled && (airborne || !tgtRef)) {
-      const at = this.airTargets.nearest(c, lockDir, 25);
-      if (at) {
-        const to = at.t.pos.clone().sub(c).normalize();
-        const ang = Math.acos(Math.max(-1, Math.min(1, to.dot(lockDir))));
-        if (ang < bestAng) {          // 更贴轴才接管，否则不劫持地面锁定
-          aimP = at.t.pos.clone();
-          tgtRef = at.t;
-          tgtAir = true;
+    const lookingUp = lockDir.y > -0.05;
+
+    // 火控统一：FPV 下优先锁定当前 HUD 已锁定目标（保证指哪打哪、HUD 与导引一致）。
+    const fpLocked = (typeof HOST !== 'undefined' && HOST.fp && HOST.fp.active) ? HOST.fp.lockedTarget : null;
+    if (fpLocked && fpLocked.alive && !fpLocked.crashed && !fpLocked.off && (fpLocked.pos || (fpLocked.group && fpLocked.group.position))) {
+      const lp = fpLocked.pos || fpLocked.group.position;
+      const isAirLock = ['drone', 'balloon', 'plane', 'enemy'].includes(fpLocked.type || fpLocked.key || '');
+      const candPos = new THREE.Vector3(lp.x, isAirLock ? lp.y : (lp.y || 0) + 0.9, lp.z);
+      if (this._clearTerrainSight(c, candPos)) {
+        const ang = Math.acos(Math.max(-1, Math.min(1, candPos.clone().sub(c).normalize().dot(lockDir))));
+        if (ang <= 40 * Math.PI / 180) {
+          aimP = candPos; tgtRef = fpLocked; tgtAir = isAirLock; bestAng = ang;
         }
       }
     }
-    // Phase 20-A：A2A 敌机参与角偏移竞争（与无人机同规则——谁贴轴谁赢，
-    // 不无条件劫持地面锁定；敌机可被地狱火锁定，其规避状态机随之触发）
-    if (this.enemyAir && this.enemyAir.enabled && (airborne || !tgtRef)) {
-      const et = this.enemyAir.nearest(c, lockDir, 25);
-      if (et) {
+    const hudLocked = !!tgtRef;
+
+    // 对空火控锥放宽至 32°（容错提升）。当视线朝上或空中瞄准时优先锁定空中目标（无人机/巡飞弹/敌机）
+    if (!hudLocked && this.airTargets && this.airTargets.enabled && (airborne || lookingUp || !this.targets || !this.targets.enabled)) {
+      const at = this.airTargets.nearest(c, lockDir, 32);
+      if (at && this._clearTerrainSight(c, at.t.pos)) {
+        const to = at.t.pos.clone().sub(c).normalize();
+        const ang = Math.acos(Math.max(-1, Math.min(1, to.dot(lockDir))));
+        if (ang < bestAng) {
+          aimP = at.t.pos.clone();
+          tgtRef = at.t;
+          tgtAir = true;
+          bestAng = ang;
+        }
+      }
+    }
+    // Phase 20-A：A2A 敌机参与角偏移竞争
+    if (!hudLocked && this.enemyAir && this.enemyAir.enabled && (airborne || lookingUp || !this.targets || !this.targets.enabled)) {
+      const et = this.enemyAir.nearest(c, lockDir, 32);
+      if (et && this._clearTerrainSight(c, et.t.pos)) {
         const to = et.t.pos.clone().sub(c).normalize();
         const ang = Math.acos(Math.max(-1, Math.min(1, to.dot(lockDir))));
         if (ang < bestAng) {
           aimP = et.t.pos.clone();
           tgtRef = et.t;
           tgtAir = true;
+          bestAng = ang;
+        }
+      }
+    }
+    // 空中巡逻无人机参与地狱火锁定角偏移竞争
+    if (!hudLocked && this.narrative && this.narrative.enabled && this.narrative.nearest && (airborne || lookingUp || !this.targets || !this.targets.enabled)) {
+      const nt = this.narrative.nearest(c, lockDir, 32);
+      if (nt && this._clearTerrainSight(c, nt.t.pos)) {
+        const to = nt.t.pos.clone().sub(c).normalize();
+        const ang = Math.acos(Math.max(-1, Math.min(1, to.dot(lockDir))));
+        if (ang < bestAng) {
+          aimP = nt.t.pos.clone();
+          tgtRef = nt.t;
+          tgtAir = true;
+          bestAng = ang;
+        }
+      }
+    }
+    // SEAD 关键基地设施（雷达站 / SAM 阵地 / 弹药库）纳入地狱火锁定候选
+    if (!hudLocked && this.narrative && this.narrative.enabled && this.narrative.strikeTargets && (!lookingUp || !tgtRef)) {
+      for (const st of this.narrative.strikeTargets()) {
+        const sp = st.pos || (st.group && st.group.position);
+        if (!sp) continue;
+        const gAim = new THREE.Vector3(sp.x, (sp.y || 0) + 0.9, sp.z);
+        if (!this._clearTerrainSight(c, gAim)) continue;
+        const gAng = Math.acos(Math.max(-1, Math.min(1, gAim.clone().sub(c).normalize().dot(lockDir))));
+        if (gAng <= 30 * Math.PI / 180 && (!tgtRef || (!lookingUp && gAng < bestAng))) {
+          aimP = gAim; tgtRef = st; bestAng = gAng; tgtAir = false;
+        }
+      }
+    }
+
+    // 地面车辆候选（30° 锥）：优先装甲与防空车，也支持锁定补给卡车
+    if (!hudLocked && this.targets && this.targets.enabled && (!lookingUp || !tgtRef)) {
+      const tgt = this.targets.nearestAhead(a.root.position, lockDir, 30, ['tank', 'sam', 'radar', 'truck']);
+      if (tgt) {
+        const gAim = new THREE.Vector3(tgt.pos.x, (tgt.pos.y || 0) + 0.9, tgt.pos.z);
+        const to = gAim.clone().sub(a.root.position).normalize();
+        const gAng = Math.acos(Math.max(-1, Math.min(1, to.dot(lockDir))));
+        if (!tgtRef || (!lookingUp && gAng < bestAng)) {
+          aimP = gAim;
+          tgtRef = tgt;
+          bestAng = gAng;
+          tgtAir = false;
         }
       }
     }
     if (aimP) {
       dir = dir.lerp(aimP.sub(c).normalize(), 0.95).normalize();
       // 锁定播报：玩家必须知道这一发去打谁，否则"弹体飞出画面"永远像 bug
-      if (this.onToast) this.onToast(`地狱火锁定：${tgtRef.label}`);
+      if (this.onToast) this.onToast(`地狱火锁定：${tgtRef.label || tgtRef.type || '目标'}`);
     }
 
     // 弹体替身：深灰弹身 + 白弹头 + X 形尾舵 + 中段弹翼（AGM-114 实弹布局），
@@ -625,8 +874,10 @@ class WeaponRig {
     g.quaternion.setFromUnitVectors(HF_FWD, dir);
     // 激光/雷达持续制导：飞行中向锁定目标比例导引（存目标引用，
     // 目标被其他火力摧毁则转入直线飞行）
+    // B1 发射初速继承：载机前向速度投影（FPV 才有值，非 FPV 为 0），写入 flying 记录
+    const boost = this._carrierBoost(dir);
     this.scene.add(g);
-    this.flying.push({ g, dir, v: 0, t: 0, smoke: 0, tgt: tgtRef, air: tgtAir });
+    this.flying.push({ g, dir, v: boost, v0: boost, t: 0, smoke: 0, tgt: tgtRef, air: tgtAir });
     // 离架烟雾
     this._puff(c.x, c.y, c.z, { color: 0x9aa4ac, s0: 0.3, s1: 1.4, life: 0.7, base: 0.55, rise: 0.2 });
     this._puff(c.x, c.y, c.z, { color: 0xffa04d, s0: 0.2, s1: 0.5, life: 0.3, base: 0.8, add: true });
@@ -650,8 +901,10 @@ class WeaponRig {
       // 演示模式下向靶区半瞄准（模拟飞行员压坡度进入射击航线）。
       // 高空不做对地半瞄准：地面靶标全在机腹下方，半瞄准会把整巢火箭拽成
       // 向下扎的弹雨（与地狱火同一类问题），高空按机头直射更符合观感。
-      let dir0 = new THREE.Vector3((rnd() - 0.5) * 0.02, (rnd() - 0.5) * 0.015, 1)
-        .applyQuaternion(a.root.quaternion).normalize();
+      let dir0 = this._aimForward(new THREE.Vector3());
+      dir0.x += (rnd() - 0.5) * 0.02;
+      dir0.y += (rnd() - 0.5) * 0.015;
+      dir0.normalize();
       // 对地半瞄准门（2026-09-19 #6 修复）：旧门 `y<=4` 在悬停高度（14）永远
       // 为假——火箭只会沿机头水平飞出、从地面目标头顶掠过，"火箭对地打不着"。
       // 改为「低空 或 机头已下俯」：dir0 是机头朝向单位向量，下俯时 dir0.y<0。
@@ -670,11 +923,12 @@ class WeaponRig {
       r.g.position.copy(m);
       r.g.quaternion.setFromUnitVectors(HF_FWD, dir);
       r.dir.copy(dir);
-      r.vel = ROCKET.V0;
+      r.vel = ROCKET.V0 + this._carrierBoost(dir);   // B1：火箭同一来源投影（V0 本身不动）
       r.life = 3.0;
       r.spin = rnd(TAU);
       r.smoke = 0;
       this.rocketAmmo--;
+      if (this.onShot) this.onShot('rk');
       if (this.onSfx) this.onSfx('rocket');
       if (this.onAmmo) this.onAmmo('rk');
 
@@ -695,33 +949,32 @@ class WeaponRig {
     if (this.onAmmo) { this.onAmmo('gun'); this.onAmmo('hf'); this.onAmmo('rk'); }
   }
 
-  // 审核 #19：可发射的地狱火数 = 挂架上可见且未离架的节点数（与 hfAmmo 取小）。
-  // reload(false)（未勾选挂载）时 hfAmmo 仍记 8 但一枚都打不出——展示/告警读这里；
-  // hfAmmo 本身语义不动（勾选挂载后不按 V 的重挂流程依赖它）。无分配，可每帧调用。
-  hfReady() {
-    let n = 0;
-    for (const o of this.hfList) if (o.visible && !this.launched.has(o)) n++;
-    return Math.min(n, this.hfAmmo);
-  }
-
   // P5-C：场地切换时清空全部瞬时武器视觉（对象池置 invisible，不销毁）。
   // 飞行中的火箭/曳光/地狱火/烟尘/破片/炮口焰/冲击波不得横跨进入新场地
   // （湖面下可见上一战场沙尘/弹体 = 验收点 4.2"切换场地后无残留"违反）。
   // 只清表现层：弹药、扳机、挂载可见性、launched 集合都不动——清理不破坏
   // 复用池与装填状态（G3 回归断言：清理后可直接再发射）。
   clearTransient() {
+    this._terrainGunOutcomeTimes = null;
+    if (HOST.weaponFeedback) HOST.weaponFeedback.clear();
     for (const t of this.tracers) t.m.visible = false;
+    for (const r of this.ricochetTracers) r.m.visible = false;
     for (const f of this.flashes) f.m.visible = false;
     for (const p of this.puffs) p.m.visible = false;
     for (const r of this.rockets) r.g.visible = false;
-    for (const f of this.frags) { f.m.visible = false; f.m.scale.setScalar(1); }   // 审核 #2：隐藏时一并复位尺寸
+    for (const f of this.frags) { f.m.visible = false; f.m.scale.setScalar(1); }
     for (const s of this.shocks) s.m.visible = false;
+    if (this._shells) for (const sh of this._shells) sh.m.visible = false;
+    if (this._mzlLight) this._mzlLight.intensity = 0;
+    this._kick = 0;
+    if (this.barrel) this.barrel.position.z = 0;
     for (const f of this.flying) { this.scene.remove(f.g); }
     this.flying.length = 0;
   }
 
   update(dt, cam, time, spinRatio) {
     const a = this.apache;
+    this._updateRicochetTracers(dt);
     this._updateImpactFx(dt);
     this._camQuat = cam.quaternion;
     this._cam = cam;   // 锁定轴 = 玩家视线（环绕模式下机头与视线可差 90°）
@@ -735,7 +988,7 @@ class WeaponRig {
         this._gt += 60 / GUN.RPM;
         if (this.gunAmmo <= 0) break;
       }
-      if (this.gunAmmo <= 0 && this.onToast) this.onToast('M230 弹药耗尽，按 V 装填');
+      if (this.gunAmmo <= 0 && this.onToast) this.onToast('M230 弹药耗尽，' + (HOST.weaponReloadHint ? HOST.weaponReloadHint() : '按 V 装填'));
     } else if (this.gunOn && this.gunAmmo <= 0) {
       this.gunOn = false;
     } else {
@@ -751,7 +1004,7 @@ class WeaponRig {
         this._rkT += ROCKET.RIPPLE_SEC;
         if (this.rocketAmmo <= 0) break;
       }
-      if (this.rocketAmmo <= 0 && this.onToast) this.onToast('火箭耗尽，按 V 装填');
+      if (this.rocketAmmo <= 0 && this.onToast) this.onToast('火箭耗尽，' + (HOST.weaponReloadHint ? HOST.weaponReloadHint() : '按 V 装填'));
     } else if (this.rocketOn && this.rocketAmmo <= 0) {
       this.rocketOn = false;
     } else {
@@ -771,37 +1024,51 @@ class WeaponRig {
       const _rkLen = r.vel * dt, _rkN = Math.max(1, Math.ceil(_rkLen / 1.5));
       let _rkHit = false;
       for (let _k = 0; _k < _rkN && !_rkHit; _k++) {
-      r.g.position.addScaledVector(r.dir, _rkLen / _rkN);
+      if (this._terrainAdvanceBlocked(r.g.position, r.dir, _rkLen / _rkN)) {
+        emitTerrainOutcome.call(this, 'rk', HOST.S ? HOST.S.time : 0);
+        this.explosion(r.g.position.x, this._groundH(r.g.position.x, r.g.position.z) + 0.1, r.g.position.z, 2);
+        if (this.targets && this.targets.splash) this.targets.splash(r.g.position.x, r.g.position.z, 4.5, 2, null, true, r.dir);
+        if (this.narrative && this.narrative.enabled && this.narrative.hitTest) this.narrative.hitTest(r.g.position, 2);
+        r.g.visible = false; _rkHit = true; break;
+      }
       // 命中检测：火箭威力中（卡车/油桶一发，装甲车两发）
-      if (this.targets && this.targets.hitTest(r.g.position, 2)) {
+      if (this.targets && this.targets.hitTest(r.g.position, 2, r.dir)) {
+        if (this.onHitMark) this.onHitMark(true);
         this.explosion(r.g.position.x, Math.max(0.4, r.g.position.y), r.g.position.z, 2);
         r.g.visible = false; _rkHit = true; break;
       }
-      // 空中目标掠过命中（无控弹道碰上气球/靶机也算）
-      if (this.airTargets && this.airTargets.enabled && this.airTargets.hitTest(r.g.position, 2)) {
+      // 空中目标掠过命中（无控弹道碰上气球/靶机也算，0.5u 判定余量）
+      if (this.airTargets && this.airTargets.enabled && this.airTargets.hitTest(r.g.position, 2, 0.5)) {
+        if (this.onEffectiveHit) this.onEffectiveHit(2);
+        if (this.onHitMark) this.onHitMark();
         this._puff(r.g.position.x, r.g.position.y, r.g.position.z,
           { color: 0xffe9a8, s0: 0.2, s1: 0.8, life: 0.2, base: 0.9, add: true });
         r.g.visible = false; _rkHit = true; break;
       }
-      // Phase 20-A：敌机掠过命中（无控火箭碰上也算——威力 2 足以重创）
-      if (this.enemyAir && this.enemyAir.enabled && this.enemyAir.hitTest(r.g.position, 2)) {
+      // Phase 20-A：敌机掠过命中（无控火箭碰上也算——威力 2 足以重创，0.5u 判定余量）
+      if (this.enemyAir && this.enemyAir.enabled && this.enemyAir.hitTest(r.g.position, 2, 0.5)) {
+        if (this.onEffectiveHit) this.onEffectiveHit(2);
+        if (this.onHitMark) this.onHitMark();
         this._puff(r.g.position.x, r.g.position.y, r.g.position.z,
           { color: 0xffe9a8, s0: 0.25, s1: 0.9, life: 0.22, base: 0.9, add: true });
         r.g.visible = false; _rkHit = true; break;
       }
       // Phase 21：基地设施命中（雷达/防空车/弹药库；hitTest 内按 radius 限域，只在基地扇区生效）
       if (this.narrative && this.narrative.enabled && this.narrative.hitTest(r.g.position, 2)) {
-        this._puff(r.g.position.x, r.g.position.y, r.g.position.z,
-          { color: 0xffe9a8, s0: 0.25, s1: 0.9, life: 0.22, base: 0.9, add: true });
+        if (this.onEffectiveHit) this.onEffectiveHit(2);
+        if (this.onHitMark) this.onHitMark();
+        this.explosion(r.g.position.x, Math.max(0.4, r.g.position.y), r.g.position.z, 2);
         r.g.visible = false; _rkHit = true; break;
       }
-      // 触地：扬起尘土后消失（不用等到 life 耗尽）
-      // 审核 #12：按地形高度判定（沙漠沙丘非零），不再钻进沙丘直到 y=0 才触地
-      const _rgy = this._groundH(r.g.position.x, r.g.position.z);
-      if (r.g.position.y <= _rgy + 0.03) {
+      // 触地：扬起尘土后消失（不用等到 life 耗尽；适配沙丘与峡谷地形高程）
+      const gy = this._groundH(r.g.position.x, r.g.position.z);
+      if (r.g.position.y <= gy + 0.03) {
+        emitTerrainOutcome.call(this, 'rk', HOST.S ? HOST.S.time : 0);
         const p = r.g.position;
-        this._puff(p.x, _rgy + 0.05, p.z, { color: 0x9a8f7c, s0: 0.3, s1: 1.7, life: 0.8, base: 0.55, rise: 0.6 });
-        this._puff(p.x, _rgy + 0.05, p.z, { color: 0xc9b896, s0: 0.15, s1: 0.6, life: 0.4, base: 0.5, rise: 0.8 });
+        this._puff(p.x, gy + 0.05, p.z, { color: 0x9a8f7c, s0: 0.3, s1: 1.7, life: 0.8, base: 0.55, rise: 0.6 });
+        this._puff(p.x, gy + 0.05, p.z, { color: 0xc9b896, s0: 0.15, s1: 0.6, life: 0.4, base: 0.5, rise: 0.8 });
+        if (this.targets && this.targets.splash) this.targets.splash(p.x, p.z, 4.5, 2, null, true, r.dir);
+        if (this.narrative && this.narrative.enabled && this.narrative.hitTest) this.narrative.hitTest(p, 2);
         r.g.visible = false; _rkHit = true; break;
       }
       }
@@ -811,12 +1078,11 @@ class WeaponRig {
       r.spin += dt * 30;
       r.g.rotateZ(r.spin);
       // 尾烟：白灰烟 + 火焰核心
-      // phys1：按飞行距离吐烟——一帧最多 3 团沿弹道往回补（提速后尾烟不断成虚线）
-      // 审核 #4：间距 1.4u→2.2u，单枚常驻烟团约降 1/3，给命中爆炸留出池容量
+      // phys1：按飞行距离吐烟——每 1.4u 一团，一帧最多 3 团沿弹道往回补（提速后尾烟不断成虚线）
       r.smoke -= r.vel * dt;
       for (let _s = 0; r.smoke <= 0 && _s < 3; _s++) {
         const back = -r.smoke, p = r.g.position;
-        r.smoke += 2.2;
+        r.smoke += 1.4;
         const px = p.x - r.dir.x * back, py = p.y - r.dir.y * back, pz = p.z - r.dir.z * back;
         this._puff(px, py, pz, { color: 0xd8dde0, s0: 0.06, s1: 0.55, life: 0.55, base: 0.38 });
         if (_s === 0) this._puff(p.x, p.y, p.z, { color: 0xffb15a, s0: 0.06, s1: 0.2, life: 0.12, base: 0.8, add: true });
@@ -825,7 +1091,6 @@ class WeaponRig {
     }
 
     // ---- 炮管后坐恢复 ----
-    // 审核 #5：后坐以"基准 z"为零点（基准 = 原始 z + 分解视图外扩量），分解态不再每帧把炮管 z 位移清零
     if (this.barrel) {
       const o = a.origin && a.origin.get(this.barrel), d = a.explodeDir && a.explodeDir.get(this.barrel);
       const z0 = (o ? o.z : 0) + (d ? d.z * (a._explodeT || 0) * 2.4 : 0);
@@ -847,11 +1112,15 @@ class WeaponRig {
       const segN = Math.min(12, Math.max(1, Math.ceil(stepLen / 0.8)));
       let consumed = false;
       for (let si = 0; si < segN && !consumed; si++) {
-        t.m.position.addScaledVector(t.dir, stepLen / segN);
-        // 空中目标命中（机炮对空：无人机/靶机/气球气球皮）
+        if (this._terrainAdvanceBlocked(t.m.position, t.dir, stepLen / segN)) {
+          emitTerrainOutcome.call(this, 'gun', HOST.S ? HOST.S.time : 0);
+          t.m.visible = false; consumed = true; break;
+        }
+        // 空中目标命中（机炮对空：无人机/靶机/气球气球皮，0.5u 容错余量提升命中手感）
         if (this.airTargets && this.airTargets.enabled) {
-          const ah = this.airTargets.hitTest(t.m.position, 1);
+          const ah = this.airTargets.hitTest(t.m.position, 1, 0.5);
           if (ah) {
+            if (this.onEffectiveHit) this.onEffectiveHit(1);
             t.m.visible = false;
             if (this.onHitMark) this.onHitMark();
             this._puff(t.m.position.x, t.m.position.y, t.m.position.z,
@@ -860,11 +1129,11 @@ class WeaponRig {
             break;
           }
         }
-        // Phase 20-A：敌机命中（机炮 1/发——HP 8 需 8 发；对空曳光分段推进
-        // 天然防穿隧，敌机 HIT_R 2.2 余量内必判）
+        // Phase 20-A：敌机命中（机炮 1/发——HP 8 需 8 发；0.5u 判定余量）
         if (this.enemyAir && this.enemyAir.enabled) {
-          const eh = this.enemyAir.hitTest(t.m.position, 1);
+          const eh = this.enemyAir.hitTest(t.m.position, 1, 0.5);
           if (eh) {
+            if (this.onEffectiveHit) this.onEffectiveHit(1);
             t.m.visible = false;
             if (this.onHitMark) this.onHitMark();
             this._puff(t.m.position.x, t.m.position.y, t.m.position.z,
@@ -878,6 +1147,7 @@ class WeaponRig {
         if (this.narrative && this.narrative.enabled) {
           const nh = this.narrative.hitTest(t.m.position, 1);
           if (nh) {
+            if (this.onEffectiveHit) this.onEffectiveHit(1);
             t.m.visible = false;
             if (this.onHitMark) this.onHitMark();
             this._puff(t.m.position.x, t.m.position.y, t.m.position.z,
@@ -891,19 +1161,30 @@ class WeaponRig {
         //   油桶:每次命中都窜起火光（燃料易燃）
         //   卡车:尘土+金属闪
         if (this.targets && this.targets.enabled) {
-          const hitT = this.targets.hitTest(t.m.position, 1);
+          const hitT = this.targets.hitTestDir(t.m.position, 1, t.dir);
           if (hitT) {
             t.m.visible = false;
-            // 玩法批 C/D：打在城镇建筑/峡谷岩壁上不亮命中标记（那是掩体，不是目标）
-            if (this.onHitMark && hitT.type !== 'building' && hitT.type !== 'rock') this.onHitMark();
+            // 建筑和岩壁是掩体，不亮有效命中标记。
+            if (this.onHitMark && hitT.type !== 'building' && hitT.type !== 'rock' && hitT._effectiveHit !== false) this.onHitMark();
             const p = t.m.position;
+            if (hitT._ricochet) {
+              this._lastHitKind = 'ricochet';
+              if (hitT._reflectedDir) this.ricochet(p, { x: -hitT._reflectedDir.x, y: -hitT._reflectedDir.y, z: -hitT._reflectedDir.z });
+              consumed = true;
+              break;
+            }
+            this._lastHitKind = hitT._penetrated ? 'penetration' : 'impact';
             if (hitT.type === 'tank') {
-              this._puff(p.x, p.y, p.z, { color: 0xffe9a8, s0: 0.10, s1: 0.45, life: 0.14, base: 0.9, add: true });
-              this._puff(p.x, p.y, p.z, { color: 0xd8d2c4, s0: 0.10, s1: 0.35, life: 0.22, base: 0.45 });
+              const spark = 0xfff0aa;
+              this._puff(p.x, p.y, p.z, { color: spark, s0: 0.08, s1: 0.38,
+                life: 0.12, base: 0.98, add: true });
+              this._puff(p.x + (rnd() - 0.5) * 0.2, p.y + (rnd() - 0.5) * 0.2, p.z + (rnd() - 0.5) * 0.2,
+                { color: 0xff8c20, s0: 0.06, s1: 0.28, life: 0.16, base: 0.9, add: true });
+              this._puff(p.x, p.y, p.z, { color: 0x5a554e, s0: 0.10, s1: 0.35, life: 0.22, base: 0.45 });
             } else if (hitT.type === 'barrel') {
-              this._puff(p.x, p.y, p.z, { color: 0xffb054, s0: 0.20, s1: 0.8, life: 0.20, base: 0.85, add: true });
+              this._puff(p.x, p.y, p.z, { color: 0xffb054, s0: 0.20, s1: 0.85, life: 0.22, base: 0.9, add: true });
             } else {
-              this._puff(p.x, p.y, p.z, { color: 0xffd28a, s0: 0.12, s1: 0.5, life: 0.16, base: 0.8, add: true });
+              this._puff(p.x, p.y, p.z, { color: 0xffd28a, s0: 0.10, s1: 0.42, life: 0.15, base: 0.85, add: true });
               this._puff(p.x, p.y, p.z, { color: 0x9a8f7c, s0: 0.12, s1: 0.45, life: 0.25, base: 0.4 });
             }
             consumed = true;
@@ -923,11 +1204,14 @@ class WeaponRig {
           consumed = true;
           break;
         }
-        // 触地（审核 #12：按地形高度判定，沙丘上的弹着点也起尘）
-        const _tgy = this._groundH(t.m.position.x, t.m.position.z);
-        if (t.m.position.y <= _tgy + 0.05) {
-          this._puff(t.m.position.x, _tgy + 0.08, t.m.position.z,
-            { color: 0x9a8f7c, s0: 0.12, s1: 0.5, life: 0.3, base: 0.35, rise: 0.25 });
+        // 触地（适配沙丘与峡谷地形高程）
+        const gy = this._groundH(t.m.position.x, t.m.position.z);
+        if (t.m.position.y <= gy + 0.05) {
+          emitTerrainOutcome.call(this, 'gun', HOST.S ? HOST.S.time : 0);
+          this._puff(t.m.position.x, gy + 0.06, t.m.position.z,
+            { color: 0xa49277, s0: 0.16, s1: 0.72, life: 0.38, base: 0.42, rise: 0.38 });
+          this._puff(t.m.position.x + (rnd() - 0.5) * 0.2, gy + 0.04, t.m.position.z + (rnd() - 0.5) * 0.2,
+            { color: 0x86745c, s0: 0.10, s1: 0.48, life: 0.26, base: 0.35, rise: 0.24 });
           t.m.visible = false;
           consumed = true;
           break;
@@ -950,12 +1234,13 @@ class WeaponRig {
       f.t += dt;
       // 比例导引：激光/雷达持续修正航向（目标存活时每秒收敛 ~90%，
       // 弹道先直飞后弧线追目标——被其他火力击毁的目标自动转入直飞）
-      if (f.tgt && f.tgt.alive) {
+      if (f.tgt && f.tgt.alive && this._clearTerrainSight(f.g.position,
+        { x: f.tgt.pos.x, y: f.air ? f.tgt.pos.y : (f.tgt.pos.y || 0) + 0.9, z: f.tgt.pos.z })) {
         // 地面靶标的 pos.y 是底座（0），要抬到车体中线 0.9；空中目标的 pos
         // 本身就是实时世界坐标，直接用——照抄 0.9 会把导弹一路压向地面。
         const p = f.tgt.pos;
         const to = (f.air ? _HF_TO.set(p.x, p.y, p.z)
-                          : _HF_TO.set(p.x, 0.9, p.z)).sub(f.g.position).normalize();
+                          : _HF_TO.set(p.x, (p.y || 0) + 0.9, p.z)).sub(f.g.position).normalize();
         f.dir.lerp(to, Math.min(1, dt * 4.5)).normalize();   // phys1：弹速提高后导引加快，转弯半径不变大
       }
       // phys1：AGM-114 实弹约 425m/s（1.3 倍音速）≈187u/s；取 150u/s（约 340m/s），
@@ -964,9 +1249,16 @@ class WeaponRig {
       const _hfLen = f.v * dt, _hfN = Math.max(1, Math.ceil(_hfLen / 1.5));
       let _hfHit = false;
       for (let _k = 0; _k < _hfN && !_hfHit; _k++) {
-      f.g.position.addScaledVector(f.dir, _hfLen / _hfN);
+      if (this._terrainAdvanceBlocked(f.g.position, f.dir, _hfLen / _hfN)) {
+        emitTerrainOutcome.call(this, 'hf', HOST.S ? HOST.S.time : 0);
+        this.explosion(f.g.position.x, this._groundH(f.g.position.x, f.g.position.z) + 0.1, f.g.position.z, 3);
+        if (this.targets && this.targets.splash) this.targets.splash(f.g.position.x, f.g.position.z, 5.5, 3, null, true, f.dir);
+        if (this.narrative && this.narrative.enabled && this.narrative.hitTest) this.narrative.hitTest(f.g.position, 3);
+        this.scene.remove(f.g); this.flying.splice(i, 1); _hfHit = true; break;
+      }
       // 命中检测：地狱火威力大（一发毁任何地面靶标）
-      if (this.targets && this.targets.hitTest(f.g.position, 3)) {
+      if (this.targets && this.targets.hitTest(f.g.position, 3, f.dir)) {
+        if (this.onHitMark) this.onHitMark(true);
         this.explosion(f.g.position.x, f.g.position.y, f.g.position.z, 3);
         this.scene.remove(f.g);
         this.flying.splice(i, 1);
@@ -975,6 +1267,8 @@ class WeaponRig {
       // 空中目标掠过命中（大威力对气球/靶机同样是毁灭性的一击）。
       // 余量 0.6：弹速 34u/s，逐帧步进 ~0.55u，零余量会在两帧间穿过小目标。
       if (this.airTargets && this.airTargets.enabled && this.airTargets.hitTest(f.g.position, 3, 0.6)) {
+        if (this.onEffectiveHit) this.onEffectiveHit(3);
+        if (this.onHitMark) this.onHitMark();
         this.explosion(f.g.position.x, f.g.position.y, f.g.position.z, 3);
         this.scene.remove(f.g);
         this.flying.splice(i, 1);
@@ -983,6 +1277,8 @@ class WeaponRig {
       // Phase 20-A：敌机命中（地狱火 3 伤——标准 3 发击落；比例导引对规避
       // 机动敌机同样有效——导引转向率 0.95 远高于敌机机动率）
       if (this.enemyAir && this.enemyAir.enabled && this.enemyAir.hitTest(f.g.position, 3, 0.6)) {
+        if (this.onEffectiveHit) this.onEffectiveHit(3);
+        if (this.onHitMark) this.onHitMark();
         this.explosion(f.g.position.x, f.g.position.y, f.g.position.z, 3);
         this.scene.remove(f.g);
         this.flying.splice(i, 1);
@@ -991,39 +1287,37 @@ class WeaponRig {
       // Phase 21：基地设施命中（地狱火 3 伤——雷达/弹药库一发毁、防空车一发毁；
       // hitTest 内按 radius 限域，只在基地扇区生效）
       if (this.narrative && this.narrative.enabled && this.narrative.hitTest(f.g.position, 3)) {
+        if (this.onEffectiveHit) this.onEffectiveHit(3);
+        if (this.onHitMark) this.onHitMark();
         this.explosion(f.g.position.x, f.g.position.y, f.g.position.z, 3);
         this.scene.remove(f.g);
         this.flying.splice(i, 1);
         _hfHit = true; break;
       }
-      // 审核 #3：触地起爆——无锁定发射或目标中途被毁转直飞时，不再钻进地下飞满 5.2 秒
-      {
-        const hp = f.g.position, gy = this._groundH(hp.x, hp.z);
-        if (hp.y <= gy + 0.05) {
-          this.explosion(hp.x, gy, hp.z, 3);
-          this.scene.remove(f.g);
-          this.flying.splice(i, 1);
-          _hfHit = true; break;
-        }
+      // 触地爆炸：未锁定或丢失目标的地狱火撞地时引爆，不钻入地下
+      const gy = this._groundH(f.g.position.x, f.g.position.z);
+      if (f.g.position.y <= gy + 0.1) {
+        emitTerrainOutcome.call(this, 'hf', HOST.S ? HOST.S.time : 0);
+        this.explosion(f.g.position.x, gy + 0.2, f.g.position.z, 3);
+        if (this.targets && this.targets.splash) this.targets.splash(f.g.position.x, f.g.position.z, 5.5, 3, null, true, f.dir);
+        if (this.narrative && this.narrative.enabled && this.narrative.hitTest) this.narrative.hitTest(f.g.position, 3);
+        f.g.visible = false;
+        this.scene.remove(f.g);
+        this.flying.splice(i, 1);
+        _hfHit = true; break;
       }
       }
       if (_hfHit) continue;
       // 弹体朝向逐帧对齐飞行方向（比例导引会让 dir 转向，弹体外观必须跟随）
       f.g.quaternion.setFromUnitVectors(HF_FWD, f.dir);
-      // 审核 #4：按飞行距离吐烟（每 2.5u 一团、一帧最多 2 团沿弹道往回补），与帧率无关；
-      // 旧写法几乎每帧都吐 2 团，高刷屏上单枚即可占满烟尘池
-      f.smoke -= f.v * dt;
-      if (f.t < 2.6) {
-        for (let _s = 0; f.smoke <= 0 && _s < 2; _s++) {
-          const back = -f.smoke, r = f.g.position;
-          f.smoke += 2.5;
-          const px = r.x - f.dir.x * back, py = r.y - f.dir.y * back, pz = r.z - f.dir.z * back;
-          this._puff(px, py, pz, { color: 0xcfd6da, s0: 0.06, s1: 0.5, life: 0.6, base: 0.30 });
-          if (_s === 0) this._puff(r.x - f.dir.x * 0.4, r.y - f.dir.y * 0.4, r.z - f.dir.z * 0.4,
-            { color: 0xffb15a, s0: 0.10, s1: 0.28, life: 0.18, base: 0.85, add: true });
-        }
+      f.smoke -= dt * Math.max(1, f.v / 34);   // phys1：按飞行距离吐烟
+      if (f.smoke <= 0 && f.t < 2.6) {
+        f.smoke = 0.028;
+        const r = f.g.position;
+        this._puff(r.x, r.y, r.z, { color: 0xcfd6da, s0: 0.06, s1: 0.5, life: 0.6, base: 0.30 });
+        this._puff(r.x - f.dir.x * 0.4, r.y - f.dir.y * 0.4, r.z - f.dir.z * 0.4,
+          { color: 0xffb15a, s0: 0.10, s1: 0.28, life: 0.18, base: 0.85, add: true });
       }
-      if (f.smoke < 0) f.smoke = 0;
       if (f.t > 5.2) {                         // 飞出视界后回收（模板复用，只移除不销毁）
         // 【射程修正（2026-09-15）】原上限 3.2s、巡航 34u/s ⇒ 航程 ≈100u，
         // 实测 120u 处的空中目标"锁得上但永远打不到"（导弹半途回收）。
@@ -1063,10 +1357,12 @@ class WeaponRig {
     for (const s of this.shocks) {
       if (!s.m.visible) continue;
       s.t += dt;
-      const k = s.t / 0.5;
+      const maxT = (s.tier >= 3 ? 0.65 : 0.45);
+      const k = s.t / maxT;
       if (k >= 1) { s.m.visible = false; continue; }
-      s.m.scale.setScalar(0.5 + (1 - (1 - k) * (1 - k)) * 7.5);   // 先快后慢（气浪减速）
-      s.m.material.opacity = 0.6 * (1 - k) * (1 - k);
+      const maxR = (s.tier >= 3 ? 10.5 : 5.8);
+      s.m.scale.setScalar(0.5 + (1 - (1 - k) * (1 - k)) * maxR);   // 先快后慢（气浪减速）
+      s.m.material.opacity = (1 - k) * (1 - k) * (s.tier >= 3 ? 0.85 : 0.65);
     }
 
     // ---- 烟尘 ----

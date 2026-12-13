@@ -7,16 +7,20 @@
 // Phase 19 scratch：SAM 威胁环境（每帧复用同一对象改写——零每帧分配纪律）
 const _swEnv = { dt: 0, aaOn: false, heli: { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 },
   sites: [], siteN: 0, aaRate: 1, aaDmg: 1 };
-for (let i = 0; i < 10; i++) _swEnv.sites.push({ x: 0, z: 0 });   // 靶标上限 10
+for (let i = 0; i < 10; i++) _swEnv.sites.push({ x: 0, y: 0.8, z: 0, id: null });
 const _swPrev = { x: 0, y: 0, z: 0, has: false };                  // 上帧机体位（速度差分）
 // Phase 20 scratch：A2A 敌机环境（87 update 喂入）+ 资源环境（89 喂入）——
 // 同一对象逐帧改写（零每帧分配纪律；_eaF 是机头向量的 THREE scratch）
 const _eaEnv = { dt: 0, heli: { x: 0, y: 0, z: 0 }, stability: 1,
   aim: { x: 0, y: 0, z: 1 }, aaRate: 1, aaDmg: 1, res: 1 };
 const _eaF = new THREE.Vector3();
+// 2026-11-09：干扰弹坐标适配 scratch。84-samwar 的 _flare 是普通对象字面量
+// {on,x,y,z,vx,vy,vz,t}（每帧改写 x/y/z 自由落体），而 16-targets.js:581 的
+// activeFlarePos 契约是 THREE.Vector3（要 .clone()）。接线层在此转成 Vector3，
+// 每帧 set() 跟随下落，避免「一枚干扰弹同时诱骗 SAM 与地面 RPG」的玩法因类型
+// 不符抛 pageerror。零每帧分配纪律不变。
+const _swFlareV = new THREE.Vector3();
 const _rsEnv = { dt: 0, active: false, strength: 0, homeDist: 0, alt: 0, stability: 1, variant: 'standard' };
-// 审核 70#9：机务损伤环境（86-damage update 只读字段、不留引用）——逐帧改写，零分配
-const _dmEnv = { dt: 0, airborne: false, alt: 0, firing: false };
 
 // Phase 19：命中方位换算到机体系并喂给 86-damage（确定性扇区分配）。
 // 世界向量 → 机体系：绕 Y 反旋 yaw（机头 +Z 为前）；无命中位（测试直调
@@ -44,16 +48,18 @@ function _dmgApply(delta, wx, wy, wz) {
 // DOM 由脚本动态建（不进模板，不占 DOM ID 契约）；CSS 动画自己淡出，无每帧开销。
 let _hitEl = null, _hitArc = null;
 const _hfV = new THREE.Vector3(), _hfF = new THREE.Vector3();
-function _hitFeedback(src) {
+function _hitFeedback(src, isHeavy = false) {
   radioSay('hit');   // E2 无线电
   if (!_hitEl) {
     const st = document.createElement('style');
     st.textContent = '#p5-hitvig{position:fixed;inset:0;pointer-events:none;z-index:40;opacity:0;' +
       'background:radial-gradient(ellipse at center,rgba(0,0,0,0) 55%,rgba(170,0,0,.55) 100%)}' +
       '#p5-hitvig.on{animation:p5hv .9s ease-out}' +
+      '#p5-hitvig.heavy{background:radial-gradient(ellipse at center,rgba(180,0,0,.15) 30%,rgba(230,20,10,.85) 100%);animation:p5hv 1.4s ease-out}' +
       '#p5-hitarc{position:fixed;left:50%;top:50%;width:0;height:0;pointer-events:none;z-index:41;opacity:0}' +
       '#p5-hitarc i{position:absolute;left:-90px;top:-200px;width:180px;height:50px;border-top:8px solid rgba(255,40,30,.9);' +
       'border-radius:50% 50% 0 0/100% 100% 0 0;filter:drop-shadow(0 0 6px rgba(255,0,0,.8))}' +
+      '#p5-hitarc.heavy i{left:-110px;top:-210px;width:220px;height:65px;border-top:12px solid rgba(255,30,20,1);filter:drop-shadow(0 0 10px rgba(255,0,0,1))}' +
       '#p5-hitarc.on{animation:p5ha 1.6s ease-out}' +
       '@keyframes p5hv{0%{opacity:1}100%{opacity:0}}@keyframes p5ha{0%,40%{opacity:1}100%{opacity:0}}';
     document.head.appendChild(st);
@@ -61,8 +67,8 @@ function _hitFeedback(src) {
     _hitArc = document.createElement('div'); _hitArc.id = 'p5-hitarc'; _hitArc.appendChild(document.createElement('i'));
     document.body.appendChild(_hitEl); document.body.appendChild(_hitArc);
   }
-  const restart = (el) => { el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); };
-  restart(_hitEl);
+  const restart = (el, cls) => { el.className = ''; void el.offsetWidth; el.className = 'on' + (cls ? ' ' + cls : ''); };
+  restart(_hitEl, isHeavy ? 'heavy' : '');
   if (apache && src && Number.isFinite(src.x)) {
     const hp = apache.root.position;
     _hfV.set(src.x - hp.x, 0, src.z - hp.z);
@@ -70,47 +76,194 @@ function _hitFeedback(src) {
     if (_hfV.lengthSq() > 1e-4 && _hfF.lengthSq() > 1e-6) {
       _hfV.normalize(); _hfF.normalize();
       // 屏幕顺时针角：右侧为正（相机右向量 = forward × up 的反向）
-      const right = _hfF.z * _hfV.x - _hfF.x * _hfV.z;   // (f × v).y 的相反数
-      const ang = Math.atan2(-right, _hfF.x * _hfV.x + _hfF.z * _hfV.z);
+      // 屏幕顺时针角：右侧为正（CSS rotate 顺时针，3点钟=正右，9点钟=正左）
+      const right = _hfF.z * _hfV.x - _hfF.x * _hfV.z;
+      const dot = _hfF.x * _hfV.x + _hfF.z * _hfV.z;
+      const ang = Math.atan2(right, dot);
       _hitArc.style.transform = 'rotate(' + ang.toFixed(3) + 'rad)';
-      restart(_hitArc);
+      restart(_hitArc, isHeavy ? 'heavy' : '');
     }
   }
   if (rig && apache) {
     const hp = apache.root.position;
-    for (let i = 0; i < 4; i++) {
-      rig._puff(hp.x + (rnd() - 0.5) * 1.6, hp.y + 0.6 + rnd() * 0.8, hp.z + (rnd() - 0.5) * 1.6,
-        { color: 0xffd27a, s0: 0.08, s1: 0.35, life: 0.18, base: 0.9, add: true });
+    const count = isHeavy ? 9 : 4;
+    for (let i = 0; i < count; i++) {
+      rig._puff(hp.x + (rnd() - 0.5) * 1.8, hp.y + 0.6 + rnd() * 0.9, hp.z + (rnd() - 0.5) * 1.8,
+        { color: isHeavy ? 0xffaa44 : 0xffd27a, s0: 0.08, s1: isHeavy ? 0.6 : 0.35, life: 0.22, base: 0.95, add: true });
     }
   }
 }
 
 // 以下 _tick* 由 70-loop.js 的 loop() 在 if (apache) 段内按原顺序逐帧调用。
+
+// ---- 死因分析（2026-11-02）----
+// 每次机体受击记一条 {src, dmg, t, clock}，任务因损伤失败时在结算面板给出：
+// 主要威胁排行（次数/伤害/占比）、致命一击来源与时钟方位、针对性战术建议。
+// src 由各伤害入口在调 onHeliHit 前写 targets._hitSrc（消费后清空）。
+const _DMG_SRC = {
+  aa:       { n: '地面高炮', tip: '高炮有效射程约 50u：在射程外先用地狱火拔点，进入射程后保持横向机动，不要悬停。' },
+  rpg:      { n: '步兵 RPG / 便携防空导弹', tip: '低空（28u 以下）贴近基地时最容易遭遇；听到升空警报立刻按 J 投放干扰弹并大幅转向。' },
+  infantry: { n: '步兵火力', tip: '先用机炮扫掉掩体后的步兵再压低高度，步兵对高空目标基本无效。' },
+  sam:      { n: '防空导弹（SAM）', tip: '先摧毁雷达站可让防空导弹致盲；导弹来袭告警响起时按 J 投干扰弹。' },
+  enemyair: { n: '敌方武装直升机', tip: '敌机会追着你的机尾打：正面迎敌，用地狱火锁定或机炮短点射，别长时间背对它。' },
+  shahed:   { n: '自杀无人机撞击', tip: '无人机俯冲前会有告警，机炮能自动对空；提前拉高或侧移即可躲开。' },
+  radar:    { n: '峡谷雷达锁定打击', tip: '压低高度贴着峡谷壁飞，缩短在雷达视线里的暴露时间。' },
+  collision:{ n: '地形/岩壁碰撞', tip: '低空机动时留意两翼旋翼间隙与下沉气流，避免擦碰岩壁。' },
+  other:    { n: '其他火力', tip: '多利用雷达（左下角）提前判断威胁方位。' },
+};
+const _dlF = new THREE.Vector3();
+function _dmgLogPush(src, dmg, from) {
+  const m = S._mission;
+  if (!m || m.done || !(dmg > 0)) return;
+  const log = m._dmgLog || (m._dmgLog = []);
+  let clock = 0;
+  if (apache && from && Number.isFinite(from.x)) {
+    const hp = apache.root.position;
+    const vx = from.x - hp.x, vz = from.z - hp.z;
+    _dlF.set(0, 0, 1).applyQuaternion(apache.root.quaternion);
+    const fx = _dlF.x, fz = _dlF.z;
+    if (Math.hypot(vx, vz) > 1e-3 && Math.hypot(fx, fz) > 1e-3) {
+      // 机体坐标系顺时针角：右向量 = (fz, 0, -fx)；12 点 = 正前方，3 点 = 正右方
+      const right = vx * fz - vz * fx;
+      const fwd = vx * fx + vz * fz;
+      const ang = Math.atan2(right, fwd);
+      clock = ((Math.round(ang / (Math.PI / 6)) % 12) + 12) % 12 || 12;
+    }
+  }
+  if (log.length < 200) log.push({ src: _DMG_SRC[src] ? src : 'other', dmg, t: S.time, clock });
+  if (apache) m._deathSnapshot = { alt: FLY.alt,
+    speed: fp && fp.active ? Math.hypot(fp.spd, fp.vSide) : 0,
+    stability: S._stability || 0, clock, x: apache.root.position.x, z: apache.root.position.z };
+}
+function _deathAnalysisHtml(m) {
+  const log = (m && m._dmgLog) || [];
+  if (!log.length) return '';
+  const agg = {};
+  let tot = 0;
+  for (const e of log) {
+    const a = agg[e.src] || (agg[e.src] = { n: 0, d: 0 });
+    a.n++; a.d += e.dmg; tot += e.dmg;
+  }
+  const rank = Object.entries(agg).sort((a, b) => b[1].d - a[1].d);
+  const last = log[log.length - 1];
+  const span = Math.max(0.5, last.t - log[0].t);
+  const rows = rank.slice(0, 4).map(([k, a]) => {
+    const s = _DMG_SRC[k] || _DMG_SRC.other;
+    return '<i>' + s.n + '　' + a.n + ' 次 · ' + Math.round(a.d * 10) / 10 + ' 伤害（' +
+      Math.round(a.d / Math.max(1e-6, tot) * 100) + '%）</i>';
+  }).join('');
+  const top = rank[0] ? rank[0][0] : 'other';
+  const tipKeys = [top];
+  if (last.src !== top && !tipKeys.includes(last.src)) tipKeys.push(last.src);
+  const tips = tipKeys.map(k => {
+    const s = _DMG_SRC[k] || _DMG_SRC.other;
+    return '<i>· ' + s.tip + '</i>';
+  }).join('');
+
+  // 阵亡前受损节奏智能识别（2026-11-02）：
+  // ① 临终爆发判定：最后 2.5 秒内连续承受 ≥3 次命中 → 短时连击爆发
+  // ② 频次密集判定：累计 ≥5 次 或 平均受击间隔 < 2.0 秒 → 密集弹雨压制
+  // ③ 毁灭性重创：总受击 ≤2 次 且 单发伤害占比 ≥50% 或 ≥6.0 → 一击致命瘫痪
+  // ④ 其它常规消耗 → 持续火力对耗
+  let recentHits = 0;
+  for (let i = log.length - 1; i >= 0; i--) {
+    if (last.t - log[i].t <= 2.5) recentHits++;
+    else break;
+  }
+  let rhythmTag = '', rhythmCls = '';
+  if (log.length >= 3 && recentHits >= 3) {
+    rhythmTag = '短时连击爆发（BURST VOLLEY）';
+    rhythmCls = 'color:#ff5a4a';
+  } else if (log.length >= 5 || (log.length > 1 && span / (log.length - 1) < 2.0)) {
+    rhythmTag = '密集弹雨压制（SATURATION FIRE）';
+    rhythmCls = 'color:#ff9838';
+  } else if (log.length <= 2 && (last.dmg >= tot * 0.48 || last.dmg >= 6.0)) {
+    rhythmTag = '一击致命瘫痪（CATASTROPHIC KILL）';
+    rhythmCls = 'color:#ff3333';
+  } else {
+    rhythmTag = '持续火力对耗（SUSTAINED ATTRITION）';
+    rhythmCls = 'color:#ffd044';
+  }
+
+  const lastSrcInfo = _DMG_SRC[last.src] || _DMG_SRC.other;
+  const lastPct = Math.round(last.dmg / Math.max(1e-6, tot) * 100);
+  const lethalTxt = lastSrcInfo.n + ' · ' + (Math.round(last.dmg * 10) / 10) + ' 伤害（' + lastPct + '%）' +
+    (last.clock ? '（来自 ' + last.clock + ' 点钟方向）' : '');
+
+  return '<div class="p5-deb p5-death"><div class="p5-deb-h">死因分析</div>' +
+    '<div class="mrow"><span>致命一击</span><b style="color:#ff8a70">' + lethalTxt + '</b></div>' +
+    '<div class="mrow"><span>伤害来源</span><b class="p5-w">' + rows + '</b></div>' +
+    '<div class="mrow"><span>受击节奏</span><b><span style="' + rhythmCls + '">' + rhythmTag + '</span><br>' +
+    '<span style="font-size:11px;opacity:.8;font-weight:normal">' + log.length + ' 次 / ' + Math.round(span) + ' 秒' +
+    (log.length > 1 ? '（平均 ' + (span / (log.length - 1)).toFixed(1) + ' 秒一次）' : '') + '</span></b></div>' +
+    '<div class="mrow"><span>建议</span><b class="p5-w p5-tip">' + tips + '</b></div>' +
+    _deathFlightHtml(m, last) + '</div>';
+}
+
+// 死亡/失败复盘：飞行快照在每次受击时更新，结算冻结展示，不依赖当前坠毁姿态。
+function _deathFlightHtml(m, last) {
+  const s = (m && m._deathSnapshot) || null;
+  if (!s) return '';
+  const alt = Number.isFinite(s.alt) ? Math.round(s.alt * U2M) : 0;
+  const speed = Number.isFinite(s.speed) ? Math.round(s.speed * U2M * 3.6) : 0;
+  const stab = Number.isFinite(s.stability) ? Math.round(s.stability * 100) : 0;
+  const clock = s.clock || (last && last.clock) || 0;
+  const tips = [];
+  if (alt < 8) tips.push('低空暴露：先拉开距离再爬升，利用地形遮蔽接近目标。');
+  else if (stab < 75) tips.push('受击时正在机动：稳定悬停或减速后再射击，避免同时承受多个方向火力。');
+  else tips.push('保持路线变化：不要连续沿同一航迹反复进入敌方射程。');
+  return '<div class="p5-flight"><div class="p5-deb-h">死亡复盘</div>' +
+    '<div class="mrow"><span>高度 / 速度</span><b>' + alt + ' m · ' + speed + ' km/h</b></div>' +
+    '<div class="mrow"><span>稳定度 / 来向</span><b>' + stab + '% · ' + (clock ? clock + ' 点钟' : '未知') + '</b></div>' +
+    '<div class="mrow"><span>最后接触</span><b>(' + Math.round(s.x || 0) + ', ' + Math.round(s.z || 0) + ')</b></div>' +
+    '<div class="mrow"><span>建议</span><b class="p5-w p5-tip"><i>· ' + tips.join('</i><i>· ') + '</i></b></div></div>';
+}
 function _tickSamwar(dt) {
   // Phase 19：SAM 威胁（纯逻辑）。组装 scratch 环境 → update → 消费事件；
-  // 交战门控与 AA 同语义（靶场启用 + 离地 + 距基地 8~55u），难度系数同源。
+  // 交战按合法发射器自身的射程、可见性及真实离地高度门控。
   if (samwar) {
     const E = _swEnv, hp = apache.root.position;
     E.dt = dt;
-    const bsw = (targets && targets.enabled && targets.baseCenter)
-      ? Math.hypot(hp.x - targets.baseCenter.x, hp.z - targets.baseCenter.z) : -1;
-    E.aaOn = bsw > 8 && bsw < 55 && hp.y > 2 && !targets.passive;   // P3：训练关靶场不还击
+    const inCut = !!(HOST.cutsceneState && HOST.cutsceneState.isOn && HOST.cutsceneState.isOn());
+    E.groundHeightAt = HOST.groundHeightAt || (() => 0);
+    E.occluded = (ax, ay, az, bx, by, bz) => !!(
+      (HOST.theater && HOST.theater.occluded(ax, ay, az, bx, by, bz))
+      || (targets && targets.town && targets.town.active && targets.town.occluded(ax, ay, az, bx, by, bz))
+      || (targets && targets.canyon && targets.canyon.active && targets.canyon.occluded(ax, ay, az, bx, by, bz)));
+    E.requireSiteValidation = true;
+    E.aaOn = !inCut && targets && targets.enabled && !targets.passive
+      && hp.y - E.groundHeightAt(hp.x, hp.z) > 2;
     E.heli.x = hp.x; E.heli.y = hp.y; E.heli.z = hp.z;
     if (_swPrev.has && dt > 1e-5) {
       E.heli.vx = (hp.x - _swPrev.x) / dt; E.heli.vy = (hp.y - _swPrev.y) / dt; E.heli.vz = (hp.z - _swPrev.z) / dt;
     } else { E.heli.vx = 0; E.heli.vy = 0; E.heli.vz = 0; }
     _swPrev.x = hp.x; _swPrev.y = hp.y; _swPrev.z = hp.z; _swPrev.has = true;
     E.siteN = 0;
-    if (targets) for (const t of targets.targets) {
-      if (t.alive && E.siteN < 10) { const s = E.sites[E.siteN++]; s.x = t.pos.x; s.z = t.pos.z; }
+    const addSite = (t, id) => {
+      if (!t.alive || t.hidden || t.benched || (t.group && !t.group.visible) || E.siteN >= E.sites.length) return;
+      const p = t.pos || (t.group && t.group.position);
+      if (!p) return;
+      const y = Math.max(Number.isFinite(p.y) ? p.y : 0, E.groundHeightAt(p.x, p.z)) + 0.8;
+      const d = Math.hypot(hp.x - p.x, hp.z - p.z);
+      if (d <= 8 || d >= 55 || E.occluded(p.x, y, p.z, hp.x, hp.y, hp.z)) return;
+      const s = E.sites[E.siteN++]; s.id = id; s.x = p.x; s.y = y; s.z = p.z;
+    };
+    if (targets) for (const t of targets.targets) if (t.samCapable || t.weapon === 'sam') addSite(t, t);
+    if (narrative && narrative.enabled && narrative.strikes) {
+      for (const t of narrative.strikes) if (t.key === 'sam') addSite(t, t);
     }
     // Phase 21 SEAD：雷达 = 防空搜索/发射机。摧毁雷达 → 致盲防空 → siteN 置 0
     // → samwar 交战门（84:134 engage=aaOn&&siteN>0）断开，转 idle（RWR 静默、
-    // 停止发射）。这是 SEAD 闭环的唯一逻辑改动；84-samwar 零改动。雷达开局存活
-    // → 既有 SAM 行为逐位不变（零回归）。
+    // 停止发射）；在飞导弹仍按物理轨迹飞行并检查真实地形。
     if (narrative && !narrative.radarAlive()) E.siteN = 0;
-    const swd = S._cd;   // 审核 70#10：70-loop 本帧已算好
+    const swd = arcade ? arcade.coeffs(S._mission) : null;
     E.aaRate = swd ? swd.aaRate : 1; E.aaDmg = swd ? swd.aaDmg : 1;
+    if (targets && samwar._flare && samwar._flare.on) {
+      const f = samwar._flare;
+      targets.activeFlarePos = _swFlareV.set(f.x, f.y, f.z);
+    } else if (targets) {
+      targets.activeFlarePos = null;
+    }
     samwar.update(E);
     // 发射事件 → toast + Betty 播报（RWR 告警链的听觉端）
     if (samwar.launchN !== S._swSeen) {
@@ -125,7 +278,10 @@ function _tickSamwar(dt) {
       samwar.hitPending = null;
       targets._heliDmg += h.dmg;
       targets._threatHitFlash = 3;
-      if (targets.onHeliHit) targets.onHeliHit(targets._heliDmg, h);
+      // 来向用发射阵位（弹体命中点紧贴机身，方向不可靠）
+      if (Number.isFinite(h.sx)) targets._lastHitFrom = new THREE.Vector3(h.sx, 0.8, h.sz);
+      targets._hitSrc = 'sam';
+      if (targets.onHeliHit) targets.onHeliHit(targets._heliDmg, h, h.dmg);
       S._flash = Math.max(S._flash, 0.5); S._shake = 1.0;
     }
     // 战损→操控惩罚。**必须复制值，不能替换引用**：penaltyFor 返回的是
@@ -136,8 +292,7 @@ function _tickSamwar(dt) {
     // 从 0.659 → 0.311 → 0.160 → … → 0.022，0.7 秒内玩家前进/侧飞/转向全部归零，
     // 直升机变得不可操控。整套 76 项测试都覆盖不到（纯测试只测模块本体，
     // 浏览器测试未断言该值随帧的收敛性）。
-    // 审核 70#11：damageSys 存在时同帧 _tickDamage 会整体覆盖 S._pen，这里只在缺 damageSys 时写
-    if (!damageSys) {
+    {
       const _swp0 = samwar.penaltyFor(targets ? targets._heliDmg : 0);
       S._pen.speedMul = _swp0.speedMul; S._pen.yawMul = _swp0.yawMul;
     }
@@ -150,9 +305,8 @@ function _tickDamage(dt) {
   if (damageSys) {
     // Phase 19-补二：firing = 本帧确在开火（机炮/火箭扳机按住——弹药耗尽
     // 自清；或地狱火在飞）——86-damage 按持续开火时长掷卡壳风险
-    _dmEnv.dt = dt; _dmEnv.airborne = FLY.state !== 'ground'; _dmEnv.alt = FLY.alt;
-    _dmEnv.firing = !!(rig && (rig.gunOn || rig.rocketOn || rig.flying.length > 0));
-    damageSys.update(_dmEnv);
+    damageSys.update({ dt, airborne: FLY.state !== 'ground', alt: FLY.alt,
+      firing: !!(rig && (rig.gunOn || rig.rocketOn || rig.flying.length > 0)) });
     const fx = damageSys.fx();
     S._dmgFx = fx;
     if (rig) { rig._jam = fx.jammed; rig._hfOff = !fx.hfOnline; }
@@ -202,29 +356,55 @@ function _tickEnemyAir(dt) {
   // Phase 20：A2A 敌机（87 纯逻辑 + 88 视觉镜像）。env 组装同 SAM scratch
   // 模式；aim=机体机头单位向量（+Z 经 quaternion）——敌机"被持续瞄准"
   // 规避判定的输入。难度系数与 SAM 同源（arcade.coeffs 任务快照）。
+  // 门控保护：若非任务 active、或处于过场动画、或直升机在地面停放，敌机保持巡逻警戒，不主动索敌/开火。
   if (enemyAir) {
+    const isCombatReady = !!(S._mission && S._mission.phase === 'active'
+      && !(HOST.cutsceneState && HOST.cutsceneState.isOn && HOST.cutsceneState.isOn())
+      && FLY.state !== 'ground');
     const E = _eaEnv, hp = apache.root.position;
     E.dt = dt;
     E.heli.x = hp.x; E.heli.y = hp.y; E.heli.z = hp.z;
     E.stability = S._stability;
     _eaF.set(0, 0, 1).applyQuaternion(apache.root.quaternion);
     E.aim.x = _eaF.x; E.aim.y = _eaF.y; E.aim.z = _eaF.z;
-    const cd = S._cd;    // 审核 70#10：70-loop 本帧已算好
+    const cd = arcade ? arcade.coeffs(S._mission) : null;
     E.aaRate = cd ? cd.aaRate : 1; E.aaDmg = cd ? cd.aaDmg : 1;
     E.res = cd ? cd.res : 1;
+    E.safe = !isCombatReady;
+    E.occluded = _swEnv.occluded;
     enemyAir.update(E);
+    if (enemyAir.withdrawEvent) {
+      const we = enemyAir.withdrawEvent;
+      enemyAir.withdrawEvent = null;
+      toast(`⚠ ${we.label || '敌机'} 重创撤离中——立即追击拦截！`);
+      if (typeof radioSay === 'function') radioSay('air');
+    }
+    // B5 敌机开火有声：偷看单槽 fireEvent（真实发射坐标），走现有距离衰减
+    // 接口发声；事件本体留给 enemyVis.update 消费做曳光——本函数先于它执行，
+    // 同帧先声后光，恰好一次，不双消费。
+    const _fe = enemyAir.fireEvent;
+    if (_fe && Number.isFinite(_fe.x) && Number.isFinite(_fe.y) && Number.isFinite(_fe.z)) {
+      if (audio) audio.playSfx(_fe.big ? 'flak' : 'gun', _fe.big ? 0.9 : 0.8,
+        { x: _fe.x, y: _fe.y, z: _fe.z });
+    }
     if (enemyVis) enemyVis.update(dt);
-    // 敌机火力命中 → 走 P8 既有损伤链（与 SAM hitPending 同款单槽消费）
+    // 敌机火力命中 → 走 P8 既有损伤链（与 SAM hitPending 同款单槽消费，仅战斗状态下消费）
     if (targets && enemyAir.hitPending) {
       const h = enemyAir.hitPending;
       enemyAir.hitPending = null;
-      targets._heliDmg += h.dmg;
-      targets._threatHitFlash = 3;
-      if (targets.onHeliHit) targets.onHeliHit(targets._heliDmg, h);
-      S._flash = Math.max(S._flash, 0.5); S._shake = 1.0;
+      if (isCombatReady) {
+        targets._heliDmg += h.dmg;
+        targets._threatHitFlash = 3;
+        // 来向用开火敌机位置（旧实现用机身周围随机抖动点，来向弧方向是随机的）
+        if (Number.isFinite(h.sx)) targets._lastHitFrom = new THREE.Vector3(h.sx, h.sy, h.sz);
+        targets._hitSrc = 'enemyair';
+        if (targets.onHeliHit) targets.onHeliHit(targets._heliDmg, h, h.dmg);
+        S._flash = Math.max(S._flash, 0.5); S._shake = 1.0;
+      }
     }
     // 玩家击落敌机 → 计分（83-arcade enemy 分+ace 成就）+ 信息流 + 电影三件套
-    if (enemyAir.killEvent) {
+    // 同帧双机被击落时须全部入账，避免下一帧续波 spawn 清掉尚未消费的战果。
+    while (enemyAir.killEvent) {
       const k = enemyAir.killEvent;
       enemyAir.killEvent = null;
       _kills++;
@@ -239,12 +419,38 @@ function _tickEnemyAir(dt) {
       S._slowmo = 0.55; S._flash = 0.5; S._shake = 1.0;
       killFeed(k.label);
       toast(`已击落：${k.label}`);
-      radioSay('air');   // 审核 70#16：击落敌方直升机补「敌机击落！」台词
       if (music) music.brass();
       if (arcade && S._mission && S._mission.phase === 'active') arcade.onKill('enemy', S._mission);
       updateTargetHUD(null);
     }
   }
+  _tickThreatFeedback();
+}
+
+function _tickThreatFeedback() {
+  if (!HOST.threatFeedback) return;
+  const tf = HOST.threatFeedback.evaluate({
+    time: S.time,
+    sam: samwar ? samwar.state() : null,
+    air: enemyAir ? enemyAir.state() : null,
+    radarSuppressed: !!(narrative && !narrative.radarAlive()),
+    hudUnavailable: !!(S._dmgFx && (S._dmgFx.hudFail || S._dmgFx.hudDead)),
+    paused: !!(HOST.uiSession && HOST.uiSession.paused),
+    frozen: !!(S._mission && S._mission.frozen),
+  });
+  const cue = HOST.threatFeedback.consumeCue();
+  if (cue) {
+    if (cue.cue === 'sam_lock') {
+      if (betty) betty.warn('SAM LOCK', 5);
+    } else if (cue.cue === 'sam_decoyed') {
+      toast('干扰弹诱骗成功——导弹偏航');
+    } else if (cue.cue === 'sam_lost') {
+      toast('机动摆脱成功——导弹失锁');
+    } else if (cue.cue === 'air_attack') {
+      if (betty) betty.warn('BANDIT ENGAGING', 6);
+    }
+  }
+  return tf;
 }
 
 function _tickResources(dt) {
@@ -258,8 +464,22 @@ function _tickResources(dt) {
     R.strength = (fp && fp.active)
       ? Math.min(1, (Math.abs(fp.spd) + Math.abs(fp.vSide)) / 10 + Math.abs(fp.vy) / 4)
       : (keys['arrowup'] || keys['arrowdown'] || keys['arrowleft'] || keys['arrowright'] ? 1 : 0);
-    R.homeDist = Math.hypot(hp.x, hp.z);
-    R.alt = FLY.alt;
+    const deployment = S._mission && S._mission.deployment;
+    // 长航程的机动油耗按实际速度归一，巡航和手动驾驶消费同一预算。
+    if (deployment && !deployment.training) R.strength = .35 * Math.min(1,
+      sortie.motion / deployment.cruiseSpeed + (fp && fp.active ? Math.abs(fp.vy) / 8 : FLY.state === 'up' ? .5 : 0));
+    const home = S._mission && S._mission.deployment && S._mission.deployment.home;
+    R.homeDist = Math.hypot(hp.x - (home ? home.x : 0), hp.z - (home ? home.z : 0));
+    const ammo = HOST.missionPreparation ? HOST.missionPreparation.ammo(S._mission) : null;
+    const needRtb = resources.fuel < 99.5 || (targets && targets._heliDmg > 0)
+      || (rig && (rig.gunAmmo < (ammo ? ammo.gun : 1200) || rig.rocketAmmo < (ammo ? ammo.rocket : 38)
+        || rig.hfAmmo < (ammo ? ammo.hellfire : 8)));
+    // 补给只认真实离地高度，所有相机模式共用同一个地形基准。
+    if (FLY.state === 'ground' && !needRtb) {
+      R.alt = 99;
+    } else {
+      R.alt = Math.max(0, hp.y - (HOST.groundHeightAt ? HOST.groundHeightAt(hp.x, hp.z) : 0));
+    }
     R.stability = S._stability;
     R.variant = S._mission ? S._mission.variant : 'standard';
     resources.update(R);
@@ -269,15 +489,16 @@ function _tickResources(dt) {
       else if (ev.type === 'warn2') { if (betty) betty.warn('FUEL CRITICAL', 6); toast('燃油严重不足——立即返场！'); }
       else if (ev.type === 'fuelOut') { toast('燃油耗尽——迫降'); if (S._mission && !S._mission.frozen && S._mission.phase === 'active') failMission('fuel'); }
       else if (ev.type === 'resupplied') {
-        // 83x92#9：补给量计入本局起始弹药基数（gun0/rk0/hf0 = 累计装填量），否则结算 shots
-        // 只剩补给后的发射数，命中率可算出 1550%、评级虚高、“只用地狱火”误判
-        const m = S._mission;
-        if (m && m.gun0 != null && !m.frozen && rig) {
-          const g = rig.gunAmmo, r = rig.rocketAmmo, h = rig.hfAmmo;
-          applyVariantAmmo();
-          m.gun0 += rig.gunAmmo - g; m.rk0 += rig.rocketAmmo - r; m.hf0 += rig.hfAmmo - h;
-        } else applyVariantAmmo();
-        toast('补给完成——燃油弹药已恢复'); if (betty) betty.speak('REARM COMPLETE'); }
+        const g0 = rig ? rig.gunAmmo : 0, r0 = rig ? rig.rocketAmmo : 0, h0 = rig ? rig.hfAmmo : 0;
+        applyVariantAmmo();
+        if (rig && resources.noteRefill) resources.noteRefill(g0, r0, h0, rig.gunAmmo, rig.rocketAmmo, rig.hfAmmo);
+        if (targets) targets._heliDmg = Math.max(0, (targets._heliDmg || 0) - 6);
+        if (damageSys) damageSys.reset();
+        if (rig) rig._dmgPenalty = Math.min(0.5, (targets ? (targets._heliDmg || 0) : 0) * 0.06)
+          + (damageSys ? damageSys.fx().spreadAdd : 0);   // B3：补给后重算散布惩罚（同 70-start onHeliHit 公式，上限 0.5；不动 SAM 链）
+        toast('【FARP 野战补给站】弹药满载 · 燃油注满 · 关键机务抢修完成！');
+        if (betty) betty.speak('REARM COMPLETE');
+      }
     }
     resources.events.length = 0;
   }

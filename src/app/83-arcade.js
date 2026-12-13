@@ -101,7 +101,7 @@ class ArcadeModule {
     this._achUnlockedAll = {};     // 跨局累计（变体完成记录，持久化）
     this._achPersist = {};         // 跨局持久成就解锁（ACH_PERSIST 表；重启不重弹）
     this._hi = {};                 // 内存最高分（localStorage 不可用时降级）
-    this._doneDiff = null;         // 审核#11：本局结算难度（onMissionDone 置位、onMissionStart 清空）
+    this._doneDiff = null;         // 本局结算难度（onMissionDone 置位、addBonus 补落最高分）
     this._loadPersisted();
   }
 
@@ -154,15 +154,12 @@ class ArcadeModule {
     this._radarKilled = false;   // Phase 21：sead 判定源清零
     this._lastSeadBonus = 0;     // Phase 23：SEAD 结算奖励展示值清零
     this._comboExpire = -1;
-    this._doneDiff = null;       // 审核#11：本局结算难度（onMissionDone 置位；addBonus 据此补落最高分）
+    this._doneDiff = null;
     this._killsBy = {}; this._killScore = 0;   // P5-G4 战报：按类型击毁数 / 击毁得分（不进 state()，见 stats()）
   }
   // P5-G4 战报只读快照（结算面板用）
   stats() { return { killsBy: Object.assign({}, this._killsBy || {}), killScore: this._killScore || 0 }; }
   // P5-G4 额外奖励（步兵全歼等；不改 onMissionDone 既有公式）
-  // 审核#11（2026-11-30）：70-mission 在 onMissionDone 之后才调 addBonus（步兵全歼奖励），
-  // 原先奖励不进最高分 → 结算出现「总分 > 最高分」。结算后（_doneDiff 非空）的奖励
-  // 按本局快照难度补一次最高分落盘；局中调用（_doneDiff=null）行为不变。
   addBonus(n) {
     n = Math.round(n || 0); this._score += n;
     if (this._doneDiff) this._maybePersistHi(this._doneDiff);
@@ -209,7 +206,7 @@ class ArcadeModule {
     this._lastSeadBonus = Math.round(seadBase * c.scoreMul * (opts.damageMul || 1));   // 结算面板单列展示（0=未压制）
     this._score += bonus;
     this.noteVariant(opts.variant);
-    this._doneDiff = opts.difficulty || this.difficulty;   // 审核#11：与 _maybePersistHi 归属桶同口径
+    this._doneDiff = opts.difficulty || this.difficulty;
     this._maybePersistHi(opts.difficulty);
     this._checkAchievements(opts);
     return bonus;
@@ -226,8 +223,6 @@ class ArcadeModule {
   // 故只查本局 _achUnlocked（不查 _achUnlockedAll；后者仅存跨局变体记录，非成就表，见 M2 修正）。
   _grant(id, cond) {
     if (!cond || this._achUnlocked[id]) return;
-    // 审核#4（2026-11-30）：跨局持久成就已落盘解锁 → 本局静默置位、不再 toast/重复落盘。
-    // 原先 onMissionStart 清空 _achUnlocked 后只查本局表，all_variants 每完成一局重弹一次。
     if (ACH_PERSIST.includes(id) && this._achPersist[id]) { this._achUnlocked[id] = true; return; }
     this._achUnlocked[id] = true;
     if (ACH_PERSIST.includes(id)) this._persistAchUnlock(id);   // 跨局持久成就落盘
@@ -268,8 +263,6 @@ class ArcadeModule {
     this._achUnlockedAll[variantKey] = true;
     this._persistAllVariants();
   }
-  // 审核#17（2026-11-30）：三段读取拆成独立 try + Array.isArray 守卫——原先共用一个 try，
-  // ah64_arcade_achv 只要是合法但不可迭代的 JSON（{}、5、null），后面的持久成就和最高分全读不进。
   _loadPersisted() {
     try {
       const raw = localStorage.getItem('ah64_arcade_achv');

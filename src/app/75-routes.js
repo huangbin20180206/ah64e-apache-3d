@@ -13,7 +13,7 @@
 // clickEnv/clickTerrain/tourStop/tourStart，46 shortestAngle）。
 // ============================================================
 
-const route = { on: false, r: null, t: 0, raf: 0, last: 0, synth: false, yaw: 0, pitch: 0,
+const route = { on: false, r: null, t: 0, raf: 0, last: 0, sessionBlocked: false, synth: false, yaw: 0, pitch: 0,
   shotKey: null, bars: null, xbtn: null, hud: null };
 HOST.routeState = route;
 HOST.routeStart = (id) => routeStart(id);
@@ -52,10 +52,8 @@ function routeStart(id) {
   clickEnv(r.env); clickTerrain(r.terrain);
   try { apache.setExplode(0); } catch (e) {}
   route.r = r; route.t = 0; route.on = true; route.shotKey = null;
+  route.sessionBlocked = !!document.hidden || !!(HOST.uiSession && HOST.uiSession.paused);
   route.scene = r.scene || null;
-  // 审核#22：记下用户原来的扫描开关（chk-scan），退出航线时恢复，不再一律写 false；
-  // 航线切航线（routeStop(true) 已恢复过）时这里重新记的就是用户值
-  route._scan = S.scan;
   S.scan = !!r.scan;
   if (targets) { route._pas = targets.passive; targets.passive = true; }   // 航线中靶场不还击
   const p0 = routeSample(r, r.start === 'ground' ? r.auto : 0);
@@ -65,10 +63,8 @@ function routeStart(id) {
   FLY.userAlt = null;
   if (r.start === 'ground') {
     // 从地面冷启动：停放到原点，旋翼停转，按时间轴启旋/起飞
-    // 审核#23：先钉到地面再合成 Space——空中开始时若先按 Space，会因「飞行中禁止关停」
-    // 被拒并弹错误 toast，旋翼不停，冷启动演出失效
-    FLY.state = 'ground'; FLY.alt = 0; FLY.x = 0; FLY.z = 0; FLY.yaw = 0; FLY.roll = 0; FLY.auto = false;
     if (S.running) routeKey('Space');
+    FLY.state = 'ground'; FLY.alt = 0; FLY.x = 0; FLY.z = 0; FLY.yaw = 0; FLY.roll = 0; FLY.auto = false;
     route.ev = [[1.5, () => { if (!S.running) routeKey('Space'); }],
                 [10.5, () => { S.spin = Math.max(S.spin, FLY.MIN_SPIN); if (FLY.state === 'ground') routeKey('KeyT'); }]];
   } else {
@@ -99,9 +95,7 @@ function routeStop(quiet, toMenu) {
   FLY.auto = false;
   if (FLY.state === 'hover') FLY.userAlt = FLY.alt;
   FLY.roll = 0;
-  const cs = document.getElementById('chk-scan');
-  S.scan = route._scan != null ? route._scan : !!(cs && cs.checked);
-  route._scan = null;
+  S.scan = false;
   route.scene = null;
   if (targets && route._pas !== undefined) { targets.passive = route._pas; route._pas = undefined; }
   routeBars(false);
@@ -119,11 +113,12 @@ function routeMark() {
 
 // 每帧（固定步长可由测试经 routeStep 同步推进）
 function routeStep(dt) {
-  if (!route.on) return;
+  // 显式诊断步进与主 step 保持一致：暂停冻结，后台仍允许手动同步推进。
+  if (!route.on || (HOST.uiSession && HOST.uiSession.paused)) return;
   const r = route.r;
   route.t += dt;
   const t = route.t;
-  while (route.evI < route.ev.length && t >= route.ev[route.evI][0]) { try { route.ev[route.evI++][1](); } catch (e) {} }
+  while (route.evI < route.ev.length && t >= route.ev[route.evI][0]) { try { route.ev[route.evI++][1](); } catch (e) { console.warn('[route] 事件执行失败 evI=' + (route.evI - 1), e); } }
   while (route.capI < r.caps.length && t >= r.caps[route.capI][0]) tourCap(r.caps[route.capI++][1]);
   // 自动驾驶
   const autoOn = r.start !== 'ground' || t >= r.auto;
@@ -199,12 +194,24 @@ function routeCamera(dt) {
 
 function routeTick(ts) {
   if (!route.on) return;
+  if (document.hidden || (HOST.uiSession && HOST.uiSession.paused)) {
+    route.last = ts; route.sessionBlocked = true;
+    route.raf = requestAnimationFrame(routeTick); return;
+  }
+  if (route.sessionBlocked) {
+    route.last = ts; route.sessionBlocked = false;
+    route.raf = requestAnimationFrame(routeTick); return;
+  }
   // rAF 时间戳可能早于 start 时记录的 performance.now()——负 dt 会让时间轴倒退，钳到 ≥0
   const dt = clamp((ts - route.last) / 1000 || 0.016, 0, 0.05);
   route.last = Math.max(route.last, ts);
   if (!route.manual) routeStep(dt);   // 测试经 HOST.routeStep 同步推进时置 manual
   if (route.on) route.raf = requestAnimationFrame(routeTick);
 }
+
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && route.on) { route.last = performance.now(); route.sessionBlocked = true; }
+});
 
 // —— 面板 UI：飞行页航线卡 + 退出按钮 + 接管 —— 
 (function routeUI() {
@@ -235,13 +242,19 @@ function routeTick(ts) {
   route.xbtn = x;
   // 接管：Esc 回菜单；其他任意键原地接管（合成键与修饰键除外）
   addEventListener('keydown', e => {
-    if (!route.on || route.synth) return;
-    if (e.key === 'Escape') { routeStop(false, true); return; }
+    if (!route.on || route.synth || (HOST.uiSession && HOST.uiSession.paused)
+      || (HOST.keyBindings && HOST.keyBindings.isCapturing())) return;
+    if (e.key === 'Escape') {
+      e.preventDefault(); e.stopImmediatePropagation(); routeStop(false, true); return;
+    }
     if (['Shift', 'Control', 'Alt', 'Meta'].indexOf(e.key) >= 0) return;
     routeStop(false);
   }, true);
   const cv = document.querySelector('canvas');
-  if (cv) cv.addEventListener('pointerdown', () => { if (route.on) routeStop(false); }, { capture: true });
+  if (cv) cv.addEventListener('pointerdown', () => {
+    if (HOST.uiSession && HOST.uiSession.paused) return;
+    if (route.on) routeStop(false);
+  }, { capture: true });
 
   // —— P4c 摄影模式：隐藏界面 + 景深（70-hud 据 S._photo 对焦机体）——
   const px = document.createElement('button');
@@ -263,7 +276,12 @@ function routeTick(ts) {
     pb.addEventListener('click', () => setPhoto(!S._photo));
     pb.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); setPhoto(!S._photo); } });
   }
-  addEventListener('keydown', e => { if (e.key === 'Escape' && S._photo) setPhoto(false); }, true);
+  addEventListener('keydown', e => {
+    if (HOST.uiSession && HOST.uiSession.paused) return;
+    if (e.key === 'Escape' && S._photo) {
+      e.preventDefault(); e.stopImmediatePropagation(); setPhoto(false);
+    }
+  }, true);
 
   // —— P4d 一键场景：依次点 场地 → 时段 → 天气 芯片（走既有 setEnv/setTerrain/天气逻辑，零新路径）——
   const applyCombo = (el) => {

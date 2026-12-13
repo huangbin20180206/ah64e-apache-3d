@@ -1,7 +1,48 @@
-# AH-64E 阿帕奇 · 交互式 3D 展示页
+# AH-64E 阿帕奇 · 交互式 3D 试玩预览
+
+这是一个持续迭代中的 AH-64E 阿帕奇浏览器游戏与 3D 交互展示项目。当前候选适合亲友体验和开发者试玩；GitHub Pages 由 `main` 部署，只有该候选同步到 `main` 并部署后，在线页面才会包含这里的改动。
+
+**试玩入口：** [GitHub Pages](https://huangbin20180206.github.io/ah64e-apache-3d/)（部署完成后可直接访问；在此之前请按下方步骤本地运行）
+
+## 30 秒开始
+
+1. 若在线页面已包含当前候选，使用桌面版 Chrome 或 Edge 打开试玩页面。首次加载需要下载机体、场景和音频资源，请等待加载条完成。
+2. 在战役工作台选择已解锁任务，先阅读简报，再按提示启动旋翼、起飞、交战并返航。
+3. 在线页面尚未包含当前候选时，在本地执行 `node build.mjs`，再用 `uv run python -m http.server 8642 --directory dist` 启动服务，访问 `http://localhost:8642`。必须使用 HTTP 服务，直接双击 HTML 会导致 GLB 资源加载失败。
+
+## 当前版本
+
+- 已包含任务准备、训练关、战役任务、飞行控制、机炮/火箭/地狱火、敌方防空、返航结算、失败复盘和战役存档。
+- 3-1 压制防空完成并成功归队后，会把确认情报接续到 3-2 制空作战。
+- 桌面键鼠和移动触控都有定向布局验证；实体设备、全部浏览器组合和长时间性能仍在持续验证。
+- 这是 Preview 版本，不承诺所有设备都能稳定运行，也不代表全量发布门禁已经通过。
+
+## 操作速查
+
+| 桌面操作 | 功能 | 移动操作 | 功能 |
+|---|---|---|---|
+| 空格 | 启动/关停旋翼 | 启旋按钮 | 启动旋翼 |
+| T | 起飞/降落 | 起降按钮 | 起飞或降落 |
+| G / X | 机炮 / 火箭 | 武器按钮 | 按住开火 |
+| F | 地狱火 | 地狱火按钮 | 发射制导弹 |
+| C（悬停后） | 第一人称驾驶 | FPV 按钮 | 进入驾驶视角 |
+| 方向键、A/D | 平移、转向 | 双摇杆 | 平移、转向 |
+| V | 装填弹药 | 装填按钮 | 装填弹药 |
+
+## 反馈与授权
+
+- 发现问题请在 [GitHub Issues](https://github.com/huangbin20180206/ah64e-apache-3d/issues) 提供浏览器、设备、复现步骤和截图。
+- 代码许可证见根目录 [`LICENSE`](LICENSE)。
+- 第三方模型、图片、音效和 AI 生成素材的来源与许可见 [`CREDITS.md`](CREDITS.md) 以及各资源旁的 `LICENSE.txt`、`NOTE.txt` 和 `AIGC-NOTICE.txt`。第三方素材不继承本项目代码许可证。
 
 零依赖单文件 HTML 产品：three.js + GLTFLoader + 全部应用代码打进一个 `dist/index.html`，
-无打包器、无 npm 依赖、无外部 CDN 请求（GLB/蒙皮保持外部文件流式下载）。
+无打包器、运行时无 npm 依赖、无外部 CDN 请求（GLB/蒙皮保持外部文件流式下载）。
+
+2026-12-04历史交付记录见 [DELIVERY-2026-12-04-physics-gameplay.md](DELIVERY-2026-12-04-physics-gameplay.md)：
+294项纯逻辑、103项完整浏览器及独立解压包9项检查通过，304份源文件前后一致。
+部署包为本地 `releases/apache-web-2026-12-04-physics-gameplay.zip`；ZIP、截图及原始日志留在本地，
+GitHub 保存源码、测试和交付报告。验收执行于未提交工作树，原始记录
+`certification_valid=false`；后续 Git 提交不改变该次验收性质，范围与性能详见报告。
 
 **资源压缩（2026-10）**：所有 GLB 做了 `EXT_meshopt_compression` **无损**压缩（不量化：
 顶点属性逐字节一致、三角形顺序与绕向一致，仅起始顶点轮换），靶标贴图 PNG→JPEG q95 4:4:4
@@ -13,7 +54,7 @@ MIT，内嵌 wasm ~29KB）由 build.mjs 内联并统一注入 `THREE.GLTFLoader`
 ## 快速开始
 
 ```bash
-# 构建（src/app/*.js 按数字前缀排序拼接 → dist/index.html）
+# 构建（src/app/*.js 按数字前缀拼接，src/styles/product.css 内联 → dist/index.html）
 node build.mjs
 
 # 语法体检（build 特意输出 app-check.mjs 供此命令）
@@ -26,20 +67,25 @@ uv run python -m http.server 8642 --directory dist
 
 ## 自动化测试
 
-测试走 Playwright 有头模式（headless 走 SwiftShader 仅 ~2FPS，游戏时间失真），
-由 `tools/tests/pw_harness.py` 护具统一托管（看门狗硬超时 / 全路径关浏览器 /
-起测前清 ms-playwright 孤儿内核 / 结果落盘 last_result.json）：
+测试默认走 Playwright 无头模式；Windows 下护具指定 D3D11，使用本机显卡。
+`APACHE_PW_HEADFUL=1` 可切换为有头排障。由 `tools/tests/pw_harness.py` 统一托管
+看门狗、全路径关闭浏览器和结果落盘，门禁总控在起测前统一清理测试残留进程：
 
 ```bash
-# 唯一发布门禁入口（本地全量回归）：构建 → 静态检查 → 清残留端口 → 起服务 →
-# 等就绪 → 按清单串行跑全部测试 → 汇总退出码 → 无论成败都清服务（约 7 分钟）
+# 日常质量入口：构建、语法、检查器自检与完整纯逻辑测试
+npm test
+
+# 唯一发布门禁入口（PowerShell）：构建 → 静态检查 → 起服务 →
+# 按清单串行跑浏览器测试 → 一致性检查 → 证据落盘 → 清理服务。
+# 认证要求源码已提交且工作树干净，运行时间取决于显卡和清单。
+$env:GATE_EXPECT_SHA=(git rev-parse HEAD).Trim()
 powershell -File tools/run_tests.ps1
 
 # 单项示例（navlights/grass/desert 需要 pillow 做像素统计）
-uv run --with playwright --with pillow python tools/tests/test_navlights.py
+uv run --with playwright==1.62.0 --with pillow python tools/tests/test_navlights.py
 
 # 性能基准（产出 docs/perf.json）
-uv run --with playwright python tools/bench_perf.py
+uv run --with playwright==1.62.0 python tools/bench_perf.py
 ```
 
 回归清单的唯一来源是 `tools/tests/test-manifest.json`（数量以该文件实时为准——最终闭环修复
@@ -62,6 +108,10 @@ CI（GitHub Actions，Linux 无 GPU）：SwiftShader 软渲染下游戏时间约
 实时 WebGL 断言不可行——CI 门禁为 build + 静态检查 + test_ci_smoke（帧率无关
 断言）；完整清单在 CI 用同一 manifest 照跑（手动触发/每周，标注环境阻塞，
 仅归档输出不计红）。**全量权威门禁在本地** `tools/run_tests.ps1`。
+
+未提交改动可通过 `APACHE_TEST_ONLY` 指定清单中的测试名，以逗号分隔进行验证；
+即使指定全部名字，该通道也会标注 `certification_valid=false`，保留运行前后
+源码指纹校验。`npm test` 不能替代浏览器发布门禁。
 
 参赛评审材料：`docs/TECH.html`（自包含技术文档页）。演示视频待补录。
 
@@ -125,7 +175,7 @@ tools/tests/   Playwright 验证脚本 + pw_harness 护具
 | T | 起飞/降落 | C | 第一人称驾驶（悬停时） |
 | FP·鼠标 | 瞄准（十字线=机头） | FP·W/S/A/D | 前后/转向 |
 | FP·R/Q | 升/降 | FP·左/右键 | 机炮/火箭 |
-| FP·Z/X | 侧飞（左/右） | ↑↓←→ | 悬停平移（环绕模式） |
+| FP·Z/E | 侧飞（左/右） | ↑↓←→ | 悬停平移（环绕模式） |
 | A / D | 悬停原地转向（离地后） | — | — |
 | G(按住) | 机炮 | X(按住) | 火箭 |
 | F | 地狱火 | V | 装填弹药 |

@@ -7,6 +7,7 @@
 //       TARGET_MODELS / targetModelKey / loadTargetModels / applyModelToTarget / mergeTargetStatics
 //       makeWreck / wreckEmber / scorchTexture（P5-G1 真实残骸）
 //       splitTurretGeo / wreckPop（Q3 坦克炮塔掀飞）
+//       makeTargetRecord / makeDamageSmoke（2026-11-07 P2-2 三场地公共工厂）
 // ============================================================
 
 // ---------- 靶标程序化建模 ----------
@@ -21,6 +22,50 @@ function addBox(g, geo, mat, pos, rot = null) {
   if (rot) m.rotation.set(...rot);
   g.add(m);
   return m;
+}
+
+// ---------- 2026-11-07 P2-2：三处建靶的公共记录 / 损伤烟工厂 ----------
+// 16-targets（靶场）、16-town（城镇伏兵）、16-valley（峡谷伏兵）原本各写一份
+// 一模一样的 target 记录与损伤烟 Sprite。抽到这里，保证 hp0 / pos / home /
+// sprite 初值（visible=false、renderOrder=3、opacity=0）不再各自漂移。
+// 场地特有字段走 extra；烟的锚点高度与尺寸仍由各场地按车型给出，数值零变化。
+function makeTargetRecord(group, o, extra) {
+  const mov = o.mov || null;
+  return Object.assign({
+    group, type: o.type, mdl: o.mdl, hp: o.hp, hp0: o.hp, radius: o.radius,
+    label: o.label, mov,
+    pos: group.position.clone(), alive: true, armor: 0,
+    home: { x: group.position.x, z: group.position.z, ry: group.rotation.y, mov },
+  }, extra || {});
+}
+
+// 简化装甲模型：正面=车体局部 +Z，侧面/rear 依次降低防护。
+// 只用水平入射方向，避免把近似车体中心当作精确装甲厚度。
+const ARMOR_TABLE = {
+  tank: { front: 0.08, side: 0.16, rear: 0.22 },
+  ifv:  { front: 0.10, side: 0.18, rear: 0.24 },
+  apc:  { front: 0.13, side: 0.20, rear: 0.26 },
+  zsu:  { front: 0.10, side: 0.17, rear: 0.23 },
+};
+function armorDamageFactor(t, dir) {
+  const key = t && t.mdl && ARMOR_TABLE[t.mdl] ? t.mdl : (t && t.type);
+  const A = ARMOR_TABLE[key];
+  if (!A || !dir || (!Number.isFinite(dir.x) && !Number.isFinite(dir.z))) return 1;
+  const yaw = t.group ? t.group.rotation.y : 0;
+  const fx = Math.sin(yaw), fz = Math.cos(yaw);
+  const facing = dir.x * fx + dir.z * fz;
+  const f = facing > 0.55 ? A.front : facing < -0.45 ? A.rear : A.side;
+  t.armor = f;
+  return f;
+}
+
+function makeDamageSmoke(scene, map, t, y, s0) {
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+    map, transparent: true, depthWrite: false, opacity: 0 }));
+  sp.visible = false;
+  sp.renderOrder = 3;
+  scene.add(sp);
+  return { t, sp, ph: rnd(TAU), y, s0 };
 }
 
 // 装甲靶车：楔形车体 + 侧裙/履带轮 + 炮塔/炮管 + 光电头 + 靶板
@@ -241,31 +286,27 @@ function loadTargetModels(scene, keys) {
 
 // 用 GLB 替换程序化模型：保留原 group 的位置/朝向，清空子节点换壳
 function applyModelToTarget(t, model) {
-  // 审核 g1#12：移除的程序化兜底模型（几何/材质均为 make() 新建、不共享）一并释放 GPU 缓冲。
-  // 已换过 GLB 壳的目标再次换壳时不释放：其几何与 GLB 缓存模型共享（活动件/炮塔切分）。
-  const old = t.group.children.slice();
-  // （就地释放而不调 00-utils disposeObject3D：后者不在本文件契约 depends 内，避免改契约表）
-  for (const c of old) {
-    t.group.remove(c);
-    if (t._glbShell) continue;
+  // 2026-11-07 P1-5：旧子树的材质是每个靶标独立创建的（程序化兜底走 targetMat()、
+  // 上一次换壳走 material.clone()），被摘掉后无人引用，且这几帧已经上传过 GPU，
+  // 不 dispose 会留下 program / uniform 缓存。几何一律不动：makeTruckTarget 的
+  // 轮胎/轮毂几何在同组内被多个 mesh 共享，GLB 的 clone(true) 更是直接共享
+  // 原始 GLB 几何——误释放会连坐其它同类靶标（noDispose 件同样跳过）。
+  const ownedMats = new Set();
+  while (t.group.children.length) {
+    const c = t.group.children[0];
     c.traverse(o => {
-      if (o.geometry && !(o.userData && o.userData.noDispose)) o.geometry.dispose();
+      if (!o.isMesh || !o.material || (o.userData && o.userData.noDispose)) return;
       const ms = Array.isArray(o.material) ? o.material : [o.material];
-      for (const m of ms) if (m) m.dispose();
+      for (const m of ms) if (m) ownedMats.add(m);
     });
+    t.group.remove(c);
   }
+  for (const m of ownedMats) m.dispose();
   const inst = model.clone(true);
-  t._glbShell = true;
-  // 审核 g1#2：clone(true) 与缓存模型共享材质——同型号目标会一起受击闪烁/一起"卡橙"。
-  // 按材质做一次 per-target 克隆（同一目标内仍共用，合批按材质实例分桶不受影响）
-  const mm = new Map();
-  inst.traverse(o => {
-    if (!o.isMesh) return;
-    if (Array.isArray(o.material)) {
-      o.material = o.material.map(x => { if (!mm.has(x)) mm.set(x, x.clone()); return mm.get(x); });
-    } else if (o.material) {
-      if (!mm.has(o.material)) mm.set(o.material, o.material.clone());
-      o.material = mm.get(o.material);
+  // 克隆网格材质：防止受击闪光（flashHit）与战损变暗在同类车辆实例间串色
+  inst.traverse(c => {
+    if (c.isMesh && c.material) {
+      c.material = Array.isArray(c.material) ? c.material.map(m => m.clone()) : c.material.clone();
     }
   });
   const key = targetModelKey(t);
@@ -407,18 +448,16 @@ function mergeTargetStatics(t) {
     b.geos.push(geo);
     b.nodes.push(m);
   });
-  let merged = 0;
-  for (const [mk, b] of buckets) {
-    const mg = mergeGeos(b.geos);
-    if (!mg) continue;                    // 保底：属性集不齐放弃该桶
-    for (const n of b.nodes) { if (n.parent) n.parent.remove(n); }
-    const m = new THREE.Mesh(mg, mk);
-    m.castShadow = true; m.receiveShadow = true;
-    m.userData.noMerge = true;             // 防重复合并（重复调用幂等）
-    g.add(m);
-    merged++;
-  }
-  return merged;
+  // b.geos 全由上面的 clone().applyMatrix4(rel) 新建、无别名；收口函数内部
+  // 统一做合并 / 释放 / 摘节点 / 重建（所有权见 00-utils 契约）。
+  return mergeBucketMeshes(buckets, {
+    material: mk => mk,
+    parent: g,
+    onMesh: m => {
+      m.castShadow = true; m.receiveShadow = true;
+      m.userData.noMerge = true;           // 防重复合并（重复调用幂等）
+    },
+  }).length;
 }
 
 // ---------- P5-G1 真实残骸（2026-10-16）----------

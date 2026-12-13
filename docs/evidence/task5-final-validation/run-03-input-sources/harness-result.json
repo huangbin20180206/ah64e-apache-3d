@@ -1,0 +1,6 @@
+{
+ "status": "FAIL",
+ "reason": "AssertionError: 菜单关闭后驾驶未恢复",
+ "time": "2026-12-11 21:59:43",
+ "errors": []
+}

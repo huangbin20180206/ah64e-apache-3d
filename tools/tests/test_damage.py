@@ -51,6 +51,15 @@ def run(pg):
     assert abs(d2['pen'] - 0.5) < 1e-9, ('D2: 散布=min(0.5,10*0.06)+spreadAdd(weapons lvl0→0)', d2)
     print('D2 PASS: 方位分配 top→rotor≈7（确定性）+ 散布惩罚事件驱动')
 
+    # ---- D2b: 碰撞传递 deltaDmg，但不得套用战斗 6.5x 系数 ----
+    pg.evaluate("__dbg.resetRange(); __dbg.damageSys.rng = () => 0.5; "
+                "__dbg.targets._heliDmg = 2; __dbg.targets._hitSrc = 'collision'; "
+                "__dbg.targets.onHeliHit(2, null, 2)")
+    H.step(pg, 0.2)
+    collision = pg.evaluate("Object.values(__dbg.damageSys.sys).reduce((a, b) => a + b, 0)")
+    assert abs(collision - 2) < 1e-9, ('D2b: 碰撞损伤不得按战斗 6.5x 放大', collision)
+    print('D2b PASS: 岩壁擦碰增量按原始值进入机务系统')
+
     # ---- D3: 卡壳 + N 上膛（rng 注入必成功）+ 冷却 + 期间 jam 锁 ----
     pg.evaluate("(() => { const d = __dbg.damageSys; d.jammed = true; d.rng = () => 0.1; })()")
     pg.evaluate("document.activeElement && document.activeElement.blur()")

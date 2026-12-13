@@ -36,7 +36,6 @@ const ARM_CSS = `
 #armory .arm-count{margin-left:auto;font-family:var(--mono);font-size:12px;letter-spacing:.2em;color:#9fd4b8}
 #armory .arm-x{width:36px;height:36px;border:1px solid rgba(159,212,184,.3);background:rgba(255,255,255,.03);color:#cfe3d8;
   font-size:16px;cursor:pointer;border-radius:3px}
-@media (pointer:coarse){#armory .arm-x{width:44px;height:44px}}   /* 审核#18：触屏关闭钮 ≥44px */
 #armory .arm-x:hover,#armory .arm-x:focus-visible{border-color:#9fd4b8;color:#fff;outline:none}
 #armory .arm-wheel{position:absolute;left:0;top:56px;bottom:0;width:min(40vw,560px);cursor:grab;touch-action:none}
 #armory .arm-wheel.drag{cursor:grabbing}
@@ -66,6 +65,7 @@ const ARM_CSS = `
 @keyframes armKen{from{transform:scale(1.06)}to{transform:scale(1)}}
 #armory .arm-scan{position:absolute;top:0;bottom:0;width:3px;left:-4px;background:#9fd4b8;box-shadow:0 0 18px 4px rgba(159,212,184,.55);opacity:0;pointer-events:none}
 #armory .arm-scan.go{animation:armScan .7s cubic-bezier(.2,.7,.2,1) both}
+#armory .arm-frame.arm-img-fallback::before{content:'【 战术装备图像档案归档调取中 】';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;letter-spacing:.3em;color:#9fd4b8;background:radial-gradient(ellipse at center,rgba(18,52,60,.4) 0%,rgba(5,8,10,.9) 70%);z-index:1}
 @keyframes armScan{0%{left:0;opacity:1}90%{opacity:1}100%{left:100%;opacity:0}}
 #armory .arm-frame::after{content:'';position:absolute;inset:0;pointer-events:none;
   background:linear-gradient(0deg,rgba(3,6,7,.88) 0%,rgba(3,6,7,0) 42%),
@@ -381,6 +381,14 @@ function _armShow(i) {
   back.dataset.i = String(i);
   back.alt = it.title;
   const src = ARM_DIR + it.img + '.webp';
+  const fr = el.querySelector('.arm-frame');
+  back.onerror = () => {
+    if (fr) fr.classList.add('arm-img-fallback');
+  };
+  back.onload = () => {
+    if (fr) fr.classList.remove('arm-img-fallback');
+    _armImgLoaded(back);
+  };
   if (back.getAttribute('src') === src && back.complete) _armImgLoaded(back);
   else back.src = src;
   // 标题
@@ -458,6 +466,7 @@ function armGo(i) {
 function armOpen() {
   _armBuild();
   if (ARM.open) return;
+  if (HOST.releaseGameplayInput) HOST.releaseGameplayInput();
   ARM.open = true;
   ARM.opener = document.activeElement;
   S.armoryOpen = true;            // 70-loop：暂停 3D 渲染
@@ -498,18 +507,9 @@ addEventListener('keydown', e => {
   else if (k === 'Home') { e.preventDefault(); armGo(0); }
   else if (k === 'End') { e.preventDefault(); armGo(ARM_N - 1); }
   else if (k === ' ' || k === 'Enter') { if (e.target === ARM.el.querySelector('.arm-x')) return; e.preventDefault(); _armTypeFinish(); }
-  // 审核#24：aria-modal 对话框的焦点陷阱——可聚焦的只有图鉴本体（tabIndex=-1）与 ✕，
-  // Tab / Shift+Tab 在两者间轮转，不再跑到被盖住的底层控件
-  else if (k === 'Tab') {
-    e.preventDefault();
-    const xb = ARM.el.querySelector('.arm-x');
-    if (xb) (document.activeElement === xb ? ARM.el : xb).focus();
-  }
-  else e.preventDefault();
+  else if (k !== 'Tab') e.preventDefault();
 }, true);
-// 审核#24：keyup 不再拦截——打开图鉴前按住的 G/X/方向键在图鉴里松开时，keyup 必须
-// 送达 72-uibind / 46-fpview 释放扳机与 keys[]，否则关闭后机炮仍 gunOn、按键卡住。
-// keyup 只做释放，放行无副作用（图鉴期间的 keydown 仍被上面整体吞掉）
+// 松键必须继续交给输入层，避免关闭图鉴后留下驾驶或扳机状态。
 
 HOST.armory = {
   open: armOpen,

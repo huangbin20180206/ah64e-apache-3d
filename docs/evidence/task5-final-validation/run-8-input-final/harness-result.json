@@ -1,0 +1,6 @@
+{
+ "status": "FAIL",
+ "reason": "AssertionError: ('菜单关闭后驾驶未恢复', {'app': 'show', 'mapOpen': False, 'blocked': False, 'inputBlocked': False, 'pageFocused': True, 'visibility': 'visible', 'focusTag': 'BUTTON', 'focusId': ''}, {'app': 'show', 'mapOpen': False, 'blocked': False, 'paused': False, 'armoryOpen': False, 'capturing': False, 'pageFocused': True, 'visibility': 'visible', 'focusTag': 'BODY', 'focusId': '', 'key': False})",
+ "time": "2026-12-11 22:21:17",
+ "errors": []
+}

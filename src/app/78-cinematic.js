@@ -8,10 +8,11 @@
 // 复用 orbit 的缓动参数直写（tTarget/tPhi/tDist/tTheta），不加第二套相机。
 // ============================================================
 
-const cinema = { on: false, t: 0, raf: 0, last: 0, bars: null, sub: null, style: null };
+const cinema = { on: false, t: 0, raf: 0, last: 0, sessionBlocked: false, bars: null, sub: null, style: null };
 
 // Phase 14-A：cinema 状态对象注册进 HOST（01-host modeState 只读取用，无反向引用）
 HOST.cinemaState = cinema;
+HOST.cinemaState.cancel = () => cineEnd(true);
 
 // 开场关键帧：目标点 / 极角 / 距离 / 方位角（orbit 缓动参数直写）
 const CINE_KF = [
@@ -56,15 +57,13 @@ function cineStart() {
     HOST.fp.exit();
   }
   cinema.on = true; cinema.t = 0;
+  cinema.sessionBlocked = !!document.hidden || !!(HOST.uiSession && HOST.uiSession.paused);
   cinema.last = performance.now();
   // 开场期间静默首访引导（-1 占位：loop 的 guide 分支对 -1 落入空 tip）
   S._guide = -1;
   document.body.classList.add('cinema-mode');
   const p = document.getElementById('panel');
   if (p && !p.classList.contains('hide')) p.classList.add('hide');
-  // 审核#15：收起面板后同步 ☰ 按钮（.on / aria-expanded），否则读屏与视觉仍显示面板开着
-  const bp = document.getElementById('btn-panel');
-  if (bp) { bp.classList.remove('on'); bp.setAttribute('aria-expanded', 'false'); }
   if (!cinema.bars) {
     const top = document.createElement('div'); top.id = 'cinema-bar-t';
     const bot = document.createElement('div'); bot.id = 'cinema-bar-b';
@@ -81,7 +80,10 @@ function cineStart() {
 
 function cineEnd(skipped) {
   if (!cinema.on) return;
-  cinema.endReason = 'skipped=' + skipped + ' t=' + cinema.t.toFixed(2) + ' @ ' + (new Error().stack.split('\n')[2] || '').trim().slice(0, 80);
+  // 本地修补：stack 采集加空值守卫——部分 WebView/加固浏览器 Error.stack 为
+  // undefined，原写法在 cinema.on=false 之前抛 TypeError → 跳过监听器因 on 恒
+  // true 永久吞掉全部键鼠输入，且 camSeq 的 cinematic owner 永不释放。
+  cinema.endReason = 'skipped=' + skipped + ' t=' + cinema.t.toFixed(2) + ' @ ' + ((new Error().stack || '').split('\n')[2] || '').trim().slice(0, 80);
   cinema.on = false;
   cancelAnimationFrame(cinema.raf);
   document.body.classList.remove('cinema-mode');
@@ -96,7 +98,18 @@ function cineEnd(skipped) {
 
 function cineTick(now) {
   if (!cinema.on) return;
-  const dt = Math.min(0.05, (now - cinema.last) / 1000 || 0.016);
+  if (document.hidden || (HOST.uiSession && HOST.uiSession.paused)) {
+    cinema.last = now; cinema.sessionBlocked = true;
+    cinema.raf = requestAnimationFrame(cineTick); return;
+  }
+  if (cinema.sessionBlocked) {
+    cinema.last = now; cinema.sessionBlocked = false;
+    cinema.raf = requestAnimationFrame(cineTick); return;
+  }
+  // 2026-11-09：rAF 帧开始时间戳可能早于 cineStart() 帧内取的 performance.now()，
+  // 首帧 now-last 为负会让 cinema.t 回退到负值，关键帧插值倒退、字幕时间轴延后。
+  // 加下界钳制（只防回退，不改变正常帧的上界 0.05）。
+  const dt = Math.max(0, Math.min(0.05, (now - cinema.last) / 1000 || 0.016));
   cinema.last = now;
   cinema.t += dt;
   const t = cinema.t;
@@ -127,22 +140,23 @@ function cineTick(now) {
   cinema.raf = requestAnimationFrame(cineTick);
 }
 
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && cinema.on) { cinema.last = performance.now(); cinema.sessionBlocked = true; }
+});
+
 // —— 跳过：Esc / 点击画面 / 任意键（capture 阶段，先于功能键路由）——
 // 最终闭环修复（输入穿透）：跳过事件必须被消费（preventDefault +
 // stopImmediatePropagation），否则同一事件继续进入全局输入逻辑——空格
 // 同时启停旋翼、C 同时切换 FPV、T 同时起降、pointerdown 被 Orbit 接收
 // 取消返回镜头。仅在过场激活时拦截，非过场状态零干预。
-// 审核#7：键盘自动重复（按住方向键/W 时过场开始）与单独按下的修饰键（Shift/Alt，
-// 含 Alt+Tab）不算「跳过」——照样吞掉防穿透，但不结束过场（同 73-keycard 的修饰键过滤）
 addEventListener('keydown', e => {
-  if (!cinema.on) return;
+  if (!cinema.on || (HOST.uiSession && HOST.uiSession.paused)) return;
   e.preventDefault();
   e.stopImmediatePropagation();
-  if (e.repeat || e.key === 'Shift' || e.key === 'Control' || e.key === 'Alt' || e.key === 'Meta') return;
   cineEnd(true);
 }, true);
 addEventListener('pointerdown', e => {
-  if (!cinema.on) return;
+  if (!cinema.on || (HOST.uiSession && HOST.uiSession.paused)) return;
   e.preventDefault();
   e.stopImmediatePropagation();
   cineEnd(true);
@@ -154,9 +168,6 @@ addEventListener('pointerdown', e => {
   let pending = false;
   // ?nocine=1：自动化测试通道——跳过开场直接进入可交互状态（真实用户无参数正常播放）
   try { pending = !localStorage.getItem('ah64_seen') && !/[?&]nocine=1/.test(location.search); } catch (e) { return; }
-  // 审核#16：系统开启「减少动态效果」时不自动播 14 秒大幅运镜（与 ?nocine 同路径：
-  // 首访三步引导仍由 72-uibind 写 S._guide=1）
-  try { if (pending && matchMedia('(prefers-reduced-motion: reduce)').matches) pending = false; } catch (e) { /* matchMedia 不可用照常播放 */ }
   if (!pending) return;
   const iv = setInterval(() => {
     const ld = document.getElementById('loading');

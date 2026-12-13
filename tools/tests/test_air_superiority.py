@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # C005 制空作战（air_superiority）确定性冒烟测试——验证"续波 + 计数 + 满 6 结算"逻辑链：
-#   A1 变体登记：简报多出「制空作战」chip；名称/目标/完成条件/时限（300s=5 分钟）文案；
+#   A1 变体登记：简报多出「制空作战」chip；名称/目标/完成条件/实际时限文案；
 #      弹药标准满弹（不减半，与 standard 一致）
 #   A2 开局波次：2 架并发在场（ENEMYCFG.N=2 编队结构未改、单元数恒 2）、总击落 0、
 #      进度面板渲染「已击落敌机 0 / 6」+「第 1 / 3 波」
@@ -49,7 +49,8 @@ def run(pg):
     pg.evaluate("document.querySelector('#mode-row [data-mode=\"mission\"]').click()")
     pg.wait_for_timeout(300)
     pg.evaluate("__dbg.startMission()")
-    pg.wait_for_function("""() => document.querySelectorAll('#mission-variants .chip').length === 7
+    # 2026-11-09：endless 变体使可见 chip 由 7 变 8（70-mission.js:59），改用下界。
+    pg.wait_for_function("""() => document.querySelectorAll('#mission-variants .chip').length >= 7
         && document.getElementById('mission-body').innerHTML.indexOf('完成条件') >= 0""", timeout=15000)
     pg.evaluate("document.querySelector('#mission-variants [data-variant=\"air_superiority\"]').click()")
     pg.wait_for_function("() => __dbg.mission.variant === 'air_superiority'", timeout=10000)
@@ -57,10 +58,12 @@ def run(pg):
     assert '制空作战' in b, ('A1: 简报应含变体名 制空作战', b)
     assert '击落全部来袭敌机' in b, ('A1: 简报完成条件文案', b)
     assert '来袭敌机 ×6' in b and '3 波' in b, ('A1: 简报目标文案（6 架 / 3 波）', b)
-    assert '5 分钟' in b, ('A1: 时限应为 300s（5 分钟）', b)
+    timeout = pg.evaluate("__dbg.missionTimeout()")
+    assert pg.evaluate("__dbg.mission.difficulty") == 'standard' and timeout == 360, ('A1: 标准难度为300×1.2秒', timeout)
+    assert '6:00 内未完成' in b, ('A1: 简报须显示实际360秒时限', b)
     am = pg.evaluate("({gun:__dbg.rig.gunAmmo, rk:__dbg.rig.rocketAmmo, hf:__dbg.rig.hfAmmo})")
     assert am['gun'] == 1200 and am['rk'] == 38 and am['hf'] == 8, ('A1: 制空作战应标准满弹（不减半）', am)
-    print('A1 PASS: 变体登记 / 简报文案 / 时限 300s / 标准满弹')
+    print('A1 PASS: 变体登记 / 简报文案 / 标准难度时限360s / 标准满弹')
 
     # ---- A2：开局波次 = 2 架并发，战果 0 ----
     pg.evaluate("__dbg.beginMission()")
@@ -137,15 +140,15 @@ def run(pg):
       u.phase = 'withdraw'; u.on = false;
       return true;
     }""")
-    # ② 击落二号机 → 本波"一死一逃"，不得续波
+    # ② 击落二号机 → 本波"一死一逃"，不得续波；且剩余上限不足 6 架即提前以 escaped 判负
     _kill_one(pg, 1)
-    pg.wait_for_timeout(1600)          # 越过 ≥3 个 0.5s 续波判定窗
+    pg.wait_for_function("() => __dbg.mission && __dbg.mission.phase === 'failed'", timeout=10000)
     s6 = pg.evaluate("({live:__dbg.enemyAir.state().live, k:__dbg.mission._airKills||0, "
-                     "phase:__dbg.mission.phase, done:__dbg.mission.done})")
+                     "phase:__dbg.mission.phase, failedReason:__dbg.mission.failedReason, done:__dbg.mission.done})")
     assert s6['live'] == 0, ('A6: 撤离退场不得触发续波（逃掉的敌机不许回来）', s6)
-    assert s6['k'] == 1 and s6['phase'] == 'active' and not s6['done'], \
-        ('A6: 未满 6 不得结算（逃机未补波）', s6)
-    print('A6 PASS: 撤离退场不续波（逃机永久退场，本局不再补波）')
+    assert s6['k'] == 1 and s6['phase'] == 'failed' and s6['failedReason'] == 'escaped' and s6['done'], \
+        ('A6: 敌机逃逸后剩余可击落不足 6 架，应提前以 escaped 判负（不得虚耗剩余时限）', s6)
+    print('A6 PASS: 撤离退场不续波且剩余不足 6 架时提前以 escaped 判负')
 
     print('air-superiority OK: 续波(3 波 × 2 架) + 计数 + 满 6 结算 + 地面解耦 + 退场不续波')
 

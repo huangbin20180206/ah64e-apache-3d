@@ -1,0 +1,225 @@
+[
+  {
+    "quality": 0.75,
+    "state": {
+      "mode": "sand",
+      "sand": 0.804,
+      "uSand": 0.804,
+      "uLflash": 0,
+      "fogDensity": 0.0103,
+      "fogBase": 0.0038,
+      "dustVisible": true,
+      "dustActive": 154,
+      "dustAllocated": 280,
+      "flashCount": 0,
+      "thunder": 0,
+      "windLevel": 1
+    },
+    "count": 154,
+    "uploads": [
+      {
+        "offset": 0,
+        "floats": 2464
+      },
+      {
+        "offset": 0,
+        "floats": 2464
+      },
+      {
+        "offset": 0,
+        "floats": 2464
+      },
+      {
+        "offset": 0,
+        "floats": 2464
+      },
+      {
+        "offset": 0,
+        "floats": 2464
+      }
+    ],
+    "idempotent": true,
+    "finite": true,
+    "sameResources": true
+  },
+  {
+    "quality": 1,
+    "state": {
+      "mode": "sand",
+      "sand": 0.947,
+      "uSand": 0.947,
+      "uLflash": 0,
+      "fogDensity": 0.0117,
+      "fogBase": 0.0038,
+      "dustVisible": true,
+      "dustActive": 280,
+      "dustAllocated": 280,
+      "flashCount": 0,
+      "thunder": 0,
+      "windLevel": 1
+    },
+    "count": 280,
+    "uploads": [
+      {
+        "offset": 0,
+        "floats": 4480
+      },
+      {
+        "offset": 0,
+        "floats": 4480
+      },
+      {
+        "offset": 0,
+        "floats": 4480
+      },
+      {
+        "offset": 0,
+        "floats": 4480
+      },
+      {
+        "offset": 0,
+        "floats": 4480
+      }
+    ],
+    "idempotent": true,
+    "finite": true,
+    "sameResources": true
+  },
+  {
+    "quality": 1.5,
+    "state": {
+      "mode": "sand",
+      "sand": 0.987,
+      "uSand": 0.987,
+      "uLflash": 0,
+      "fogDensity": 0.012,
+      "fogBase": 0.0038,
+      "dustVisible": true,
+      "dustActive": 280,
+      "dustAllocated": 280,
+      "flashCount": 0,
+      "thunder": 0,
+      "windLevel": 1
+    },
+    "count": 280,
+    "uploads": [
+      {
+        "offset": 0,
+        "floats": 4480
+      },
+      {
+        "offset": 0,
+        "floats": 4480
+      },
+      {
+        "offset": 0,
+        "floats": 4480
+      },
+      {
+        "offset": 0,
+        "floats": 4480
+      },
+      {
+        "offset": 0,
+        "floats": 4480
+      }
+    ],
+    "idempotent": true,
+    "finite": true,
+    "sameResources": true
+  },
+  {
+    "quality": 0.75,
+    "state": {
+      "mode": "sand",
+      "sand": 1,
+      "uSand": 1,
+      "uLflash": 0,
+      "fogDensity": 0.0122,
+      "fogBase": 0.0038,
+      "dustVisible": true,
+      "dustActive": 154,
+      "dustAllocated": 280,
+      "flashCount": 0,
+      "thunder": 0,
+      "windLevel": 1
+    },
+    "count": 154,
+    "uploads": [
+      {
+        "offset": 0,
+        "floats": 2464
+      },
+      {
+        "offset": 0,
+        "floats": 2464
+      },
+      {
+        "offset": 0,
+        "floats": 2464
+      },
+      {
+        "offset": 0,
+        "floats": 2464
+      },
+      {
+        "offset": 0,
+        "floats": 2464
+      }
+    ],
+    "idempotent": true,
+    "finite": true,
+    "sameResources": true
+  },
+  {
+    "state": {
+      "mode": "none",
+      "sand": 0.108,
+      "uSand": 0,
+      "uLflash": 0,
+      "fogDensity": 0.0038,
+      "fogBase": 0.0038,
+      "dustVisible": false,
+      "dustActive": 154,
+      "dustAllocated": 280,
+      "flashCount": 0,
+      "thunder": 0,
+      "windLevel": 0
+    },
+    "unchanged": true
+  },
+  {
+    "state": {
+      "mode": "storm",
+      "sand": 0.009,
+      "uSand": 0,
+      "uLflash": 0,
+      "fogDensity": 0.0045,
+      "fogBase": 0.0038,
+      "dustVisible": false,
+      "dustActive": 154,
+      "dustAllocated": 280,
+      "flashCount": 0,
+      "thunder": 0,
+      "windLevel": 0
+    },
+    "unchanged": true
+  },
+  {
+    "quality": 0.75,
+    "state": {
+      "mode": "storm",
+      "sand": 0.005,
+      "uSand": 0,
+      "uLflash": 0,
+      "fogDensity": 0.0039,
+      "fogBase": 0.0038,
+      "dustVisible": false,
+      "dustActive": 154,
+      "dustAllocated": 280,
+      "flashCount": 0,
+      "thunder": 0,
+      "windLevel": 0
+    }
+  }
+]

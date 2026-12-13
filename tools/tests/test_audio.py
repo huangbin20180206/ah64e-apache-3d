@@ -27,6 +27,22 @@ def run(pg):
     st = pg.evaluate("__dbg.audio.state()")
     print('A1 样本加载:', st)
     assert st['samples'] == 4 and st['sampFailed'] == 0, ('A1: 样本未全部加载', st)
+    # 空间声像：真实事件入口 playSfx → 相机投影 → 延迟/节点；近距离避免等待传播延迟。
+    pan = pg.evaluate("""(() => {
+      const A=__dbg.audio, old=A.ear, oldL=A.listener, l0=A.state().spatialCreated;
+      A.ear=()=>({x:0,y:0,z:0});
+      A.listener={position:{x:0,y:0,z:0},quaternion:{x:0,y:0,z:0,w:1}};
+      try {
+        A.playSfx('gun',1,{x:-0.05,y:0,z:0.05}); const left=A.state().spatial;
+        A.playSfx('gun',1,{x:0.05,y:0,z:0.05}); const right=A.state().spatial;
+        A.playSfx('gun',1,{x:0,y:0,z:-0.05}); const rear=A.state().spatial;
+        return {left,right,rear,created:A.state().spatialCreated-l0};
+      } finally { A.ear=old; A.listener=oldL; }
+    })()""")
+    assert pan['left']['pan'] < -0.2 and pan['right']['pan'] > 0.2, ('空间音效左右方向错误', pan)
+    assert pan['left']['front'] > 0 and pan['rear']['front'] < 0, ('空间音效前后方向错误', pan)
+    assert pan['left']['distance'] > 0 and pan['left']['nodeCount'] > 0 and pan['created'] == 3, ('空间音效未接入真实节点', pan)
+    print('A2 空间声像 OK:', pan)
     # 接线事实：wind 必须在环境总线上（可闻性红线——增益代数不排除接线错误）
     assert st['windBus'] == 'ambient', ('A1: wind 未接环境总线', st)
 
@@ -72,7 +88,7 @@ def run(pg):
     pg.wait_for_function("() => __dbg.audio.state().windOutputGain > 0.5", timeout=8000)
     # 探针实测：环境总线 post-gain 真实信号电平（沙暴风声真实流动，非增益代数）
     pg.wait_for_function("() => __dbg.audio.ambientRMS() > 0.010", timeout=10000)
-    d = pg.evaluate("({wind: +__dbg.audio.state().windGain.toFixed(3), out: +__dbg.audio.state().windOutputGain.toFixed(3), bus: __dbg.audio.state().windBus, rms: +__dbg.audio.ambientRMS().toFixed(4), master: +__dbg.audio.state().masterGain.toFixed(4)})")
+    d = pg.evaluate("({wind: __dbg.audio.state().windGain, out: __dbg.audio.state().windOutputGain, bus: __dbg.audio.state().windBus, rms: __dbg.audio.ambientRMS(), master: __dbg.audio.state().masterGain})")
     print('D 停机沙暴可听 OK:', d)
     assert d['wind'] > 0.19 and d['out'] > 0.5 and d['rms'] > 0.010, ('D: 可听路径不完整', d)
     assert d['master'] < 0.05, ('D: 旋翼总线停机未归零（rotor-only 语义破坏）', d)
@@ -82,7 +98,8 @@ def run(pg):
     pg.wait_for_function("() => __dbg.audio.state().masterGain < 0.005", timeout=8000)
     pg.wait_for_function("() => __dbg.audio.ambientRMS() < 0.001", timeout=8000)
     pg.wait_for_function("() => __dbg.audio.state().windGain < 0.05", timeout=8000)
-    e = pg.evaluate("({out: +__dbg.audio.state().windOutputGain.toFixed(4), master: +__dbg.audio.state().masterGain.toFixed(4), rms: +__dbg.audio.ambientRMS().toFixed(4), wind: +__dbg.audio.state().windGain.toFixed(3)})")
+    # 原始增益/RMS参与严格阈值判断，日志不反向改变判定精度。
+    e = pg.evaluate("({out: __dbg.audio.state().windOutputGain, master: __dbg.audio.state().masterGain, rms: __dbg.audio.ambientRMS(), wind: __dbg.audio.state().windGain})")
     print('E 静音归零 OK:', e)
     assert e['out'] < 0.005 and e['master'] < 0.005 and e['rms'] < 0.001, ('E: 静音未归零', e)
     # ---- F) 解除静音（仍停机、仍沙暴）：环境风声信号恢复 ----
@@ -90,7 +107,7 @@ def run(pg):
     pg.wait_for_function("() => __dbg.audio.state().windOutputGain > 0.5", timeout=8000)
     pg.wait_for_function("() => __dbg.audio.state().windGain > 0.20", timeout=10000)
     pg.wait_for_function("() => __dbg.audio.ambientRMS() > 0.010", timeout=10000)
-    f = pg.evaluate("({out: +__dbg.audio.state().windOutputGain.toFixed(3), wind: +__dbg.audio.state().windGain.toFixed(3), rms: +__dbg.audio.ambientRMS().toFixed(4), master: +__dbg.audio.state().masterGain.toFixed(4)})")
+    f = pg.evaluate("({out: __dbg.audio.state().windOutputGain, wind: __dbg.audio.state().windGain, rms: __dbg.audio.ambientRMS(), master: __dbg.audio.state().masterGain})")
     print('F 解除静音恢复 OK:', f)
     assert f['rms'] > 0.010 and f['wind'] > 0.19, ('F: 风声未恢复', f)
     assert f['master'] < 0.05, ('F: 旋翼总线被误放开（停机放出旋翼程序音）', f)

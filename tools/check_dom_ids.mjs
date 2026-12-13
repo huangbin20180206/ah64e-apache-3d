@@ -48,8 +48,11 @@ export function checkDomIds(root = join(HERE, '..')) {
   const appDir = join(root, 'src/app');
   const files = readdirSync(appDir).filter(f => f.endsWith('.js')).sort();
   const sources = files.map(f => [f, readFileSync(join(appDir, f), 'utf8')]);
-  for (const [, src] of sources) {
+  // 模板的早期错误处理也会动态创建重新载入按钮，与应用模块使用同一识别规则。
+  for (const src of [tpl, ...sources.map(([, code]) => code)]) {
     for (const m of src.matchAll(/\.id\s*=\s*'([^']+)'/g)) defined.add(m[1]);
+    // 动态面板使用静态HTML片段创建控件；只采集标签内的完整id，保留拼写检查。
+    for (const m of src.matchAll(/<[a-z][^<>]*?\bid="([A-Za-z][A-Za-z0-9_-]*)"/gi)) defined.add(m[1]);
   }
 
   // 代码里的引用：UI('xxx') / getElementById('xxx') / querySelector('#xxx') 是

@@ -53,11 +53,10 @@ class ResourcesModule {
     this._out = false;
     this._tick = 0;
     this._resupplied = false;  // 本局是否已补给（布尔遥测；次数见 resupplyN）
-    this._rtbLatch = false;    // 审核#8：补给完成锁存——必须先离开窗口才能再次补给
-    // 审核#9 配合字段（给 70 结算口径用，只读；start() 清零）：
-    this.resupplyN = 0;        // 本局补给完成次数
-    this.fuelRefilled = 0;     // 本局补给加注的燃油总量（%，补给瞬间 FUEL_MAX - 当时油量 之和）
-    this.refilled = { gun: 0, rk: 0, hf: 0 };   // 本局补给装填的弹药量（接线层经 noteRefill 写入）
+    this._rtbLatch = false;    // 补给完成锁存——离开窗口才解锁，防停坪无限循环补给
+    this.resupplyN = 0;
+    this.fuelRefilled = 0;
+    this.refilled = { gun: 0, rk: 0, hf: 0 };
   }
 
   // ---------- 任务生命周期 ----------
@@ -72,10 +71,6 @@ class ResourcesModule {
     this.events.length = 0;
   }
 
-  // 审核#9 配合（2026-11-30）：接线层在 resupplied 事件里调用——传入 applyVariantAmmo()
-  // 前后的 rig 三值，本模块累计「本局补给装填量」（负差按 0 计）。弹药真值仍在 rig，
-  // 这里只记增量（结算时 gun0+refilled.gun = 本局累计装填，shots/used 口径才对）。
-  // 返回本次三项增量 {gun,rk,hf}（复用同一 scratch 对象，调用方即用即弃）。
   noteRefill(g0, r0, h0, g1, r1, h1) {
     const d = this._refillD || (this._refillD = { gun: 0, rk: 0, hf: 0 });
     d.gun = Math.max(0, (g1 | 0) - (g0 | 0));
@@ -98,12 +93,8 @@ class ResourcesModule {
     const canRtb = !!(env.active && env.variant !== 'limited_ammo'
       && env.homeDist < C.RTB_DIST && env.alt < C.RTB_ALT
       && (env.stability == null ? 1 : env.stability) >= C.RTB_STAB);
-    // 审核#8（2026-11-30）：补给完成后锁存，离开窗口才解锁——原先停坪不走每 3s 就
-    // 补给一次（toast + Betty REARM COMPLETE 无限循环、反复 applyVariantAmmo）。
     if (!canRtb) this._rtbLatch = false;
     const refueling = canRtb && !this._rtbLatch;
-    // 审核#7（2026-11-30）：补给作业中不耗油（判定挪到扣油之前）——原先先扣油再判窗口，
-    // 剩 <0.66% 油落坪会在补给完成前触发 fuelOut → failMission('fuel')（人已停在坪上）。
     if (env.active && !refueling) {
       const s = Math.max(0, Math.min(1, env.strength == null ? 0 : env.strength));
       const rate = C.FUEL_HOVER + (C.FUEL_MAXRATE - C.FUEL_HOVER) * s;
@@ -121,8 +112,8 @@ class ResourcesModule {
       if (this.rtbT >= C.RTB_TIME - 1e-9) {   // 浮点累加钳制：60×0.05 名义 3s 实为 2.9999…（86-damage 冷却同款教训）
         this.rtbT = 0; this.rtbOn = false;
         this._resupplied = true;
-        this._rtbLatch = true;                       // 审核#8：本次停坪只补一次
-        this.resupplyN++;                            // 审核#9 配合：补给次数
+        this._rtbLatch = true;
+        this.resupplyN++;
         this.fuelRefilled = Math.round((this.fuelRefilled + (C.FUEL_MAX - this.fuel)) * 100) / 100;
         this.fuel = C.FUEL_MAX;                     // 油补给（弹药恢复由接线层走 applyVariantAmmo）
         this._warn1 = this._warn2 = this._out = false;   // 油已满，告警 latch 复位
@@ -139,6 +130,17 @@ class ResourcesModule {
   // 弹药耗尽谓词（失败条件判定用；弹药真值在 rig——本模块只做纯判定）
   ammoDry(gun, rk, hf) { return (gun | 0) <= 0 && (rk | 0) <= 0 && (hf | 0) <= 0; }
 
+  // 本地优化 2026-10-30：HUD 燃油条每帧读数的零分配通道——state() 每次新建
+  // 对象 + events.map 数组（~120 分配/s），fast() 复用同一持久缓存对象。
+  // 测试断言/__dbg 仍走 state()（含 toFixed 归一与 events 快照），语义不变。
+  fast() {
+    const c = this._fast || (this._fast = { fuel: 0, warn1: false, warn2: false, out: false, rtbOn: false, rtbP: 0 });
+    c.fuel = this.fuel;
+    c.warn1 = this._warn1; c.warn2 = this._warn2; c.out = this._out;
+    c.rtbOn = this.rtbOn; c.rtbP = Math.min(1, this.rtbT / this.cfg.RTB_TIME);
+    return c;
+  }
+
   // 只读遥测（__dbg.resources.state()；测试断言一律读此状态源）
   state() {
     return {
@@ -146,7 +148,7 @@ class ResourcesModule {
       warn1: this._warn1, warn2: this._warn2, out: this._out,
       rtbOn: this.rtbOn, rtbP: +Math.min(1, this.rtbT / this.cfg.RTB_TIME).toFixed(2),
       resupplied: this._resupplied,
-      resupplyN: this.resupplyN, fuelRefilled: this.fuelRefilled,           // 审核#9 配合字段
+      resupplyN: this.resupplyN, fuelRefilled: this.fuelRefilled,
       refilled: { gun: this.refilled.gun, rk: this.refilled.rk, hf: this.refilled.hf },
       rtbLatch: this._rtbLatch,
       events: this.events.map(e => e.type),

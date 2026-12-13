@@ -22,15 +22,16 @@ def measure_frames(pg, ms=400):
     """autoReset=false 累积 ms 毫秒，返回 (每帧 draw 数, 每帧三角面)。"""
     return pg.evaluate("""(ms) => new Promise(res => {
       const r = __dbg.renderer, S = __dbg.S;
-      let frames = 0;
-      const tick = () => { frames++; if (frames < 1e9) requestAnimationFrame(tick); };
-      requestAnimationFrame(tick);
+      let frames = 0, raf = 0, stopped = false;
+      const savedAuto = r.info.autoReset;
+      const tick = () => { if (stopped) return; frames++; raf = requestAnimationFrame(tick); };
+      raf = requestAnimationFrame(tick);
       r.info.autoReset = false; r.info.reset();
       setTimeout(() => {
         const calls = r.info.render.calls / Math.max(1, frames);
         const tris = r.info.render.triangles / Math.max(1, frames);
-        cancelAnimationFrame && 0; r.info.autoReset = true;
-        res({ calls: +calls.toFixed(1), tris: Math.round(tris), frames });
+        try { res({ calls: +calls.toFixed(1), tris: Math.round(tris), frames }); }
+        finally { stopped = true; cancelAnimationFrame(raf); r.info.autoReset = savedAuto; r.info.reset(); }
       }, ms); })()""", ms)
 
 
@@ -65,17 +66,19 @@ def run(url, out_path):
         result['draw_breakdown'] = pg.evaluate("""() => {
           const mods = {};
           const probe = (name, objs) => new Promise(res => {
-            let frames = 0;
-            const tick = () => { frames++; requestAnimationFrame(tick); };
+            let frames = 0, raf = 0, stopped = false;
+            const tick = () => { if (stopped) return; frames++; raf = requestAnimationFrame(tick); };
             const r = __dbg.renderer;
-            requestAnimationFrame(tick);
+            const savedAuto = r.info.autoReset, masks = objs.map(o => o.layers.mask);
+            raf = requestAnimationFrame(tick);
             r.info.autoReset = false; r.info.reset();
             objs.forEach(o => o.layers.disable(0));
             setTimeout(() => {
-              const calls = r.info.render.calls / Math.max(1, frames);
-              objs.forEach(o => o.layers.enable(0));
-              r.info.autoReset = true;
-              res({ calls: +calls.toFixed(1), frames });
+              try { const calls = r.info.render.calls / Math.max(1, frames);
+                res({ calls: +calls.toFixed(1), frames }); }
+              finally { stopped = true; cancelAnimationFrame(raf);
+                objs.forEach((o, i) => o.layers.mask = masks[i]);
+                r.info.autoReset = savedAuto; r.info.reset(); }
             }, 400);
           });
           return (async () => {
@@ -87,13 +90,14 @@ def run(url, out_path):
             return mods;
           })(); })()""")
 
-        # ---- ② alloc：构造器分配计数（悬停 8s / 连发 3s / 拖拽 150 事件）----
+        # ---- ② alloc：可达原型 clone 分配计数（THREE 构造器位于模块闭包）----
         pg.evaluate("""(() => {
           window.__vc = { V3: 0, Q: 0, C: 0 };
-          const wrap = (cls, key) => { const o = THREE[cls]; const f = function (...a) {
-            window.__vc[key]++; return new o(...a); };
-            Object.setPrototypeOf(f, o); f.prototype = o.prototype; THREE[cls] = f; };
-          wrap('Vector3', 'V3'); wrap('Quaternion', 'Q'); wrap('Color', 'C'); })()""")
+          window.__perfAllocRestore = [];
+          const wrap = (object, key) => { const p = Object.getPrototypeOf(object), original = p.clone;
+            p.clone = function (...args) { window.__vc[key]++; return original.apply(this, args); };
+            window.__perfAllocRestore.push(() => p.clone = original); };
+          wrap(__dbg.apache.root.position, 'V3'); wrap(__dbg.apache.root.quaternion, 'Q'); wrap(__dbg.W.sun.color, 'C'); })()""")
         pg.wait_for_timeout(8000)
         hover = pg.evaluate("window.__vc")
         pg.evaluate("window.__vc = { V3: 0, Q: 0, C: 0 }; __dbg.rig.gunOn = true; __dbg.rig.rocketOn = true;")
@@ -107,32 +111,38 @@ def run(url, out_path):
               clientX: r.left + 200 + Math.sin(i * 0.3) * 120, clientY: r.top + 200 + Math.cos(i * 0.3) * 90 }));
           } })()""")
         drag = pg.evaluate("window.__vc")
-        result['alloc'] = {'hover_8s': hover, 'burst_3s': burst, 'drag_150moves': drag}
+        pg.evaluate('() => { window.__perfAllocRestore.forEach(fn => fn()); delete window.__perfAllocRestore; }')
+        result['alloc'] = {'measurement': '仅 clone 返回对象，不含闭包内全部 new',
+                           'hover_8s': hover, 'burst_3s': burst, 'drag_150moves': drag}
 
         # ---- ③ dom：#labels / #hud 子树样式写计数（labels 开启 + 静止相机 6s）----
         result['dom'] = pg.evaluate("""(() => new Promise(res => {
-          const cnt = { labels: 0, hud: 0, frames: 0 };
+          const cnt = { labels: 0, hud: 0, frames: 0 }, observers = [];
           const el = document.querySelector('#labels');
+          const savedDisplay = el.style.display, savedLabels = __dbg.S.labels;
           el.style.display = 'block'; __dbg.S.labels = true;
-          const tick = () => { cnt.frames++; requestAnimationFrame(tick); };
-          requestAnimationFrame(tick);
+          let raf = 0, stopped = false;
+          const tick = () => { if (stopped) return; cnt.frames++; raf = requestAnimationFrame(tick); };
+          raf = requestAnimationFrame(tick);
           for (const [sel, key] of [['#labels', 'labels'], ['#hud', 'hud']]) {
             const t = document.querySelector(sel); if (!t) continue;
-            new MutationObserver(ms => { cnt[key] += ms.length; })
-              .observe(t, { subtree: true, attributes: true, attributeFilter: ['style', 'class'] });
+            const observer = new MutationObserver(ms => { cnt[key] += ms.length; });
+            observer.observe(t, { subtree: true, attributes: true, attributeFilter: ['style', 'class'] });
+            observers.push(observer);
           }
-          setTimeout(() => { __dbg.S.labels = false; el.style.display = 'none';
-            res(JSON.parse(JSON.stringify(cnt))); }, 6000); })()""")
+          setTimeout(() => { try { res(JSON.parse(JSON.stringify(cnt))); }
+            finally { stopped = true; cancelAnimationFrame(raf); observers.forEach(o => o.disconnect());
+              __dbg.S.labels = savedLabels; el.style.display = savedDisplay; } }, 6000); })()""")
 
         # ---- ④ paint：长任务 + 加载关键节点 ----
         result['paint'] = pg.evaluate("""(() => {
           const lt = [];
-          new PerformanceObserver(l => { for (const e of l.getEntries()) lt.push(Math.round(e.duration)); })
-            .observe({ entryTypes: ['longtask'] });
+          const observer = new PerformanceObserver(l => { for (const e of l.getEntries()) lt.push(Math.round(e.duration)); });
+          observer.observe({ entryTypes: ['longtask'] });
           const nav = performance.getEntriesByType('navigation')[0] || {};
-          return new Promise(res => setTimeout(() =>
+          return new Promise(res => setTimeout(() => { try {
             res({ longtasks: lt, domContentLoaded: Math.round(nav.domContentLoadedEventEnd || 0),
-                  load: Math.round(nav.loadEventEnd || 0) }), 3000)); })()""")
+                  load: Math.round(nav.loadEventEnd || 0) }); } finally { observer.disconnect(); } }, 3000)); })()""")
 
         result['pageerrors'] = errors
         browser.close()

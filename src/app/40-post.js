@@ -11,9 +11,9 @@ class Composer {
     this.levels = 4;
     this.activeLevels = 4;
     this.enabled = true;
-    this.uThresh = 1.42;
-    this.uKnee = 0.60;
-    this.strength = 0.55;
+    this.uThresh = 1.08;
+    this.uKnee = 0.65;
+    this.strength = 0.62;
     this.exposure = 1.0;
     this.chroma = 1.0;
     this.grain = 1.0;
@@ -46,6 +46,11 @@ class Composer {
     this.sceneRT.depthTexture = new THREE.DepthTexture(2, 2);
     // 保存 RT 选项供低档释放后的惰性重建（修复七：原子重建/代 identity）
     this._rtOpts = opts;
+    // 本地优化 2026-10-30：pass 输出 RT（模糊链 mips a/b、godRT、dofRT）只承接
+    // 全屏四边形色彩 pass，不做深度测试/写入——省掉深度附件（约 10 张 RT 的深度
+    // 显存与每帧 clear 带宽）。sceneRT 是场景渲染目标，深度附件保留不动。
+    const passOpts = { ...opts, depthBuffer: false };
+    this._passOpts = passOpts;
     this._rtGen = 0;
     this.sceneRT.userData = { gen: 0 };
     this.sceneRT.depthTexture.userData = { gen: 0 };
@@ -54,17 +59,29 @@ class Composer {
     this.mips = [];
     for (let i = 0; i < this.levels; i++) {
       this.mips.push({
-        a: new THREE.WebGLRenderTarget(2, 2, opts),
-        b: new THREE.WebGLRenderTarget(2, 2, opts),
+        a: new THREE.WebGLRenderTarget(2, 2, passOpts),
+        b: new THREE.WebGLRenderTarget(2, 2, passOpts),
       });
     }
 
     // M3 体积光：低分辨率（1/4）径向光柱 RT
-    this.godRT = new THREE.WebGLRenderTarget(2, 2, { ...opts, samples: 0 });
+    this.godRT = new THREE.WebGLRenderTarget(2, 2, { ...passOpts, samples: 0 });
 
     // M2 景深：半分辨率散焦 RT + pass（读 scene 彩色 + depth 深度，按
     // |focus-depth| 环形采样——光斑近似；仅 FPV/锁定目标启用，0.75 档关闭）
-    this.dofRT = new THREE.WebGLRenderTarget(2, 2, { ...opts, samples: 0 });
+    this.dofRT = new THREE.WebGLRenderTarget(2, 2, { ...passOpts, samples: 0 });
+    const SAFE_HDR_GLSL = /* glsl */`
+      float safeUnit(float x){
+        return x >= 0.0 && x < 1.0 ? x : (x >= 1.0 ? 1.0 : 0.0);
+      }
+      vec3 safeHdr(vec3 x){
+        return vec3(
+          x.r >= 0.0 && x.r < 64.0 ? x.r : (x.r >= 64.0 ? 64.0 : 0.0),
+          x.g >= 0.0 && x.g < 64.0 ? x.g : (x.g >= 64.0 ? 64.0 : 0.0),
+          x.b >= 0.0 && x.b < 64.0 ? x.b : (x.b >= 64.0 ? 64.0 : 0.0)
+        );
+      }`;
+
     this.dofPass = new FSQuad(new THREE.ShaderMaterial({
       uniforms: {
         tScene: { value: null },
@@ -93,6 +110,7 @@ class Composer {
         uniform sampler2D tScene, tDepth;
         uniform float uFocus, uClear, uFade, uMaxBlur, uNear, uFar;
         uniform vec2 uTexel;
+        ${SAFE_HDR_GLSL}
         // 非线性 NDC 深度 -> 相机空间距离（相机到被摄物）
         float linZ(float ndc) { return uNear * uFar / (uFar - ndc * (uFar - uNear)); }
         void main(){
@@ -104,7 +122,7 @@ class Composer {
           float rel = abs(vz - uFocus) / max(uFocus, 1.0);
           float k = clamp((rel - uClear) / max(uFade, 1e-3), 0.0, 1.0);
           float blurPx = k * k * uMaxBlur;
-          vec3 col = texture2D(tScene, vUv).rgb;
+          vec3 col = safeHdr(texture2D(tScene, vUv).rgb);
           if (blurPx > 0.5) {
             // 8 方向 × 3 环同心采样，权重随环衰减（轻量 bokeh 近似，
             // 半分辨率下 24 采样/像素成本可控）
@@ -116,13 +134,13 @@ class Composer {
               for (int r = 1; r <= 3; r++) {
                 vec2 off = dir * (blurPx * float(r) / 3.0) * uTexel;
                 float w = 1.0 / float(r);
-                acc += texture2D(tScene, vUv + off).rgb * w;
+                acc += safeHdr(texture2D(tScene, vUv + off).rgb) * w;
                 wsum += w;
               }
             }
             col = (col * 0.45 + acc) / (0.45 + wsum);
           }
-          gl_FragColor = vec4(col, 1.0);
+          gl_FragColor = vec4(safeHdr(col), k);
         }`,
       depthTest: false, depthWrite: false,
     }));
@@ -139,8 +157,9 @@ class Composer {
         varying vec2 vUv;
         uniform sampler2D tDiffuse;
         uniform float uThresh, uKnee;
+        ${SAFE_HDR_GLSL}
         void main(){
-          vec3 c = texture2D(tDiffuse, vUv).rgb;
+          vec3 c = safeHdr(texture2D(tDiffuse, vUv).rgb);
           float l = max(c.r, max(c.g, c.b));
           // 软门限：knee 区间内平滑过渡，避免硬边
           float k = uKnee * uThresh + 1e-5;
@@ -203,6 +222,7 @@ class Composer {
         varying vec2 vUv;
         uniform sampler2D tScene;
         uniform vec2 uSunPos;
+        ${SAFE_HDR_GLSL}
         void main(){
           vec2 d = vUv - uSunPos;
           float dist = clamp(length(d), 0.0, 0.95);
@@ -210,7 +230,7 @@ class Composer {
           float acc = 0.0;
           for (int i = 0; i < 20; i++) {
             float t = (float(i) + 0.5) / 20.0;
-            vec3 c = texture2D(tScene, uSunPos + dir * t * dist).rgb;
+            vec3 c = safeHdr(texture2D(tScene, uSunPos + dir * t * dist).rgb);
             acc += dot(c, vec3(0.299, 0.587, 0.114));
           }
           acc /= 20.0;
@@ -234,21 +254,25 @@ class Composer {
         uFlare: { value: 0.0 },                          // 光晕强度（太阳入屏才有）
         uFlash: { value: 0.0 },                          // 击毁白闪 0~1
         uThermal: { value: 0.0 },                        // P5-G3 热成像白热单色
+        uThermalPolarity: { value: 0.0 },                 // 0=白热，1=黑热；与模式同源
         uShake: { value: 0.0 },                          // 震屏幅度（UV 偏移）
         // 电影镜头包 M3：体积光叠加（tGod 光柱图 + 强度 + 太阳光色）
         tGod: { value: null },
         uGod: { value: 0.0 },
         uGodCol: { value: new THREE.Vector3(1.0, 0.85, 0.6) },
+        tDof: { value: null },
+        uDof: { value: 0.0 },
       },
       vertexShader: Composer.VS,
       fragmentShader: /* glsl */`
         precision highp float;
         varying vec2 vUv;
-        uniform sampler2D tScene, tBloom, tGod;
+        uniform sampler2D tScene, tBloom, tGod, tDof;
         uniform float uExposure, uBloom, uChroma, uGrain, uVign, uTime;
         uniform vec2 uSunPos;
-        uniform float uFlare, uFlash, uShake, uGod, uThermal;
+        uniform float uFlare, uFlash, uShake, uGod, uDof, uThermal, uThermalPolarity;
         uniform vec3 uGodCol;
+        ${SAFE_HDR_GLSL}
 
         // ACES filmic 近似（Narkowicz）
         vec3 aces(vec3 x){
@@ -272,13 +296,20 @@ class Composer {
           col.r = texture2D(tScene, uv + d * amt).r;
           col.g = texture2D(tScene, uv).g;
           col.b = texture2D(tScene, uv - d * amt).b;
+          col = safeHdr(col);
 
-          col += texture2D(tBloom, uv).rgb * uBloom;
+          // 按 CoC 权重混合半分辨率景深散焦层：对焦区 100% 保留全分辨率锐利，避免整屏 1/4 像素糊。
+          if (uDof > 0.005) {
+            vec4 dofS = texture2D(tDof, uv);
+            col = mix(col, safeHdr(dofS.rgb), clamp(safeUnit(dofS.a) * uDof, 0.0, 1.0));
+          }
+
+          col += safeHdr(texture2D(tBloom, uv).rgb) * uBloom;
 
           // 体积光（电影镜头包 M3）：径向光柱按太阳光色叠加在 ACES 前（线性域）。
-          // 屏外太阳 / 0.75 画质档时 uGod=0 整段跳过，零开销
+          // 屏外太阳 / 0.75 档/强度≈0 时跳过，uGod=0 让 final 零开销
           if (uGod > 0.001) {
-            col += texture2D(tGod, uv).rgb * uGod * uGodCol;
+            col += safeHdr(texture2D(tGod, uv).rgb) * uGod * safeHdr(uGodCol);
           }
           col *= uExposure;
 
@@ -311,6 +342,7 @@ class Composer {
             float lt = dot(col, vec3(0.3, 0.59, 0.11));
             lt = pow(smoothstep(0.03, 1.05, lt), 1.35) * 0.92 + 0.04;
             float scan = 0.94 + 0.06 * sin(gl_FragCoord.y * 1.6);
+            lt = mix(lt, 1.0 - lt, clamp(uThermalPolarity, 0.0, 1.0));
             col = vec3(lt * 0.86, lt, lt * 0.84) * scan;
           }
 
@@ -318,17 +350,16 @@ class Composer {
           float v = smoothstep(0.86, 0.18, r2 * 1.55);
           col *= mix(1.0, v, uVign * 0.75);
 
+          // 胶片颗粒
+          float g = hash(uv * vec2(1024.0, 1024.0) + uTime) - 0.5;
+          col += g * 0.022 * uGrain;
+
           // 手动 sRGB 编码（渲染器输出设为 Linear，避免二次转换）
           col = max(col, 0.0);
           vec3 srgb = mix(col * 12.92,
                           1.055 * pow(max(col, vec3(0.0031308)), vec3(1.0 / 2.4)) - 0.055,
                           step(vec3(0.0031308), col));
-
-          // 胶片颗粒（审核 #9：移到 sRGB 编码之后的感知均匀域——线性域加噪经编码在暗部
-          // 被放大到 ~27/255，且负半边被 max 截掉 → 黑位整体抬亮发灰；编码后加噪明暗一致、不偏移黑位）
-          float g = hash(uv * vec2(1024.0, 1024.0) + uTime) - 0.5;
-          srgb += g * 0.018 * uGrain;
-          gl_FragColor = vec4(clamp(srgb, 0.0, 1.0), 1.0);
+          gl_FragColor = vec4(srgb, 1.0);
         }`,
       depthTest: false, depthWrite: false,
     }));
@@ -363,13 +394,15 @@ class Composer {
       this.sceneRT.depthTexture = new THREE.DepthTexture(2, 2);
       this.sceneRT.depthTexture.userData = { gen: this._rtGen };
     }
+    this._dofSized = false;
   }
 
   // 惰性重建 DOF 专属资源（首次或从 0.75 档切回时；depthTexture 已由重建场景带）
   _ensureDof() {
-    if (this.dofRT) return;   // 审核 #20：删除只写不读的 _dofSized
-    this.dofRT = new THREE.WebGLRenderTarget(2, 2, { ...this._rtOpts, samples: 0 });
+    if (this.dofRT) { this._dofSized = false; return; }
+    this.dofRT = new THREE.WebGLRenderTarget(2, 2, { ...this._passOpts, samples: 0 });
     this.dofRT.userData = { gen: this._rtGen || 0 };
+    this._dofSized = false;
     if (this.w) this.setSize(this.w, this.h);   // 立即按当前尺寸重建分配
   }
   // 释放 DOF 专属资源（0.75 档：不执行 DOF pass，资源不持续存在；sceneRT 的
@@ -406,6 +439,17 @@ class Composer {
     this.bright.dispose(); this.blur.dispose(); this.copy.dispose(); this.godRays.dispose(); this.dofPass.dispose(); this.final.dispose();
   }
 
+  // WebGL 上下文恢复时强制重建所有离屏 FBO 与深度纹理引用。
+  rebuildOnContextRestore() {
+    const wantDof = !!(this.dofOn && qualityPreset(this.quality || 1).levels >= 4);
+    this._rebuildSceneRT(wantDof);
+    if (wantDof) {
+      this._releaseDof();
+      this._ensureDof();
+    }
+    if (this.w && this.h) this.setSize(this.w, this.h);
+  }
+
   render(scene, camera, time) {
     const r = this.renderer;
     r.setRenderTarget(this.sceneRT);
@@ -414,22 +458,22 @@ class Composer {
     // renderer.info 每次 render 都会重置，主场景的绘制次数得在这里抓
     this.drawCalls = r.info.render.calls;
 
-    // 修复七（合成顺序）：DOF 先于一切——若激活，先对 scene 做景深散焦生成
-    // dofRT，后续 Bright（Bloom）与 God Rays 都从 dofRT 提取/采样，最终
-    // tScene 直接用 dofRT。这保证景深处理"完整场景"，而 Bloom/God Rays 叠加
-    // 在已景深的画面上——不再用 tDof 0.85 权重混回把光效压到 15%。
-    // 未激活（非 FPV/0.75 档）时 tScene 仍用 sceneRT，零额外开销。
+    // 合成顺序：sceneSrc 恒定保留全分辨率 sceneRT；DOF 仅计算半分辨率散焦颜色与 CoC 权重 alpha，
+    // 在 final pass 里按 CoC 权重混合，随后在线性域叠加 Bloom 与 God Rays。
     this._dofActive = !!(this.dofOn && this.dof > 0.005 && this.dofRT);
-    const sceneSrc = this._dofActive ? this.dofRT : this.sceneRT;
+    const sceneSrc = this.sceneRT;
     if (this._dofActive) {
       const dp = this.dofPass.mat.uniforms;
       dp.tScene.value = this.sceneRT.texture;
       dp.tDepth.value = this.sceneRT.depthTexture;
       dp.uFocus.value = this.focus;
+      dp.uNear.value = camera.near || 0.05;
+      dp.uFar.value = camera.far || 6000;
       dp.uTexel.value.set(1 / this.dofRT.width, 1 / this.dofRT.height);
       this.dofPass.render(r, this.dofRT);
     }
 
+    let bloomScale = 1.0;
     if (this.enabled && this.strength > 0.001) {
       // 亮部提取 -> mip0 的 b，横向模糊再读它写 a，避免同一张 RT 既当输入又当输出
       this.bright.mat.uniforms.tDiffuse.value = sceneSrc.texture;
@@ -454,35 +498,31 @@ class Composer {
         this.blur.render(r, m.b);
       }
 
-      // 加法上采样：把 1..n 级叠加到第 0 级。
-      // 必须先关 autoClear——否则每渲染一级前 mips[0].b 都会被清屏色冲掉，
-      // 最终只剩最后一级 bloom 生效，前 3 级中高频辉光全部丢失。
+      // 加法上采样：保留 mip0.b 已计算的最锐半分辨率辉光层，不再清屏废弃 mip0。
       r.autoClear = false;
       r.setRenderTarget(this.mips[0].b);
-      r.clear();
       const cu = this.copy.mat.uniforms;
-      // 低档位只模糊了 activeLevels 级，越界的 mip 里是上一次高档位的残留
-      // （或未初始化内容），必须按 activeLevels 收口。同时把权重归一到
-      // 满档位的总量，避免"性能档一开辉光就整体变暗"。
       const top = Math.max(2, this.activeLevels);
-      let norm = 0;
+      let norm = 1;
       for (let i = 1; i < top; i++) norm += 1 / (i + 1);
-      let full = 0;
+      let full = 1;
       for (let i = 1; i < this.levels; i++) full += 1 / (i + 1);
-      const gain = norm > 1e-6 ? full / norm : 1;
+      bloomScale = 0.62 * (norm > 1e-6 ? full / norm : 1);
       for (let i = 1; i < top; i++) {
         cu.tDiffuse.value = this.mips[i].b.texture;
-        cu.uAmp.value = gain / (i + 1);
+        cu.uAmp.value = 1 / (i + 1);
         r.render(this.copy.scene, this.copy.cam);
       }
       r.autoClear = true;
     }
 
     const f = this.final.mat.uniforms;
-    f.tScene.value = sceneSrc.texture;   // 修复七：DOF 激活时=已景深场景（后续光效在其上叠加）
+    f.tScene.value = sceneSrc.texture;
     f.tBloom.value = this.mips[0].b.texture;
+    f.tDof.value = this._dofActive && this.dofRT ? this.dofRT.texture : null;
+    f.uDof.value = this._dofActive ? this.dof : 0.0;
     f.uExposure.value = this.exposure;
-    f.uBloom.value = this.enabled ? this.strength : 0.0;
+    f.uBloom.value = this.enabled ? this.strength * bloomScale : 0.0;
     f.uChroma.value = this.chroma;
     f.uGrain.value = this.grain;
     f.uVign.value = this.vignette;
@@ -492,6 +532,7 @@ class Composer {
     f.uFlare.value = this.flare;
     f.uFlash.value = this.flash;
     f.uThermal.value = this.thermal || 0;
+    f.uThermalPolarity.value = this.thermalPolarity || 0;
     f.uShake.value = this.shake;
     // 电影镜头包 M3：体积光——太阳屏内 + 强度阈值 + 画质档门控三者同时满足才
     // 渲染光柱 pass（屏外/0.75 档/强度≈0 时跳过，uGod=0 让 final 零开销）

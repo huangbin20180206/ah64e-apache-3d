@@ -1,0 +1,46 @@
+name: 功能建议
+description: 提议新的任务、操作、反馈或可玩性改进
+title: "[建议] "
+labels:
+  - enhancement
+body:
+  - type: textarea
+    id: scenario
+    attributes:
+      label: 使用场景
+      description: 你在什么任务、设备或操作阶段遇到了这个需求？
+      placeholder: 例如：在移动端执行 3-1 返航时，我需要快速确认雷达是否已压制。
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: 当前问题
+      description: 现在的流程哪里让你困惑、受阻或缺少反馈？
+    validations:
+      required: true
+  - type: textarea
+    id: benefit
+    attributes:
+      label: 期望收益
+      description: 这个改动会让哪类玩家获得什么具体改善？
+      placeholder: 例如：减少误操作，让第一次体验任务的玩家知道下一步该做什么。
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 备选方案
+      description: 你尝试过哪些替代操作或解决方式？
+  - type: input
+    id: environment
+    attributes:
+      label: 环境信息（可选）
+      placeholder: 浏览器、系统、设备或屏幕尺寸
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 我已搜索现有 Issue，确认不是重复建议
+          required: true

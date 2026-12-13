@@ -54,10 +54,15 @@ function _kcBars(show) {
 function killcamTry(t, final) {
   if (!KC.allow || KC.on || !t || !t.pos) return false;
   if (appState.mode !== 'play' || !S._mission || S._mission.phase !== 'active') return false;
+  if (HOST.cutsceneState && HOST.cutsceneState.isOn && HOST.cutsceneState.isOn()) return false;
+  if (HOST.camSeq && HOST.camSeq.owner) return false;
   if (!_kcPrefOn()) return false;
   const now = performance.now();
   if (!final) {
-    if (t.type === 'barrel' || t._chain) return false;
+    // 常规战斗击毁默认不打断玩家驾驶连贯性，仅最终收官目标（或用户显式开启 all）触发特写。
+    let allMode = false;
+    try { allMode = localStorage.getItem('ah64_killcam') === 'all'; } catch (_) {}
+    if (!allMode || t.type === 'barrel' || t._chain) return false;
     if (now - KC.last < 14000) return false;
   }
   KC.last = now;
@@ -102,6 +107,6 @@ function killcamUpdate(rawDt) {
   if (KC.t >= KC.dur) killcamEnd();
 }
 
-// 任意键 / 点击提前跳过
-addEventListener('keydown', () => { if (KC.on && KC.t > 0.25) killcamEnd(); }, true);
-addEventListener('pointerdown', () => { if (KC.on && KC.t > 0.25) killcamEnd(); }, true);
+// 任意键 / 点击提前跳过（消费事件防穿透触发机位/重置/引擎熄火）
+addEventListener('keydown', e => { if (KC.on && KC.t > 0.25) { e.preventDefault(); e.stopImmediatePropagation(); killcamEnd(); } }, true);
+addEventListener('pointerdown', e => { if (KC.on && KC.t > 0.25) { e.preventDefault(); e.stopImmediatePropagation(); killcamEnd(); } }, true);

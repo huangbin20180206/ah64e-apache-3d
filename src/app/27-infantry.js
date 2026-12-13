@@ -230,16 +230,17 @@ class Infantry {
   reset() {
     for (const p of this.men) {
       p.x = p.home.x; p.z = p.home.z; p.ry = p.home.ry;
-      p.alive = true; p.st = 'idle'; p.t = 0; p.cd = rnd(3, 7); p.flee = 0; p.walk = false; p.burst = 0;
+      p.alive = true; p.st = 'idle'; p.t = 0; p.cd = rnd(3, 7); p.flee = 0; p.walk = false; p.burst = 0; p.shotT = 0;
     }
     for (const r of this._rpgs) r.g.visible = false;
     for (const t of this._tracers) t.m.visible = false;
     this.kills = 0;
-    // 清掉 RPG 提前量的直升机速度缓存：重试时直升机瞬移回原点，旧位置会造成首帧速度暴涨
-    this._hp = null; if (this._hv) this._hv.set(0, 0, 0);
+    this.suppressed = 0;
+    this._rpgWarned = false;
+    this._rpgCallT = -99;
   }
 
-  aliveCount() { let n = 0; for (const p of this.men) if (p.alive) n++; return n; }   // 每帧调用：计数循环不分配
+  aliveCount() { return this.men.filter(p => p.alive).length; }
 
   // 机炮弹命中检测（65-weapons 逐弹调用）：命中即倒地
   bulletHit(pos) {
@@ -306,7 +307,7 @@ class Infantry {
       const hv = this._hv || (this._hv = new THREE.Vector3());
       const k = Math.min(1, dt * 4);
       hv.x += ((H.x - this._hp.x) / dt - hv.x) * k; hv.y += ((H.y - this._hp.y) / dt - hv.y) * k; hv.z += ((H.z - this._hp.z) / dt - hv.z) * k;
-      if (hv.lengthSq() > 900) hv.set(0, 0, 0);    // 瞬移（重置/传送）不当真：直接清零，不让钳到 30 的假速度再平滑 1 秒
+      if (hv.lengthSq() > 900) hv.setLength(30);    // 瞬移（重置/传送）不当真
     }
     (this._hp || (this._hp = new THREE.Vector3())).copy(H);
     const R = this.range;
@@ -447,18 +448,18 @@ class Infantry {
     R._heliDmg += dmg;
     R._threatHitFlash = 3;
     R._lastHitFrom = new THREE.Vector3(fx, fy, fz);
-    if (R.onHeliHit) R.onHeliHit(R._heliDmg, H);
+    R._hitSrc = 'infantry';   // 死因分析：伤害来源标签
+    // 传本次真实增量 dmg（旧代码固定传 1，机务分区伤害与实际扣血不一致）
+    if (R.onHeliHit) R.onHeliHit(R._heliDmg, H, dmg);
   }
 
   _draw() {
-    const cnt = this._cnt || (this._cnt = {});   // 复用计数表（每帧清零，不新建对象）
-    const M = this.meshes;
-    for (const k in M) cnt[k] = 0;
+    const cnt = {};
+    for (const k in this.meshes) cnt[k] = 0;
     for (const p of this.men) {
       // 帧选择：奔逃 → 跑步 6 帧（0.88s 一个循环）；巡逻走动 → 走路 6 帧（1.29s）；其余站立帧
       let f = 'idle';
-      const pk = p.k;
-      const has = x => !!M[pk + x];
+      const has = x => !!this.meshes[p.k + x];
       const fc = Math.floor(p.t * 10 + p.ph * 3) % 4;
       if (p.alive && p.st === 'flee') f = 'r' + (Math.floor(p.t / 0.88 * INF_RUN_N + p.ph * 3) % INF_RUN_N);
       else if (p.alive && p.walk) f = 'w' + (Math.floor(p.t / 1.29 * INF_WALK_N + p.ph * 3) % INF_WALK_N);
@@ -487,13 +488,10 @@ class Infantry {
       _ifM.compose(_ifV, _ifQ, _ifS);
       im.setMatrixAt(cnt[k]++, _ifM);
     }
-    // 可见性按实际数量管：count=0 的 InstancedMesh 设不可见，免得主 pass 与阴影 pass
-    // 各做一遍 setProgram/uniform/属性绑定后才在 renderInstances 里因 count=0 跳过
-    for (const k in M) {
-      const im = M[k], c = cnt[k];
-      im.count = c;
-      im.visible = c > 0;
-      if (c > 0) im.instanceMatrix.needsUpdate = true;
+    for (const k in this.meshes) {
+      const im = this.meshes[k];
+      im.count = cnt[k];
+      im.instanceMatrix.needsUpdate = true;
     }
   }
 }

@@ -1,0 +1,937 @@
+{
+  "identity": {
+    "git_sha": "445177d61696603bbfb21ea632c29bdafc40d213",
+    "bundle_sha256": "cc1e620641c980a85c3b97de1b1c851e4164a9377bae47f48815bb8f6f93e472"
+  },
+  "captures": [
+    {
+      "id": "2-1",
+      "layout": {
+        "viewport": [
+          1280,
+          800
+        ],
+        "overflow": false,
+        "boxes": {
+          "mission": {
+            "visible": true,
+            "x": 12,
+            "y": 58,
+            "w": 250,
+            "h": 205.4375,
+            "scroll": false
+          },
+          "sortie-nav": {
+            "visible": true,
+            "x": 460,
+            "y": 58,
+            "w": 360,
+            "h": 59,
+            "scroll": false
+          },
+          "sortie-cruise": {
+            "visible": true,
+            "x": 655,
+            "y": 65,
+            "w": 100,
+            "h": 44,
+            "scroll": false
+          },
+          "sortie-return": {
+            "visible": true,
+            "x": 767,
+            "y": 65,
+            "w": 44,
+            "h": 44,
+            "scroll": false
+          },
+          "toast": {
+            "visible": true,
+            "x": 541.0546875,
+            "y": 138,
+            "w": 197.890625,
+            "h": 32,
+            "scroll": false
+          },
+          "guide": {
+            "visible": true,
+            "x": 12,
+            "y": 498,
+            "w": 326.3125,
+            "h": 31,
+            "scroll": false
+          },
+          "top": {
+            "visible": true,
+            "x": 0,
+            "y": 0,
+            "w": 1280,
+            "h": 50,
+            "scroll": false
+          }
+        }
+      },
+      "performance": {
+        "fps": 56.2,
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 50,
+        "max": 183.3,
+        "frames": 338,
+        "calls": 365,
+        "triangles": 1129918,
+        "geometries": 293,
+        "textures": 146,
+        "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028E0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "quality": 1,
+        "viewport": [
+          1280,
+          800
+        ],
+        "phase": "active",
+        "fuel": 98.27419644804678,
+        "profile": "outpost",
+        "shadowSpan": 28
+      }
+    },
+    {
+      "id": "2-2",
+      "layout": {
+        "viewport": [
+          1280,
+          800
+        ],
+        "overflow": false,
+        "boxes": {
+          "mission": {
+            "visible": true,
+            "x": 12,
+            "y": 58,
+            "w": 250,
+            "h": 224.984375,
+            "scroll": false
+          },
+          "sortie-nav": {
+            "visible": true,
+            "x": 460,
+            "y": 58,
+            "w": 360,
+            "h": 59,
+            "scroll": false
+          },
+          "sortie-cruise": {
+            "visible": true,
+            "x": 655,
+            "y": 65,
+            "w": 100,
+            "h": 44,
+            "scroll": false
+          },
+          "sortie-return": {
+            "visible": true,
+            "x": 767,
+            "y": 65,
+            "w": 44,
+            "h": 44,
+            "scroll": false
+          },
+          "toast": {
+            "visible": true,
+            "x": 541.0546875,
+            "y": 138,
+            "w": 197.890625,
+            "h": 32,
+            "scroll": false
+          },
+          "guide": {
+            "visible": true,
+            "x": 12,
+            "y": 508,
+            "w": 326.3125,
+            "h": 31,
+            "scroll": false
+          },
+          "top": {
+            "visible": true,
+            "x": 0,
+            "y": 0,
+            "w": 1280,
+            "h": 50,
+            "scroll": false
+          }
+        }
+      }
+    },
+    {
+      "id": "3-3",
+      "layout": {
+        "viewport": [
+          1280,
+          800
+        ],
+        "overflow": false,
+        "boxes": {
+          "mission": {
+            "visible": true,
+            "x": 12,
+            "y": 58,
+            "w": 250,
+            "h": 205.4375,
+            "scroll": false
+          },
+          "sortie-nav": {
+            "visible": true,
+            "x": 460,
+            "y": 58,
+            "w": 360,
+            "h": 59,
+            "scroll": false
+          },
+          "sortie-cruise": {
+            "visible": true,
+            "x": 655,
+            "y": 65,
+            "w": 100,
+            "h": 44,
+            "scroll": false
+          },
+          "sortie-return": {
+            "visible": true,
+            "x": 767,
+            "y": 65,
+            "w": 44,
+            "h": 44,
+            "scroll": false
+          },
+          "toast": {
+            "visible": true,
+            "x": 541.0546875,
+            "y": 138,
+            "w": 197.890625,
+            "h": 32,
+            "scroll": false
+          },
+          "guide": {
+            "visible": true,
+            "x": 12,
+            "y": 498,
+            "w": 326.3125,
+            "h": 31,
+            "scroll": false
+          },
+          "top": {
+            "visible": true,
+            "x": 0,
+            "y": 0,
+            "w": 1280,
+            "h": 50,
+            "scroll": false
+          }
+        }
+      },
+      "performance": {
+        "fps": 60,
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "frames": 361,
+        "calls": 448,
+        "triangles": 2223206,
+        "geometries": 467,
+        "textures": 242,
+        "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028E0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "quality": 1,
+        "viewport": [
+          1280,
+          800
+        ],
+        "phase": "active",
+        "fuel": 98.14793692949775,
+        "profile": "urban",
+        "shadowSpan": 28
+      }
+    },
+    {
+      "id": "4-1",
+      "layout": {
+        "viewport": [
+          1280,
+          800
+        ],
+        "overflow": false,
+        "boxes": {
+          "mission": {
+            "visible": true,
+            "x": 12,
+            "y": 58,
+            "w": 250,
+            "h": 205.4375,
+            "scroll": false
+          },
+          "sortie-nav": {
+            "visible": true,
+            "x": 460,
+            "y": 58,
+            "w": 360,
+            "h": 59,
+            "scroll": false
+          },
+          "sortie-cruise": {
+            "visible": true,
+            "x": 655,
+            "y": 65,
+            "w": 100,
+            "h": 44,
+            "scroll": false
+          },
+          "sortie-return": {
+            "visible": true,
+            "x": 767,
+            "y": 65,
+            "w": 44,
+            "h": 44,
+            "scroll": false
+          },
+          "toast": {
+            "visible": true,
+            "x": 541.0546875,
+            "y": 138,
+            "w": 197.890625,
+            "h": 32,
+            "scroll": false
+          },
+          "guide": {
+            "visible": true,
+            "x": 12,
+            "y": 498,
+            "w": 379.625,
+            "h": 31,
+            "scroll": false
+          },
+          "top": {
+            "visible": true,
+            "x": 0,
+            "y": 0,
+            "w": 1280,
+            "h": 50,
+            "scroll": false
+          }
+        }
+      },
+      "performance": {
+        "fps": 60,
+        "p50": 16.7,
+        "p95": 16.7,
+        "p99": 16.8,
+        "max": 16.8,
+        "frames": 361,
+        "calls": 370,
+        "triangles": 1169247,
+        "geometries": 480,
+        "textures": 242,
+        "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028E0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "quality": 1,
+        "viewport": [
+          1280,
+          800
+        ],
+        "phase": "active",
+        "fuel": 98.0606170858657,
+        "profile": "canyon",
+        "shadowSpan": 28.112141889003148
+      }
+    },
+    {
+      "id": "4-3",
+      "layout": {
+        "viewport": [
+          1280,
+          800
+        ],
+        "overflow": false,
+        "boxes": {
+          "mission": {
+            "visible": true,
+            "x": 12,
+            "y": 58,
+            "w": 250,
+            "h": 283.625,
+            "scroll": false
+          },
+          "sortie-nav": {
+            "visible": true,
+            "x": 460,
+            "y": 58,
+            "w": 360,
+            "h": 59,
+            "scroll": false
+          },
+          "sortie-cruise": {
+            "visible": true,
+            "x": 655,
+            "y": 65,
+            "w": 100,
+            "h": 44,
+            "scroll": false
+          },
+          "sortie-return": {
+            "visible": true,
+            "x": 767,
+            "y": 65,
+            "w": 44,
+            "h": 44,
+            "scroll": false
+          },
+          "toast": {
+            "visible": true,
+            "x": 529.0546875,
+            "y": 138,
+            "w": 221.890625,
+            "h": 32,
+            "scroll": false
+          },
+          "guide": {
+            "visible": true,
+            "x": 12,
+            "y": 498,
+            "w": 379.625,
+            "h": 31,
+            "scroll": false
+          },
+          "top": {
+            "visible": true,
+            "x": 0,
+            "y": 0,
+            "w": 1280,
+            "h": 50,
+            "scroll": false
+          }
+        }
+      }
+    },
+    {
+      "id": "5-2",
+      "layout": {
+        "viewport": [
+          1280,
+          800
+        ],
+        "overflow": false,
+        "boxes": {
+          "mission": {
+            "visible": true,
+            "x": 12,
+            "y": 58,
+            "w": 250,
+            "h": 224.984375,
+            "scroll": false
+          },
+          "sortie-nav": {
+            "visible": true,
+            "x": 460,
+            "y": 58,
+            "w": 360,
+            "h": 59,
+            "scroll": false
+          },
+          "sortie-cruise": {
+            "visible": true,
+            "x": 655,
+            "y": 65,
+            "w": 100,
+            "h": 44,
+            "scroll": false
+          },
+          "sortie-return": {
+            "visible": true,
+            "x": 767,
+            "y": 65,
+            "w": 44,
+            "h": 44,
+            "scroll": false
+          },
+          "toast": {
+            "visible": true,
+            "x": 541.0546875,
+            "y": 138,
+            "w": 197.890625,
+            "h": 32,
+            "scroll": false
+          },
+          "guide": {
+            "visible": true,
+            "x": 12,
+            "y": 508,
+            "w": 326.3125,
+            "h": 31,
+            "scroll": false
+          },
+          "top": {
+            "visible": true,
+            "x": 0,
+            "y": 0,
+            "w": 1280,
+            "h": 50,
+            "scroll": false
+          }
+        }
+      }
+    },
+    {
+      "id": "5-3",
+      "layout": {
+        "viewport": [
+          1280,
+          800
+        ],
+        "overflow": false,
+        "boxes": {
+          "mission": {
+            "visible": true,
+            "x": 12,
+            "y": 58,
+            "w": 250,
+            "h": 205.4375,
+            "scroll": false
+          },
+          "sortie-nav": {
+            "visible": true,
+            "x": 460,
+            "y": 58,
+            "w": 360,
+            "h": 59,
+            "scroll": false
+          },
+          "sortie-cruise": {
+            "visible": true,
+            "x": 655,
+            "y": 65,
+            "w": 100,
+            "h": 44,
+            "scroll": false
+          },
+          "sortie-return": {
+            "visible": true,
+            "x": 767,
+            "y": 65,
+            "w": 44,
+            "h": 44,
+            "scroll": false
+          },
+          "toast": {
+            "visible": true,
+            "x": 541.0546875,
+            "y": 138,
+            "w": 197.890625,
+            "h": 32,
+            "scroll": false
+          },
+          "guide": {
+            "visible": true,
+            "x": 12,
+            "y": 498,
+            "w": 326.3125,
+            "h": 31,
+            "scroll": false
+          },
+          "top": {
+            "visible": true,
+            "x": 0,
+            "y": 0,
+            "w": 1280,
+            "h": 50,
+            "scroll": false
+          }
+        }
+      }
+    },
+    {
+      "id": "5-5",
+      "layout": {
+        "viewport": [
+          1280,
+          800
+        ],
+        "overflow": false,
+        "boxes": {
+          "mission": {
+            "visible": true,
+            "x": 12,
+            "y": 58,
+            "w": 250,
+            "h": 205.4375,
+            "scroll": false
+          },
+          "sortie-nav": {
+            "visible": true,
+            "x": 460,
+            "y": 58,
+            "w": 360,
+            "h": 59,
+            "scroll": false
+          },
+          "sortie-cruise": {
+            "visible": true,
+            "x": 655,
+            "y": 65,
+            "w": 100,
+            "h": 44,
+            "scroll": false
+          },
+          "sortie-return": {
+            "visible": true,
+            "x": 767,
+            "y": 65,
+            "w": 44,
+            "h": 44,
+            "scroll": false
+          },
+          "toast": {
+            "visible": true,
+            "x": 535.0546875,
+            "y": 138,
+            "w": 209.890625,
+            "h": 32,
+            "scroll": false
+          },
+          "guide": {
+            "visible": true,
+            "x": 12,
+            "y": 498,
+            "w": 326.3125,
+            "h": 31,
+            "scroll": false
+          },
+          "top": {
+            "visible": true,
+            "x": 0,
+            "y": 0,
+            "w": 1280,
+            "h": 50,
+            "scroll": false
+          }
+        }
+      },
+      "performance": {
+        "fps": 60,
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 16.8,
+        "max": 16.8,
+        "frames": 361,
+        "calls": 358,
+        "triangles": 1061082,
+        "geometries": 481,
+        "textures": 242,
+        "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028E0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "quality": 1,
+        "viewport": [
+          1280,
+          800
+        ],
+        "phase": "active",
+        "fuel": 98.05030698742192,
+        "profile": "pass",
+        "shadowSpan": 28
+      }
+    },
+    {
+      "id": "3-3",
+      "layout": {
+        "viewport": [
+          844,
+          390
+        ],
+        "overflow": false,
+        "boxes": {
+          "mission": {
+            "visible": true,
+            "x": 12,
+            "y": 76,
+            "w": 250,
+            "h": 87,
+            "scroll": false
+          },
+          "sortie-nav": {
+            "visible": true,
+            "x": 572,
+            "y": 76,
+            "w": 260,
+            "h": 59,
+            "scroll": false
+          },
+          "sortie-cruise": {
+            "visible": true,
+            "x": 684,
+            "y": 83,
+            "w": 90,
+            "h": 44,
+            "scroll": false
+          },
+          "sortie-return": {
+            "visible": true,
+            "x": 781,
+            "y": 83,
+            "w": 44,
+            "h": 44,
+            "scroll": false
+          },
+          "toast": {
+            "visible": true,
+            "x": 138,
+            "y": 247,
+            "w": 402,
+            "h": 27.390625,
+            "scroll": false
+          },
+          "guide": {
+            "visible": true,
+            "x": 12,
+            "y": 171,
+            "w": 250,
+            "h": 42.78125,
+            "scroll": false
+          },
+          "top": {
+            "visible": true,
+            "x": 0,
+            "y": 0,
+            "w": 844,
+            "h": 68,
+            "scroll": false
+          }
+        }
+      },
+      "performance": {
+        "fps": 50.7,
+        "p50": 16.7,
+        "p95": 16.8,
+        "p99": 83.3,
+        "max": 433.3,
+        "frames": 305,
+        "calls": 440,
+        "triangles": 2165492,
+        "geometries": 454,
+        "textures": 237,
+        "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028E0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+        "quality": 1,
+        "viewport": [
+          844,
+          390
+        ],
+        "phase": "active",
+        "fuel": 98.23338540524371,
+        "profile": "urban",
+        "shadowSpan": 28
+      }
+    },
+    {
+      "id": "3-3",
+      "layout": {
+        "viewport": [
+          390,
+          844
+        ],
+        "overflow": false,
+        "boxes": {
+          "mission": {
+            "visible": true,
+            "x": 12,
+            "y": 142,
+            "w": 250,
+            "h": 180,
+            "scroll": false
+          },
+          "sortie-nav": {
+            "visible": true,
+            "x": 12,
+            "y": 93,
+            "w": 366,
+            "h": 58,
+            "scroll": false
+          },
+          "sortie-cruise": {
+            "visible": true,
+            "x": 230,
+            "y": 99.5,
+            "w": 90,
+            "h": 44,
+            "scroll": false
+          },
+          "sortie-return": {
+            "visible": true,
+            "x": 327,
+            "y": 99.5,
+            "w": 44,
+            "h": 44,
+            "scroll": false
+          },
+          "toast": {
+            "visible": false,
+            "x": 0,
+            "y": 0,
+            "w": 0,
+            "h": 0,
+            "scroll": false
+          },
+          "guide": {
+            "visible": true,
+            "x": 12,
+            "y": 331,
+            "w": 366,
+            "h": 27.390625,
+            "scroll": false
+          },
+          "top": {
+            "visible": true,
+            "x": 0,
+            "y": 0,
+            "w": 390,
+            "h": 85,
+            "scroll": false
+          }
+        }
+      }
+    },
+    {
+      "id": "3-3",
+      "layout": {
+        "viewport": [
+          667,
+          375
+        ],
+        "overflow": false,
+        "boxes": {
+          "mission": {
+            "visible": true,
+            "x": 12,
+            "y": 76,
+            "w": 250,
+            "h": 72,
+            "scroll": false
+          },
+          "sortie-nav": {
+            "visible": true,
+            "x": 395,
+            "y": 76,
+            "w": 260,
+            "h": 59,
+            "scroll": false
+          },
+          "sortie-cruise": {
+            "visible": true,
+            "x": 507,
+            "y": 83,
+            "w": 90,
+            "h": 44,
+            "scroll": false
+          },
+          "sortie-return": {
+            "visible": true,
+            "x": 604,
+            "y": 83,
+            "w": 44,
+            "h": 44,
+            "scroll": false
+          },
+          "toast": {
+            "visible": false,
+            "x": 0,
+            "y": 0,
+            "w": 0,
+            "h": 0,
+            "scroll": false
+          },
+          "guide": {
+            "visible": true,
+            "x": 12,
+            "y": 173,
+            "w": 250,
+            "h": 42.78125,
+            "scroll": false
+          },
+          "top": {
+            "visible": true,
+            "x": 0,
+            "y": 0,
+            "w": 667,
+            "h": 68,
+            "scroll": false
+          }
+        }
+      }
+    },
+    {
+      "id": "3-3",
+      "layout": {
+        "viewport": [
+          320,
+          568
+        ],
+        "overflow": false,
+        "boxes": {
+          "mission": {
+            "visible": true,
+            "x": 12,
+            "y": 142,
+            "w": 180,
+            "h": 104,
+            "scroll": false
+          },
+          "sortie-nav": {
+            "visible": true,
+            "x": 12,
+            "y": 93,
+            "w": 296,
+            "h": 58,
+            "scroll": false
+          },
+          "sortie-cruise": {
+            "visible": true,
+            "x": 160,
+            "y": 99.5,
+            "w": 90,
+            "h": 44,
+            "scroll": false
+          },
+          "sortie-return": {
+            "visible": true,
+            "x": 257,
+            "y": 99.5,
+            "w": 44,
+            "h": 44,
+            "scroll": false
+          },
+          "toast": {
+            "visible": false,
+            "x": 0,
+            "y": 0,
+            "w": 0,
+            "h": 0,
+            "scroll": false
+          },
+          "guide": {
+            "visible": true,
+            "x": 12,
+            "y": 288,
+            "w": 296,
+            "h": 27.390625,
+            "scroll": false
+          },
+          "top": {
+            "visible": true,
+            "x": 0,
+            "y": 0,
+            "w": 320,
+            "h": 85,
+            "scroll": false
+          }
+        }
+      }
+    }
+  ],
+  "errors": [],
+  "network": [],
+  "capture_setup": "diagnostic scene positioning; live unpaused rAF sampling; desktop GPU touch emulation"
+}

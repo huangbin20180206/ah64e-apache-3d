@@ -228,7 +228,9 @@ class BattleLife {
       g.traverse(o => {
         if (!o.isMesh) return;
         o.castShadow = true; o.receiveShadow = true;
-        o.material = o.material.clone(); m.mats.push(o.material);
+        o.material = o.material.clone();
+        if (!o.material.userData.c0) o.material.userData.c0 = o.material.color.clone();
+        m.mats.push(o.material);
       });
       g.visible = false;
       this.scene.add(g);
@@ -251,7 +253,9 @@ class BattleLife {
       g.traverse(o => {
         if (!o.isMesh) return;
         o.castShadow = true; o.receiveShadow = true;
-        o.material = o.material.clone(); m.mats.push(o.material);
+        o.material = o.material.clone();
+        if (!o.material.userData.c0) o.material.userData.c0 = o.material.color.clone();
+        m.mats.push(o.material);
       });
       g.visible = false;
       this.scene.add(g);
@@ -266,13 +270,13 @@ class BattleLife {
       p.alive = true; p.st = 'walk'; p.t = 0; p.pk = 1; p.pw = 0; p.flee = 0;
     }
     for (const m of this.motos) {
-      m.s = m.f0 * m.L; m.dir = 1; m.alive = true; m.wait = 0; m.t = 0; m.roll = 0;
-      for (const mt of m.mats) mt.color.setScalar(1);
+      m.s = m.f0 * m.L; m.dir = 1; m.alive = true; m.wait = 0; m.t = 0; m.roll = 0; m.smk = 0; m.dust = 0;
+      for (const mt of m.mats) if (mt.userData.c0) mt.color.copy(mt.userData.c0); else mt.color.setScalar(1);
       if (m.g) m.g.rotation.set(0, 0, 0);
     }
     for (const c of this.cars) {
-      c.s = c.f0 * c.L; c.dir = c.dir0; c.alive = true; c.t = 0; c.hp = 3; c.roll = 0;
-      for (const mt of c.mats) mt.color.setScalar(1);
+      c.s = c.f0 * c.L; c.dir = c.dir0; c.alive = true; c.t = 0; c.hp = 3; c.roll = 0; c.fear = 0; c.smk = 0; c.dust = 0;
+      for (const mt of c.mats) if (mt.userData.c0) mt.color.copy(mt.userData.c0); else mt.color.setScalar(1);
     }
     for (const a of this.animals) {
       if (a.k === 'd') { a.x = a.a[0]; a.z = a.a[1]; a.ry = 0; a.dir = 1; }
@@ -289,22 +293,19 @@ class BattleLife {
 
   // 机炮弹逐弹检测（65-weapons 经 rig.onInfantryHit 调用）
   bulletHit(pos) {
-    // 上限取最高的民用车（小巴/货车车身到 1.4u）；人、摩托、牲口各自守 1.0u
-    // （旧版开头就 >1.0 返回，后面车辆的 1.4 判断成了死条件，车身上半截打不中）
-    if (pos.y > 1.4) return false;
-    const low = pos.y <= 1.0;
-    if (low && this.townOn) for (const p of this.civs) {
+    if (pos.y > 1.0) return false;
+    if (this.townOn) for (const p of this.civs) {
       if (!p.alive) continue;
       const dx = pos.x - p.x, dz = pos.z - p.z, d2 = dx * dx + dz * dz;
       if (d2 < 0.36 * 0.36 && pos.y < CIV_H + 0.1) { this._killCiv(p); return true; }
       if (d2 < 3 * 3) this._scare(p, pos.x, pos.z);      // 子弹打在身边 → 吓跑
     }
-    if (low) for (const m of this.motos) {
+    for (const m of this.motos) {
       if (!m.alive || !this._motoOn(m)) continue;
       const dx = pos.x - m.x, dz = pos.z - m.z;
       if (dx * dx + dz * dz < 0.5 * 0.5) { this._killMoto(m); return true; }
     }
-    if (low && this.townOn) for (const a of this.animals) {
+    if (this.townOn) for (const a of this.animals) {
       if (!a.alive) continue;
       const d = Math.hypot(pos.x - a.x, pos.z - a.z);
       if (d < ANIMAL_DEF[a.k].hit) { this._killAnimal(a); return true; }
@@ -379,8 +380,7 @@ class BattleLife {
 
   // 牲口：吃草（Idle 循环）↔ 踱步到游荡圈内另一点；受惊奔跑后以落脚点为新圈心；驴车沿主街来回
   _updateAnimals(dt, H, env, town) {
-    // 关闭时统一隐藏；开启时可见性交给 _drawAnimals 按实际数量设（count=0 不进渲染）
-    if (!town) for (const k in this.animMeshes) this.animMeshes[k].visible = false;
+    for (const k in this.animMeshes) this.animMeshes[k].visible = town;
     for (const a of this.animals) if (a.g) a.g.visible = town;
     if (!town) return;
     for (const a of this.animals) {
@@ -444,8 +444,7 @@ class BattleLife {
   // 驴车前方 2.4u、左右 1u 内有行驶中的民用车/摩托
   _carNear(a) {
     const hx = Math.sin(a.ry), hz = Math.cos(a.ry);
-    // 分两次遍历（不再每帧 cars.concat(motos) 新建数组）
-    for (let L = 0; L < 2; L++) for (const c of L ? this.motos : this.cars) {
+    for (const c of this.cars.concat(this.motos)) {
       if (!c.alive || !c.g || c.zone !== 'town') continue;
       const dx = c.x - a.x, dz = c.z - a.z, al = dx * hx + dz * hz;
       if (al > 0 && al < 2.4 && Math.abs(dx * hz - dz * hx) < 1.0) return true;
@@ -454,7 +453,7 @@ class BattleLife {
   }
 
   _drawAnimals() {
-    const cnt = this._cntA || (this._cntA = {});   // 复用计数表
+    const cnt = {};
     for (const k in this.animMeshes) cnt[k] = 0;
     for (const a of this.animals) {
       const dur = this['_dur' + a.k];
@@ -475,10 +474,9 @@ class BattleLife {
       }
     }
     for (const k in this.animMeshes) {
-      const im = this.animMeshes[k], c = cnt[k];
-      im.count = c;
-      im.visible = c > 0;                          // 空实例不进主 pass / 阴影 pass
-      if (c > 0) im.instanceMatrix.needsUpdate = true;
+      const im = this.animMeshes[k];
+      im.count = cnt[k];
+      im.instanceMatrix.needsUpdate = true;
     }
   }
 
@@ -498,15 +496,13 @@ class BattleLife {
     if (this.onKill) this.onKill('摩托侦察兵', 'moto');
   }
 
-  // 路线弧长 s → 位置 + 切向（返回复用的 scratch 对象，调用方须立即读取，不得保存引用）
+  // 路线弧长 s → 位置 + 切向
   _at(m, s) {
     let sg = m.seg[m.seg.length - 1];
     for (const q of m.seg) if (s <= q.s + q.l) { sg = q; break; }
     const u = Math.min(1, Math.max(0, (s - sg.s) / sg.l));
     const tx = (sg.b[0] - sg.a[0]) / sg.l, tz = (sg.b[1] - sg.a[1]) / sg.l;
-    const P = this._atP || (this._atP = { x: 0, z: 0, tx: 0, tz: 0 });
-    P.x = sg.a[0] + (sg.b[0] - sg.a[0]) * u; P.z = sg.a[1] + (sg.b[1] - sg.a[1]) * u; P.tx = tx; P.tz = tz;
-    return P;
+    return { x: sg.a[0] + (sg.b[0] - sg.a[0]) * u, z: sg.a[1] + (sg.b[1] - sg.a[1]) * u, tx, tz };
   }
 
   // env = { dt, heli: Vector3, alt, base: 基地步兵同条件, town: 城镇关激活 }
@@ -516,7 +512,7 @@ class BattleLife {
     const dt = env.dt, H = env.heli;
     // —— 平民 ——
     if (this.civMeshes) {
-      if (!town) for (const k in this.civMeshes) this.civMeshes[k].visible = false;   // 开启时由 _drawCivs 按数量设可见
+      for (const k in this.civMeshes) this.civMeshes[k].visible = town;
       if (town) {
         for (const p of this.civs) {
           p.t += dt;
@@ -647,7 +643,7 @@ class BattleLife {
   }
 
   _drawCivs() {
-    const cnt = this._cntC || (this._cntC = {});   // 复用计数表
+    const cnt = {};
     for (const k in this.civMeshes) cnt[k] = 0;
     for (const p of this.civs) {
       let f = 'idle';
@@ -662,10 +658,9 @@ class BattleLife {
       im.setMatrixAt(cnt[p.k + f]++, _lfM);
     }
     for (const k in this.civMeshes) {
-      const im = this.civMeshes[k], c = cnt[k];
-      im.count = c;
-      im.visible = c > 0;                          // 空实例不进主 pass / 阴影 pass
-      if (c > 0) im.instanceMatrix.needsUpdate = true;
+      const im = this.civMeshes[k];
+      im.count = cnt[k];
+      im.instanceMatrix.needsUpdate = true;
     }
   }
 }

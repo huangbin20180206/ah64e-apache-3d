@@ -1,0 +1,101 @@
+name: 报告问题
+description: 反馈可复现的功能、界面、输入或资源问题
+title: "[问题] "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈。请先确认你使用的是当前可访问的 Preview 构建，并尽量提供完整复现信息。
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 复现步骤
+      description: 请按实际操作顺序填写，每一步尽量只描述一个动作。
+      placeholder: |
+        1. 打开任务工作台
+        2. 选择 3-1 压制防空
+        3. 起飞后按住火箭键
+        4. 返回停机坪后出现问题
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期结果
+      placeholder: 应该发生什么？
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际结果
+      placeholder: 实际发生了什么？是否能继续操作？
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: 浏览器与版本
+      placeholder: Chrome 131 / Edge 131 / Safari 18
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: 系统
+      placeholder: Windows 11 / Android 15 / iOS 18
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: 设备与屏幕
+      placeholder: 台式机 / Pixel 8，390x844
+    validations:
+      required: true
+  - type: dropdown
+    id: mobile
+    attributes:
+      label: 是否为移动设备
+      options:
+        - 否，桌面设备
+        - 是，触屏竖屏
+        - 是，触屏横屏
+    validations:
+      required: true
+  - type: dropdown
+    id: reproducible
+    attributes:
+      label: 是否可以稳定复现
+      options:
+        - 每次都能复现
+        - 偶尔复现
+        - 只出现过一次
+        - 不确定
+    validations:
+      required: true
+  - type: textarea
+    id: console
+    attributes:
+      label: 控制台错误
+      description: 如果浏览器控制台有错误，请粘贴文字；没有请填写“无”。
+      render: text
+      placeholder: 粘贴错误信息，或填写“无”
+    validations:
+      required: true
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: 截图或录屏
+      description: 可拖入截图、录屏，或提供可访问链接。
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 我已搜索现有 Issue，确认不是重复报告
+          required: true
+        - label: 我已移除截图和日志中的私人信息
+          required: true

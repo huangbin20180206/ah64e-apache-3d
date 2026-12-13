@@ -391,6 +391,11 @@
       "mobile": false
     },
     {
+      "name": "test_service_actions",
+      "pillow": false,
+      "mobile": true
+    },
+    {
       "name": "test_jam_trigger",
       "pillow": false,
       "mobile": false
@@ -462,6 +467,66 @@
     },
     {
       "name": "test_armory",
+      "pillow": false,
+      "mobile": false
+    },
+    {
+      "name": "test_level_expedition",
+      "pillow": false,
+      "mobile": false
+    },
+    {
+      "name": "test_realism_next",
+      "pillow": false,
+      "mobile": false
+    },
+    {
+      "name": "test_hit_feedback",
+      "pillow": false,
+      "mobile": false
+    },
+    {
+      "name": "test_battlefield_next",
+      "pillow": false,
+      "mobile": false
+    },
+    {
+      "name": "test_battlefield_lifecycle",
+      "pillow": false,
+      "mobile": false
+    },
+    {
+      "name": "test_keybindings",
+      "pillow": false,
+      "mobile": false
+    },
+    {
+      "name": "test_hud_recovery",
+      "pillow": false,
+      "mobile": false
+    },
+    {
+      "name": "test_input_sources",
+      "pillow": false,
+      "mobile": false
+    },
+    {
+      "name": "test_physics_gameplay",
+      "pillow": false,
+      "mobile": false
+    },
+    {
+      "name": "test_gameplay_integrity",
+      "pillow": false,
+      "mobile": false
+    },
+    {
+      "name": "test_operations",
+      "pillow": false,
+      "mobile": false
+    },
+    {
+      "name": "test_product_upgrade",
       "pillow": false,
       "mobile": false
     }

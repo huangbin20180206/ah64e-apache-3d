@@ -1,15 +1,32 @@
 # 一键导览验证：启动/字幕/显式退出按钮/Esc 停止三通道
 # P2-B4：暂停/继续与跳段——冻结断言（暂停时 t 不推进）、恢复推进、跳段触发下一段；
 # 三条退出通道中两条升级为"暂停态"退出（暂停不得改变停止语义）。
+def _wait_state(pg, expression, condition, timeout=15000):
+    predicate = '() => {const value=(%s)();return (%s) ? value : false;}' % (expression, condition)
+    try:
+        handle = pg.wait_for_function(predicate, timeout=timeout)
+    except Exception:
+        try:
+            print('tour等待超时原状态:', pg.evaluate(expression), flush=True)
+        except Exception as diagnostic_error:
+            print('tour超时诊断失败:', str(diagnostic_error), flush=True)
+        raise
+    try:
+        return handle.json_value()
+    finally:
+        handle.dispose()
+
+
 def run(pg):
     import pw_harness as H
     pg.wait_for_function("() => !!(window.__dbg && __dbg.apache && document.getElementById('btn-tour'))", timeout=60000)
     pg.evaluate("document.querySelector('#hint-close') && document.querySelector('#hint-close').click()")
     pg.click('#btn-tour')
-    pg.wait_for_timeout(2500)
-    cap_on = pg.evaluate("(()=>{const c=document.getElementById('tour-cap');return !!c && c.textContent.length>0})()")
-    xbtn = pg.evaluate("!!document.getElementById('tour-exit')")
-    btn = pg.evaluate("document.getElementById('btn-tour').classList.contains('on')")
+    initial = _wait_state(pg, """() => {const c=document.getElementById('tour-cap');return {
+      cap_on:!!c&&c.textContent.length>0,xbtn:!!document.getElementById('tour-exit'),
+      btn:document.getElementById('btn-tour').classList.contains('on'),t:__dbg.tourState.t};}""",
+      'value.cap_on && value.xbtn && value.btn && value.t >= 0')
+    cap_on, xbtn, btn = initial['cap_on'], initial['xbtn'], initial['btn']
     assert cap_on, ('tour caption missing')
     assert xbtn, ('explicit exit button missing')
     assert btn, ('tour button not armed')
@@ -40,8 +57,8 @@ def run(pg):
     assert t1 == t0, ('暂停期间 t 必须冻结', t0, t1)
     # 继续观看：paused 归 false 且时间恢复推进
     pg.click('#tour-pause')
-    pg.wait_for_timeout(450)
-    res = pg.evaluate("({paused: __dbg.tourState.paused, t: __dbg.tourState.t})")
+    res = _wait_state(pg, '() => ({paused: __dbg.tourState.paused, t: __dbg.tourState.t})',
+                      'value.paused === false && value.t > %s' % t1)
     assert res['paused'] is False, ('继续后 paused 应为 false', res)
     assert res['t'] > t1, ('继续后 t 应恢复推进', t1, res['t'])
     # 跳段：idx 前进（下一段已触发），暂停态下点跳段同时解除暂停
@@ -53,8 +70,8 @@ def run(pg):
     pg.wait_for_function("() => __dbg.tourState.paused", timeout=8000)
     idx0 = pg.evaluate("__dbg.tourState.idx")
     pg.click('#tour-next')
-    pg.wait_for_function("() => __dbg.tourState.idx > %d" % idx0, timeout=10000)
-    nxt = pg.evaluate("({idx: __dbg.tourState.idx, paused: __dbg.tourState.paused})")
+    nxt = _wait_state(pg, '() => ({idx: __dbg.tourState.idx, paused: __dbg.tourState.paused})',
+                      'value.idx > %d' % idx0, timeout=10000)
     assert nxt['idx'] > idx0, ('跳段应触发下一段（idx 前进）', idx0, nxt)
     assert nxt['paused'] is False, ('跳段应同时解除暂停', nxt)
     print('tour pause/next OK: freeze %.2f->%.2f, resume %.2f, idx %d->%d' % (t0, t1, res['t'], idx0, nxt['idx']))

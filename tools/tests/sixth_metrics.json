@@ -1,0 +1,43 @@
+{
+  "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028E0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+  "viewport": {
+    "w": 1280,
+    "h": 800,
+    "dpr": 1
+  },
+  "cases": {
+    "orbit_day": {
+      "fps_median": 60.6,
+      "frame_ms_median": 16.5,
+      "draws_median": 204,
+      "triangles_median": 702865,
+      "samples": 90
+    },
+    "night_blackhot": {
+      "fps_median": 61.2,
+      "frame_ms_median": 16.35,
+      "draws_median": 206,
+      "triangles_median": 702889,
+      "samples": 90
+    },
+    "night_whitehot": {
+      "fps_median": 60.4,
+      "frame_ms_median": 16.55,
+      "draws_median": 204,
+      "triangles_median": 702865,
+      "samples": 90
+    },
+    "mobile_landscape": {
+      "fps_median": 59.5,
+      "frame_ms_median": 16.8,
+      "draws_median": 207,
+      "triangles_median": 711265,
+      "samples": 60
+    }
+  },
+  "viewport_mobile": {
+    "w": 844,
+    "h": 390,
+    "dpr": 1
+  }
+}

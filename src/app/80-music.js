@@ -26,7 +26,6 @@ class FilmMusic {
     this._beat = 0;
     this._nextBeat = 0;
     this._victory = 0;           // 胜利旋律进行中（1 播完回 ambient）
-    this._noise = null;          // 共享噪声 buffer（首次用到时生成，见 _noiseBuf）
     this.victoryAt = 0;
   }
 
@@ -47,9 +46,6 @@ class FilmMusic {
 
   setMode(m) {
     this.mode = m;
-    // 审核#5：任何非 victory 的切换都终止胜利旋律的「1.6s 后回 ambient」判定——
-    // 否则通关后 1.6s 内开下一局（N 下一关 / B 重打），update 会把新战斗配乐切回 ambient
-    if (m !== 'victory') this._victory = 0;
     if (m === 'ambient') {
       this._battleOn = false;
       if (this.audio) this.audio.setLoopGain('pad', 0.16, 0.8);
@@ -91,11 +87,16 @@ class FilmMusic {
   // 前瞻调度：把 250ms 以内到期的节拍全部排入 AudioContext 时间线
   _schedule() {
     if (!this._ctx || !this._battleOn) return;
-    const ahead = this._ctx.currentTime + 0.25;
+    if ((typeof document !== 'undefined' && document.hidden)
+      || (HOST.uiSession && HOST.uiSession.paused)
+      || (this.audio && !this.audio.enabled)) {
+      this._nextBeat = this._ctx.currentTime + 0.05;
+      return;
+    }
+    const now = this._ctx.currentTime;
+    if (this._nextBeat < now - 0.1) this._nextBeat = now + 0.05;
+    const ahead = now + 0.25;
     const spb = 60 / 132;                 // 132 BPM
-    // 审核#13：定时器被节流（后台标签/主线程长卡顿）后 _nextBeat 会远落后于 currentTime，
-    // 不追帧——直接把下一拍挪到「现在」之后，避免积压节拍排进过去的时间点同时炸响
-    if (this._nextBeat < this._ctx.currentTime) this._nextBeat = this._ctx.currentTime + 0.05;
     while (this._nextBeat < ahead) {
       this._playBeat(this._beat, this._nextBeat);
       this._nextBeat += spb;
@@ -129,7 +130,7 @@ class FilmMusic {
     g.gain.setValueAtTime(0.45, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
     nb.connect(bp).connect(g).connect(this._bus);
-    nb.start(t, Math.random() * 0.8); nb.stop(t + 0.13);   // 共享噪声 buffer 随机起点，避免每拍同一段噪声
+    nb.start(t); nb.stop(t + 0.13);
   }
   _hat(t, v) {
     const nb = this._noiseBuf(0.045);
@@ -139,7 +140,7 @@ class FilmMusic {
     g.gain.setValueAtTime(0.20 * v, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.035);
     nb.connect(hp).connect(g).connect(this._bus);
-    nb.start(t, Math.random() * 0.8); nb.stop(t + 0.045);
+    nb.start(t); nb.stop(t + 0.045);
   }
   _bass(f, t) {
     const o = this._ctx.createOscillator(), g = this._ctx.createGain();
@@ -172,19 +173,17 @@ class FilmMusic {
     }
   }
 
-  // 审核#12：噪声 buffer 只在首次用到时生成一次（1 秒白噪声），之后每个军鼓/踩镲
-  // 只新建 BufferSource 并从随机偏移起播（调用处 start(t, offset)；offset ≤ 0.8 +
-  // 时长 ≤ 0.13 < 1 秒），不再每拍分配 AudioBuffer、逐样本填随机数
-  _noiseBuf(seconds) {
+  _noiseBuf() {
     const ctx = this._ctx;
-    if (!this._noise || this._noise.sampleRate !== ctx.sampleRate) {
-      const len = Math.max(1, Math.floor(ctx.sampleRate * 1.0));
-      this._noise = ctx.createBuffer(1, len, ctx.sampleRate);
-      const d = this._noise.getChannelData(0);
+    if (!this._sharedNoise) {
+      const len = Math.max(1, Math.floor(ctx.sampleRate * 0.5));
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const d = buf.getChannelData(0);
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      this._sharedNoise = buf;
     }
     const src = ctx.createBufferSource();
-    src.buffer = this._noise;
+    src.buffer = this._sharedNoise;
     return src;
   }
 

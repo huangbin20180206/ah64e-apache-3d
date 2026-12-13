@@ -26,6 +26,8 @@ function enhanceA11y() {
     }
     c.addEventListener('keydown', e => {
       if (e.key !== 'Enter' && e.key !== ' ') return;
+      // 机位 radio 已消费的激活键仍拦住全局空格，但不能再生成第二次 click。
+      if (e.defaultPrevented) { e.stopPropagation(); return; }
       e.preventDefault();          // 空格默认滚动页面，且会与"启停旋翼"全局键冲突
       e.stopPropagation();         // 防止冒泡到 window 的键位路由（空格=启停旋翼）
       c.click();
@@ -52,9 +54,147 @@ function actChaff() {
   if (samwar.dispenseFlare()) toast('干扰弹投放——剩余 ' + samwar.flares + ' 发');
   else toast(samwar.flares > 0 ? '干扰弹冷却中…' : '干扰弹已耗尽');
 }
+HOST.dispenseChaff = actChaff;
+
+// 机务处置的唯一入口：复用原损伤状态机与任务装填门控，不复制计时/冷却规则。
+HOST.serviceActions = (() => {
+  let expanded = false;
+  const displayKey = (action, fallback) => {
+    const key = HOST.keyBindings && HOST.keyBindings.display ? HOST.keyBindings.display(action) : '';
+    return key || fallback;
+  };
+  const buttons = () => ({ cycle: UI('service-cycle'), reboot: UI('service-reboot'),
+    power: UI('service-power'), reload: UI('service-reload') });
+  const blocked = () => !!((HOST.uiSession && HOST.uiSession.paused)
+    || HOST.isGameplayInputBlocked()
+    || (HOST.cutsceneState && HOST.cutsceneState.isOn && HOST.cutsceneState.isOn()));
+  const close = () => {
+    expanded = false;
+    const panel = UI('service-panel'), toggle = UI('service-toggle');
+    if (panel) panel.hidden = true;
+    if (toggle) toggle.setAttribute('aria-expanded', 'false');
+  };
+  const state = () => {
+    const d = damageSys, s = d && d.state ? d.state() : null;
+    const m = S._mission;
+    const busy = !!(s && (s.jamBusy || s.rebootBusy));
+    const cooldown = !!(s && (s.jamCool > 0 || s.rebootCool > 0));
+    let guidance = '';
+    if (s && s.jammed && !s.jamBusy) guidance = s.jamCool > 0
+      ? '上膛机构冷却中 · ' + Math.ceil(s.jamCool) + ' 秒后可重新上膛'
+      : '武器卡壳 · 按 ' + displayKey('cycle', 'N') + ' 重新上膛';
+    else if (s && s.hudDead) guidance = '航电重启中 · 读数恢复后继续任务';
+    else if (s && s.hudFail) guidance = s.rebootCool > 0
+      ? '航电读数间歇失效 · 重启冷却 ' + Math.ceil(s.rebootCool) + ' 秒'
+      : '航电读数间歇失效 · 按 ' + displayKey('reboot', 'I') + ' 重启';
+    else if (s && s.overheat >= 1 && !s.mitigate) guidance = '引擎超温 · 按 ' + displayKey('power', 'U') + ' 降功率持续冷却';
+    else if (s && s.mitigate) guidance = '引擎降功率处置中 · ' + Math.round(s.overheat * 100) + '% 温度';
+    else if (busy) guidance = '机务处置进行中';
+    else if (cooldown) guidance = '机务处置冷却中';
+    else guidance = '待命 · 卡壳时上膛，航电失效时重启，引擎超温时降功率';
+    return Object.freeze({ available: !!d, jammed: !!(s && s.jammed), jamBusy: !!(s && s.jamBusy),
+      jamCool: s ? s.jamCool : 0, hudFail: !!(s && s.hudFail), hudDead: !!(s && s.hudDead),
+      rebootBusy: !!(s && s.rebootBusy), rebootCool: s ? s.rebootCool : 0,
+      overheat: s ? s.overheat : 0, mitigate: !!(s && s.mitigate),
+      reloadAllowed: !m, limitedAmmo: !!(m && m.variant === 'limited_ammo'), guidance });
+  };
+  const action = name => {
+    if (blocked() || !damageSys && name !== 'reload') { close(); return false; }
+    if (name === 'power') {
+      damageSys.mitigate = !damageSys.mitigate;
+      toast(damageSys.mitigate ? '引擎降功率处置——功率上限 -15%，持续降温' : '引擎恢复正常功率');
+      return true;
+    }
+    if (name === 'cycle') {
+      if (!damageSys.jammed) { toast('武器未卡壳，无需上膛'); return false; }
+      if (damageSys.weaponsCycle()) { toast('重新上膛中…（3 秒）'); return true; }
+      toast(damageSys.wcCool > 0 ? '上膛机构冷却中…' : '上膛进行中…'); return false;
+    }
+    if (name === 'reboot') {
+      if (damageSys.avionicsReboot()) { toast('航电重启中…（2 秒，读数全黑）'); return true; }
+      toast(damageSys.abCool > 0 ? '航电重启冷却中…' : '重启进行中…'); return false;
+    }
+    if (name === 'reload') return HOST.requestWeaponReload();
+    return false;
+  };
+  const sync = () => {
+    const panel = UI('service-panel'), toggle = UI('service-toggle');
+    if (!panel || !toggle) return state();
+    if (blocked() || S.app === 'menu' || document.hidden) close();
+    const s = state(), b = buttons();
+    // 收起时仍给出可执行建议；航电读数失效也不遮挡独立机务入口。
+    const alert = UI('service-alert'), faults = [];
+    if (s.jammed) faults.push(s.jamBusy ? '上膛中' : s.jamCool > 0 ? '卡壳 · 上膛冷却中' : '卡壳 → 上膛 · ' + displayKey('cycle', 'N'));
+    if (s.hudDead || s.hudFail) faults.push(s.rebootBusy ? '航电重启中' : s.rebootCool > 0 ? '航电失效 · 重启冷却中' : '航电失效 → 重启 · ' + displayKey('reboot', 'I'));
+    if (s.overheat >= 1) faults.push(s.mitigate ? '超温 · 降功率冷却中' : '超温 → 降功率 · ' + displayKey('power', 'U'));
+    if (alert) {
+      const text = faults.join(' / ');
+      if (alert.textContent !== text) alert.textContent = text;
+      alert.hidden = expanded || !text;
+    }
+    if (toggle.getAttribute('aria-expanded') !== String(expanded)) toggle.setAttribute('aria-expanded', String(expanded));
+    if (panel.hidden === expanded) panel.hidden = !expanded;
+    if (b.power) { b.power.textContent = (s.mitigate ? '恢复功率 · ' : '降功率 · ') + displayKey('power', 'U'); b.power.setAttribute('aria-pressed', String(s.mitigate)); }
+    if (b.cycle) b.cycle.textContent = s.jamBusy ? '重新上膛中…' : s.jamCool > 0 ? '上膛冷却 ' + Math.ceil(s.jamCool) + '秒' : '重新上膛 · ' + displayKey('cycle', 'N');
+    if (b.reboot) b.reboot.textContent = s.hudDead ? '航电重启中…' : s.rebootCool > 0 ? '重启冷却 ' + Math.ceil(s.rebootCool) + '秒' : '航电重启 · ' + displayKey('reboot', 'I');
+    if (b.reload) b.reload.textContent = (s.reloadAllowed ? '装填弹药 · ' : s.limitedAmmo ? '补弹受限 · ' : '返场补给 · ') + displayKey('reload', 'V');
+    for (const key of ['cycle', 'reboot', 'power', 'reload']) {
+      if (b[key]) b[key].disabled = !s.available || (key === 'cycle' && s.jamBusy)
+        || (key === 'reboot' && s.rebootBusy);
+    }
+    const note = UI('service-status');
+    if (note && note.textContent !== s.guidance) note.textContent = s.guidance;
+    toggle.title = expanded ? '收起机务处置' : '展开机务处置';
+    return s;
+  };
+  const syncBlock = () => {
+    if (expanded && (blocked() || S.app === 'menu' || document.hidden)) close();
+  };
+  return {
+    state, action, sync, syncBlock, close,
+    open() { if (blocked() || S.app === 'menu' || document.hidden) return false; expanded = true; sync(); return true; },
+    toggle() { if (expanded) close(); else this.open(); sync(); return expanded; },
+  };
+})();
 
 function bindUI() {
+  const bindingHint = text => HOST.keyBindings ? HOST.keyBindings.formatHint(text) : text;
   const btnStart = UI('btn-start');
+  const serviceToggle = UI('service-toggle'), servicePanel = UI('service-panel');
+  const serviceActions = HOST.serviceActions;
+  if (serviceToggle && servicePanel) {
+    serviceToggle.addEventListener('click', e => { e.stopPropagation(); serviceActions.toggle(); });
+    serviceToggle.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.stopPropagation();
+        // 首次按键保留原生 click；长按重复 keydown 不得反复展开/收起面板。
+        if (e.repeat) e.preventDefault();
+      }
+    });
+    servicePanel.addEventListener('pointerdown', e => e.stopPropagation());
+    servicePanel.addEventListener('click', e => e.stopPropagation());
+    servicePanel.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.stopPropagation();
+        // 首次按键保留原生 click；长按重复 keydown 不得再次执行机务动作。
+        if (e.repeat) e.preventDefault();
+      }
+    });
+    for (const [id, action] of [['service-cycle', 'cycle'], ['service-reboot', 'reboot'],
+      ['service-power', 'power'], ['service-reload', 'reload']]) {
+      const button = UI(id);
+      if (button) button.addEventListener('click', e => {
+        e.stopPropagation(); serviceActions.action(action); serviceActions.sync();
+      });
+    }
+    UI('service-close').addEventListener('click', e => { e.stopPropagation(); serviceActions.close(); });
+    const closeOnPageState = new MutationObserver(() => {
+      if (document.body.classList.contains('app-menu') || document.body.classList.contains('session-paused')) serviceActions.close();
+    });
+    closeOnPageState.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    addEventListener('blur', serviceActions.close);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) serviceActions.close(); });
+  }
   // P6：三模式定位（展示/训练/任务）+ 任务入口
   const modeRow = UI('mode-row');
   const setMode = key => {
@@ -87,12 +227,12 @@ function bindUI() {
         S._trainFp = S._trainOrbit = S._trainRescue = false;
         let done = false;
         try { done = localStorage.getItem('ah64_train') === '5'; } catch (e) {}
-        toast(done ? '重新训练？按 Esc 跳过——' + TRAIN_NUM[0] + '/⑤ ' + TRAIN_STEPS[0]
-                  : '训练 ' + TRAIN_NUM[0] + '/⑤ ' + TRAIN_STEPS[0], trainToastMs());
+        toast(bindingHint(done ? '重新训练？按 Esc 跳过——' + TRAIN_NUM[0] + '/⑤ ' + TRAIN_STEPS[0]
+                  : '训练 ' + TRAIN_NUM[0] + '/⑤ ' + TRAIN_STEPS[0]), trainToastMs());
       } else {
         // 重入提示补当前步操作指令（用户反馈：原提示只说"继续第 N 步"
         // 没说该做什么——补上 TRAIN_STEPS 具体按键；guide 条另有常驻）
-        toast('训练 ' + TRAIN_NUM[S._train - 1] + '/⑤ ' + TRAIN_STEPS[S._train - 1] + '（按 Esc 跳过）', trainToastMs());
+        toast(bindingHint('训练 ' + TRAIN_NUM[S._train - 1] + '/⑤ ' + TRAIN_STEPS[S._train - 1] + '（按 Esc 跳过）'), trainToastMs());
       }
     }
   };
@@ -101,7 +241,7 @@ function bindUI() {
   UI('btn-mission-start').onclick = () => {
     if (S.mode !== 'mission') setMode('mission');
     startMission();
-    toast('任务简报已下发——按 T 起飞出发，接近基地后锁定攻击');
+    toast(bindingHint('任务简报已下发——按 T 起飞出发，接近基地后锁定攻击'));
   };
   UI('btn-mission-retry').onclick = () => {
     if (S.mode !== 'mission') setMode('mission');
@@ -125,6 +265,8 @@ function bindUI() {
         if (appState.mode === 'play' && S.mode === 'mission') {
           if (!S.running) setRun(true);
           S._autoTO = true;
+          if (HOST.operationUI && HOST.operationUI.syncPreparationLock && HOST.missionPreparation)
+            HOST.operationUI.syncPreparationLock(HOST.missionPreparation.locked());
           toast('旋翼启动中——转速够了自动起飞');
           return;
         }
@@ -132,6 +274,8 @@ function bindUI() {
         return;
       }
       FLY.state = 'up';
+      if (HOST.operationUI && HOST.operationUI.syncPreparationLock && HOST.missionPreparation)
+        HOST.operationUI.syncPreparationLock(HOST.missionPreparation.locked());
     } else if (FLY.state === 'hover') {
       FLY.state = 'down';
     } else {
@@ -158,6 +302,10 @@ function bindUI() {
   labelBox.style.display = 'none';
 
   const wp = () => {
+    if (S._mission && S._mission.preparation) {
+      HOST.missionPreparation.syncWeapons();
+      return;
+    }
     apache.setWeapons({
       hellfire: UI('chk-hellfire').checked,
       rockets: UI('chk-rocket').checked,
@@ -170,29 +318,35 @@ function bindUI() {
   ck('chk-hellfire', wp); ck('chk-rocket', wp); ck('chk-gun', wp); ck('chk-radar', wp);
 
   // 武备：机炮按住连发 / 火箭按住连发 / 地狱火单发 / 装填
-  // 审核#1：只由面板按钮自己的指针松开自己（指针捕获 + 本按钮的 up/cancel/lostcapture），
-  // 不再挂 window 级 pointerup——否则手机多指时另一根手指抬起（松摇杆、点 77 浮动键）
-  // 会误停 77-mobilefire 正按住的机炮/火箭。失焦/切后台/指针锁定的兜底见下方 releaseTriggers。
+  // 按钮自身指针捕获与释放，避免 window 级 pointerup 误停多指触控中的 77-mobilefire 扳机
   const holdBtn = (btn, prop) => {
-    let held = false;
     btn.addEventListener('pointerdown', e => {
-      e.preventDefault(); if (!rig) return; held = true;
+      e.preventDefault(); if (!rig) return;
       try { btn.setPointerCapture(e.pointerId); } catch (_) {}
-      rig[prop] = true; btn.classList.add('on');
+      rig.setTrigger('panel', prop, true); btn.classList.add('on');
     });
-    const rel = () => { if (!held) return; held = false; if (rig) rig[prop] = false; btn.classList.remove('on'); };
-    // pointercancel：P5-D(C3) 移动端触点被系统取消（来电/滑屏/手势接管）时释放扳机
+    const rel = () => {
+      if (!btn.classList.contains('on')) return;
+      if (rig) rig.setTrigger('panel', prop, false);
+      btn.classList.remove('on');
+    };
     for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) btn.addEventListener(ev, rel);
   };
   const gunBtn = UI('btn-gun');
-  holdBtn(gunBtn, 'gunOn');
+  holdBtn(gunBtn, 'gun');
   const rkBtn = UI('btn-rk');
-  holdBtn(rkBtn, 'rocketOn');
+  holdBtn(rkBtn, 'rocket');
+  const notifyHfUnavailable = () => {
+    const r = rig && rig.weaponReadiness ? rig.weaponReadiness('hf') : null;
+    if (r && r.state === 'offline') toast(r.reason + '，' + r.action);
+    else toast('地狱火已打完或未挂载，' + weaponReloadHint());
+  };
   UI('btn-hf').onclick = () => {
-    if (rig && !rig.launchHf()) toast('地狱火已打完或未挂载，按 V 装填');
+    if (rig && !rig.launchHf()) notifyHfUnavailable();
   };
   UI('btn-v').onclick = () => {
-    if (rig) { rig.reload(UI('chk-hellfire').checked); toast('弹药已装填'); }
+    HOST.serviceActions.action('reload');
+    HOST.serviceActions.sync();
   };
 
   // 靶场：显隐 + 重置（湖面场地强制隐藏——靶车浮在湖面上不合理）
@@ -209,12 +363,17 @@ function bindUI() {
   // resetNightOps 四项，导致"重置靶场"后上一局炸倒的树、死亡/开火中的步兵、打光的
   // 照明弹原地残留，与 startMission 行为不一致。现两条路径共用同一份逻辑。
   const resetRange = () => {
+    const oldMission = S._mission;
+    if (HOST.cutsceneState && HOST.cutsceneState.cancel) HOST.cutsceneState.cancel();
     if (HOST.resetScenario) HOST.resetScenario();
     else if (targets) targets.reset();    // 兜底：极端时序下宿主槽位未注册
     if (samvis) samvis.clearVisual();    // Phase 19：兜底隐藏导弹/干扰弹网格
     if (rescue && W) rescue.setTerrain(W.terrainKey);
     syncTargetsVis(); toast('靶场已重置');
     S._mission = null; S._baseFound = false;
+    HOST.missionPreparation.restoreWeapons(oldMission);
+    if (battlefield) battlefield.reset(0, '');
+    if (nightVision) { nightVision.reset(); resetNightOps(); }
     if (music) music.setMode('ambient');   // Phase 13-S4：清场回落氛围垫乐
     { const mp = document.getElementById('mission'); if (mp) mp.classList.remove('show'); }
     const rb = UI('btn-mission-retry'); if (rb) rb.style.display = 'none';
@@ -346,25 +505,33 @@ function bindUI() {
 
   // 顶栏按钮
   const hint = UI('hint');
+  const arcadeEl = UI('arcade');
+  const closeHint = () => {
+    hint.classList.remove('show');
+    UI('btn-help').classList.remove('on');
+    UI('btn-help').setAttribute('aria-expanded', 'false');
+  };
+  const closeArcade = () => {
+    if (!arcadeEl) return;
+    arcadeEl.classList.remove('show');
+    UI('btn-arcade').classList.remove('on');
+    UI('btn-arcade').setAttribute('aria-expanded', 'false');
+  };
   const toggleHint = () => {
     hint.classList.toggle('show');
     const on = hint.classList.contains('show');
+    if (on) closeArcade();
     UI('btn-help').classList.toggle('on', on);
     UI('btn-help').setAttribute('aria-expanded', on ? 'true' : 'false');
   };
   UI('btn-help').onclick = toggleHint;
   // 关闭按钮只做关闭（不 toggle）——否则在面板未弹出时点关闭反而会打开它
-  UI('hint-close').onclick = () => {
-    hint.classList.remove('show');
-    UI('btn-help').classList.remove('on');
-    UI('btn-help').setAttribute('aria-expanded', 'false');
-  };
+  UI('hint-close').onclick = closeHint;
 
-  // P18：成就面板（★ 按钮 / M 键）——各难度最高分 + 8 项成就。内容经
+  // P18：成就面板（★ 按钮 / A 键）——各难度最高分 + 8 项成就。内容经
   // arcade.state() 只读遥测渲染（83 模块 achList/diffKeys/diffName/hi 读取口），
   // 打开时重渲染；单局语义：未持久化成就仅本会话局内解锁记录，all_variants
   // 读跨局累计（st.allVariants）。与 #hint 同款抽屉（样式与焦点恢复同 P11 模式）
-  const arcadeEl = UI('arcade');
   const renderArcade = () => {
     if (!arcade) return;
     const st = arcade.state();
@@ -388,20 +555,12 @@ function bindUI() {
     if (!arcadeEl) return;
     arcadeEl.classList.toggle('show');
     const on = arcadeEl.classList.contains('show');
-    if (on) { renderArcade(); setTimeout(() => UI('arcade-close').focus(), 0); }
-    // 审核#17：关闭时焦点若还在面板里（打开时被移进去了），交还给 ★ 按钮
-    else if (arcadeEl.contains(document.activeElement)) UI('btn-arcade').focus();
+    if (on) { closeHint(); renderArcade(); setTimeout(() => UI('arcade-close').focus(), 0); }
     UI('btn-arcade').classList.toggle('on', on);
     UI('btn-arcade').setAttribute('aria-expanded', on ? 'true' : 'false');
   };
   UI('btn-arcade').onclick = toggleArcade;
-  UI('arcade-close').onclick = () => {
-    const inside = arcadeEl.contains(document.activeElement);
-    arcadeEl.classList.remove('show');
-    if (inside) UI('btn-arcade').focus();   // 审核#17：焦点交还 ★ 按钮
-    UI('btn-arcade').classList.remove('on');
-    UI('btn-arcade').setAttribute('aria-expanded', 'false');
-  };
+  UI('arcade-close').onclick = closeArcade;
   UI('btn-shot').onclick = () => shotPending = true;
   UI('btn-panel').onclick = () => {
     const p = UI('panel');
@@ -409,12 +568,118 @@ function bindUI() {
     const on = !p.classList.contains('hide');
     UI('btn-panel').classList.toggle('on', on);
     UI('btn-panel').setAttribute('aria-expanded', on ? 'true' : 'false');
+    UI('btn-panel').setAttribute('aria-label', on ? '隐藏控制面板' : '显示控制面板');
+    UI('btn-panel').setAttribute('title', on ? '隐藏控制面板' : '显示控制面板');
   };
+
+  // PC 键位：独立纯逻辑模型保存用户映射；捕获时暂停驾驶输入并拦截菜单快捷键。
+  const keyBindings = HOST.keyBindings;
+  const keybindRoot = UI('keybind-list');
+  const clearKeyboardInput = () => {
+    HOST.inputEpoch = (HOST.inputEpoch || 0) + 1;
+    if (gamepad) gamepad.reset();
+    if (rig && rig._padPulseUntil) { rig._padPulseUntil.cannon = 0; rig._padPulseUntil.rocket = 0; }
+    if (HOST.mobileSticks) HOST.mobileSticks.reset();
+    if (HOST.mobileFire) HOST.mobileFire.reset();
+    if (HOST.clearFPKeys) HOST.clearFPKeys();
+    if (fp) {
+      fp.pitchKeys = 0;
+      if (fp.cursor) fp.cursor.on = false;
+    }
+    if (rig) { rig.gunOn = false; rig.rocketOn = false; }
+  };
+  addEventListener('focusin', e => { if (HOST.isKeyboardInputBlocked(e)) clearKeyboardInput(); });
+  const focusKeyBinding = action => {
+    const button = keybindRoot && keybindRoot.querySelector('[data-keybinding="' + action + '"]');
+    if (button) button.focus();
+  };
+  const renderKeyBindings = () => {
+    if (!keybindRoot || !keyBindings) return;
+    keybindRoot.innerHTML = '';
+    const pending = keyBindings.captureAction();
+    for (const item of keyBindings.list()) {
+      document.querySelectorAll('[data-kb-help="' + item.action + '"]').forEach(el => { el.textContent = item.display; });
+    }
+    for (const item of keyBindings.list()) {
+      const row = document.createElement('div'); row.className = 'keybind-row'; row.setAttribute('role', 'listitem');
+      const label = document.createElement('span'); label.className = 'keybind-label'; label.textContent = item.label;
+      const button = document.createElement('button'); button.type = 'button'; button.className = 'keybind-key';
+      button.dataset.keybinding = item.action;
+      button.textContent = pending === item.action ? '按下新键…' : item.display;
+      if (pending === item.action) button.classList.add('pending');
+      button.setAttribute('aria-label', item.label + '，当前按键 ' + item.display + (pending === item.action ? '，等待新按键，Esc 取消' : '，点击后可修改'));
+      button.setAttribute('aria-pressed', pending === item.action ? 'true' : 'false');
+      button.onclick = () => {
+        if (!keyBindings.beginCapture(item.action)) return;
+        clearKeyboardInput();
+        const status = UI('keybind-status'); if (status) status.textContent = '按下要绑定的新按键；Esc 取消。';
+        renderKeyBindings();
+        focusKeyBinding(item.action);
+      };
+      row.append(label, button); keybindRoot.appendChild(row);
+    }
+    if (typeof syncFlyText === 'function') syncFlyText();
+  };
+  renderKeyBindings();
+  const resetKeyBindings = UI('btn-keybind-reset');
+  if (resetKeyBindings) resetKeyBindings.onclick = () => {
+    if (!keyBindings) return;
+    keyBindings.finishCapture(); keyBindings.reset();
+    clearKeyboardInput();
+    const resetMessage = keyBindings.lastSaveSucceeded() ? '已恢复默认键位。' : '默认键位本次已生效，但无法保存，刷新后可能恢复旧设置。';
+    const status = UI('keybind-status'); if (status) status.textContent = resetMessage;
+    renderKeyBindings(); toast(resetMessage);
+  };
+  addEventListener('keydown', e => {
+    if (!keyBindings) return;
+    // 捕获键的整次长按均属于设置操作，成功、冲突和复位后仍吞掉重复事件。
+    if (keyBindings.isConsumedCode(e.code)) {
+      if (e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+      // 失焦可能漏发 keyup；新的非重复 keydown 代表下一次物理按压。
+      keyBindings.releaseCode(e.code);
+    }
+    if (!keyBindings.isCapturing()) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (e.repeat || e.isComposing || e.ctrlKey || e.altKey || e.metaKey
+        || /^(Shift|Control|Alt|Meta)(Left|Right)$/.test(e.code)) return;
+    keyBindings.consumeCode(e.code);
+    const action = keyBindings.captureAction();
+    if (e.code === 'Escape') {
+      keyBindings.finishCapture(); renderKeyBindings();
+      focusKeyBinding(action);
+      const status = UI('keybind-status'); if (status) status.textContent = '已取消键位修改。';
+      return;
+    }
+    const result = keyBindings.bind(action, e.code);
+    keyBindings.finishCapture();
+    clearKeyboardInput();
+    const status = UI('keybind-status');
+    const message = result.ok ? '已将「' + keyBindings.label(action) + '」改为 ' + result.display + '。'
+      + (result.persisted ? '' : '本次已生效，但无法保存，刷新后可能恢复旧设置。') : result.reason + '。';
+    if (status) status.textContent = message;
+    renderKeyBindings();
+    focusKeyBinding(action);
+    toast(result.ok && result.persisted ? '键位已更新：' + result.display : message);
+  }, true);
+  addEventListener('keyup', e => { if (keyBindings) keyBindings.releaseCode(e.code); }, true);
 
   // 键盘
   const VKEYS = VIEWS.map(v => v.key);
+  const runReboundAction = action => {
+    if (action === 'rotor') { setRun(!S.running); return; }
+    if (action === 'takeoff') { if (fp && fp.active) fp.exit(); toggleFly(); return; }
+    if (action === 'fpv') { if (fp) fp.toggle(); return; }
+    if (action === 'gun') { if (rig) rig.setTrigger('keyboard', 'gun', true); return; }
+    if (action === 'rocket') { if (rig) rig.setTrigger('keyboard', 'rocket', true); return; }
+    if (action === 'hellfire') { if (rig && !rig.launchHf()) notifyHfUnavailable(); return; }
+    if (action === 'reload') { HOST.serviceActions.action('reload'); return; }
+    if (action === 'chaff') { actChaff(); return; }
+    if (action === 'hoist') { actHoist(); return; }
+    if (action === 'nightVision') { cycleNightVision(); return; }
+    if (action === 'flare') launchFlare();
+  };
   addEventListener('keydown', e => {
-    if (e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+    if (HOST.isKeyboardInputBlocked(e)) return;
     // 键盘用户 Tab 到按钮上按空格/回车时，浏览器已经派发了 click；
     // 若继续走全局键位路由，空格会同时触发"启停旋翼"（按钮点一次、旋翼也切一次）。
     // 原生 <button> 的空格由浏览器直接转 click 且会冒泡到这里，必须显式让位。
@@ -427,14 +692,32 @@ function bindUI() {
     //（探针实测 5 次 repeat 翻转 5 态）。唯一允许 repeat 的是 G/X 扳机键——
     // 它们由 keyup 配对，按住期间重复 keydown 只是把 gunOn/rocketOn 再置 true
     //（幂等无害），其余一字性操作全部忽略。
-    if (e.repeat && !(e.key.toLowerCase() === 'g' || e.key.toLowerCase() === 'x')) return;
+    const boundAction = keyBindings && keyBindings.actionForCode(e.code);
+    const intercepted = keyBindings && keyBindings.isInterceptedCode(e.code);
+    const fpOn = fp && fp.active;
+    if (e.repeat && !(boundAction === 'gun' || boundAction === 'rocket'
+        || (!intercepted && (e.key.toLowerCase() === 'g' || e.key.toLowerCase() === 'x')))) return;
+    // 默认键与改绑键统一按物理位置派发，避免切换输入语言后武器失效。
+    if (boundAction && !keyBindings.isFlightAction(boundAction)) {
+      e.preventDefault(); runReboundAction(boundAction); return;
+    }
+    // FPV 轴键只在座舱接管时工作；改绑后闲置的旧轴键保留非 FPV 快捷键语义。
+    const releasedFlightShortcut = intercepted && !fpOn && !boundAction && keyBindings.isReleasedFlightCode(e.code);
+    if (intercepted && !releasedFlightShortcut) {
+      e.preventDefault();
+      if (boundAction) runReboundAction(boundAction);
+      return;
+    }
     const k = e.key;
-    // Phase 11 T1：Esc 跳过整个训练路径（S._train = 0）；导览的 Esc 交还在 74-tour
-    // 审核#17：Esc 先关打开着的对话框（成就 → 说明），并把焦点交还对应顶栏按钮；
-    // 都没开时才走训练跳过
+    if (k === 'Tab' && fpOn && !HOST.dialogs.top()) {
+      e.preventDefault();
+      fp.cycleTarget();
+      return;
+    }
+    // Phase 11 T1：Esc 关闭快捷键帮助/成就抽屉，或跳过整个训练路径（S._train = 0）；导览的 Esc 交还在 74-tour
     if (k === 'Escape') {
-      if (arcadeEl && arcadeEl.classList.contains('show')) { UI('arcade-close').click(); UI('btn-arcade').focus(); return; }
-      if (hint.classList.contains('show')) { UI('hint-close').click(); UI('btn-help').focus(); return; }
+      if (hint && hint.classList.contains('show')) { closeHint(); return; }
+      if (arcadeEl && arcadeEl.classList.contains('show')) { closeArcade(); return; }
       if (S._train) S._train = 0;
       return;
     }
@@ -444,64 +727,80 @@ function bindUI() {
     // 报出机位名（2s 自动隐藏；面板内点击有 chip 高亮反馈，不再重复弹）
     if (vi >= 0) { setView(vi); toast('机位：' + VIEWS[vi].name); return; }
     const key = k.toLowerCase();
-    const fpOn = fp && fp.active;
     // FP 接管期间 W/R 是驾驶键（线框/自动旋转挂起），C 进出视角，T 先退 FP 再起降
     if (key === 'c') { if (fp) fp.toggle(); return; }
     if (key === 't') { if (fpOn) fp.exit(); toggleFly(); return; }
     if (key === 'r' && !fpOn) { const c = UI('chk-auto'); c.checked = !c.checked; orbit.auto = c.checked; }
     else if (key === 'l') { const c = UI('chk-labels'); c.checked = !c.checked; c.onchange(); }
     else if (key === 'w' && !fpOn) { const c = UI('chk-wire'); c.checked = !c.checked; apache.setWireframe(c.checked); }
-    else if (key === 'e') setScheme(S.scheme === 'army' ? 'lowvis' : 'army');
+    else if (key === 'e' && !fpOn) setScheme(S.scheme === 'army' ? 'lowvis' : 'army');   // 本地修补：FPV 中 E=右侧飞（46-fpview），换涂装让位
     else if (key === 'p') shotPending = true;
     else if (key === 'h') toggleHint();
-    // 审核#2：成就面板改 M 键——A 在环绕视角悬停与 FP 中都是左转向（70-loop 读 keys['a']），
-    // 原先 A 每按一次都开关面板并抢走焦点；M 全仓未占用
-    else if (key === 'm') toggleArcade();
-    else if (key === 'f') { if (rig && !rig.launchHf()) toast('地狱火已打完或未挂载，按 V 装填'); }
+    // P18：成就面板（FP 中 A=左转向，让位）。本地修补：再加"飞行中不触发"——
+    // 70-loop 悬停/平飞时 A 是尾桨左舵（偏航），原实现只在 FPV 让位，第三人称
+    // 飞行中按 A 会一边左转一边弹出成就面板遮挡视野。仅地面待机保留快捷键。
+    else if (key === 'a' && !fpOn && !(S.running && FLY.state !== 'ground')) toggleArcade();
+    else if (key === 'f') { if (rig && !rig.launchHf()) notifyHfUnavailable(); }
     else if (key === 'k') actHoist();                    // 与 77-mobilefire 触屏键同一份逻辑
-    else if (key === 'v') { if (rig) { rig.reload(UI('chk-hellfire').checked); toast('弹药已装填'); } }
+    else if (key === 'v') { HOST.serviceActions.action('reload'); HOST.serviceActions.sync(); }
     // Phase 19：J 投放干扰弹（一次性操作，repeat 守卫已拦长按连发）
     else if (key === 'j') actChaff();                    // 与 77-mobilefire 触屏键同一份逻辑
     // Phase 19 机务处置：U 引擎降功率（持续开关）/ N 武器重新上膛 /
     // I 航电重启（一次性；hudFail 窗口中提示条不可见——信息战语义）
     else if (key === 'u') {
-      if (damageSys) { damageSys.mitigate = !damageSys.mitigate;
-        toast(damageSys.mitigate ? '引擎降功率处置——功率上限 -15%，持续降温' : '引擎恢复正常功率'); }
+      serviceActions.action('power');
+      serviceActions.sync();
     }
     else if (key === 'n') {
-      if (damageSys) { if (!damageSys.jammed) { toast('武器未卡壳，无需上膛'); }
-        else if (damageSys.weaponsCycle()) toast('重新上膛中…（3 秒）');
-        else toast(damageSys.wcCool > 0 ? '上膛机构冷却中…' : '上膛进行中…'); }
+      serviceActions.action('cycle');
+      serviceActions.sync();
     }
     else if (key === 'i') {
-      if (damageSys) { if (damageSys.avionicsReboot()) toast('航电重启中…（2 秒，读数全黑）');
-        else toast(damageSys.abCool > 0 ? '航电重启冷却中…' : '重启进行中…'); }
+      serviceActions.action('reboot');
+      serviceActions.sync();
     }
     // game4：游戏线关卡里 B = 重打本关（与"重试"按钮同一入口）；旧版 all 模式/无关卡仍是靶场重置
     else if (key === 'b') {
       if (S.app === 'play' && S._mission && S._mission.levelId) { if (S.mode !== 'mission') setMode('mission'); retryMission(); }
       else resetRange();
     }
-    else if (key === 'o') setFlir(!NIGHT.flir);          // P5-G3 热成像
+    else if (key === 'o') cycleNightVision();          // P5-G3：夜视四档循环
     else if (key === 'y') launchFlare();                // P5-G3 照明弹
-    else if (key === 'g') { if (rig) rig.gunOn = true; }
-    else if (key === 'x' && !fpOn) { if (rig) rig.rocketOn = true; }   // 审核4x6x#7：FPV 下 X 为右侧飞，不再同时开火箭
+    else if (key === 'g') { if (rig) rig.setTrigger('keyboard', 'gun', true); }
+    else if (key === 'x') { if (rig) rig.setTrigger('keyboard', 'rocket', true); }
   });
   addEventListener('keyup', e => {
+    const action = keyBindings && keyBindings.actionForCode(e.code);
+    if (keyBindings && (action || keyBindings.isInterceptedCode(e.code))) {
+      if (action === 'gun' && rig) rig.setTrigger('keyboard', 'gun', false);
+      if (action === 'rocket' && rig) rig.setTrigger('keyboard', 'rocket', false);
+      return;
+    }
     const k = e.key.toLowerCase();
-    if (k === 'g' && rig) rig.gunOn = false;
-    if (k === 'x' && rig) rig.rocketOn = false;
+    if (k === 'g' && rig) rig.setTrigger('keyboard', 'gun', false);
+    if (k === 'x' && rig) rig.setTrigger('keyboard', 'rocket', false);
   });
   // 浏览器失焦或指针锁定丢失时可能没有对应的 keyup/mouseup，
   // 必须主动释放扳机，避免回到页面后武器继续连发。
   const releaseTriggers = () => {
-    if (rig) { rig.gunOn = false; rig.rocketOn = false; }
+    if (!releaseTriggers._keepSortie && HOST.sortie) HOST.sortie.stop();
+    clearKeyboardInput();
+    if (orbit && orbit.releaseInput) orbit.releaseInput();
+    if (rig) {
+      if (rig.setTrigger) { rig.setTrigger('panel', 'gun', false); rig.setTrigger('panel', 'rocket', false); }
+      rig.gunOn = false; rig.rocketOn = false;
+    }
     gunBtn.classList.remove('on');
     rkBtn.classList.remove('on');
   };
+  HOST.releaseGameplayInput = releaseTriggers;
   addEventListener('blur', releaseTriggers);
   document.addEventListener('pointerlockchange', () => {
-    if (!document.pointerLockElement) releaseTriggers();
+    // fp.exit() 触发的异步 exitPointerLock 不得误停刚接通的航线巡航
+    if (!document.pointerLockElement) {
+      releaseTriggers._keepSortie = !(fp && fp.active);
+      try { releaseTriggers(); } finally { releaseTriggers._keepSortie = false; }
+    }
   });
   // P5-D(C3)：移动端切后台（来电阻断/切应用/浏览器隐藏）时 pointerup 不会送达，
   // 必须与 76-mobile 的 visibilitychange 同语义释放扳机——否则回到页面后
@@ -512,7 +811,7 @@ function bindUI() {
 
   // 第一人称：指针锁定下的鼠标输入（移动=瞄准，按住左右键=机炮/火箭扳机）
   addEventListener('mousemove', e => {
-    if (!fp || !fp.active) return;
+    if (!fp || !fp.active || HOST.isGameplayInputBlocked()) return;
     if (document.pointerLockElement) { fp.mouse(e.movementX, e.movementY); return; }
     // 2026-10-14 备用瞄准：环境不支持指针锁定时，按光标相对画面中心的偏移瞄准
     const r = canvas.getBoundingClientRect();
@@ -522,7 +821,8 @@ function bindUI() {
   // 第一人称方向键俯仰（↓ 机头下俯 / ↑ 抬头）
   const _pitchKey = (e, down) => {
     if (!fp || !fp.active || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
-    if (e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+    if (down && (HOST.isKeyboardInputBlocked(e) || (HOST.keyBindings
+        && (HOST.keyBindings.isCapturing() || HOST.keyBindings.actionForCode(e.code))))) return;
     e.preventDefault();
     const v = e.key === 'ArrowDown' ? 1 : -1;
     if (down) fp.pitchKeys = v; else if (fp.pitchKeys === v) fp.pitchKeys = 0;
@@ -532,13 +832,14 @@ function bindUI() {
   addEventListener('mousedown', e => {
     if (!fp || !fp.active || !rig) return;
     if (!document.pointerLockElement && !(fp.noLock && e.target === canvas)) return;
-    if (e.button === 0) rig.gunOn = true;
-    if (e.button === 2) rig.rocketOn = true;
+    if (HOST.isGameplayInputBlocked()) return;
+    if (e.button === 0) rig.setTrigger('mouse', 'gun', true);
+    if (e.button === 2) rig.setTrigger('mouse', 'rocket', true);
   });
   addEventListener('mouseup', e => {
     if (!rig) return;
-    if (e.button === 0) rig.gunOn = false;
-    if (e.button === 2) rig.rocketOn = false;
+    if (e.button === 0) rig.setTrigger('mouse', 'gun', false);
+    if (e.button === 2) rig.setTrigger('mouse', 'rocket', false);
   });
   addEventListener('contextmenu', e => { if (fp && fp.active) e.preventDefault(); });
   canvas.addEventListener('click', () => {
@@ -558,7 +859,7 @@ function bindUI() {
   buildLabels();
   enhanceA11y();               // .chip 伪按钮补 role/tabindex/键盘触发（须在机位条建好后）
   // 暴露给浏览器控制台，方便排查（不参与渲染逻辑）
-  window.__dbg = { S, W, HOST, orbit, composer, renderer, FLY, VIEWS, LABELS,
+  window.__dbg = { S, W, HOST, orbit, composer, renderer, FLY, VIEWS, LABELS, toast,
     step: stepFrames,            // 批 E：测试同步步进游戏时间（70-loop.js），正常运行不调用
     get apache() { return apache; }, get rig() { return rig; }, get targets() { return targets; },
     get washfx() { return washfx; },
@@ -572,6 +873,11 @@ function bindUI() {
     get nl() { return nlights; },
     get fp() { return fp; },
     get weather() { return weather; },        // Phase 13-M4：天气遥测
+    get airflow() { return airflow; },        // 确定性阵风/低空气流遥测
+    get battlefield() { return battlefield; },
+    get nightVision() { return nightVision; },
+    get gamepad() { return gamepad; },
+    applyGamepad, cycleNightVision,
     get music() { return music; },            // Phase 13-S4：配乐遥测
     get narrative() { return narrative; },    // Phase 13-M5：环境叙事遥测
     get arcade() { return arcade; },          // Phase 18：轻街机层遥测（难度/分数/成就 state()）
@@ -594,18 +900,20 @@ function bindUI() {
     // 拓扑检查器按标识符扫描，getter 名撞符号名即判反向引用，P2-B4 教训）
     get cutsceneState() { return HOST.cutsceneState ? HOST.cutsceneState.state() : null; },
     keys,                                  // FP 驾驶键状态（触屏方向键回归测试出口）
+    hitMark,
     updateLabels, flyUpdate,
     // P6：任务闭环调试出口（只读状态/触发函数，供值级测试调用）
-    startMission, retryMission, beginMission, resetRange, setMode,
+    startMission, retryMission, failMission, beginMission, resetRange, setMode,
     startCampaign,                          // Phase 20-D：战役关卡入口（测试/调试出口）
     startLevel,                             // P2/P3：游戏模式关卡入口（与战役地图点击同一入口）
     get course() { return course; },        // P3：1-1 首飞航线状态
-    get progress() { return progress; },    // P2：存档 v2
+    get progress() { return progress; },    // P2/P3：存档 v3
     // Phase 11 C1：变体选择调试出口（与简报 chip 同一入口）
     setMissionVariant,
     // Phase 18：难度 chips 调试出口（test_arcade A1/A2 与 UI 同入口）
     setMissionDifficulty, renderDiffChips,
     get mission() { return S._mission; },
+    get threatFeedback() { return HOST.threatFeedback; },
     missionTimeout, missionVariant,          // P18：A5 时限系数真源读口（变体时限 × 难度系数）
     updateMissionPanel };
   // Phase 11 X4：变体 chip 方向键切换——radiogroup 内 ArrowLeft/Right 在
@@ -663,10 +971,15 @@ function bindUI() {
 
   // Phase 2-A5：prefers-reduced-motion——前庭敏感用户默认关闭机体振动与自动旋转
   // （面板 checkbox 可手动开回；chk-auto 默认已关，此处冗余防御）
+  // R1：同一偏好也必须关闭击毁白闪、震屏、FPV 过载晃动与慢动作；只关机身振动
+  // 不足以保护前庭敏感用户，后处理 UV 抖动和模拟时间缩放仍会引发不适。
   try {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
       const vib = UI('chk-vib'); vib.checked = false; S.vib = false;
       const auto = UI('chk-auto'); auto.checked = false; if (orbit) orbit.auto = false;
+      S._reducedMotion = true;
+      document.body.classList.add('reduced-motion');
+      if (composer) { composer.grain = 0; composer.chroma = 0; composer.vignette = 0.2; }
     }
   } catch (err) { /* matchMedia 不可用不影响主功能 */ }
 }

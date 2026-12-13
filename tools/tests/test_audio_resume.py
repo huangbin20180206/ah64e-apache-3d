@@ -72,7 +72,7 @@ def run(pg):
     pg.wait_for_function("() => __dbg.audio.ctx.state === 'suspended'", timeout=6000)
     pg.mouse.click(640, 400)               # resume 手势
     pg.wait_for_function("() => __dbg.audio.ctx.state === 'running'", timeout=8000)
-    st = pg.evaluate("({enabled: __dbg.audio.state().enabled, windOut: +__dbg.audio.state().windOutputGain.toFixed(3)})")
+    st = pg.evaluate("({enabled: __dbg.audio.state().enabled, windOut: __dbg.audio.state().windOutputGain})")
     assert not st['enabled'] and st['windOut'] < 0.05, ('AR: resume 不应解除静音', st)
     print('AR 静音保持 OK:', st)
     pg.evaluate("__dbg.audio.toggle()")    # 恢复

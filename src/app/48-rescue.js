@@ -44,7 +44,9 @@ class Rescue {
     kb.box(0.2, 0.06, 0.05, VISOR, 0, 1.71, 0.115);                     // 护目镜
     const mat = vcMat(0.85, 0.05);
     const fig = new THREE.Group();
-    this._proc = new THREE.Mesh(mergeGeos(kb.list), mat);
+    const _procGeo = mergeGeos(kb.list);
+    disposeMergeInputs(kb.list, _procGeo);   // vcKit 的 list 全为本次新建、无别名
+    this._proc = new THREE.Mesh(_procGeo, mat);
     fig.add(this._proc);
     // 手臂：枢轴在肩部，零件沿 -Y 下垂
     const arm = (sx) => {
@@ -55,7 +57,9 @@ class Rescue {
       ka.sph(0.052, GLOVE, 0, -0.62, 0);
       const pv = new THREE.Group();
       pv.position.set(sx * 0.235, 1.5, 0);
-      pv.add(new THREE.Mesh(mergeGeos(ka.list), mat));
+      const _armGeo = mergeGeos(ka.list);
+      disposeMergeInputs(ka.list, _armGeo);
+      pv.add(new THREE.Mesh(_armGeo, mat));
       fig.add(pv);
       return pv;
     };
@@ -70,7 +74,9 @@ class Rescue {
     ks.add(new THREE.TubeGeometry(stc, 48, 0.035, 6, true), 0xf0a020);
     ks.add(new THREE.TorusGeometry(0.035, 0.008, 5, 10), 0x9a9ea2, SV[0], SV[1], SV[2]);
     ks.box(0.42, 0.04, 0.02, 0x2e2e2a, 0, 1.3, 0.18);                  // 胸前收紧带
-    this.strap = new THREE.Mesh(mergeGeos(ks.list), mat);
+    const _strapGeo = mergeGeos(ks.list);
+    disposeMergeInputs(ks.list, _strapGeo);
+    this.strap = new THREE.Mesh(_strapGeo, mat);
     this.strap.visible = false;
     fig.add(this.strap);
     fig.scale.setScalar(U2M_INV);
@@ -88,7 +94,9 @@ class Rescue {
       0.034, 0xb9bdc1, 0, -0.26, 0);                                    // 锻钩
     kh.box(0.012, 0.075, 0.02, 0xc9cdd1, -0.038, -0.35, 0, 0, 0, -0.5); // 锁舌
     kh.box(0.02, 0.02, 0.012, 0xf2c419, 0.005, -0.3, 0.022);            // 黄色解锁钮
-    this._hookMesh = new THREE.Mesh(mergeGeos(kh.list), vcMat(0.35, 0.6));
+    const _hookGeo = mergeGeos(kh.list);
+    disposeMergeInputs(kh.list, _hookGeo);
+    this._hookMesh = new THREE.Mesh(_hookGeo, vcMat(0.35, 0.6));
     this._hookMesh.scale.setScalar(U2M_INV);
     this.HOOK_H = HK * U2M_INV;
     this.SV = SV.map(v => v * U2M_INV);                                    // V 形环（u，人物本地）
@@ -219,23 +227,10 @@ class Rescue {
   // 设定手臂骨骼姿态并（限频）重算顶点
   _setPose(qs, force) {
     const k = this._sk;
-    k.pose = null;   // 审核 #15：任意姿态写入后清掉"静态姿态已蒙皮"标记
     k.bones.forEach((b, i) => b.quaternion.copy(qs[i]));
     const now = performance.now();
     if (!force && now - k.last < 66) return;
     k.last = now;
-    this._skin();
-  }
-
-  // 审核 #15：挥手专用——限频判断提到最前（66ms 内直接返回，不做 slerp），
-  // 不再每帧 bones.map 新建数组 + forEach 闭包
-  _wave(t) {
-    const k = this._sk, now = performance.now();
-    if (now - k.last < 66) return;
-    k.last = now;
-    k.pose = null;
-    const bs = k.bones, A = k.P.waveA, B = k.P.waveB;
-    for (let i = 0; i < bs.length; i++) bs[i].quaternion.slerpQuaternions(A[i], B[i], t);
     this._skin();
   }
 
@@ -350,7 +345,8 @@ class Rescue {
   toggle(heliPos) {
     if (!this.ok || !heliPos) return;
     if (this.state === 'idle') {
-      if (heliPos.y < 2 || heliPos.y > 30) {
+      const ground = HOST.groundHeightAt ? HOST.groundHeightAt(heliPos.x, heliPos.z) : 0;
+      if (heliPos.y - ground < 2 || heliPos.y - ground > 30) {
         if (this.onToast) this.onToast('绞车作业高度 2~30u，请调整悬停高度');
         return;
       }
@@ -370,13 +366,15 @@ class Rescue {
   }
 
   update(dt, heliPos) {
+    if (!heliPos) return;
     if (!this.ok && this.state === 'idle') { this.hook.visible = this.rope.visible = false; return; }
     this._sway = (this._sway || 0) + dt;
     // 机腹吊点
     const bx = heliPos.x, by = heliPos.y - 0.9, bz = heliPos.z;
+    const ground = HOST.groundHeightAt ? HOST.groundHeightAt(bx, bz) : 0;
 
     if (this.state === 'deploying' || this.state === 'holding') {
-      const target = Math.max(0.2, by - 0.25);          // 吊钩落至离地 ~0.25
+      const target = Math.max(0.2, by - ground - 0.25);          // 吊钩落至离地 ~0.25
       this.ropeLen = Math.min(this.ropeLen + 3 * dt, target);
       // 吊钩贴地后：幸存者在 2u 内 → 自动挂接
       const hx = bx + Math.sin(this._sway * 1.4) * Math.min(0.35, this.ropeLen * 0.05);
@@ -384,7 +382,8 @@ class Rescue {
       const dx = hx - this._home.x, dz = hz - this._home.z;
       // 挂接两条件缺一不可：①绳放到底（钩贴地）②幸存者在 2u 内——
       // 否则部署第一帧（钩还在半空）就会因水平距离满足而瞬间挂接
-      if (this.ropeLen >= target - 0.01 && Math.hypot(dx, dz) < 2.0 && this.attached === false) {
+      if (this.ropeLen >= target - 0.01 && Math.hypot(dx, dz) < 2.0
+        && Math.abs(by - this.ropeLen - (this._home.y || 0)) < 1 && this.attached === false) {
         this.attached = true;
         this.state = 'lifting';
         if (this.onToast) this.onToast('幸存者已挂接——收绞车');
@@ -402,14 +401,14 @@ class Rescue {
       // 幸存者随吊钩移动
       const hx = bx + Math.sin(this._sway * 1.3) * Math.min(0.3, this.ropeLen * 0.04);
       const hz = bz + Math.cos(this._sway * 1.3) * Math.min(0.3, this.ropeLen * 0.04);
-      this.g.position.set(hx, Math.max(by - this.ropeLen - this.HANG, 0), hz);
+      this.g.position.set(hx, Math.max(by - this.ropeLen - this.HANG, ground), hz);
     } else if (this.state === 'retracting') {
       this.ropeLen = Math.max(this.ropeLen - 3 * dt, 0);
       if (this.ropeLen <= 0) { this._forceIdle(); }
     } else if (this.state === 'aboard') {
       // 送回停机坪：低空（<4u）悬停于坪心 8u 内 → 完成
       const d = Math.hypot(heliPos.x, heliPos.z);
-      if (d < 8 && heliPos.y < 4) {
+      if (d < 8 && heliPos.y - ground < 4 && (this.speed || 0) <= 3) {
         this.state = 'delivered';
         this.g.visible = this.smoke.visible = this.beacon.visible = false;
         this.hook.visible = this.rope.visible = false;
@@ -444,24 +443,19 @@ class Rescue {
       this.strap.visible = this.attached;
       const sk = this._sk;
       if (this.attached) {
-        // 审核 #15：抱胸是静态姿态，蒙皮一次即可（人体整体自转不影响网格局部顶点），不再 15Hz 重算
-        if (sk) { if (sk.pose !== 'hoist') { this._setPose(sk.P.hoist, true); sk.pose = 'hoist'; } }
+        if (sk) this._setPose(sk.P.hoist);
         else { this.armL.rotation.set(-0.9, 0, -0.1); this.armR.rotation.set(-0.9, 0, 0.1); }
         this.g.rotation.y += dt * 0.6;       // 吊在绳上缓慢自转
       } else {
         this.g.rotation.y = Math.atan2(heliPos.x - this.g.position.x, heliPos.z - this.g.position.z);
         const t = 0.5 + 0.5 * Math.sin(this._sway * 5);
-        // 审核 #15：距直升机 >60u 时（细节看不清）跳过挥手蒙皮，姿态停在上一帧
-        if (sk) {
-          const dx = heliPos.x - this.g.position.x, dz = heliPos.z - this.g.position.z;
-          if (dx * dx + dz * dz < 3600) this._wave(t);
-        }
+        if (sk) { sk.bones.forEach((b, i) => b.quaternion.slerpQuaternions(sk.P.waveA[i], sk.P.waveB[i], t)); this._setPose(sk.bones.map(b => b.quaternion)); }
         else { this.armL.rotation.set(0, 0, -0.12); this.armR.rotation.set(0, 0, 2.55 + 0.4 * Math.sin(this._sway * 5)); }
       }
     }
     // 信号烟上升 + 信标闪烁（幸存者在场且未救起时）
     if (this.smoke.visible) {
-      this.smoke.position.y = 2.4 + Math.sin(this._sway * 0.8) * 0.5;
+      this.smoke.position.y = (this._home.y || 0) + 2.4 + Math.sin(this._sway * 0.8) * 0.5;
       this.smoke.material.opacity = 0.42 + 0.16 * Math.sin(this._sway * 1.1);
       this.beacon.material.color.setHex(Math.sin(this._sway * 4) > 0 ? 0xff7038 : 0x6b2c14);
     }

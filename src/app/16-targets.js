@@ -1,4 +1,4 @@
-﻿// ============================================================
+// ============================================================
 // 16-targets.js — 演示攻击靶标系统
 // 3 类靶标 + 环形布阵 + 命中接口 + 摧毁动画（爆炸/烟/碎片/残骸）+ 重生
 // 批 E（2026-10-12）拆分：建模/换壳/合批 → 16-targetmodels.js；阵地布景 → 16-targetscenery.js
@@ -13,27 +13,53 @@ class TargetRange {
   constructor(scene) {
     this.scene = scene;
     this.targets = [];        // { group, type, hp, hp0, radius, pos, alive, dead }
+    this._operationOffset = { x: 0, z: 0 };
     this.onHit = null;        // 击毁回调（app 注入，刷 HUD）
-    this.onHitFx = null;      // 受击闪烁回调（FPV 十字线命中标记）
+    this.onHitFx = null;      // 有效命中回调（跳弹不计入命中率）
+    this.onRicochet = null;    // 跳弹回调（武器层显示反射曳光与火花）
     this.onSfx = null;        // 音效回调（命中叮）
     this.enabled = true;
     this._debris = [];        // 摧毁动画中的碎片
     this._fx = [];            // 残留特效计时
     // 敌方反击（P2-1）：基地轻武器曳光池 + 机体受损烟 + 命中计数
     this._aaTracers = [];
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 36; i++) {
       const m = new THREE.Mesh(
-        new THREE.BoxGeometry(0.05, 0.05, 1.6),
-        new THREE.MeshBasicMaterial({ color: 0xffb054, transparent: true, opacity: 0.95,
+        new THREE.BoxGeometry(0.06, 0.06, 2.2),
+        new THREE.MeshBasicMaterial({ color: 0xff8838, transparent: true, opacity: 0.95,
           blending: THREE.AdditiveBlending, depthWrite: false }));
       m.visible = false;
       scene.add(m);
-      // 审核 g1#1（2026-11-30）：will=开火时的命中预判，hit=已结算（两者分开，旧代码共用 hit 导致判定反转）
-      this._aaTracers.push({ m, dir: new THREE.Vector3(), v: 40, t: 0, life: 0, will: false, hit: false });
+      this._aaTracers.push({ m, dir: new THREE.Vector3(), v: 54, t: 0, life: 0, hit: false, flyby: false });
     }
-    // 审核 g1#1/#4：曳光制导/朝向用的实例级 scratch（不新增跨文件顶层符号；飞行循环零分配）
-    this._aaV = new THREE.Vector3();
-    this._aaZ = new THREE.Vector3(0, 0, 1);   // 曳光盒子沿局部 +Z 拉长
+    // 敌方 RPG / 便携地空火箭威胁池（4 枚）
+    this._rpgs = [];
+    for (let i = 0; i < 4; i++) {
+      const group = new THREE.Group();
+      const body = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.08, 0.08, 0.85, 6),
+        new THREE.MeshStandardMaterial({ color: 0x485244, roughness: 0.6 }));
+      body.rotation.x = Math.PI / 2;
+      group.add(body);
+      const flame = new THREE.Mesh(
+        new THREE.ConeGeometry(0.14, 0.4, 6),
+        new THREE.MeshBasicMaterial({ color: 0xffaa30, transparent: true, opacity: 0.9 }));
+      flame.rotation.x = -Math.PI / 2;
+      flame.position.z = -0.55;
+      group.add(flame);
+      group.visible = false;
+      scene.add(group);
+      this._rpgs.push({ group, dir: new THREE.Vector3(), v: 32, t: 0, life: 0, hit: false, smokeT: 0 });
+    }
+    this._rpgCool = 6.0;
+    this._burstN = 0; this._burstT = 0; this._burstFrom = new THREE.Vector3();
+    this._burstDir = new THREE.Vector3(); this._burstDist = 0; this._burstHitP = 0;
+    this.onFlyby = null;
+    this.onFlak = null;
+    this.onRpg = null;
+    this.onRpgSmoke = null;
+    this.onRpgExplode = null;
+    this.activeFlarePos = null;
     // 玩法批 B1（2026-10-09）：连锁殉爆队列（旧单槽 _fuelBoom 同帧多桶会互相覆盖，
     // 改数组）+ 基地警报（任务进行中基地首次受创 → 1.6s 后拉响警报、车辆疏散）
     this._fuelBooms = [];
@@ -65,11 +91,8 @@ class TargetRange {
     dg.addColorStop(0, 'rgba(40,38,36,0.9)');
     dg.addColorStop(1, 'rgba(40,38,36,0)');
     dctx.fillStyle = dg; dctx.fillRect(0, 0, 64, 64);
-    // 审核 g1#10：画布颜色是 sRGB，须标注色彩空间，否则 rgba(40,38,36) 被当线性值、显示成中灰
-    const smTex = new THREE.CanvasTexture(dmgCv);
-    smTex.colorSpace = THREE.SRGBColorSpace;
     this._dmgSmoke = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: smTex, transparent: true, depthWrite: false, opacity: 0 }));
+      map: new THREE.CanvasTexture(dmgCv), transparent: true, depthWrite: false, opacity: 0 }));
     this._dmgSmoke.scale.set(1.5, 1.5, 1);
     scene.add(this._dmgSmoke);
     this.build();
@@ -115,13 +138,10 @@ class TargetRange {
         }
         // 2026-10-18：同类按序号轮换变体壳（16-targetmodels TARGET_VARIANTS；只换外观与名称）
         const mdl = pickVariant(type, si);
-        this.targets.push({
-          group, type, mdl, hp, hp0: hp, radius, label: mdl ? VARIANT_LABEL[mdl] : label, mov,
-          pos: group.position.clone(), alive: true,
-          // B2 警报疏散：初始位姿快照（reset 时疏散车辆归位）
-          // 审核 g1#11：mov0 为巡逻参数快照——mov 对象运行中被 update 改写（ph/s/v），reset 按快照复原
-          home: { x: group.position.x, z: group.position.z, ry: group.rotation.y, mov, mov0: mov ? { ...mov } : null },
-        });
+        // B2 警报疏散：home 是初始位姿快照（reset 时疏散车辆归位）
+        this.targets.push(makeTargetRecord(group, {
+          type, mdl, hp, radius, label: mdl ? VARIANT_LABEL[mdl] : label, mov,
+        }));
       });
     }
     // PERF-AUDIT C2：程序化兜底态同样合批（GLB 就位换壳时会清空重建再合并，
@@ -144,12 +164,8 @@ class TargetRange {
     const dmgAnchors = { tank: 2.05, truck: 1.55, barrel: 0.75 };
     const dmgScales = { tank: 3.0, truck: 2.4, barrel: 1.6 };
     for (const t of this.targets) {
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: this._dmgSmoke.material.map, transparent: true, depthWrite: false, opacity: 0 }));
-      sp.visible = false;
-      sp.renderOrder = 3;
-      this.scene.add(sp);
-      this._tgtSmokes.push({ t, sp, ph: rnd(TAU), y: dmgAnchors[t.type], s0: dmgScales[t.type] });
+      this._tgtSmokes.push(makeDamageSmoke(this.scene, this._dmgSmoke.material.map,
+        t, dmgAnchors[t.type], dmgScales[t.type]));
     }
   }
 
@@ -165,17 +181,19 @@ class TargetRange {
     let bestPref = null, bestPrefD = 1e9;
     const to = _naTo;
     for (const t of this.targets) {
-      if (!t.alive) continue;
-      to.set(t.pos.x, 0.9, t.pos.z).sub(heliPos);
+      if (!t.alive || t.hidden || t.benched || (t.group && !t.group.visible)) continue;
+      const ty = (t.pos.y || 0) + 0.9;
+      to.set(t.pos.x, ty, t.pos.z).sub(heliPos);
       const d = to.length();
       to.normalize();
       if (to.dot(nose) <= Math.cos(coneDeg * DEG)) continue;
       // 玩法批 C：楼后目标拿不到视线（锁定框/半自动瞄准/地狱火锁定一致）
       if (this.town && this.town.active &&
-        this.town.occluded(heliPos.x, heliPos.y, heliPos.z, t.pos.x, 0.9, t.pos.z)) continue;
+        this.town.occluded(heliPos.x, heliPos.y, heliPos.z, t.pos.x, ty, t.pos.z)) continue;
       // 玩法批 D：岩壁/台地后的目标同样拿不到视线
       if (this.canyon && this.canyon.active &&
-        this.canyon.occluded(heliPos.x, heliPos.y, heliPos.z, t.pos.x, 0.9, t.pos.z)) continue;
+        this.canyon.occluded(heliPos.x, heliPos.y, heliPos.z, t.pos.x, ty, t.pos.z)) continue;
+      if (HOST.theater && HOST.theater.occluded(heliPos.x, heliPos.y, heliPos.z, t.pos.x, ty, t.pos.z)) continue;
       const isPref = prefer && prefer.includes(t.type);
       if (isPref ? d < bestPrefD : d < bestD) {
         if (isPref) { bestPref = t; bestPrefD = d; }
@@ -185,12 +203,55 @@ class TargetRange {
     return bestPref || best;
   }
 
+  // 先判定装甲与跳弹，再结算基础伤害和有效命中统计。
+  hitTestDir(worldPos, power, dir) {
+    const hit = this.hitTest(worldPos, power, dir, true);
+    // 峡谷雷达已由 hitStruct 完成伤害与命中回调，不能再套用车辆结算。
+    if (!hit || hit.type === 'building' || hit.type === 'rock' || hit.type === 'radar_site') {
+      if (hit) { hit._ricochet = false; hit._penetrated = false; hit._reflectedDir = null; hit._effectiveHit = true; }
+      return hit;
+    }
+    if (power !== 1 || hit.type !== 'tank') {
+      hit._ricochet = false; hit._penetrated = false;
+      hit._reflectedDir = null; hit._effectiveHit = true;
+      this._applyHitDamage(hit, power, this._impactDirection(dir), worldPos);
+      return hit;
+    }
+    const armor = armorDamageFactor(hit, dir);
+    if (armor >= 0.999) {
+      hit._ricochet = false; hit._penetrated = false;
+      hit._reflectedDir = null; hit._effectiveHit = true;
+      this._applyHitDamage(hit, power, this._impactDirection(dir), worldPos);
+      return hit;
+    }
+    const dx = worldPos.x - hit.pos.x, dz = worldPos.z - hit.pos.z;
+    const dist = Math.hypot(dx, dz);
+    const side = dir && Number.isFinite(dir.x) && Number.isFinite(dir.z) ? Math.abs(dir.x) + Math.abs(dir.z) : 0;
+    const oblique = dist > 1e-4 && side > 1e-4
+      ? Math.abs(dx * dir.x + dz * dir.z) / (dist * side) : 0;
+    // 正面需要更近、更正的入射；侧面/后部逐步放宽。
+    const range = 20 + armor * 36;
+    const angle = 0.55 + armor * 1.2;
+    hit._ricochet = !(dist < range && oblique < angle);
+    hit._penetrated = !hit._ricochet;
+    hit._reflectedDir = hit._ricochet && dir ? { x: -dir.x, y: -dir.y, z: -dir.z } : null;
+    if (hit._ricochet) {
+      hit._effectiveHit = false;
+      if (this.onRicochet) this.onRicochet(hit, worldPos, hit._reflectedDir);
+    } else {
+      hit._effectiveHit = true;
+      this._applyHitDamage(hit, power, this._impactDirection(dir), worldPos);
+    }
+    return hit;
+  }
+
   // 命中检测：武器世界坐标 -> 距离最近存活靶标
   // 返回被打中的 target（或 null）；威力分级（机炮 1 / 火箭 2 / 地狱火 3）
   // 会传给 destroy 以匹配对应毁伤特效。
+  // defer=true 时只定位目标，由 hitTestDir 先判装甲再结算，避免跳弹被计入命中。
   // 判定余量 +0.9：30mm HEI 为高爆近炸弹，近失破片也有杀伤——
   // 旧值 +0.4 配合半瞄准散布导致机炮对地几乎打不中（实测调优）
-  hitTest(worldPos, power) {
+  hitTest(worldPos, power, impactDir = null, defer = false) {
     if (!this.enabled) return null;
     // 玩法批 C：建筑是实体掩体——弹丸进入楼体即被吃掉（不计命中率、不触发
     // 命中叮），火箭/地狱火在墙面爆炸并溅射周边（楼后伏兵被波及）
@@ -199,7 +260,7 @@ class TargetRange {
       if (b) {
         if (power >= 2) {
           const R = power >= 3 ? 2.8 : 1.6, pw = power >= 3 ? 1.2 : 0.6;
-          this.splash(worldPos.x, worldPos.z, R, pw, null, true);
+          this.splash(worldPos.x, worldPos.z, R, pw, null, true, impactDir);
           this.town.splash(worldPos.x, worldPos.z, R, pw, b);
         }
         return b;
@@ -211,7 +272,7 @@ class TargetRange {
       if (c) {
         if (power >= 2) {
           const R = power >= 3 ? 2.8 : 1.6, pw = power >= 3 ? 1.2 : 0.6;
-          this.splash(worldPos.x, worldPos.z, R, pw, null, true);
+          this.splash(worldPos.x, worldPos.z, R, pw, null, true, impactDir);
           if (c.type !== 'radar_site') this.canyon.splash(worldPos.x, worldPos.z, R, pw);
         }
         if (c.type === 'radar_site') {
@@ -225,26 +286,52 @@ class TargetRange {
     let best = null, bestD = 1e9;
     for (const t of this.targets) {
       if (!t.alive) continue;
-      const d = Math.hypot(worldPos.x - t.pos.x, (worldPos.y - 1.0) * 0.6, worldPos.z - t.pos.z);
+      const d = Math.hypot(worldPos.x - t.pos.x, (worldPos.y - (t.pos.y || 0) - 1.0) * 0.6, worldPos.z - t.pos.z);
       if (d < t.radius + 0.9 && d < bestD) { best = t; bestD = d; }
     }
     if (!best) return null;
+    best._lastHitPos = worldPos ? { x: worldPos.x, y: worldPos.y, z: worldPos.z } : null;
+    if (!defer) this._applyHitDamage(best, power, impactDir, worldPos);
+    return best;
+  }
+
+  // 延迟结算时把单位入射方向原样交给爆炸掩体，不把 THREE 向量语义带进纯几何层。
+  _impactDirection(dir) {
+    return dir ? { x: dir.x, y: dir.y, z: dir.z } : null;
+  }
+
+  // 有效命中只走一次伤害、反馈和击毁结算；direct 保留建筑/岩壁提前返回语义。
+  _applyHitDamage(best, power, impactDir, worldPos = null) {
+    best._ricochet = false; best._penetrated = false;
+    best._reflectedDir = null; best._effectiveHit = true;
+    best._lastHitPos = worldPos ? { x: worldPos.x, y: worldPos.y, z: worldPos.z } : null;
     best.hp -= this._effDamage(power);
     this._hitPow = power;                        // P5-G4 战报：武器分类命中
-    if (this.onHitFx) this.onHitFx();            // FPV 命中标记（击毁/受击都闪）
-    if (this.onSfx) this.onSfx('hit');           // 命中叮（受击/击毁都响）
-    if (best.hp <= 0) this.destroy(best, power);
+    const isKill = best.hp <= 0;
+    if (this.onHitFx) this.onHitFx(isKill, power === 1 && best.type === 'tank' ? 'penetration' : '');
+    if (this.onSfx) this.onSfx('hit', isKill ? 1.5 : 1.0);           // 命中叮与击杀升调
+    if (isKill) this.destroy(best, power);
     else this.flashHit(best);
     // B1 溅射：地狱火（威力 3）近炸破片波及周边——紧密停放的车辆会被连带
-    if (power >= 3) this.splash(worldPos.x, worldPos.z, 2.8, 1.5, best);
+    if (power >= 3) {
+      const wp = best._lastHitPos || worldPos;
+      this.splash(wp.x, wp.z, 2.8, 1.5, best, false, impactDir);
+    }
     return best;
   }
 
   // B1 溅射/殉爆伤害：半径 R 内存活目标按距离衰减扣血（边缘保底 40%）。
   // 不触发 onHitFx（不计命中率——那是玩家射击精度，不是连锁收益）；
   // 击毁的目标打 _chain 标记供 HUD 播报"连锁殉爆"。返回连带击毁数。
-  splash(x, z, R, power, exclude = null, noBuild = false) {
+  // coverFrom 是单位入射方向；直接命中建筑时，把爆心略移到入射侧，
+  // 再逐目标判断爆心→目标是否被建筑/岩壁遮挡，避免同侧目标被误降伤。
+  splash(x, z, R, power, exclude = null, noBuild = false, coverFrom = null) {
     if (!this.enabled) return 0;
+    const hasCover = !!(coverFrom && Number.isFinite(coverFrom.x)
+      && Number.isFinite(coverFrom.y) && Number.isFinite(coverFrom.z));
+    const ox = hasCover ? x - coverFrom.x * 0.08 : x;
+    const oy = hasCover ? 0.8 - coverFrom.y * 0.08 : 0.8;
+    const oz = hasCover ? z - coverFrom.z * 0.08 : z;
     // 玩法批 C：爆炸/殉爆同样波及城镇建筑（noBuild：调用方已单独结算建筑）
     if (!noBuild && this.town && this.town.active) this.town.splash(x, z, R, power);
     if (!noBuild && this.canyon && this.canyon.active) this.canyon.splash(x, z, R, power);
@@ -253,7 +340,14 @@ class TargetRange {
       if (!t.alive || t === exclude) continue;
       const d = Math.max(0, Math.hypot(t.pos.x - x, t.pos.z - z) - t.radius * 0.5);
       if (d > R) continue;
-      t.hp -= this._effDamage(power * (1 - 0.6 * d / R));
+      let targetCover = 1;
+      if (this.town && this.town.active) {
+        targetCover = this.town.occluded(ox, oy, oz, t.pos.x, 0.8, t.pos.z) ? 0.18 : 1;
+      } else if (this.canyon && this.canyon.active) {
+        targetCover = this.canyon.occluded(ox, oy, oz, t.pos.x, 0.8, t.pos.z) ? 0.18 : 1;
+      }
+      if (HOST.theater && HOST.theater.occluded(ox, Math.max(oy, this._groundAt(x, z) + 0.8), oz, t.pos.x, (t.pos.y || 0) + 0.8, t.pos.z)) targetCover = Math.min(targetCover, 0.18);
+      t.hp -= this._effDamage(power * (1 - 0.6 * d / R)) * targetCover;
       if (t.hp <= 1e-9) { t._chain = true; this.destroy(t, 2); n++; }
       else this.flashHit(t);
     }
@@ -274,12 +368,17 @@ class TargetRange {
     t.group.traverse(o => {
       if (o.isMesh && o.material && o.material.emissive) {
         const m = o.material;
-        // 审核 g1#2：黑色自发光 0x000000 也是有效备份（旧 `!_bk` 把 0 当未备份，连发时会把
-        // 闪烁色 0x442200 记成备份→目标永久发橙）；强度一并备份。emissive 是 uniform，恢复无需 needsUpdate
-        if (m.userData._bk === undefined) { m.userData._bk = m.emissive.getHex(); m.userData._bkI = m.emissiveIntensity; }
+        if (m.userData._bk === undefined) {
+          m.userData._bk = m.emissive.getHex();
+          m.userData._bkInt = m.emissiveIntensity;
+        }
         m.emissive.setHex(0x442200);
         m.emissiveIntensity = 1;
-        setTimeout(() => { m.emissive.setHex(m.userData._bk); m.emissiveIntensity = m.userData._bkI ?? 1; }, 110);
+        setTimeout(() => {
+          m.emissive.setHex(m.userData._bk);
+          m.emissiveIntensity = m.userData._bkInt ?? 1;
+          m.needsUpdate = true;
+        }, 110);
       }
     });
   }
@@ -309,39 +408,75 @@ class TargetRange {
     if (this.onHit) this.onHit(t);
   }
 
+  // 仅转换基础阵地；城镇和峡谷各自维护几何/遮挡与伏兵的世界坐标。
+  setOffset(offset) {
+    const x = offset ? offset.x : 0, z = offset ? offset.z : 0;
+    const dx = x - this._operationOffset.x, dz = z - this._operationOffset.z;
+    if (!dx && !dz) return;
+    for (const t of this.targets) if (!t.town && !t.canyon) HOST.operations.shiftTarget(t, dx, dz);
+    this.baseCenter.x += dx; this.baseCenter.z += dz;
+    if (this.scenery) { this.scenery.position.x += dx; this.scenery.position.z += dz; }
+    this._operationOffset.x = x; this._operationOffset.z = z;
+  }
+
   // 全部重生
   reset() {
     this._fuelBooms.length = 0;
+    if (!this.retainWrecks && this._retiredWrecks) {
+      for (const w of this._retiredWrecks) { this.scene.remove(w); disposeObject3D(w); }
+      this._retiredWrecks.length = 0;
+    }
     // B2：解除警报，疏散车辆回到原车位（原巡逻目标保留各自巡逻定义）
     this._alert = false; this._alertT = null;
     for (const t of this.targets) {
       if (t.turret) t.turret.rotation.y = t.turret.userData.r0 ? t.turret.userData.r0.y : 0;   // ASSETS3 炮塔回正
       if (t.gunP && t.gunP.userData.r0) t.gunP.rotation.x = t.gunP.userData.r0.x;   // ASSETS6 炮管回平
       if (!t.home) continue;
-      // 审核 g1#11：按开局快照复原巡逻相位/方向（保持 home.mov 对象身份不变）
-      t.mov = t.home.mov0 ? Object.assign(t.home.mov, t.home.mov0) : t.home.mov;
-      if (!t.mov) {
-        t.group.position.set(t.home.x, 0, t.home.z);
-        t.group.rotation.y = t.home.ry;
-        t.pos.copy(t.group.position);
-      }
+      t.mov = t.home.mov ? { ...t.home.mov } : null;
+      t.group.position.set(t.home.x, 0, t.home.z);
+      t.group.rotation.set(0, t.home.ry, 0);
+      t.pos.copy(t.group.position);
     }
     // 敌方反击状态复位（P2-1 + P8 威胁）
     this.passive = false; this._layout = false; this.aaRateMul = 1;
-    this._heliDmg = 0; this._aaCool = 3; this._aaDmgMul = 1;
+    this._heliDmg = 0; this._prevHeliDmg = 0; this._lastHitFrom = null;
+    this._aaCool = 3; this._aaDmgMul = 1;
     this._threat = 0; this._threatSrc = null; this._threatHitFlash = 0;
     if (this._dmgSmoke) this._dmgSmoke.visible = false;
     for (const tr of this._aaTracers) tr.m.visible = false;
+    for (const r of this._rpgs) r.group.visible = false;
+    this._burstN = 0; this._burstShooter = null; this._rpgCool = 6.0;
     for (const t of this.targets) {
       if (t.wreck) {
-        this.scene.remove(t.wreck);
-        disposeObject3D(t.wreck);
+        if (this.retainWrecks) {
+          // 跨波保留的残骸已脱离目标数组生命周期，交给持久层管理，reset 不重复释放。
+          (this._retiredWrecks || (this._retiredWrecks = [])).push(t.wreck);
+        } else {
+          this.scene.remove(t.wreck);
+          disposeObject3D(t.wreck);
+        }
         t.wreck = null;
       }
       t.hp = t.hp0;
       t.alive = true;
       t.benched = false;
+      t._ricochet = false;
+      t._penetrated = false;
+      t._reflectedDir = null;
+      t._chain = false;
+      t.armor = 0;
+      t.burn = 0;
+      t._smk = 0;
+      t.hidden = false;
+      t._peekOut = false;
       t.group.visible = true;
+      t.group.traverse(o => {
+        if (o.isMesh && o.material && o.material.emissive && o.material.userData._bk !== undefined) {
+          o.material.emissive.setHex(o.material.userData._bk);
+          o.material.emissiveIntensity = o.material.userData._bkInt ?? 1;
+          o.material.needsUpdate = true;
+        }
+      });
     }
     // 玩法批 C：城镇建筑复原 + 伏兵回藏身点
     if (this.town && this.town.active) this.town.reset();
@@ -403,11 +538,29 @@ class TargetRange {
     if (this.onHit) this.onHit(null);
   }
 
+  canEngageTarget(t, heliPos, maxRange = Infinity) {
+    if (!t.alive || t.hidden || t.benched || t.type === 'barrel' || (t.group && !t.group.visible)) return false;
+    const p = t.pos, y = (p.y || 0) + 1;
+    if (Math.hypot(p.x - heliPos.x, p.z - heliPos.z) >= maxRange) return false;
+    for (const cover of [this.town, this.canyon, HOST.theater]) {
+      if (cover && cover.active !== false && cover.occluded && cover.occluded(p.x, y, p.z, heliPos.x, heliPos.y, heliPos.z)) return false;
+    }
+    return true;
+  }
+
+  _groundAt(x, z) { return HOST.groundHeightAt ? HOST.groundHeightAt(x, z) : 0; }
+
+  _terrainSegmentBlocked(a, b) {
+    return !!(HOST.theater && HOST.theater.occluded(a.x, a.y, a.z, b.x, b.y, b.z));
+  }
+
   // 每帧：油桶延迟殉爆 + 残骸燃烧（烟柱 + 火舌闪烁，按类型持续秒数）
   update(dt, heliPos, m = null) {
     // 敌方反击（P2-1）：基地轻武器间歇还击（曳光+散布），命中累积机体损伤。
     // 开火条件：靶场启用 + 机体离地（alt>2，地面停放不交战）+ 距基地 8~55u。
-    const aaActive = this.enabled && !this.passive && heliPos && heliPos.y > 2 && this.baseCenter;
+    const inCut = !!(HOST.cutsceneState && HOST.cutsceneState.isOn && HOST.cutsceneState.isOn());
+    const aaActive = this.enabled && !this.passive && !inCut && heliPos
+      && heliPos.y - this._groundAt(heliPos.x, heliPos.z) > 2 && this.baseCenter;
     // 2026-10-18 ASSETS3：炮塔跟踪直升机（16-targetmodels aimTurret；无 rnd，不影响种子序列）
     for (const t of this.targets) if (t.turret && t.group.visible) aimTurret(t, heliPos, dt);
     const bd = aaActive ? Math.hypot(heliPos.x - this.baseCenter.x, heliPos.z - this.baseCenter.z) : 0;
@@ -417,43 +570,38 @@ class TargetRange {
     let lsd = 0;
     if (aaActive && this._layout) {
       lsd = Infinity;
-      for (const t of this.targets) if (t.alive && !t.hidden) lsd = Math.min(lsd, Math.hypot(t.pos.x - heliPos.x, t.pos.z - heliPos.z));
+      for (const t of this.targets) if (this.canEngageTarget(t, heliPos, 42)) lsd = Math.min(lsd, Math.hypot(t.pos.x - heliPos.x, t.pos.z - heliPos.z));
     }
     if (aaActive && (this._layout ? (lsd < 42 && lsd > 5) : ((bd < 55 && bd > 8) || inCanyon))) {
       this._aaCool -= dt;
       if (this._aaCool <= 0) {
         // 玩法批 C：楼后被遮挡的伏兵不开火；正在街口探头的伏兵优先开火
-        const shooters = this.targets.filter(t => t.alive && !t.hidden &&
+        const shooters = this.targets.filter(t => this.canEngageTarget(t, heliPos) &&
           (!this._layout || Math.hypot(t.pos.x - heliPos.x, t.pos.z - heliPos.z) < 42) &&
           (!inCanyon || (t.canyon && Math.hypot(t.pos.x - heliPos.x, t.pos.z - heliPos.z) < 30)));
         const peekers = shooters.filter(t => t._peekOut);
         if (shooters.length) {
           const pool = (peekers.length && rnd() < 0.7) ? peekers : shooters;
           const sh = pool[(rnd() * pool.length) | 0];
+          this._burstShooter = sh;
           const from = sh.group.position.clone(); from.y += 1.0;
           const dist = heliPos.distanceTo(from);
           const dir = heliPos.clone().sub(from).normalize();
           dir.x += (rnd() - 0.5) * 0.05; dir.y += (rnd() - 0.5) * 0.04; dir.z += (rnd() - 0.5) * 0.05;
           dir.normalize();
-          const tr = this._aaTracers.find(t => !t.m.visible);
-          if (tr) {
-            // 难度系数派生：命中概率保持标准公式（不随难度缩放——规格 §四边界）；
-            // 单发伤害/开火间隔经 HOST.arcade 读。局部变量名避开 2 字符短名，
-            // 防止与三方库（three 内部 const ac）在同一 IIFE 内撞名（P0-1 教训）。
-            const arcMod = HOST.arcade;
-            const d = arcMod ? arcMod.coeffs(m) : null;
-            const damageMul = d ? d.aaDmg : 1;
-            const rateMul = d ? d.aaRate : 1;
-            this._aaDmgMul = damageMul;
-            tr.m.visible = true;
-            tr.m.position.copy(from);
-            tr.dir.copy(dir);
-            tr.m.quaternion.setFromUnitVectors(this._aaZ, dir);   // 审核 g1#4：曳光沿飞行方向
-            tr.t = 0; tr.life = dist / tr.v;
-            tr.hit = false;
-            tr.will = rnd() < (inCanyon ? 0.25 : this._layout ? Math.max(0.12, Math.min(0.4, 0.45 - dist * 0.006)) : Math.max(0.12, Math.min(0.4, 0.45 - bd * 0.005)));   // 峡谷伏兵近距（≤30u）固定 25%
-            this._aaCool = (1.2 + rnd() * 1.4) / (rateMul * this.aaRateMul);
-          }
+          const arcMod = HOST.arcade;
+          const d = arcMod ? arcMod.coeffs(m) : null;
+          const damageMul = d ? d.aaDmg : 1;
+          const rateMul = d ? d.aaRate : 1;
+          this._aaDmgMul = damageMul;
+          // 防空高炮 3~4 连发点射（Burst Fire）机制
+          this._burstN = 3 + (rnd() < 0.45 ? 1 : 0);
+          this._burstT = 0;
+          this._burstFrom.copy(from);
+          this._burstDir.copy(dir);
+          this._burstDist = dist;
+          this._burstHitP = inCanyon ? 0.22 : this._layout ? Math.max(0.10, Math.min(0.35, 0.40 - dist * 0.006)) : Math.max(0.10, Math.min(0.35, 0.40 - bd * 0.005));
+          this._aaCool = (1.6 + rnd() * 1.4) / (rateMul * this.aaRateMul);
         }
       }
       // 受损烟：损伤 ≥4 后从机体尾部冒出，随损伤加深变浓变大
@@ -476,31 +624,115 @@ class TargetRange {
     // P8：AA 曳光飞行/命中结算（P2-1 断点补全——此前发射后冻结无更新，tr.hit 无消费方，
     // _heliDmg 恒 0，受损烟/分级/后果全链失效）。命中后累加损伤、升级威胁、受击闪白。
     if (heliPos) {
+      // 连发点射弹丸逐发推进
+      if (this._burstN > 0) {
+        if (this._burstShooter && !this.canEngageTarget(this._burstShooter, heliPos)) this._burstN = 0;
+        if (HOST.theater && HOST.theater.occluded(this._burstFrom.x, this._burstFrom.y, this._burstFrom.z, heliPos.x, heliPos.y, heliPos.z)) this._burstN = 0;
+        this._burstT -= dt;
+        if (this._burstN > 0 && this._burstT <= 0) {
+          this._burstT = 0.088;
+          this._burstN--;
+          const tr = this._aaTracers.find(t => !t.m.visible);
+          if (tr && heliPos) {
+            const d = this._burstDir.clone();
+            d.x += (rnd() - 0.5) * 0.04; d.y += (rnd() - 0.5) * 0.035; d.z += (rnd() - 0.5) * 0.04;
+            d.normalize();
+            tr.m.visible = true;
+            tr.m.position.copy(this._burstFrom);
+            tr.dir.copy(d);
+            tr.t = 0; tr.life = (this._burstDist + 16) / tr.v;
+            tr.flyby = false;
+            tr.willHit = rnd() < this._burstHitP;
+            tr.hitDone = false;
+          }
+        }
+      }
       for (const tr of this._aaTracers) {
         if (!tr.m.visible) continue;
         tr.t += dt;
-        // 审核 g1#1（2026-11-30，按设计意图修正）：开火时 will=rnd()<p 是"这发会命中"的预判，
-        // 旧代码写成 `!tr.hit && 距离<0.9` 才算命中——预判命中的永远打不中、预判不中的反而飞近就中，
-        // 实际受伤率与 p 无关。现改为：预判命中的曳光弱制导贴向机体，进入 0.9u 或寿命到点即结算；
-        // 预判不中的只做视觉，不结算伤害。实际命中率回到设计值 p（悬停挨打下降、机动挨打上升）。
-        if (tr.will) {
-          tr.dir.copy(this._aaV.subVectors(heliPos, tr.m.position)).normalize();
-          tr.m.quaternion.setFromUnitVectors(this._aaZ, tr.dir);
-        }
+        const prev = tr.m.position.clone();
         tr.m.position.addScaledVector(tr.dir, tr.v * dt);
-        // 命中判定：预判命中 且（到达机体 0.9u 内 或 寿命到点）
-        if (tr.will && !tr.hit && (tr.m.position.distanceTo(heliPos) < 0.9 || tr.t >= tr.life)) {
-          tr.hit = true;
+        if (this._terrainSegmentBlocked(prev, tr.m.position) || tr.m.position.y <= this._groundAt(tr.m.position.x, tr.m.position.z) + 0.03) { tr.m.visible = false; continue; }
+        const curDist = tr.m.position.distanceTo(heliPos);
+        // 近失弹呼啸判定（仅非命中弹在距离直升机 1.0~4.2u 触发）
+        if (!tr.willHit && !tr.flyby && curDist < 4.2 && curDist > 1.0 && tr.t > 0.08) {
+          tr.flyby = true;
+          if (this.onFlyby) this.onFlyby(tr.m.position);
+        }
+        // 命中判定：预判定命中且曳光到达机体 1.0u 内
+        if (tr.willHit && !tr.hitDone && curDist < 1.0) {
+          tr.hitDone = true;
           tr.m.visible = false;
-          // Phase 18：单发伤害按难度系数累加（veteran ×1.4；小数累加，阈值 4/8/12
-          // 的比较语义不变——受损分级/失败归因读同一累计值）
-          this._heliDmg += (this._aaDmgMul || 1);
-          this._threatHitFlash = 3;          // 高威胁持续 3s（HUD 红闪/音效反馈）
-          // P5-G1：记下火力来向（沿曳光反推 12u），供受击方向指示
-          this._lastHitFrom = tr.m.position.clone().addScaledVector(tr.dir, -12);
-          if (this.onHeliHit) this.onHeliHit(this._heliDmg, tr.m.position);
+          const aaD = (this._aaDmgMul || 1);
+          this._heliDmg += aaD;
+          this._threatHitFlash = 3;
+          this._lastHitFrom = this._burstFrom ? this._burstFrom.clone() : tr.m.position.clone().addScaledVector(tr.dir, -12);
+          this._hitSrc = 'aa';   // 死因分析：伤害来源标签（onHeliHit 消费后清空）
+          // 传本次真实增量（旧代码固定传 1，难度放大的高炮伤害未进入机务分区）
+          if (this.onHeliHit) this.onHeliHit(this._heliDmg, tr.m.position, aaD);
         } else if (tr.t >= tr.life) {
-          tr.m.visible = false;              // 未命中飞出寿命回收
+          tr.m.visible = false;
+          // 高空 Flak 空爆：在机身高度 ±8m 范围内自毁爆散
+          if (Math.abs(tr.m.position.y - heliPos.y) < 8.0 && curDist < 52) {
+            if (this.onFlak) this.onFlak(tr.m.position);
+          }
+        }
+      }
+      // 步兵掩体 RPG / 便携地空火箭发射判定（低空 alt < 28m，距基地 15~48u，冷却 8~14s）
+      if (aaActive && heliPos.y - this._groundAt(heliPos.x, heliPos.z) < 28 && (this._layout || (bd > 14 && bd < 48))) {
+        this._rpgCool -= dt;
+        if (this._rpgCool <= 0) {
+          this._rpgCool = 8.5 + rnd() * 6.0;
+          const rpg = this._rpgs.find(r => !r.group.visible);
+          const shooter = this.targets.find(t => this.canEngageTarget(t, heliPos, 46));
+          if (rpg && shooter) {
+            const from = shooter.group.position.clone(); from.y += 1.2;
+            const dir = heliPos.clone().sub(from).normalize();
+            rpg.group.position.copy(from);
+            rpg.dir.copy(dir);
+            rpg.group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
+            rpg.group.visible = true;
+            rpg.t = 0; rpg.life = 4.2; rpg.hit = false; rpg.smokeT = 0;
+            rpg.from = from;   // 发射点：受击来向弧与死因分析用（而非爆点）
+            if (this.onRpg) this.onRpg(from);
+          }
+        }
+      }
+      for (const rpg of this._rpgs) {
+        if (!rpg.group.visible) continue;
+        rpg.t += dt; rpg.smokeT += dt;
+        // 导引追踪（干扰弹起效时被诱骗）
+        const toHeli = heliPos.clone().sub(rpg.group.position).normalize();
+        if (this.activeFlarePos) {
+          const toFlare = this.activeFlarePos.clone().sub(rpg.group.position).normalize();
+          if (toFlare.dot(rpg.dir) > 0.5) rpg.dir.lerp(toFlare, dt * 3.8).normalize();
+        } else {
+          rpg.dir.lerp(toHeli, dt * 1.6).normalize();
+        }
+        rpg.group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), rpg.dir);
+        const previous = rpg.group.position.clone();
+        rpg.group.position.addScaledVector(rpg.dir, rpg.v * dt);
+        if (this._terrainSegmentBlocked(previous, rpg.group.position) || rpg.group.position.y <= this._groundAt(rpg.group.position.x, rpg.group.position.z) + 0.05) {
+          rpg.group.visible = false;
+          if (this.onRpgExplode) this.onRpgExplode(rpg.group.position);
+          continue;
+        }
+        if (rpg.smokeT > 0.05 && this.onRpgSmoke) {
+          rpg.smokeT = 0;
+          const tail = rpg.group.position.clone().addScaledVector(rpg.dir, -0.6);
+          this.onRpgSmoke(tail.x, tail.y, tail.z);
+        }
+        const d = rpg.group.position.distanceTo(heliPos);
+        if (!rpg.hit && d < 1.4) {
+          rpg.hit = true; rpg.group.visible = false;
+          this._heliDmg += 3; this._threatHitFlash = 3;
+          if (rpg.from) this._lastHitFrom = rpg.from.clone();
+          this._hitSrc = 'rpg';
+          if (this.onHeliHit) this.onHeliHit(this._heliDmg, rpg.group.position, 3);
+          if (this.onRpgExplode) this.onRpgExplode(rpg.group.position);
+        } else if (rpg.t >= rpg.life || rpg.group.position.y < 0.2) {
+          rpg.group.visible = false;
+          if (this.onRpgExplode) this.onRpgExplode(rpg.group.position);
         }
       }
       if (this._threatHitFlash > 0) this._threatHitFlash -= dt;
@@ -664,6 +896,9 @@ class TargetRange {
       t.group.rotation.y += da * Math.min(1, dt * 3);
     }
   }
+
+  // 油桶的延迟殉爆仍可能清场，不能在爆炸队列消耗前宣判弹药耗尽。
+  hasPendingDamage() { return this._fuelBooms.length > 0; }
 
   get alerted() { return this._alert; }
 

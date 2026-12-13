@@ -1,5 +1,27 @@
 # 模块契约（module contracts）
 
+2026-12-12 威胁状态与交战反馈（Phase 4）：`97-threatfeedback.js` 注册 `HOST.makeThreatFeedback` 与 `HOST.threatFeedback`（提供 `update/state/peek/reset`，`peek()` 零分配热路径读取，换算统一复用 `05-config` `U2M`）；`84-samwar.js:state()` 新增只读 `activeMissiles`；`70-combat.js` 每帧驱动并经去重防抖接入 Betty/toast；`70-hud.js` 在 0.5s 节流外以脏检查实时同步 `#hud-rwr`（向后兼容旧文案并写入 `data-threat-id`/`data-threat-tier`）与 `#hud-threat-cue`；`46-fpview.js` 叠加 IHADSS 威胁告警框；`70-mission.js` 与 `70-sessionui.js` 在开局/重试/清场/结算/切模式时清零。
+
+2026-12-12 战役纵深扩展与 Stage 1 加固：`69-operations.js` 任务准备试点扩展至 `2-1`/`3-1`/`4-2`/`5-2`/`5-4`（`70-operationui.js` 通用化无地狱火补偿火箭规则）；`92-progress.js`/`70-mission.js`/`70-play.js`/`70-operationui.js` 战役连续性扩展至 `3-1→3-2` 与 `5-4→5-5`（`CAMPAIGN_INTEL_SOURCES`）；`70-mission.js` 向 `70-missiontick.js` 提供 `AIRSUP_KILLS` 契约以支持制空作战敌机撤离提前判负（`failedReason='escaped'`）。
+
+2026-12-10 武器反馈：WeaponRig.weaponReadiness(weapon,out?) 只读返回 weapon/state/reason/action，weapon 为 gun/rk/hf；state 为 ready/unmounted/empty/jammed/offline，中文 reason/action 可展示。HF 的 visible 或 launched 记录区分耗尽与未挂载，无锁允许发射。onShotOutcome({weapon,kind:'terrain-blocked',at}) 只在原有真实地形终止分支发出，at 为模拟秒；机炮每秒最多两条且间隔至少0.5秒。70-hud 注册 HOST.weaponFeedback.clear()/outcome(event)，70-start 连接事件；clearTransient、任务清场和菜单退出清掉短提示及节流状态。HUD 缓存节点及派生对象，变化才写入，提示0.8模拟秒，不读布局，不改统计/伤害/随机序列。
+
+2026-12-10 统一机务处置（Task 4）：72-uibind 注册 `HOST.serviceActions`；`action('cycle'|'reboot'|'power'|'reload')` 分别复用原 `damageSys.weaponsCycle()`、`avionicsReboot()`、`mitigate` 与 `HOST.requestWeaponReload()`，不另建计时器或冷却。`state()` 返回冻结只读快照（卡壳/航电/超温、进行中与冷却、装填可用性及中文提示）；N/I/U/V 键仍转入同一动作。机务入口默认收起，按钮均至少44px；Enter 与原生 click 共用一次 click 路由。暂停、菜单、失焦、隐藏页及过场会收起面板；HUD 仅同步建议与状态，不改变任务、伤害或飞行规则。
+
+2026-12-10 任务间战役连续性（P3）：`HOST.makeProgress().campaignIntel('3-1')` 返回防御性副本或 `null`；只有 `record('3-1', ..., continuityResult)` 收到版本 1 且 `radarSuppressed === true` 的确认事实，才会与本次关卡记录通过同一次 `ah64_progress` 写入持久化。progress schema 3 兼容迁移 schema 2 与旧 campaign v1；无效/缺失数据保持未知。`70-mission` 仅在 3-1 SEAD 成功归队并从真实 narrative 状态同时确认雷达与 SAM 被摧毁时提交事实；`70-play` 与 `70-mission` 仅在 3-2 已解锁时读取，`70-operationui` 复用同一情报文案 helper 渲染预览和简报。
+
+2026-12-10 任务准备界面（Task 5）：`HOST.operationUI.briefing(level,deployment,preparation,locked,onSelect,effectiveAmmo)` 的前两参数保持旧调用兼容；有效弹量由 `HOST.missionPreparation.ammo(m)` 在任务层读取后传入。`capturePreparationState()` / `restorePreparationState(state)` 在简报内容替换前后保留选项焦点与正文/面板滚动；`syncPreparationLock(locked)` 仅在状态变化时更新现有原生 radio 的 disabled 和锁定提示，不重建DOM。`updateMissionPanel` 在早退前同步锁定；一键起飞写入 `_autoTO` 或 `FLY.state='up'` 的同周期也同步同一锁。`82-cutscene.js` 的cutStart在request成功、on=true后，cutCancel在on=false、owner释放/view恢复后，cutEnd在owner释放、原spawn/beginMission后，三处guarded复用 `HOST.operationUI.syncPreparationLock(HOST.missionPreparation.locked())`；依据最终状态求锁，不强制传false，不改变过场节奏、owner生命周期、物理或任务规则。`result()` / `clear()` 移除准备控件，选择操作隔离游戏输入并保留 radio 默认键盘行为。
+
+2026-12-10 任务准备接口（Task 2–3）：70-mission 注册 HOST.missionPreparation 的 locked()、update(routeId,loadoutId)、ammo(m)、syncWeapons()、restoreWeapons(oldMission=S._mission)。startMission(variant,levelIdx,levelId,choice) 为 2-1/3-1 建立独立 m.preparation，其余关卡为 null；省略 choice 的重试/切关恢复 direct+hellfire。改选仅允许未冻结、无过场或镜头占用、S._autoTO 未预约的 ground+briefing。同值成功且零副作用，非法选择返回 false；合法变化保留任务和 deployment 本体，复制替换 route，同步武备，仅挂载变化调用统一 applyVariantAmmo。ammo(m) 返回独立有效量，受限弹药仅将机炮/火箭减半；非试点返回 null，沿用旧装填规则。syncWeapons 首次捕获 checked/disabled，试点期间强制机炮/火箭挂载、HF 遵循快照并锁三开关，所有 wp 路径共用此规则且隐藏 launched 节点。试点重试/切试点迁移原偏好备份对象；切非试点及 resetRange 清除任务后恢复原 checked/disabled。70-combat 的返场缺弹判据使用相同有效上限，补给仍走 applyVariantAmmo，保留起始库存和累计射击/命中/时间。没有新增存档字段。69-operations.supportsPreparation 需要试点 ID 及具备有限 offset 坐标的 sortie；缺少部署结构返回 false/null。
+
+2026-12-07 产品工作台接口：HOST.notifications 保存最多32条去重消息；HOST.dialogs 管理嵌套焦点；70-sessionui 注册 HOST.uiSession（paused/sync/open/resume），地图、存档和帮助与暂停窗口共同冻结模拟。70-play 提供推荐关卡，70-appmode 提供进度刷新；70-hud 提供实际渲染间隔采样和恢复重置。HOST.mobileSticks.update(dt) 在飞行积分前执行；sortie.homeGuidance 与 homeCheck 同源；夜视内部 updateFast 复用热表，公开 update/state 仍返回独立快照。
+
+进入菜单时，70-appmode 依次调用 HOST.routeStop(true)、HOST.tourState.stop()、HOST.cinemaState.cancel() 和 HOST.cutsceneState.cancel()，经各序列自身出口取消 rAF 并交还飞行/相机，之后设置菜单机位。78-cinematic 注册的 HOST.cinemaState.cancel() 等价于静默跳过 cineEnd(true)，重复取消无副作用。主循环通过隐藏事件记录时钟阻塞，恢复第一帧仅重置时基；显式诊断 step 仍允许后台同步推进，会话 paused 时不推进。会话 Escape 为训练 S._train 的原跳过路径让位。
+
+2026-12-04 物理/玩法接口：W.groundHeightAt(x,z) 对可见沙丘网格做单元定位与三角插值，70-app 注册 HOST.groundHeightAt 并在峡谷启用时转交其地形。45/46/65 共用世界Y基准；FLY.userAlt 为悬停保持的世界高度。FPView.updateFlight(dt) 在碰撞前只积分一次，updateCamera(dt) 在机体同步后、武器前执行；update(dt) 保留独立调用兼容。武器 hasPendingDamage() 与靶场同名方法供弹尽结算读取。onShot 与 onEffectiveHit 经70-start连接任务累计，地面仍由原onHitFx入口。requestWeaponReload / weaponReloadHint 是所有设备的装填规则入口；任务内只允许既有FARP补给。
+
+2026-12-03 宿主接口补充：`updateLauncherProgress()` 经 `HOST.levels.chapters` / `ready()` 生成入口章节与关卡数；键位模型新增 `consumeCode()` / `releaseCode()` / `isConsumedCode()`，由输入捕获层隔离同一次设键长按，状态不写入持久化映射。
+
 > Phase 1 产物。本文档是 `tools/check_topology.mjs` 的**输入**（不是摆设）：
 > 构建时（`node build.mjs`）强制三项检查——
 > ① 无反向引用（低编号文件不得读高编号文件的顶层符号）；
@@ -17,6 +39,7 @@
   "provides": [
    "DEG",
    "PI",
+   "RAD2DEG",
    "STATS",
    "TAU",
    "_rnd",
@@ -24,6 +47,7 @@
    "clamp",
    "countScene",
    "damp",
+   "disposeMergeInputs",
    "disposeObject3D",
    "easeInOut",
    "easeOut",
@@ -33,6 +57,7 @@
    "heightToNormal",
    "invLerp",
    "lerp",
+   "mergeBucketMeshes",
    "mergeGeos",
    "mulberry32",
    "noiseCanvas",
@@ -66,6 +91,7 @@
    "GROUND_PITCH_COMP",
    "GROUND_Y",
    "GUN",
+   "G_U",
    "MODEL_LIFT",
    "MODEL_MIN_Y",
    "PART_GROUPS",
@@ -75,14 +101,13 @@
    "SPIN_DOWN_SEC",
    "SPIN_UP_SEC",
    "TAIL_RATIO",
-   "WATER_Y",
-   "WIND",
-   "qualityPreset",
-   "windVec",
-   "G_U",
    "U2M",
    "U2M_INV",
-   "applySceneAniso"
+   "WATER_Y",
+   "WIND",
+   "applySceneAniso",
+   "qualityPreset",
+   "windVec"
   ],
   "depends": {
    "00-utils.js": [
@@ -110,6 +135,14 @@
     "rnd"
    ]
   }
+ },
+ "07-airflow.js": {
+  "provides": [
+   "AIRFLOW",
+   "AirflowModel",
+   "airflowSample"
+  ],
+  "depends": {}
  },
  "10-tex.js": {
   "provides": [
@@ -180,12 +213,16 @@
  "16-targetmodels.js": {
   "provides": [
    "INSURGENT_VARIANTS",
+   "ARMOR_TABLE",
    "TARGET_TYPES",
    "VARIANT_LABEL",
    "addBox",
    "aimTurret",
    "applyModelToTarget",
+   "armorDamageFactor",
    "loadTargetModels",
+   "makeDamageSmoke",
+   "makeTargetRecord",
    "makeWreck",
    "mergeTargetStatics",
    "pickVariant",
@@ -199,13 +236,14 @@
    "00-utils.js": [
     "PI",
     "TAU",
-    "mergeGeos",
+    "mergeBucketMeshes",
     "rnd"
    ]
   }
  },
  "16-targetprops.js": {
   "provides": [
+   "_loadPropModels",
    "placeRangeProps",
    "placeTownProps",
    "skinTownBuilding"
@@ -217,6 +255,7 @@
    "00-utils.js": [
     "PI",
     "TAU",
+    "disposeMergeInputs",
     "mergeGeos"
    ],
    "16-targetmodels.js": [
@@ -246,12 +285,16 @@
     "BASE_C"
    ],
    "16-targetmodels.js": [
+    "ARMOR_TABLE",
     "TARGET_TYPES",
     "VARIANT_LABEL",
     "aimTurret",
     "applyModelToTarget",
+    "armorDamageFactor",
     "loadTargetModels",
     "makeWreck",
+    "makeDamageSmoke",
+    "makeTargetRecord",
     "mergeTargetStatics",
     "pickVariant",
     "targetModelKey",
@@ -274,6 +317,7 @@
    "00-utils.js": [
     "PI",
     "disposeObject3D",
+    "disposeMergeInputs",
     "mergeGeos",
     "vcKit",
     "vcMat"
@@ -305,6 +349,7 @@
     "PI",
     "TAU",
     "disposeObject3D",
+    "disposeMergeInputs",
     "mergeGeos",
     "rnd"
    ],
@@ -317,6 +362,8 @@
     "VARIANT_LABEL",
     "applyModelToTarget",
     "loadTargetModels",
+    "makeDamageSmoke",
+    "makeTargetRecord",
     "mergeTargetStatics",
     "pickVariant",
     "targetMat",
@@ -325,6 +372,9 @@
    "16-targetprops.js": [
     "placeTownProps",
     "skinTownBuilding"
+   ],
+   "01-host.js": [
+    "HOST"
    ]
   }
  },
@@ -355,6 +405,7 @@
     "PI",
     "TAU",
     "disposeObject3D",
+    "disposeMergeInputs",
     "mergeGeos",
     "rnd",
     "smoothstep"
@@ -365,6 +416,8 @@
     "VARIANT_LABEL",
     "applyModelToTarget",
     "loadTargetModels",
+    "makeDamageSmoke",
+    "makeTargetRecord",
     "mergeTargetStatics",
     "pickVariant",
     "targetMat",
@@ -397,6 +450,7 @@
     "U2M"
    ],
    "00-utils.js": [
+    "clamp",
     "mulberry32",
     "rnd"
    ]
@@ -408,7 +462,7 @@
   ],
   "depends": {
    "00-utils.js": [
-    "mergeGeos"
+    "mergeBucketMeshes"
    ],
    "05-config.js": [
     "PART_GROUPS"
@@ -504,6 +558,7 @@
     "TAU",
     "canvas2d",
     "disposeObject3D",
+    "disposeMergeInputs",
     "mergeGeos",
     "rnd",
     "tex"
@@ -519,8 +574,7 @@
     "mergeTargetStatics"
    ],
    "05-config.js": [
-    "G_U",
-    "WATER_Y"
+    "G_U"
    ]
   }
  },
@@ -556,8 +610,7 @@
     "rnd"
    ],
    "05-config.js": [
-    "BASE_C"
-   ,
+    "BASE_C",
     "U2M_INV"
    ],
    "16-town.js": [
@@ -616,8 +669,7 @@
   ],
   "depends": {
    "00-utils.js": [
-    "PI",
-    "smoothstep"
+    "PI"
    ],
    "01-host.js": [
     "HOST"
@@ -660,22 +712,43 @@
     "lerp"
    ],
    "05-config.js": [
-    "GROUND_Y",
-    "WATER_Y"
+    "GROUND_Y"
    ],
    "20-scene.js": [
     "ENV_PRESETS"
+   ],
+   "01-host.js": [
+    "HOST"
+   ]
+  }
+ },
+ "31-theater.js": {
+  "provides": [],
+  "depends": {
+   "16-targetprops.js": [
+    "_loadPropModels"
+   ],
+   "00-utils.js": [
+    "PI",
+    "clamp",
+    "mulberry32",
+    "smoothstep"
+   ],
+   "01-host.js": [
+    "HOST"
    ]
   }
  },
  "32-envpreset.js": {
   "provides": [
    "applyPreset",
-   "scene_fog"
+   "scene_fog",
+   "syncWorldLighting"
   ],
   "depends": {
    "00-utils.js": [
-    "clamp"
+    "clamp",
+    "smoothstep"
    ],
    "15-terrain.js": [
     "DUNE_BASE",
@@ -686,6 +759,9 @@
    "20-scene.js": [
     "ENV_PRESETS",
     "sunVector"
+   ],
+   "01-host.js": [
+    "HOST"
    ]
   }
  },
@@ -763,7 +839,9 @@
   "depends": {
    "00-utils.js": [
     "PI",
-    "clamp"
+    "RAD2DEG",
+    "clamp",
+    "rnd"
    ],
    "01-host.js": [
     "HOST",
@@ -774,8 +852,7 @@
     "FLY"
    ],
    "05-config.js": [
-    "FLY_BOUND"
-   ,
+    "FLY_BOUND",
     "U2M"
    ]
   }
@@ -803,9 +880,13 @@
     "U2M_INV"
    ],
    "00-utils.js": [
+    "disposeMergeInputs",
     "mergeGeos",
     "vcKit",
     "vcMat"
+   ],
+   "01-host.js": [
+    "HOST"
    ]
   }
  },
@@ -838,6 +919,7 @@
    "00-utils.js": [
     "PI",
     "clamp",
+    "disposeMergeInputs",
     "mergeGeos"
    ],
    "05-config.js": [
@@ -870,14 +952,39 @@
    ]
   }
  },
+ "64-weapontex.js": {
+  "provides": [
+   "HF_FWD",
+   "SMOKE_TINT",
+   "_HF_TO",
+   "_SMOKE_C",
+   "_W_AIM",
+   "_W_DIR",
+   "_W_MZL",
+   "_W_SPREAD",
+   "_W_TO",
+   "_W_TUR",
+   "_W_TUR2",
+   "makeGlowTex",
+   "makeSmokeTex"
+  ],
+  "depends": {
+   "00-utils.js": [
+    "TAU",
+    "canvas2d",
+    "mulberry32",
+    "tex"
+   ]
+  }
+ },
  "65-weapons.js": {
   "provides": [
-   "WeaponRig",
-   "makeGlowTex"
+   "WeaponRig"
   ],
   "depends": {
    "00-utils.js": [
     "PI",
+    "RAD2DEG",
     "TAU",
     "canvas2d",
     "mulberry32",
@@ -897,6 +1004,32 @@
    ],
    "16-targetmodels.js": [
     "scorchTexture"
+   ],
+   "64-weapontex.js": [
+    "HF_FWD",
+    "SMOKE_TINT",
+    "_HF_TO",
+    "_SMOKE_C",
+    "_W_AIM",
+    "_W_DIR",
+    "_W_MZL",
+    "_W_SPREAD",
+    "_W_TO",
+    "_W_TUR",
+    "_W_TUR2",
+    "makeGlowTex",
+    "makeSmokeTex"
+   ]
+  }
+ },
+ "69-operations.js": {
+  "provides": [],
+  "depends": {
+   "05-config.js": [
+    "BASE_C"
+   ],
+   "01-host.js": [
+    "HOST"
    ]
   }
  },
@@ -904,13 +1037,17 @@
   "provides": [
    "S",
    "W",
+   "_afOpt",
+   "_afWind",
    "_ctxLost",
    "_kills",
    "air",
+   "airflow",
    "apache",
    "applyQuality",
    "arcade",
    "audio",
+   "battlefield",
    "campaign",
    "canvas",
    "composer",
@@ -922,12 +1059,14 @@
    "enemyAir",
    "enemyVis",
    "fp",
+   "gamepad",
    "hitMark",
    "infantry",
    "killFeed",
    "life",
    "music",
    "narrative",
+   "nightVision",
    "nlights",
    "orbit",
    "progress",
@@ -953,9 +1092,11 @@
     "toast"
    ],
    "05-config.js": [
-    "qualityPreset"
-   ,
+    "qualityPreset",
     "applySceneAniso"
+   ],
+   "07-airflow.js": [
+    "AirflowModel"
    ],
    "30-world.js": [
     "buildWorld"
@@ -975,6 +1116,11 @@
    ],
    "70-radio.js": [
     "radioSay"
+   ],
+   "70-start.js": [
+    "_startupStarted",
+    "invalidateStartupPaint",
+    "queueStartupPaint"
    ]
   }
  },
@@ -982,7 +1128,8 @@
   "provides": [
    "appModeInit",
    "appState",
-   "setShowTab"
+   "setShowTab",
+   "updateLauncherProgress"
   ],
   "depends": {
    "01-host.js": [
@@ -1009,7 +1156,59 @@
     "hideLevelMap",
     "playState",
     "showLevelMap",
-    "startLevel"
+    "startLevel",
+    "recommendedLevel"
+   ]
+  }
+ },
+ "70-battlefield.js": {
+  "provides": [
+   "_tickBattlefield",
+   "_tickGamepad",
+   "_tickNightVision",
+   "_tickPersistentBattlefield",
+   "applyGamepad",
+   "nightVisionTargetScore"
+  ],
+  "depends": {
+   "00-utils.js": [
+    "clamp",
+    "rnd"
+   ],
+   "01-host.js": [
+    "HOST",
+    "UI",
+    "toast"
+   ],
+   "16-targetmodels.js": [
+    "wreckEmber",
+    "wreckPop"
+   ],
+   "20-scene.js": [
+    "ENV_PRESETS"
+   ],
+   "45-flight.js": [
+    "FLY"
+   ],
+   "46-fpview.js": [
+    "keys"
+   ],
+   "70-app.js": [
+    "S",
+    "apache",
+    "battlefield",
+    "composer",
+    "fp",
+    "gamepad",
+    "narrative",
+    "nightVision",
+    "rig",
+    "targets"
+   ],
+   "70-nightops.js": [
+    "NIGHT",
+    "_flirHeat",
+    "_flirRestore"
    ]
   }
  },
@@ -1025,8 +1224,7 @@
    ],
    "01-host.js": [
     "HOST",
-    "UI",
-    "toast"
+    "UI"
    ],
    "45-flight.js": [
     "FLY"
@@ -1049,7 +1247,9 @@
  },
  "70-combat.js": {
   "provides": [
+   "_deathAnalysisHtml",
    "_dmgApply",
+   "_dmgLogPush",
    "_hitFeedback",
    "_tickDamage",
    "_tickEnemyAir",
@@ -1061,7 +1261,11 @@
     "rnd"
    ],
    "01-host.js": [
+    "HOST",
     "toast"
+   ],
+   "05-config.js": [
+    "U2M"
    ],
    "45-flight.js": [
     "FLY"
@@ -1078,6 +1282,7 @@
     "_kills",
     "apache",
     "arcade",
+    "audio",
     "damageSys",
     "enemyAir",
     "enemyVis",
@@ -1097,6 +1302,9 @@
    ],
    "70-radio.js": [
     "radioSay"
+   ],
+   "70-sortie.js": [
+    "sortie"
    ]
   }
  },
@@ -1105,7 +1313,11 @@
    "_tickHud",
    "_tickModeChip",
    "_tickPostFx",
-   "syncFlyText"
+   "syncFlyText",
+   "updateFarpHud",
+   "updateTacticalRadar",
+   "_resetRenderTiming",
+   "_tickRenderFps"
   ],
   "depends": {
    "05-config.js": [
@@ -1129,13 +1341,17 @@
    "70-app.js": [
     "S",
     "W",
+    "air",
     "apache",
     "applyQuality",
     "arcade",
     "composer",
     "damageSys",
+    "enemyAir",
     "fp",
     "narrative",
+    "nightVision",
+    "rescue",
     "resources",
     "rig",
     "samwar",
@@ -1225,7 +1441,8 @@
     "RPM_NOMINAL",
     "SPIN_DOWN_SEC",
     "SPIN_UP_SEC",
-    "TAIL_RATIO"
+    "TAIL_RATIO",
+    "windVec"
    ],
    "15-terrain.js": [
     "DUNE_BASE",
@@ -1236,6 +1453,9 @@
    ],
    "31-scenery.js": [
     "_scnWarm"
+   ],
+   "16-valley.js": [
+    "_cvSeg"
    ],
    "45-flight.js": [
     "FLY",
@@ -1250,9 +1470,12 @@
    "70-app.js": [
     "S",
     "W",
+    "_afOpt",
+    "_afWind",
     "_ctxLost",
     "_kills",
     "air",
+    "airflow",
     "apache",
     "arcade",
     "audio",
@@ -1281,6 +1504,12 @@
     "saveShot",
     "setView"
    ],
+   "70-battlefield.js": [
+    "_tickBattlefield",
+    "_tickGamepad",
+    "_tickNightVision",
+    "_tickPersistentBattlefield"
+   ],
    "70-combat.js": [
     "_tickDamage",
     "_tickEnemyAir",
@@ -1291,7 +1520,11 @@
     "_tickHud",
     "_tickModeChip",
     "_tickPostFx",
-    "syncFlyText"
+    "syncFlyText",
+    "updateFarpHud",
+    "updateTacticalRadar",
+    "_resetRenderTiming",
+    "_tickRenderFps"
    ],
    "70-killcam.js": [
     "KC",
@@ -1300,25 +1533,37 @@
    "70-labels.js": [
     "updateLabels"
    ],
-   "70-mission.js": [
-    "_tickMission",
-    "_tickMissionMaps"
-   ],
    "70-nightops.js": [
     "_tickNightOps"
    ],
    "70-radio.js": [
     "radioTick"
+   ],
+   "70-missiontick.js": [
+    "_tickMission",
+    "_tickMissionMaps"
+   ],
+   "70-sortie.js": [
+    "sortie",
+    "stopSortieCruise",
+    "updateSortieCruise",
+    "updateSortieNav"
+   ],
+   "32-envpreset.js": [
+    "syncWorldLighting"
    ]
   }
  },
  "70-mission.js": {
   "provides": [
+   "AIRSUP_KILLS",
    "MISSION_VARIANTS",
    "TRAIN_NUM",
    "TRAIN_STEPS",
-   "_tickMission",
-   "_tickMissionMaps",
+   "_airSupAnchor",
+   "_airWaveCleared",
+   "_tickFinale",
+   "_tickLevelThreat",
    "applyVariantAmmo",
    "beginMission",
    "completeMission",
@@ -1327,10 +1572,13 @@
    "missionRating",
    "missionTimeout",
    "missionVariant",
+   "recordMissionHit",
+   "recordMissionShot",
    "renderBriefing",
    "renderCampaignChips",
    "renderDiffChips",
    "renderVariantChips",
+   "requestWeaponReload",
    "retryMission",
    "setMissionDifficulty",
    "setMissionVariant",
@@ -1340,7 +1588,9 @@
    "trainAdvance",
    "trainFinish",
    "trainToastMs",
-   "updateMissionPanel"
+   "updateMissionPanel",
+   "variantGoalMet",
+   "weaponReloadHint"
   ],
   "depends": {
    "01-host.js": [
@@ -1373,6 +1623,7 @@
     "apache",
     "arcade",
     "audio",
+    "battlefield",
     "campaign",
     "course",
     "damageSys",
@@ -1383,6 +1634,7 @@
     "life",
     "music",
     "narrative",
+    "nightVision",
     "progress",
     "rescue",
     "resources",
@@ -1396,8 +1648,76 @@
    "70-camera.js": [
     "setView"
    ],
+   "70-combat.js": [
+    "_deathAnalysisHtml"
+   ],
    "70-nightops.js": [
     "resetNightOps"
+   ],
+   "70-radio.js": [
+    "radioSay"
+   ],
+   "70-sortie.js": [
+    "applyOperationSpace",
+    "resetSortie",
+    "sortieAwaitReturn",
+    "stopSortieCruise"
+   ]
+  }
+ },
+ "70-missiontick.js": {
+  "provides": [
+   "_tickMission",
+   "_tickMissionMaps"
+  ],
+  "depends": {
+   "70-mission.js": [
+    "AIRSUP_KILLS",
+    "MISSION_VARIANTS",
+    "_airSupAnchor",
+    "_airWaveCleared",
+    "_tickFinale",
+    "_tickLevelThreat",
+    "beginMission",
+    "completeMission",
+    "failMission",
+    "missionTimeout",
+    "showMissionBriefing",
+    "trainAdvance",
+    "trainFinish",
+    "updateMissionPanel",
+    "variantGoalMet"
+   ],
+   "70-app.js": [
+    "S",
+    "W",
+    "air",
+    "apache",
+    "arcade",
+    "course",
+    "enemyAir",
+    "fp",
+    "infantry",
+    "narrative",
+    "rescue",
+    "resources",
+    "rig",
+    "targets",
+    "updateTargetHUD"
+   ],
+   "47-betty.js": [
+    "betty"
+   ],
+   "16-valley.js": [
+    "CANYON_HOVER"
+   ],
+   "45-flight.js": [
+    "FLY"
+   ],
+   "01-host.js": [
+    "HOST",
+    "UI",
+    "toast"
    ],
    "70-radio.js": [
     "radioSay"
@@ -1407,7 +1727,10 @@
  "70-nightops.js": {
   "provides": [
    "NIGHT",
+   "_flirHeat",
+   "_flirRestore",
    "_tickNightOps",
+   "cycleNightVision",
    "launchFlare",
    "resetNightOps",
    "setFlir"
@@ -1419,6 +1742,7 @@
     "rnd"
    ],
    "01-host.js": [
+    "HOST",
     "toast"
    ],
    "45-flight.js": [
@@ -1441,13 +1765,23 @@
    ]
   }
  },
+ "70-operationui.js": {
+  "provides": [],
+  "depends": {
+   "01-host.js": [
+    "HOST",
+    "UI"
+   ]
+  }
+ },
  "70-play.js": {
   "provides": [
    "bindPlayUI",
    "hideLevelMap",
    "playState",
    "showLevelMap",
-   "startLevel"
+   "startLevel",
+   "recommendedLevel"
   ],
   "depends": {
    "01-host.js": [
@@ -1461,7 +1795,11 @@
     "progress"
    ],
    "70-mission.js": [
+    "fmtMissionTime",
     "startMission"
+   ],
+   "70-appmode.js": [
+    "updateLauncherProgress"
    ]
   }
  },
@@ -1484,14 +1822,77 @@
    ]
   }
  },
+ "70-sessionui.js": {
+  "provides": [],
+  "depends": {
+   "01-host.js": [
+    "HOST",
+    "UI",
+    "toast"
+   ]
+  }
+ },
+ "70-sortie.js": {
+  "provides": [
+   "applyOperationSpace",
+   "resetSortie",
+   "sortie",
+   "sortieAwaitReturn",
+   "stopSortieCruise",
+   "updateSortieCruise",
+   "updateSortieNav"
+  ],
+  "depends": {
+   "70-mission.js": [
+    "beginMission"
+   ],
+   "00-utils.js": [
+    "clamp"
+   ],
+   "45-flight.js": [
+    "FLY"
+   ],
+   "70-app.js": [
+    "S",
+    "W",
+    "fp",
+    "narrative",
+    "rescue",
+    "rig",
+    "scenery",
+    "targets"
+   ],
+   "01-host.js": [
+    "HOST",
+    "UI",
+    "toast"
+   ],
+   "46-fpview.js": [
+    "keys"
+   ],
+   "70-play.js": [
+    "playState"
+   ],
+   "70-radio.js": [
+    "radioSay"
+   ],
+   "05-config.js": [
+    "U2M"
+   ]
+  }
+ },
  "70-start.js": {
   "provides": [
+   "_startupStarted",
    "boot",
    "finish",
+   "finishStartupPaint",
+   "invalidateStartupPaint",
    "loadFill",
    "loadTxt",
    "loading",
-   "prog"
+   "prog",
+   "queueStartupPaint"
   ],
   "depends": {
    "00-utils.js": [
@@ -1575,12 +1976,14 @@
    "70-app.js": [
     "S",
     "W",
+    "_ctxLost",
     "_kills",
     "air",
     "apache",
     "applyQuality",
     "arcade",
     "audio",
+    "battlefield",
     "campaign",
     "canvas",
     "course",
@@ -1591,12 +1994,14 @@
     "enemyAir",
     "enemyVis",
     "fp",
+    "gamepad",
     "hitMark",
     "infantry",
     "killFeed",
     "life",
     "music",
     "narrative",
+    "nightVision",
     "nlights",
     "orbit",
     "progress",
@@ -1621,6 +2026,7 @@
    ],
    "70-combat.js": [
     "_dmgApply",
+    "_dmgLogPush",
     "_hitFeedback"
    ],
    "70-loop.js": [
@@ -1628,6 +2034,13 @@
    ],
    "70-radio.js": [
     "radioSay"
+   ],
+   "70-mission.js": [
+    "recordMissionHit",
+    "recordMissionShot"
+   ],
+   "70-sortie.js": [
+    "stopSortieCruise"
    ]
   }
  },
@@ -1687,10 +2100,12 @@
     "W",
     "_kills",
     "air",
+    "airflow",
     "apache",
     "applyQuality",
     "arcade",
     "audio",
+    "battlefield",
     "campaign",
     "canvas",
     "composer",
@@ -1700,10 +2115,13 @@
     "enemyAir",
     "enemyVis",
     "fp",
+    "gamepad",
+    "hitMark",
     "infantry",
     "life",
     "music",
     "narrative",
+    "nightVision",
     "nlights",
     "orbit",
     "progress",
@@ -1722,6 +2140,9 @@
    ],
    "70-appmode.js": [
     "appState"
+   ],
+   "70-battlefield.js": [
+    "applyGamepad"
    ],
    "70-camera.js": [
     "setView"
@@ -1743,20 +2164,25 @@
     "TRAIN_NUM",
     "TRAIN_STEPS",
     "beginMission",
+    "failMission",
     "missionTimeout",
     "missionVariant",
     "renderDiffChips",
+    "requestWeaponReload",
     "retryMission",
     "setMissionDifficulty",
     "setMissionVariant",
     "startCampaign",
     "startMission",
     "trainToastMs",
-    "updateMissionPanel"
+    "updateMissionPanel",
+    "weaponReloadHint"
    ],
    "70-nightops.js": [
     "NIGHT",
+    "cycleNightVision",
     "launchFlare",
+    "resetNightOps",
     "setFlir"
    ],
    "70-play.js": [
@@ -1795,9 +2221,9 @@
  },
  "74-tour.js": {
   "provides": [
+   "cineChrome",
    "clickEnv",
    "clickTerrain",
-   "cineChrome",
    "syncTourCtl",
    "tour",
    "tourCap",
@@ -1878,6 +2304,7 @@
     "clamp"
    ],
    "01-host.js": [
+    "HOST",
     "UI"
    ],
    "45-flight.js": [
@@ -1892,6 +2319,7 @@
   "provides": [],
   "depends": {
    "01-host.js": [
+    "HOST",
     "UI",
     "toast"
    ],
@@ -1901,8 +2329,8 @@
    ],
    "70-nightops.js": [
     "NIGHT",
-    "launchFlare",
-    "setFlir"
+    "cycleNightVision",
+    "launchFlare"
    ],
    "72-uibind.js": [
     "actChaff",
@@ -1953,6 +2381,7 @@
     "HOST"
    ],
    "05-config.js": [
+    "qualityPreset",
     "windVec"
    ]
   }
@@ -1967,12 +2396,33 @@
    ]
   }
  },
+ "81-cutscene-tour.js": {
+  "provides": [
+   "buildMissionTour"
+  ],
+  "depends": {
+   "01-host.js": [
+    "HOST"
+   ],
+   "05-config.js": [
+    "BASE_C"
+   ],
+   "70-app.js": [
+    "S",
+    "air",
+    "enemyAir",
+    "rescue",
+    "targets"
+   ]
+  }
+ },
  "81-narrative.js": {
   "provides": [
    "NarrativeFX"
   ],
   "depends": {
    "00-utils.js": [
+    "DEG",
     "TAU",
     "rnd",
     "vcKit",
@@ -1992,22 +2442,44 @@
    "cutscene"
   ],
   "depends": {
+   "81-cutscene-tour.js": [
+    "buildMissionTour"
+   ],
    "00-utils.js": [
     "clamp",
-    "easeInOut"
+    "easeInOut",
+    "lerp",
+    "smoothstep"
    ],
    "01-host.js": [
-    "HOST"
+    "HOST",
+    "UI",
+    "toast"
+   ],
+   "05-config.js": [
+    "BASE_C"
+   ],
+   "45-flight.js": [
+    "FLY"
    ],
    "70-app.js": [
     "S",
-    "orbit"
+    "air",
+    "apache",
+    "enemyAir",
+    "orbit",
+    "rescue",
+    "targets",
+    "washfx"
    ],
    "70-camera.js": [
     "setView"
    ],
-   "05-config.js": [
-    "BASE_C"
+   "70-mission.js": [
+    "beginMission"
+   ],
+   "70-radio.js": [
+    "radioSay"
    ]
   }
  },
@@ -2159,6 +2631,57 @@
     "HOST"
    ]
   }
+ },
+ "93-battlefield.js": {
+  "provides": [
+   "BattlefieldModel"
+  ],
+  "depends": {
+   "01-host.js": [
+    "HOST"
+   ]
+  }
+ },
+ "94-nightvision.js": {
+  "provides": [
+   "NightVisionModel"
+  ],
+  "depends": {
+   "01-host.js": [
+    "HOST"
+   ]
+  }
+ },
+ "95-gamepad.js": {
+  "provides": [
+   "GamepadModel"
+  ],
+  "depends": {
+   "01-host.js": [
+    "HOST"
+   ]
+  }
+ },
+ "96-keybindings.js": {
+  "provides": [
+   "KeyBindingsModel"
+  ],
+  "depends": {
+   "01-host.js": [
+    "HOST"
+   ]
+  }
+ },
+ "97-threatfeedback.js": {
+  "provides": [],
+  "depends": {
+   "01-host.js": [
+    "HOST"
+   ],
+   "05-config.js": [
+    "U2M"
+   ]
+  }
  }
 }
 ```
@@ -2256,7 +2779,7 @@
 ## 26-airtargets.js
 
 - **提供**: AirTargets, makeStripeTex
-- **依赖**: 16-targets.js（addBox）；00-utils.js（DEG, PI, TAU, canvas2d, disposeObject3D, rnd, tex）；15-terrain.js（duneH）；05-config.js（WATER_Y）
+- **依赖**: 16-targets.js（addBox）；00-utils.js（DEG, PI, TAU, canvas2d, disposeObject3D, rnd, tex）；15-terrain.js（duneH）
 - **调用时机**: 空中打击目标（无人机/热气球/靶机）：70-app finish 创建，loop 每帧 update；P6 新增 reset()（任务重试/靶场重置时复活全部空中目标+清残骸）。
 
 ## 28-washfx.js
@@ -2268,7 +2791,7 @@
 ## 30-world.js
 
 - **提供**: buildWorld
-- **依赖**: 16-targets.js（addBox）；15-terrain.js（DUNE_BASE, TERRAINS, desertEnvDim, duneFarH, duneH, terrainFog）；20-scene.js（ENV_PRESETS, skyMaterial）；05-config.js（GROUND_Y, WATER_Y）；01-host.js（HOST）；10-tex.js（makeContactShadow, makeFarGround, makeHelipad）；00-utils.js（PI, smoothstep）
+- **依赖**: 16-targets.js（addBox）；15-terrain.js（DUNE_BASE, TERRAINS, desertEnvDim, duneFarH, duneH, terrainFog）；20-scene.js（ENV_PRESETS, skyMaterial）；05-config.js（GROUND_Y, WATER_Y）；01-host.js（HOST）；10-tex.js（makeContactShadow, makeFarGround, makeHelipad）；00-utils.js（PI）
 - **调用时机**: 场景搭建（P1-D 后仅保留 buildWorld 构建期）：70-app 顶部一次性调用，构建天空/灯光/停机坪/远景/平台。setTerrain 内 fog 经 terrainFog 与环境预设协调、duneFar 色基=沙漠 farTint×环境明度×0.78（P5-B(B)）。
 
 ## 32-envpreset.js
@@ -2298,7 +2821,7 @@
 ## 46-fpview.js
 
 - **提供**: FPView, keys, shortestAngle
-- **依赖**: 00-utils.js（PI, clamp）；45-flight.js（FLY）；01-host.js（HOST, UI, toast）
+- **依赖**: 00-utils.js（PI, clamp, rnd）；45-flight.js（FLY）；01-host.js（HOST, UI, toast）
 - **调用时机**: 第一人称视角：70-app finish 创建 FPView；loop 每帧 update；keydown 路由经 72-uibind。P7：HUD 稳定度读数 fp-stab 经 HOST.S._stability 派生（悬停 100%，机动下降）。
 
 ## 47-betty.js
@@ -2347,13 +2870,15 @@
 
 ## 70-combat.js
 
-- **提供**: _dmgApply, _tickDamage, _tickEnemyAir, _tickResources, _tickSamwar
-- **依赖**: 01-host.js（toast）；45-flight.js（FLY）；46-fpview.js（keys）；47-betty.js（betty）；70-app.js（S, _kills, apache, arcade, damageSys, enemyAir, enemyVis, fp, killFeed, music, narrative, resources, rig, samwar, targets, updateTargetHUD）；70-mission.js（applyVariantAmmo, failMission）
+- **提供**: _deathAnalysisHtml, _dmgApply, _dmgLogPush, _hitFeedback, _tickDamage, _tickEnemyAir, _tickResources, _tickSamwar
+- **依赖**: 01-host.js（toast）；45-flight.js（FLY）；46-fpview.js（keys）；47-betty.js（betty）；70-app.js（S, _kills, apache, arcade, audio, damageSys, enemyAir, enemyVis, fp, killFeed, music, narrative, resources, rig, samwar, targets, updateTargetHUD）；70-mission.js（applyVariantAmmo, failMission）
 - **调用时机**: 作战子系统帧逻辑：_tickSamwar（Phase 19 SAM scratch 环境组装+事件消费）、_tickDamage（86-damage 演化与派生量下发）、_tickEnemyAir（Phase 20 A2A）、_tickResources（Phase 20 燃油/补给）；scratch 对象 _swEnv/_swPrev/_eaEnv/_eaF/_rsEnv（零每帧分配）；_dmgApply 命中方位换算（finish 注入的 onHeliHit 使用）。均由 70-loop 在 if (apache) 段内按原顺序调用。
 
 ## 70-hud.js
 
 - **提供**: _tickHud, _tickModeChip, _tickPostFx, syncFlyText
+
+- **2026-12-03 补充**：威胁与 RWR 缓存记录最终显示值（包括航电失效占位），恢复时按同一通道更新。夜视徽标优先读取 `NightVisionModel.getMode()` 标量，旧对象可回退 `state().mode`；分数缓存使用字符串。`syncFlyText()` 与上下文引导通过 `HOST.keyBindings.display()` 读取当前操作键。
 - **依赖**: 00-utils.js（clamp）；01-host.js（HOST, UI, toast）；20-scene.js（ENV_PRESETS）；45-flight.js（FLY）；70-app.js（S, W, applyQuality, arcade, composer, damageSys, fp, narrative, resources, rig, samwar, targets）；70-labels.js（_v）；70-mission.js（TRAIN_NUM, TRAIN_STEPS）
 - **调用时机**: HUD/后处理帧逻辑：_tickPostFx（光晕/体积光/景深/白闪/震屏，返回慢动作 timeScale，loop 以 dt *= 返回值缩放）、_tickModeChip（P14 模式徽标，翻转才写 DOM）、_tickHud（RPM/弹药/FPS/自动降档/首访引导）；syncFlyText。
 
@@ -2372,55 +2897,58 @@
 ## 70-mission.js
 
 - **提供**: MISSION_VARIANTS, TRAIN_NUM, TRAIN_STEPS, _tickMission, _tickMissionMaps, applyVariantAmmo, beginMission, completeMission, failMission, fmtMissionTime, missionRating, missionTimeout, missionVariant, renderBriefing, renderCampaignChips, renderDiffChips, renderVariantChips, retryMission, setMissionDifficulty, setMissionVariant, showMissionBriefing, startCampaign, startMission, trainAdvance, trainFinish, trainToastMs, updateMissionPanel
-- **依赖**: 01-host.js（HOST, UI, toast）；05-config.js（GUN, ROCKET）；16-valley.js（CANYON_HOVER）；45-flight.js（FLY）；47-betty.js（betty）；70-app.js（S, W, _kills, air, apache, arcade, audio, campaign, damageSys, enemyAir, enemyVis, fp, music, narrative, rescue, resources, rig, samwar, targets, updateTargetHUD, washfx）
+- **依赖**: 01-host.js（HOST, UI, toast）；05-config.js（GUN, ROCKET）；16-valley.js（CANYON_HOVER）；45-flight.js（FLY）；47-betty.js（betty）；70-app.js（S, W, _kills, air, apache, arcade, audio, campaign, damageSys, enemyAir, enemyVis, fp, music, narrative, rescue, resources, rig, samwar, targets, updateTargetHUD, washfx）；70-combat.js（_deathAnalysisHtml）
 - **调用时机**: 任务系统：MISSION_VARIANTS/难度/战役 chip、简报 renderBriefing、面板 updateMissionPanel、completeMission/failMission/startMission/retryMission/beginMission、训练 TRAIN_STEPS/trainAdvance；帧逻辑 _tickMission（过场重试、接近基地触发、0.5s 面板刷新与胜负判定、训练推进）与 _tickMissionMaps（城镇/峡谷随变体派生）。
 
 ## 70-start.js
 
-- **提供**: boot, finish, loadFill, loadTxt, prog
-- **依赖**: 00-utils.js（STATS, clamp, countScene, fmtK）；01-host.js（HOST, UI, toast）；05-config.js（AC, WATER_Y, qualityPreset）；16-targets.js（TargetRange）；16-town.js（TownDistrict）；16-valley.js（CanyonRun）；18-audio.js（RotorAudio）；19-reflect.js（WaterReflection）；20-scene.js（ENV_PRESETS）；24-navlights.js（NightLights）；26-airtargets.js（AirTargets）；28-washfx.js（WashFX）；32-envpreset.js（applyPreset）；46-fpview.js（FPView）；47-betty.js（betty）；48-rescue.js（Rescue）；50-controls.js（VIEWS）；60-model.js（Apache, makeRotorDisc）；62-detailparts.js（DetailParts）；65-weapons.js（WeaponRig）；70-app.js（S, W, _kills, air, apache, applyQuality, arcade, audio, campaign, canvas, damageSys, disc, discMat, dp, enemyAir, enemyVis, fp, hitMark, killFeed, music, narrative, nlights, orbit, refl, renderer, rescue, resources, rig, samvis, samwar, targets, updateTargetHUD, washfx, weather）；70-camera.js（buildViewBar）；70-combat.js（_dmgApply）；70-loop.js（loop）
+- **提供**: _startupStarted, boot, finish, finishStartupPaint, invalidateStartupPaint, loadFill, loadTxt, prog, queueStartupPaint
+- **内部预编译生命周期**: `_beginStartupCompile` 与 `_startupCompileCancel` 仅在本模块使用，不新增跨模块或HOST接口。同步捕获预编译程序，材质dispose时移出待检查集合；完成、异常、启动兜底及上下文丢失取消编译轮询并摘除材质监听。缺程序或编译异常必须诊断后沿原首帧补编译回退，不能视为预编译成功。上下文丢失只取消编译轮询和监听器，保留原3秒/12秒启动deadline；加载错误层、两帧确认与恢复后单循环契约继续适用。
+- **故障契约**: 上下文丢失或加载层存在错误时，进度与延迟淡出不得覆盖错误；丢失及恢复两种事件均取消旧淡出并废弃旧帧回调，覆盖丢失期间完成装配的情况。恢复事件只清自己产生的错误，装配完成后等本次恢复后的两帧提交就绪。连续丢失/恢复同样废弃上一轮回调。
+- **依赖**: 00-utils.js（STATS, clamp, countScene, fmtK）；01-host.js（HOST, UI, toast）；05-config.js（AC, WATER_Y, qualityPreset）；16-targets.js（TargetRange）；16-town.js（TownDistrict）；16-valley.js（CanyonRun）；18-audio.js（RotorAudio）；19-reflect.js（WaterReflection）；20-scene.js（ENV_PRESETS）；24-navlights.js（NightLights）；26-airtargets.js（AirTargets）；28-washfx.js（WashFX）；32-envpreset.js（applyPreset）；46-fpview.js（FPView）；47-betty.js（betty）；48-rescue.js（Rescue）；50-controls.js（VIEWS）；60-model.js（Apache, makeRotorDisc）；62-detailparts.js（DetailParts）；65-weapons.js（WeaponRig）；70-app.js（S, W, _kills, air, apache, applyQuality, arcade, audio, campaign, canvas, damageSys, disc, discMat, dp, enemyAir, enemyVis, fp, hitMark, killFeed, music, narrative, nlights, orbit, refl, renderer, rescue, resources, rig, samvis, samwar, targets, updateTargetHUD, washfx, weather）；70-camera.js（buildViewBar）；70-combat.js（_dmgApply, _dmgLogPush, _hitFeedback）；70-loop.js（loop）
 - **调用时机**: 载入与装配：prog 进度条、boot 载 GLB、finish 装配子系统并注册 HOST.rig；文件末尾调用 boot()——必须是 70-* 组按文件名排序的最后一个（boot 同步段要求 70-* 顶层 const 已初始化）。
 
 ## 71-armory.js
 
 - **提供**: armOpen, armClose, armGo（经 HOST.armory 注册）
 - **依赖**: 01-host.js（HOST）；35-armorydata.js（ARMORY_*、armory*）；70-app.js（S）
-- **调用时机**: 装备图鉴全屏界面（纯 DOM + Canvas 2D）。入口：主菜单 #ln-armory / 按 3、展示「知识」页 #btn-armory、URL #armory（均在 70-appmode 经 HOST.armory.open）。打开期间置 S.armoryOpen=true，70-loop 跳过整帧；capture 阶段吞掉全部键盘，只认方向键/滚轮/Esc。DOM 与样式首次打开时动态创建。
+- **调用时机**: 装备图鉴全屏界面（纯 DOM + Canvas 2D）。入口：主菜单 #ln-armory / 按 3、展示「知识」页 #btn-armory、URL #armory（均在 70-appmode 经 HOST.armory.open）。打开前统一释放游戏输入，期间置 S.armoryOpen=true，70-loop 跳过整帧；capture 阶段处理 keydown 导航与 Esc，keyup 继续传递用于释放输入。DOM 与样式首次打开时动态创建。
 
 ## 72-uibind.js
 
 - **提供**: bindUI, enhanceA11y
 - **依赖**: 70-app.js（LABELS, S, W, _kills, air, apache, applyQuality, audio, beginMission, buildLabels, canvas, composer, fp, hideLabelInfo, labelBox, nlights, orbit, refl, renderer, rescue, retryMission, rig, setView, shotPending, startMission, syncFlyText, targets, updateLabels, updateMissionPanel, updateTargetHUD, washfx）；32-envpreset.js（applyPreset）；47-betty.js（betty）；45-flight.js（FLY, flyUpdate）；01-host.js（HOST, UI, toast）；46-fpview.js（keys）；15-terrain.js（TERRAINS）；50-controls.js（VIEWS）
-- **调用时机**: UI 绑定与事件路由：70-app finish 经 HOST.bindUI() 调用；尾部注册 HOST.bindUI 供其取用。P6 新增三模式 chip（show/train/mission）+ 开始/重试任务按钮；resetRange 统一靶场/空中目标/救援/任务/瞬态全清理（键盘 B 与按钮同语义）。Phase 11：训练引导入口（setMode train 分支启动 S._train、Esc/点击画面跳过、拖拽环绕=第③步观察完成）；模式/变体 chip aria-pressed（enhanceA11y 扩展 data-mode/data-variant）；变体 chip 方向键切换（#mission-variants keydown）；__dbg 暴露 setMissionVariant。
+- **调用时机**: UI 绑定与事件路由：70-app finish 经 HOST.bindUI() 调用；尾部注册 HOST.bindUI 供其取用。P6 新增三模式 chip（show/train/mission）+ 开始/重试任务按钮；resetRange 统一靶场/空中目标/救援/任务/瞬态全清理（键盘 B 与按钮同语义）。Phase 11：训练引导入口（setMode train 分支启动 S._train、Esc/点击画面跳过、拖拽环绕=第③步观察完成）；模式/变体 chip aria-pressed（enhanceA11y 扩展 data-mode/data-variant）；变体 chip 方向键切换（#mission-variants keydown）；__dbg 暴露 setMissionVariant。Task 4：`HOST.serviceActions.state()` 为只读快照，`action()` 委托原损伤与装填入口；N/I/U/V 与折叠机务面板同路由，服务按钮键事件止于面板且保留原生 Enter 激活。
 
 ## 73-coach.js
 
 - **提供**: levelCoachTip（经 HOST.coachTip 注册）
 - **依赖**: 01-host.js（HOST）；45-flight.js（FLY）；70-app.js（S, course, targets, rescue）
-- **调用时机**: Q1 训练关实时教练：70-hud 上下文提示条刷新时经 HOST.coachTip() 取一句「第 n 步」提示（仅 S.mode==='mission' 且变体 train_flight/train_weapons/train_hellfire/train_rescue 且 phase==='active'）；非空时覆盖通用提示并清掉首访引导 S._guide；触屏（pointer:coarse）用 77-mobilefire 按钮名替换按键名。零状态机，全部读既有状态源。
+- **调用时机**: 70-hud 上下文提示条刷新时经 HOST.coachTip() 读取提示，仅 S.mode==='mission' 且 phase==='active' 时生效。train_flight/train_weapons/train_hellfire/train_rescue 提供实时分步教练；其它带 levelId 的作战关提供起飞、武器、干扰弹和视角的操作速查；无 levelId 的旧任务返回空串。非空时覆盖通用提示并清掉首访引导 S._guide；桌面提示读取当前改绑键位，触屏（pointer:coarse）使用 77-mobilefire 按钮名。零状态机，全部读既有状态源。
 
 ## 74-tour.js
 
 - **提供**: clickEnv, clickTerrain, syncTourCtl, tour, tourCap, tourGo, tourKey, tourNext, tourStart, tourSteps, tourStop, tourTick, tourTogglePause
 - **依赖**: 70-app.js（S, apache, orbit）；45-flight.js（FLY）；01-host.js（HOST）
-- **调用时机**: 一键导览：72-uibind 导览按钮/合成键 tourKey 启动，rAF 驱动 tourTick，Esc/点按交还控制权；暂停/跳段按钮（P2-B4）与状态经 HOST.tourState 供 __dbg 读取。
+- **调用时机**: 一键导览：72-uibind 导览按钮/合成键 tourKey 启动，rAF 驱动 tourTick，Esc/点按交还控制权；暂停/跳段按钮（P2-B4）与状态经 HOST.tourState 供 __dbg 读取。HOST.tourState.stop() 经 tourStop(true) 静默停止，供进入菜单使用，重复停止无副作用。
 
 ## 76-mobile.js
 
 - **提供**: MobileSticks, mobileSticks
-- **依赖**: 00-utils.js（clamp）；01-host.js（UI）；45-flight.js（FLY）；46-fpview.js（keys）
+- **依赖**: 00-utils.js（clamp）；01-host.js（HOST, UI）；45-flight.js（FLY）；46-fpview.js（keys）
 - **调用时机**: P4-A 移动端虚拟驾驶摇杆（环绕模式）：构造于脚本求值期（DOM 已就绪，静态绑定 Pointer Events）；左摇杆写 keys 表 arrowup/down/left/right（与键盘方向键同通路）、右摇杆 X 写 keys a/d（与 A/D 蹬舵同通路）、Y 事件驱动写 FLY.userAlt（仅 hover 且非 fp）；FPV 态经 body.fp-mode 由 CSS 隐藏（FPV 内由 #fp-touch 接管）；启旋/起降/FPV/武器复用面板按钮，本模块零新增按钮；遥测经 __dbg.mobile 供测试读取（250ms 轮询挂上后自清）。
 
 ## 77-mobilefire.js
 
 - **提供**: MobileFire, mobileFire
-- **依赖**: 01-host.js（UI, toast）；70-app.js（rig, fp）；70-nightops.js（NIGHT, setFlir, launchFlare）；72-uibind.js（actHoist, actChaff）
-- **调用时机**: Q1 触屏浮动操作键 #mfire（3×3：启旋/起降/热成像/机炮/火箭/地狱火/绞车/干扰弹/照明弹）：构造于脚本求值期；仅 pointer:coarse 显示，面板打开时由 CSS 让位，第一人称下保留；机炮/火箭按住期间写 rig.gunOn/rocketOn，pointerup/cancel/lostpointercapture/blur/页面隐藏即释放；启旋/起降复用 #btn-start/#btn-fly 点击；遥测经 __dbg.mobileFire。
+- **依赖**: 01-host.js（HOST, UI, toast）；70-app.js（rig, fp）；70-nightops.js（NIGHT, setFlir, launchFlare）；72-uibind.js（actHoist, actChaff）
+- **调用时机**: Q1 触屏浮动操作键 #mfire（3×3：启旋/起降/热成像/机炮/火箭/地狱火/绞车/干扰弹/照明弹）：构造于脚本求值期；仅 pointer:coarse 显示，面板打开时由 CSS 让位，第一人称下保留；机炮/火箭按住期间写 rig.gunOn/rocketOn，pointerup/cancel/lostpointercapture/blur/页面隐藏即释放；启旋/起降复用 #btn-start/#btn-fly 点击；遥测经 __dbg.mobileFire。Task 4：失焦/页面隐藏清理同周期收起机务面板，不保留临时 UI 状态。
 
 ## 79-weather.js
 
 - **提供**: WeatherFX
-- **依赖**: 00-utils.js（TAU, clamp, damp, lerp, rnd）；05-config.js（windVec）
+- **质量预算**: `HOST.makeWeather(renderer, W, audio, quality)` 启动时透传当前档位；`applyQuality(q)` 调 `setQuality(q)`，同活跃预算幂等。预算消费 `qualityPreset(q).effects`，容量固定280，0.75档154，1/1.5/2及未知默认档280；升档先初始化新增矩阵再提高count，不重建GL资源。稳定帧的更新、CPU复制、`bufferSubData`仅覆盖活跃前缀；首次`bufferData`仍分配280容量。`state()`提供`dustActive/dustAllocated`；非沙暴逐帧不更新实例矩阵。
+- **依赖**: 00-utils.js（TAU, clamp, damp, lerp, rnd）；05-config.js（qualityPreset, windVec）
 - **调用时机**: Phase 13-M4 动态天气（沙暴/夜雷暴）：70-app finish 创建（constructor 收 renderer/W/audio），loop 每帧 update(dt, S.time)；72-uibind weather-row chip 调 setWeather（S.weather 为状态源）。沙暴=fog 密度 ×3.2 缓变 + 沙尘 InstancedMesh（1 draw，相机周围 60u 盒沿 windVec 强放大漂移）+ sky uSand 橙化 + audio.setWind 风声层；雷暴=闪电随机调度（sky uLflash 白闪+二次小闪）+ 延迟雷声（audio.playSfx('thunder')）；state() 遥测供测试。
 
 ## 80-music.js
@@ -2447,3 +2975,13 @@
 - **依赖**: 01-host.js（HOST, toast）
 - **调用时机**: Phase 18 轻街机层（难度/分数/成就）：纯逻辑模块，70-app finish 经 HOST.makeArcade() 工厂槽注册实例并赋 `HOST.arcade = arcade`（79/80/81 先例；P0-1 教训——槽位必须真正装配，16-targets 依赖它）；难度系数表 DIFFICULTIES 为唯一数值源，coeffs(m) 缺省读 `HOST.S._mission.difficulty` 快照（startMission 冻结本局；16-targets/70-app 计分/AA/最高分归属统一由此派生）；16-targets 经 HOST.arcade 读 aaRate（开火间隔）/aaDmg（单发伤害）/targetResMul（目标抗打击系数 S1）/coeffs（命中概率**不**随难度缩放——S4 边界），70-app missionTimeout 读 timeoutMul；生命周期钩子 onMissionStart（本局清零）/onKill（击毁计分+连击窗口+击杀类即时授予 first_blood/combo5/wipeout S2）/onMissionDone（结算奖励+结果判定类成就+最高分持久化）/onMissionFailed；loop 每帧 update(S.time) 驱动连击衰减；state() 只读遥测经 72-uibind __dbg.arcade/__dbg.arcSlot 供测试；成就抽屉与难度 chips 由 70/72 经 achList()/diffKeys()/diffName() 读取口渲染（低编号不反向引用 83 顶层符号）；持久化 localStorage ah64_arcade_hi_<难度>/ah64_arcade_achv/ah64_arcade_achv_persist（隐私模式静默降级内存）。
 
+
+## 2026-12-04 持续输入与夜视补充契约
+
+- `01-host.js` 提供 `HOST.makeHeldInputs(names)`，其 `state` 对象身份稳定；`set(source,key,on)` 仅变更指定来源，`clear(source)` 只清该设备，`clear()` 和 `clearKey(key)` 为全来源释放。直接写 `state` 兼容旧驱动，归入 `direct` 来源。
+- `46-fpview.js` 装配 `HOST.flightInput` 并提供旧 `keys` 只读消费通路；键盘、FP触屏、移动触杆、手柄分别使用 `keyboard`、`fp-touch`、`touch-stick`、`gamepad` 来源。`65-weapons.js` 的 `setTrigger(source,weapon,on)` 保持同一合并规则；兼容属性 `gunOn/rocketOn=false` 明确为全来源安全释放。
+- `72-uibind.js` 注册 `HOST.releaseGameplayInput()`；该函数增加 `HOST.inputEpoch`，清理持续驾驶、扳机、手柄重新武装/脉冲、移动触杆与射击按钮内部持有状态，并关闭 fp.cursor.on；保留 FP 转向惯性。菜单、战役地图、图鉴、设键、失焦/隐藏和FP退出使用这条统一通路。
+- `HOST.isGameplayInputBlocked()` 判定菜单/地图/图鉴/设键与会话暂停隔离，`HOST.isKeyboardInputBlocked(e)` 另加文本焦点、输入法和系统组合键保护。触杆、触屏射击与 mousemove 的锁定/备用瞄准均检查游戏隔离；释放事件始终允许清理。
+- `70-battlefield.js` 的手柄消费逐条检查 `inputEpoch`；任何离散意图触发输入释放后立即放弃同一快照余下动作与held，避免FP退出后重新开火。手柄未连接只释放自身来源；未武装状态仅保留连接与pressed遥测，所有轴、held及intents中性。重新武装须所有按钮/模拟扳机/摇杆同时回中。
+- 夜视热表与锁定评分共用 `_nightEnvironment()` / `_nightTargetDesc()`，天气缺省采用晴朗值，地面热源高度0.8u、空中目标使用真实高度，并统一城镇/峡谷遮挡。评分复用临时对象，热表消费 `update()` 返回值。
+- 热材质只恢复不在当前热集合的对象；`emissiveMap` 确实改变时才设 `needsUpdate`。关闭、目标移除或命中闪烁接管时归还贴图，命中颜色不被恢复覆盖。生命周期测试先记录夜视关闭态，确保热高亮不是同帧被错误还原。

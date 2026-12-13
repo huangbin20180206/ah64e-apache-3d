@@ -14,15 +14,38 @@
 
 // 键位状态表（FP 移动输入用；仅记录，不拦截——FP 激活时 70-app 会
 // 屏蔽 W/R 等键在环绕模式下的旧功能，防止误触线框/自动旋转）
-const keys = {};
-addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true; });
-addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
-addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+HOST.flightInput = HOST.makeHeldInputs(['w', 's', 'a', 'd', 'z', 'e', 'r', 'q',
+  'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'g', 'x']);
+const keys = HOST.flightInput.state;
+const FP_KEY_ACTIONS = { forward: 'w', backward: 's', turnLeft: 'a', turnRight: 'd',
+  strafeLeft: 'z', strafeRight: 'e', climb: 'r', descend: 'q' };
+function fpKeyForEvent(e) {
+  if (HOST.keyBindings && HOST.keyBindings.isCapturing()) return null;
+  const action = HOST.keyBindings && HOST.keyBindings.actionForCode(e.code);
+  if (action) return FP_KEY_ACTIONS[action] || null;
+  if (HOST.keyBindings && HOST.keyBindings.isInterceptedCode(e.code)) return null;
+  return e.key ? e.key.toLowerCase() : null;
+}
+HOST.clearFPKeys = () => HOST.flightInput.clear();
+HOST.isGameplayInputBlocked = () => !!((HOST.S && HOST.S.armoryOpen)
+  || (HOST.uiSession && HOST.uiSession.paused)
+  || (HOST.appMode && HOST.appMode.mode === 'menu')
+  || (HOST.appMode && HOST.appMode.mapOpen)
+  || (HOST.keyBindings && HOST.keyBindings.isCapturing()));
+HOST.isKeyboardInputBlocked = e => !!(e.isComposing || e.ctrlKey || e.altKey || e.metaKey
+  || HOST.isGameplayInputBlocked()
+  || (e.target && (e.target.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName))));
+addEventListener('keydown', e => {
+  if (HOST.isKeyboardInputBlocked(e)) return;
+  const k = fpKeyForEvent(e); if (k) HOST.flightInput.set('keyboard', k, true);
+});
+addEventListener('keyup', e => { const k = fpKeyForEvent(e); if (k) HOST.flightInput.set('keyboard', k, false); });
+addEventListener('blur', () => HOST.clearFPKeys());
 // P14-A(R3)：切后台/隐藏页签时若只有 visibilitychange 而未触发 blur（移动端
 // 常见——应用切后台不派发窗口 blur），按键残留会在回前台后让 FPV 自加速。
 // 与 blur 同语义：文档隐藏时清空 keys 表（刹车语义，避免"幽灵输入"）。
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) for (const k in keys) keys[k] = false;
+  if (document.hidden) HOST.clearFPKeys();
 });
 
 // 最短角差：把目标角与当前角折到 (-π, π]，避免绕远路转向
@@ -33,6 +56,24 @@ function shortestAngle(cur, target) {
   return d;
 }
 
+function fpHeadingTapeLayout(w, h, navRect) {
+  const cx = w * 0.5;
+  let tapeW = Math.min(340, w * 0.42);
+  let tapeY = 74;
+  if (navRect && navRect.width > 0 && navRect.height > 0 && h < 500) {
+    const overlaps = cx - tapeW * 0.5 < navRect.right
+      && cx + tapeW * 0.5 > navRect.left
+      && tapeY - 36 < navRect.bottom && tapeY + 10 > navRect.top;
+    if (overlaps) {
+      const sideGap = navRect.left >= cx ? (navRect.left - cx - 8) * 2
+        : navRect.right <= cx ? (cx - navRect.right - 8) * 2 : 0;
+      if (sideGap > 0) tapeW = Math.min(tapeW, sideGap);
+      else tapeY = navRect.top >= 84 ? navRect.top - 48 : navRect.bottom + 46;
+    }
+  }
+  return { tapeW, tapeY };
+}
+
 class FPView {
   constructor(opts) {
     this.apache = opts.apache; this.W = opts.W; this.orbit = opts.orbit;
@@ -41,6 +82,7 @@ class FPView {
     this.targets = opts.targets;          // 地面靶标（锁定框来源）
     this.airTargets = opts.airTargets;    // 空中目标（锁定框来源）
     this.enemyAir = opts.enemyAir || null;   // Phase 20-A：A2A 敌机（锁定框候选）
+    this.narrative = opts.narrative || null; // 环境察打巡逻机（锁定框候选）
     this.active = false; this.locked = false;
     // 鼠标灵敏度（rad/px，用户反馈：原 0.0022 过慢难以追踪目标——默认提高
     // 到 0.004，面板滑块可 0.5x~2x 调节，enter 时按 S.fpSens 应用）
@@ -58,12 +100,22 @@ class FPView {
     this._up = new THREE.Vector3();
     this._look = new THREE.Vector3();
     this._nose = new THREE.Vector3();
+    this._lockTo = new THREE.Vector3();
+    this.aimDir = new THREE.Vector3(0, 0, 1);
+    this.lockedTarget = null;
+    this.lockProg = 0;
+    this._manualLock = null;
+    this._ihadssCtx = null;
+    this._ihadssW = 0;
+    this._ihadssH = 0;
+    this._hudValues = {};
     // 锁定框/方位箭头的 DOM 写入缓存：这段代码每帧执行，逐帧写同值的
     // style.left/top 也会触发样式重算与合成，悬停不动时纯属浪费。
     // 只记上次真正写进 DOM 的整数像素与显隐态，变化才写。
     this._lk = { mode: '', x: -1e9, y: -1e9, d: -1, ang: 1e9, lt: '', lx: -1e9, ly: -1e9 };
     this.onSfx = null;              // 音效回调（锁定变化时由 app 注入）
-    this._lastLock = null;          // 锁定变化检测（审核 #16：按目标对象身份，同类目标之间切换也响确认音）
+    this._lastLockKey = '';         // 锁定变化检测（兼容缓存）
+    this._lastLockTarget = null;    // 锁定目标对象引用（防同名目标切换丢失提示音）
     // 最终闭环修复（首帧异常隔离·acquisition generation）：
     // 每次 requestPointerLock() 创建一个 acquisition 对象 {gen, state}——
     //   state === 'armed'    guard 生效中，等待/可消费本 acquisition 的首条 mousemove
@@ -124,14 +176,18 @@ class FPView {
           //（未被更新的请求/pointerlockchange 取代）时才清除；旧请求的迟到
           // rejection 不得删除更新的 acquisition
           if (this._plAcq === acq) this._plAcq = null;
-          toast('当前环境不支持指针锁定，可用触屏方向键或按 C 退出');
+          toast(HOST.keyBindings ? HOST.keyBindings.formatHint('当前环境不支持指针锁定，可用触屏方向键或按 C 退出') : '当前环境不支持指针锁定，可用触屏方向键或按 C 退出');
         });
       };
     }
     const bind = (id, key) => {
       const el = UI(id);
       if (!el) return;
-      const set = v => e => { e.preventDefault(); keys[key] = v; };
+      const set = v => e => {
+        e.preventDefault();
+        if (v && HOST.isGameplayInputBlocked()) return;
+        HOST.flightInput.set('fp-touch', key, v);
+      };
       el.addEventListener('pointerdown', set(true));
       el.addEventListener('pointerup', set(false));
       el.addEventListener('pointerleave', set(false));
@@ -200,10 +256,23 @@ class FPView {
   }
 
   enter() {
-    if (FLY.state !== 'hover') { toast('先起飞到悬停 (T) 再进入第一人称'); return; }
+    if (HOST.camSeq && HOST.camSeq.owner) return;
+    if (HOST.cutsceneState && HOST.cutsceneState.isOn && HOST.cutsceneState.isOn()) return;
+    if (HOST.cinemaState && HOST.cinemaState.on) return;
+    if (FLY.state !== 'hover') { toast(HOST.keyBindings ? HOST.keyBindings.formatHint('先起飞到悬停 (T) 再进入第一人称') : '先起飞到悬停 (T) 再进入第一人称'); return; }
+    if (HOST.sortie) HOST.sortie.stop();
     this._calmEye();
     this.vYaw = FLY.yaw; this.vPitch = 0;
     this.spd = 0; this.vy = 0; this.vSide = 0;
+    this._manualLock = null;
+    this.lockedTarget = null;
+    this.lockProg = 0;
+    if (!this.aimDir) {
+      this.aimDir = typeof THREE !== 'undefined'
+        ? new THREE.Vector3(0, 0, 1)
+        : { x: 0, y: 0, z: 1, set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; }, copy(v) { return this.set(v.x, v.y, v.z); }, normalize() { const l = Math.hypot(this.x, this.y, this.z) || 1; this.x /= l; this.y /= l; this.z /= l; return this; } };
+    }
+    this.aimDir.set(Math.sin(FLY.yaw), 0, Math.cos(FLY.yaw)).normalize();
     // 锁定框缓存复位：上次退出时的整数像素/显隐态对本次进入无效
     this._lk.mode = ''; this._lk.x = -1e9; this._lk.y = -1e9; this._lk.d = -1; this._lk.ang = 1e9;
     this._lk.lt = ''; this._lk.lx = -1e9; this._lk.ly = -1e9;
@@ -228,12 +297,12 @@ class FPView {
       // 已建立更新的 acquisition（重新捕获/再次 enter），旧请求的迟到 rejection
       // 不得删除它
       if (this._plAcq === acq) this._plAcq = null;
-      toast('当前环境不支持指针锁定，可用触屏方向键或按 C 退出第一人称');
+      toast(HOST.keyBindings ? HOST.keyBindings.formatHint('当前环境不支持指针锁定，可用触屏方向键或按 C 退出第一人称') : '当前环境不支持指针锁定，可用触屏方向键或按 C 退出第一人称');
     });
     this._syncCapture();
     // 进入时应用面板灵敏度设置（S.fpSens = 用户滑块倍率，默认 1）
     this.sens = 0.004 * ((HOST.S && HOST.S.fpSens) || 1);
-    toast('第一人称：鼠标瞄准 · WASD 平移 · R/Q 升降 · 左键机炮 · 右键火箭 · F 地狱火 · C 退出');
+    toast(HOST.keyBindings ? HOST.keyBindings.formatHint('第一人称：鼠标瞄准 · W/S 前后 · A/D 转向 · Z/E 侧飞 · R/Q 升降 · 左键机炮 · 右键/X 火箭 · F 地狱火 · C 退出') : '第一人称：鼠标瞄准 · W/S 前后 · A/D 转向 · Z/E 侧飞 · R/Q 升降 · 左键机炮 · 右键/X 火箭 · F 地狱火 · C 退出');
     // #6 方向提示：一进 FPV 就播报敌方基地相对机头的方位 + 距离——解决"不知东南
     // 西北、找不到目标"。方位角 = 基地方向与机头夹角（左/右/前/后），供玩家判断
     // 该往哪转。基地中心由 16-targets build() 写入 baseCenter（起飞前必已建好）。
@@ -253,7 +322,11 @@ class FPView {
       const face = deg < 25 ? '正前方'
         : deg > 155 ? '正后方（掉头）'
         : rightC > 0 ? `右前方 ${deg}°` : `左前方 ${deg}°`;
-      setTimeout(() => toast(`敌方基地：${face} · 约 ${dist}m`), 2600);
+      if (this._baseToastTimer) { clearTimeout(this._baseToastTimer); this._baseToastTimer = 0; }
+      this._baseToastTimer = setTimeout(() => {
+        this._baseToastTimer = 0;
+        if (this.active) toast(`敌方基地：${face} · 约 ${dist}m`);
+      }, 2600);
     }
   }
 
@@ -279,19 +352,30 @@ class FPView {
   exit() {
     FLY.fp = false;
     this.active = false;
+    if (HOST.releaseGameplayInput) HOST.releaseGameplayInput();
+    // 无指针锁定时不会派发解锁事件，退出也必须同步释放真实武器扳机。
+    if (this._baseToastTimer) { clearTimeout(this._baseToastTimer); this._baseToastTimer = 0; }
+    if (this.rig) { this.rig.gunOn = false; this.rig.rocketOn = false; }
     if (document.pointerLockElement) document.exitPointerLock();
     this._plAcq = null;                       // 退出即释放：下次 enter 重建新 guard
     this.orbit.enabled = true;
     for (const o of (this._wasVis || [])) o.visible = true;
     this._wasVis = null;
     UI('fp-hud').style.display = 'none';
-    this._lastLock = null;   // 审核 #16：重新进入 FPV 锁到同一目标也响确认音
     this._syncCapture();
     // 退出时清掉驾驶键：触屏按住不放或退出瞬间的 keydown 没有配对 keyup，
     // 残留的 true 会在下次进入 FP 时立刻自行加速。g/x（扳机键）一并清除——
     // 与 exitNormalized() 清键集对齐（P15-A 探针实证：普通 exit 漏清 g/x，
     // 与任务接管路径行为不一致）。
-    for (const k of ['w', 'a', 's', 'd', 'r', 'q', 'g', 'x']) keys[k] = false;
+    HOST.clearFPKeys();
+    FLY.vrs = false; FLY.vrsBuffet = 0; FLY.ige = 1.0;
+    this.lockD = 0; this._lastLockTarget = null; this._lastLockKey = ''; this.pitchKeys = 0;
+    this._manualLock = null; this.lockedTarget = null; this.lockProg = 0;
+    this._lk.mode = 'off';
+    const _lkEl = UI('fp-lock'), _arEl = UI('fp-arr'), _lbEl = UI('fp-arr-label');
+    if (_lkEl) { _lkEl.style.display = 'none'; _lkEl.classList.remove('locked', 'seeking'); }
+    if (_arEl) _arEl.style.display = 'none';
+    if (_lbEl) _lbEl.style.display = 'none';
     // 环绕机位拉回直升机当前位置：目标高度随悬停高度抬升（否则相机会对着
     // 地面拍、机体出画——用户实测"退出后视角定位乱"的根因），并同步高度缓存
     this.orbit.tTarget.set(FLY.x, 1.1 + FLY.alt * 0.92, FLY.z);
@@ -348,11 +432,21 @@ class FPView {
     // 机体状态规范化：地面停放、高度归零、姿态归零、航向/位置用调用方
     //（startMission）随后按任务规定初值设置；这里只保证无残留
     FLY.state = 'ground'; FLY.alt = 0;
-    FLY.userAlt = 0;                      // 任务规定地面值（P4-A userAlt 通道）
+    FLY.vrs = false; FLY.vrsBuffet = 0; FLY.ige = 1.0;
+    this.lockD = 0; this._lastLockTarget = null; this._lastLockKey = ''; this.pitchKeys = 0;
+    FLY.userAlt = null;                   // 解除高度接管（P4-A userAlt 通道，防下次爬升砸地）
     FLY.pitch = 0; FLY.roll = 0;
     if (HOST.S) HOST.S._alt = 0;          // 高度缓存同步（防 orbit tTarget 残留抬升）
     // 驾驶键与输入累积全清（触屏/键盘按住不放的残留）
-    for (const k of ['w', 'a', 's', 'd', 'r', 'q', 'g', 'x']) keys[k] = false;
+    HOST.clearFPKeys();
+    FLY.vrs = false; FLY.vrsBuffet = 0; FLY.ige = 1.0;
+    this.lockD = 0; this._lastLockTarget = null; this._lastLockKey = ''; this.pitchKeys = 0;
+    this._manualLock = null; this.lockedTarget = null; this.lockProg = 0;
+    this._lk.mode = 'off';
+    const _lkEl = UI('fp-lock'), _arEl = UI('fp-arr'), _lbEl = UI('fp-arr-label');
+    if (_lkEl) { _lkEl.style.display = 'none'; _lkEl.classList.remove('locked', 'seeking'); }
+    if (_arEl) _arEl.style.display = 'none';
+    if (_lbEl) _lbEl.style.display = 'none';
     // Orbit 目标拉回停放位（相机交还环绕；x/z 由调用方随后按任务起点设置）
     this.orbit.tTarget.set(FLY.x || 0, 1.1, FLY.z || 0);
     this.orbit.target.copy(this.orbit.tTarget);
@@ -361,15 +455,21 @@ class FPView {
     this.orbit.fly = null;
   }
 
-  // 每帧：输入 → 姿态/速度 → FLY；相机贴眼位随机体（十字线=机头=弹道）
+  // 兼容独立调用；主循环分阶段调度，碰撞和机体同步在运动与相机之间执行。
   update(dt) {
+    this.updateFlight(dt);
+    this.updateCamera(dt);
+  }
+
+  // 每帧只积分一次：输入 → 姿态/速度 → FLY。
+  updateFlight(dt) {
     if (!this.active) return;
     // 指针锁定状态每帧对齐提示条（toast 只弹一次，提示条常驻直到恢复锁定）
     this._syncCapture();
     if (!document.pointerLockElement) {
       if (!this._relockHint) {
         this._relockHint = true;
-        toast('点击画面或"重新捕获"继续瞄准，触屏可用方向键，按 C 退出');
+        toast(HOST.keyBindings ? HOST.keyBindings.formatHint('点击画面或"重新捕获"继续瞄准，触屏可用方向键，按 C 退出') : '点击画面或"重新捕获"继续瞄准，触屏可用方向键，按 C 退出');
       }
     } else {
       this._relockHint = false;
@@ -391,20 +491,46 @@ class FPView {
     // 无损伤是全 1 表条目，行为与旧版逐位一致。fallback 字面量只在 samwar
     // 未建时的前几帧可能触发，稳态零分配）
     const _pen = (HOST.S && HOST.S._pen) || { speedMul: 1, yawMul: 1 };
-    this.vYaw += yawRate * 1.1 * _pen.yawMul * dt;
+    const _wind = HOST.S && HOST.S._airflow;
+    const _windControl = _wind ? 1 / (1 + Math.hypot(_wind.x, _wind.z) * 0.055 + (_wind.gust || 0) * 0.12) : 1;
+    this.vYaw += yawRate * 1.1 * _pen.yawMul * _windControl * dt;
+    // 拟真微气动：地面效应（IGE）与涡环状态（VRS）
+    // 1. 地面效应：距地 < 4.5u 时形成气垫，阻挡旋翼下洗外泄，提供额外缓冲，悬停更平稳
+    const terrainOn = !FLY.auto && !(HOST.routeState && HOST.routeState.on)
+      && !(HOST.cutsceneState && HOST.cutsceneState.isOn && HOST.cutsceneState.isOn());
+    const ground = terrainOn && HOST.groundHeightAt ? HOST.groundHeightAt(FLY.x, FLY.z) : 0;
+    const agl = Math.max(0, FLY.alt - ground);
+    const ige = agl < 4.5 ? 1.0 + Math.max(0, (4.5 - agl) / 4.5) * 0.35 : 1.0;
+    FLY.ige = ige;
+
     // 升降：R 升 / Q 降（F 保留给地狱火，与环绕模式键位一致）
     const vyT = (k['r'] ? 1 : 0) - (k['q'] ? 1 : 0);
-    this.vy += (vyT * 6 - this.vy) * Math.min(1, dt * 3.2);
-    // 前向速度：W/S；俯冲加速：机头下俯 + W 推杆 → 重力势能转化（最高 ~1.9×）
+    const dmfx = HOST.S && HOST.S._dmgFx;
+    const lift = vyT > 0 && dmfx ? dmfx.liftMul * dmfx.powerCap : 1;
+    this.vy += (vyT * 6 * lift - this.vy) * Math.min(1, dt * 3.2);
+
+    // 2. 涡环状态（VRS）：低水平空速 + 大下沉率（直升机坠入自身下洗乱流导致升力骤降与振颤）
+    const hSpd = Math.hypot(this.spd, this.vSide);
+    const isVRS = agl > 3.5 && this.vy < -2.6 && hSpd < 4.5;
+    FLY.vrs = isVRS;
+    if (isVRS) {
+      this.vy -= dt * 2.2;   // 升力恶化
+      const dtScale = Math.min(1, Math.max(0.15, dt * 60));
+      FLY.vrsBuffet = (Math.sin(performance.now() * 0.045) * 0.018 + (rnd() - 0.5) * 0.012) * dtScale;   // 旋翼失速振颤（帧率无关）
+    } else {
+      FLY.vrsBuffet = 0;
+    }
+    // 前向速度：W/S；俯冲加速：机头显著下俯 + W 推杆 → 重力势能转化（温和瞄准角保持平飞）
     const spdT = (k['w'] ? this.SPD_MAX : k['s'] ? -this.SPD_REV : 0) * _pen.speedMul;
-    const diveK = k['w'] ? clamp(FLY.pitch, 0, 0.9) : 0;
+    const diveK = k['w'] ? clamp(FLY.pitch - 0.12, 0, 0.9) : 0;
     // phys2 惯性：加速时间常数 0.6→1.0 秒，松杆减速更慢（1.4 秒，机体有冲劲往前滑），不再"一松就停"
     const _spd0 = this.spd, _vs0 = this.vSide;
     const _spdTT = spdT * (1 + diveK * 0.9);
     const _slow = Math.abs(_spdTT) < Math.abs(this.spd);
     this.spd += (_spdTT - this.spd) * Math.min(1, dt * (_slow ? 0.7 : 1.0));
     // 侧飞速度：Z 左 / X 右（悬停侧飞，速度为前向的 60%——侧飞比前飞慢）
-    const sT = (k['x'] ? 1 : 0) - (k['z'] ? 1 : 0);
+    // 本地修补 2026-10-30：右串原本是 X，与 X=火箭冲突，改用 E（E 换涂装已让位 FPV）
+    const sT = (k['e'] ? 1 : 0) - (k['z'] ? 1 : 0);
     this.vSide += (sT * this.SPD_MAX * 0.6 * _pen.speedMul - this.vSide) * Math.min(1, dt * 1.5);
     // phys2 姿态跟加速度：真直升机靠倾斜旋翼盘加速——向前加速低头、刹车抬头（"拉头减速"），
     // 侧向加速往那边压坡度。最多约 7°，写进与环绕模式同一组"倾斜"槽（70-loop 叠加到机体姿态）。
@@ -422,10 +548,10 @@ class FPView {
     FLY.yaw += shortestAngle(FLY.yaw, this.vYaw) * kk;
     // 俯仰极限：下俯扩到 -49°（俯冲攻击机动），上仰 +0.35 保持
     // 2026-10-14：下俯极限 0.85→1.0（≈57°），便于俯冲对地攻击
-    FLY.pitch += (clamp(this.vPitch * 0.55, -0.6, 1.0) - FLY.pitch) * kk;
+    FLY.pitch += (clamp(this.vPitch * 0.55, -0.6, 1.0) - FLY.pitch) * kk + (FLY.vrsBuffet || 0);
     // phys2 协调转弯：悬停原地蹬舵几乎不压坡度，速度越快转弯坡度越大（真机转弯靠压坡度）
     const _bankK = 0.06 + 0.16 * Math.min(1, Math.abs(this.spd) / this.SPD_MAX);
-    FLY.roll += (clamp(-yawRate * _bankK - this.vSide * 0.03, -0.35, 0.22) - FLY.roll) * kk;
+    FLY.roll += (clamp(-yawRate * _bankK - this.vSide * 0.03, -0.35, 0.22) - FLY.roll) * kk + (FLY.vrsBuffet || 0) * 0.6;
 
     // 位移：机体前向 × 前向速度 + 右向 × 侧飞速度 + 垂直（写入 FLY.x/z——
     // loop 每帧用它们重建 root.position，直接写 root.position 会被下一帧的
@@ -433,10 +559,29 @@ class FPView {
     // 俯冲/爬升：机头俯角把前向速度分解出垂直分量（-sin(pitch)·spd——
     // 渲染约定 rotation.x 正=机头下俯，故取负号：下俯时高度掉、拉起爬升）
     const fx = Math.sin(FLY.yaw), fz = Math.cos(FLY.yaw);
-    FLY.x = clamp(FLY.x + (fx * this.spd - Math.cos(FLY.yaw) * this.vSide) * dt, -FLY_BOUND, FLY_BOUND);
-    FLY.z = clamp(FLY.z + (fz * this.spd + Math.sin(FLY.yaw) * this.vSide) * dt, -FLY_BOUND, FLY_BOUND);
-    FLY.alt = clamp(FLY.alt + (this.vy - Math.sin(FLY.pitch) * this.spd) * dt, 1.2, 40);
+    const bounds = HOST.S && HOST.S._mission && HOST.S._mission.deployment && HOST.S._mission.deployment.bounds;
+    FLY.x = clamp(FLY.x + (fx * this.spd - Math.cos(FLY.yaw) * this.vSide) * dt
+      + (_wind ? _wind.x * dt * 0.35 : 0), bounds ? bounds.minX : -FLY_BOUND, bounds ? bounds.maxX : FLY_BOUND);
+    FLY.z = clamp(FLY.z + (fz * this.spd + Math.sin(FLY.yaw) * this.vSide) * dt
+      + (_wind ? _wind.z * dt * 0.35 : 0), bounds ? bounds.minZ : -FLY_BOUND, bounds ? bounds.maxZ : FLY_BOUND);
+    const vyEff = this.vy < 0 ? this.vy / ige : this.vy * ige;
+    // 位移后的脚下高度决定净空，避免穿过沙丘/台地；轻微低头瞄准（≤0.15rad）保持悬停高度平飞不误砸地。
+    const divePitch = Math.abs(FLY.pitch) <= 0.15 ? 0 : (FLY.pitch - Math.sign(FLY.pitch) * 0.15);
+    const nextGround = terrainOn && HOST.groundHeightAt ? HOST.groundHeightAt(FLY.x, FLY.z) : 0;
+    FLY.alt = clamp(FLY.alt + (vyEff - Math.sin(divePitch) * this.spd) * dt, nextGround + 1.2, Math.max(40, nextGround + 40));
+  }
 
+  // 消费碰撞处理后已同步的机体；HUD、锁定框与镜头使用同一帧状态。
+  _writeReadout(id, text, color = null) {
+    const old = this._hudValues[id] || (this._hudValues[id] = { text: null, color: null });
+    if (old.text === text && (color === null || old.color === color)) return;
+    const el = UI(id);
+    if (old.text !== text) { el.textContent = text; old.text = text; }
+    if (color !== null && old.color !== color) { el.style.color = color; old.color = color; }
+  }
+
+  updateCamera(dt) {
+    if (!this.active) return;
     // 相机：眼位 + 机体姿态（不加额外偏角——所见即机头）。
     // matrixWorld 要在本帧手动刷新（渲染器在 render 时才更新，直接用会滞后一帧）
     this.apache.root.updateMatrixWorld(true);
@@ -446,7 +591,12 @@ class FPView {
     // 这里全部走构造期分配的暂存向量：本函数每帧执行，clone()/new Vector3()
     // 会稳定产出 4 个短命对象/帧（60fps ≈ 240 个/秒）给 GC 添无谓压力。
     const eye = this._eyeW.copy(this.eye);
-    this.apache.root.localToWorld(eye);
+    // G 值微动态惯性晃动（大过载下沉/后坐/横移反馈）
+    const gSwayX = (-this.vSide * 0.006 + (HOST.S && HOST.S._reducedMotion ? 0 : (rnd() - 0.5) * (HOST.S ? (HOST.S._shake || 0) * 0.06 : 0)));
+    const gSwayY = (-this.spd * 0.003 + (FLY.vrsBuffet || 0) * 0.04);
+    eye.x += gSwayX;
+    eye.y += gSwayY;
+    eye.applyMatrix4(this.apache.root.matrixWorld);
     cam.position.copy(eye);
     // 相机沿机头 +Z 看；Three 相机自身视线是 -Z，不能直接复制机体四元数。
     // 用机体前向与机体上向构造姿态，同时保留转向/俯仰/侧倾。
@@ -461,6 +611,12 @@ class FPView {
       up.applyAxisAngle(right, extra);
     }
     const target = this._look.copy(cam.position).add(forward);
+    if (!this.aimDir) {
+      this.aimDir = typeof THREE !== 'undefined'
+        ? new THREE.Vector3(0, 0, 1)
+        : { x: 0, y: 0, z: 1, set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; }, copy(v) { return this.set(v.x, v.y, v.z); }, normalize() { const l = Math.hypot(this.x, this.y, this.z) || 1; this.x /= l; this.y /= l; this.z /= l; return this; } };
+    }
+    this.aimDir.copy(forward).normalize();
     cam.up.copy(up);
     cam.lookAt(target);
 
@@ -468,85 +624,171 @@ class FPView {
     this._hudT = (this._hudT || 0) + dt;
     if (this._hudT > 0.15) {
       this._hudT = 0;
-      UI('fp-spd').textContent = (this.spd * U2M * 3.6).toFixed(0);   // U2M：1 单位 = 2.27 米（u→m→km/h）
-      UI('fp-alt').textContent = (FLY.alt * U2M).toFixed(0);          // U2M（审核 2026-10-25：原为字面量 2.27）
-      UI('fp-hdg').textContent = (((FLY.yaw * 180 / Math.PI) % 360 + 360) % 360).toFixed(0).padStart(3, '0');
+      this._writeReadout('fp-spd', (this.spd * U2M * 3.6).toFixed(0));
+      this._writeReadout('fp-alt', (FLY.alt * U2M).toFixed(0));
+      this._writeReadout('fp-hdg', (((FLY.yaw * 180 / Math.PI) % 360 + 360) % 360).toFixed(0).padStart(3, '0'));
       // P7：稳定度读数（由 70-app loop 派生写入 S._stability；悬停=100%，机动中下降）
       const stab = (HOST.S && HOST.S._stability != null) ? Math.round(HOST.S._stability * 100) : 100;
-      UI('fp-stab').textContent = String(stab);
+      this._writeReadout('fp-stab', String(stab));
       this._gpws();
       // 弹药面板：低于 20% 标红闪（初始量 gun 1200/rk 38/hf 8）
       if (this.rig) {
         const low = (v, full) => v < full * 0.2 ? 'var(--warn)' : '';
-        const am = UI('fp-am'), ar = UI('fp-ar'), ah = UI('fp-ah');
-        am.textContent = String(this.rig.gunAmmo);
-        ar.textContent = String(this.rig.rocketAmmo);
-        // 审核 #19：显示可发射数（未挂载地狱火时为 0，不再显示 8 枚却打不出）
-        const hfN = this.rig.hfReady ? this.rig.hfReady() : this.rig.hfAmmo;
-        ah.textContent = String(hfN);
-        am.style.color = low(this.rig.gunAmmo, 1200) ? 'var(--warn)' : '';
-        ar.style.color = low(this.rig.rocketAmmo, 38) ? 'var(--warn)' : '';
-        ah.style.color = low(hfN, 8) ? 'var(--warn)' : '';
+        this._writeReadout('fp-am', String(this.rig.gunAmmo), low(this.rig.gunAmmo, 1200));
+        this._writeReadout('fp-ar', String(this.rig.rocketAmmo), low(this.rig.rocketAmmo, 38));
+        this._writeReadout('fp-ah', String(this.rig.hfAmmo), low(this.rig.hfAmmo, 8));
       }
     }
 
-    // —— 目标指示：机炮锥内最近目标（地面+空中合并取近）投影跟随 ——
-    // 与炮塔自动追踪同款锥角逻辑：十字线放目标附近即锁定，方框+距离实时跟随
-    // #6 发现/锁定解耦：锥角 45/42→180（全向）。旧值只在机头窄锥内找目标，
-    // 机腹下方/侧后方的目标一律不显示，玩家进 FPV 后屏上空空如也、不知东南西北
-    //（用户实测"无法主动发现目标、不知方向"）。现全向取最近存活目标：目标在
-    // 屏内→亮锁定框（可攻击）；目标在屏外→边缘箭头指向它（跟着箭头压机头即入屏）。
-    // 屏内/屏外切换沿用下方既有逻辑（相机 FOV≈34°＜60° 自瞄锥，屏内即在可攻击锥内）。
-    let lock = null, lockD = 1e9;
-    const nose = this._nose.set(0, 0, 1).applyQuaternion(this.apache.root.quaternion);
-    if (this.targets && this.targets.enabled) {
-      const gt = this.targets.nearestAhead(this.apache.root.position, nose, 180);
-      if (gt) { lock = gt; lockD = gt.pos.distanceTo(this.apache.root.position); }
+    // —— 目标指示：火控锥内目标（地面+空中智能优选）投影跟随 ——
+    this.updateLockHud(dt, true);
+    this._drawIhadss(dt);
+  }
+
+  _collectLockCandidates(hp, nose) {
+    const nvMode = HOST.nightVision ? HOST.nightVision.getMode() : 'off';
+    const nvVisible = t => nvMode === 'off' || HOST.nightVisionScore(t) > 0.08;
+    const terrainVisible = t => {
+      const tp = t.pos || (t.group && t.group.position);
+      return !tp || !HOST.theater || !HOST.theater.occluded(hp.x, hp.y, hp.z, tp.x, tp.y || 0, tp.z);
+    };
+    const cands = [];
+    const pushCand = (t, isAir) => {
+      if (!t || !t.alive || t.hidden || t.benched || t.crashed || t.off) return;
+      if (t.group && !t.group.visible) return;
+      const tp = t.pos || (t.group && t.group.position);
+      if (!tp || !nvVisible(t)) return;
+      if (isAir && !terrainVisible(t)) return;
+      const ty = isAir ? tp.y : (tp.y || 0) + 0.9;
+      const to = this._lockTo.set(tp.x - hp.x, ty - hp.y, tp.z - hp.z);
+      const d = to.length();
+      if (d < 1e-4) return;
+      to.divideScalar(d);
+      const ang = Math.acos(clamp(to.dot(nose), -1, 1)) * RAD2DEG;
+      cands.push({ t, isAir, d, ang, pos: tp });
+    };
+    if (this.airTargets && this.airTargets.enabled && this.airTargets.list) {
+      for (const a of this.airTargets.list) pushCand(a, true);
     }
-    if (this.airTargets && this.airTargets.enabled) {
-      const at = this.airTargets.nearest(this.apache.root.position, nose, 180);
-      if (at && at.d < lockD) { lock = at.t; lockD = at.d; }
+    const nr = typeof this.narrative === 'function' ? this.narrative() : this.narrative;
+    if (nr && nr.enabled) {
+      if (nr.patrol) for (const p of nr.patrol) pushCand(p, true);
+      if (nr.strikeTargets) for (const s of nr.strikeTargets()) pushCand(s, false);
     }
-    // Phase 20-A：A2A 敌机进锁定候选（合并取近——与无人机/地面目标同竞争）
-    if (this.enemyAir && this.enemyAir.enabled) {
-      const et = this.enemyAir.nearest(this.apache.root.position, nose, 180);
-      if (et && et.d < lockD) { lock = et.t; lockD = et.d; }
+    if (this.enemyAir && this.enemyAir.enabled && this.enemyAir.units) {
+      for (const u of this.enemyAir.units) if (u.on && u.phase !== 'down') pushCand(u, true);
     }
-    // M2 景深聚焦数据（只读遥测供 DOF）：锁定目标距离（u），未锁定=0
+    if (this.targets && this.targets.enabled && this.targets.targets) {
+      for (const g of this.targets.targets) pushCand(g, false);
+    }
+    return cands;
+  }
+
+  cycleTarget() {
+    this.apache.root.updateMatrixWorld(true);
+    const nose = this._nose.copy(this.active && this.aimDir ? this.aimDir : this._nose.set(0, 0, 1).applyQuaternion(this.apache.root.quaternion));
+    const hp = this.apache.root.position;
+    const cands = this._collectLockCandidates(hp, nose);
+    if (!cands.length) {
+      this._manualLock = null;
+      toast('当前战场暂无可切换目标');
+      return null;
+    }
+    cands.sort((a, b) => (a.ang - b.ang) * 4 + (a.d - b.d) * 0.05);
+    const idx = cands.findIndex(c => c.t === this._manualLock);
+    const next = cands[(idx + 1) % cands.length];
+    this._manualLock = next.t;
+    toast(`锁定目标：${next.t.label || next.t.type || '目标'} (${Math.round(next.d * U2M)}m)`);
+    return next.t;
+  }
+
+  // 目标锁定框与屏外方位箭头更新（FPV 与第三人称火控通用）
+  updateLockHud(dt, matrixReady = false) {
+    // 发现/锁定分级规范：
+    // 全向取视野内或手动指定目标；超出火控锥（空 32°/地 30°）显示虚线框，进入火控锥转实线绿框并累积照射锁定。
+    let lock = null, lockD = 1e9, lockAngDeg = 180;
+    if (!matrixReady) this.apache.root.updateMatrixWorld(true);
+    const nose = this._nose.copy(this.active && this.aimDir
+      ? this.aimDir
+      : this._nose.set(0, 0, 1).applyQuaternion(this.apache.root.quaternion));
+    const hp = this.apache.root.position;
+    const lookingUp = nose.y > -0.05;
+
+    const cands = this._collectLockCandidates(hp, nose);
+    if (this._manualLock) {
+      const m = cands.find(c => c.t === this._manualLock);
+      if (m) {
+        lock = m.t; lockD = m.d; lockAngDeg = m.ang;
+      } else {
+        this._manualLock = null;
+      }
+    }
+    if (!lock && cands.length) {
+      let airCand = null, gndCand = null;
+      for (const c of cands) {
+        if (c.isAir) {
+          if (!airCand || c.ang < airCand.ang || (Math.abs(c.ang - airCand.ang) < 3 && c.d < airCand.d)) airCand = c;
+        } else {
+          if (!gndCand || c.ang < gndCand.ang || (Math.abs(c.ang - gndCand.ang) < 3 && c.d < gndCand.d)) gndCand = c;
+        }
+      }
+      const airInCone = airCand && airCand.ang <= 32;
+      const gndInCone = gndCand && gndCand.ang <= 30;
+      const pick = (airInCone && gndInCone)
+        ? ((lookingUp || airCand.ang <= gndCand.ang) ? airCand : gndCand)
+        : airInCone ? airCand
+        : gndInCone ? gndCand
+        : (airCand && (!gndCand || airCand.ang < gndCand.ang)) ? airCand : gndCand;
+      if (pick) { lock = pick.t; lockD = pick.d; lockAngDeg = pick.ang; }
+    }
+
+    // M2 景深聚焦数据与火控统一锁定目标
     this.lockD = lock ? lockD : 0;
     const lockEl = UI('fp-lock'), arrEl = UI('fp-arr');
     const C = this._lk;
     if (!lock || !lockEl) {
-      // 无目标：只在从"有目标"翻转过来的那一帧收起三个元素（含箭头标签）
+      this._lastLockTarget = null;
+      this._lastLockKey = '';
+      this.lockedTarget = null;
+      this.lockProg = 0;
       if (C.mode !== 'off') {
         C.mode = 'off';
-        if (lockEl) lockEl.style.display = 'none';
+        if (lockEl) { lockEl.style.display = 'none'; lockEl.classList.remove('locked', 'seeking'); }
         if (arrEl) arrEl.style.display = 'none';
         const lEl0 = UI('fp-arr-label');
         if (lEl0) lEl0.style.display = 'none';
       }
-      this._lastLock = null;   // 审核 #16：目标丢失后重新锁定（哪怕同一个）也响确认音
       return;
     }
-    // 建议武器（用户反馈：给对应目标建议武器并给出快捷键——按目标类型给出
-    // 快捷键提示；变化才写 DOM）。P16 验收修复：目标在屏外（箭头模式）时
-    // 提示同样可见——挂到箭头旁的目标标签里，不再只藏在锁定框内（用户
-    // 反馈"没有攻击目标使用武器的提示"）。
-    const tp0 = lock.type || '';
-    const wTip = tp0 === 'tank' ? '建议：F 地狱火'
-      : tp0 === 'enemy' ? '建议：G 机炮 · F 地狱火'
-      : (tp0 === 'drone' || tp0 === 'balloon' || tp0 === 'plane') ? '建议：G 机炮'
-      : '建议：G 机炮 · 右键 火箭';   // 审核 #1：FPV 中 X 是右侧飞（见 #fp-tip），火箭走右键
-    {
-      const wEl = UI('fp-lock-w');
-      if (wEl && wEl.textContent !== wTip) wEl.textContent = wTip;
-    }
-    // 锁定变化检测：新目标进入锥内时触发确认音（每次换目标触发一次）
-    if (lock !== this._lastLock) {
-      this._lastLock = lock;
+
+    const tp0 = lock.type || lock.key || '';
+    const isAirTarget = tp0 === 'drone' || tp0 === 'balloon' || tp0 === 'plane' || tp0 === 'enemy';
+    const lockCone = isAirTarget ? 32 : 30;
+    const isLocked = lockAngDeg <= lockCone;
+    this.lockedTarget = isLocked ? lock : null;
+    if (isLocked) this.lockProg = Math.min(1, (this.lockProg || 0) + (dt || 0.016) * 2.5);
+    else this.lockProg = 0;
+
+    // 建议武器（按目标类型给出快捷键提示）
+    const wTip = (tp0 === 'tank' || tp0 === 'sam' || tp0 === 'radar') ? '建议：F 地狱火'
+      : (tp0 === 'enemy' || tp0 === 'plane') ? '建议：G 机炮 · F 地狱火'
+      : (tp0 === 'drone' || tp0 === 'balloon') ? '建议：G 机炮'
+      : '建议：G 机炮 · X 火箭';
+
+    // 锁定变化检测：新目标进入有效火控锥时触发确认音（对象级比对防同名丢失）
+    const lockKey = lock.label || lock.type || '';
+    if (isLocked && (lock !== this._lastLockTarget || lockKey !== this._lastLockKey)) {
+      this._lastLockTarget = lock;
+      this._lastLockKey = lockKey;
+      this.lockProg = 0.25;
       if (this.onSfx) this.onSfx('lock');
+    } else if (!isLocked && lock === this._lastLockTarget) {
+      this._lastLockTarget = null;
+      this._lastLockKey = '';
+      this.lockProg = 0;
     }
-    const v = this._v.copy(lock.pos).project(this.W.camera);
+
+    const v = this._v.copy(lock.pos || lock.group.position).project(this.W.camera);
     const onScr = v.z < 1 && Math.abs(v.x) < 0.92 && Math.abs(v.y) < 0.88;
     if (onScr) {
       // 屏内：方框贴目标 + 距离数字；箭头/标签隐藏
@@ -557,8 +799,23 @@ class FPView {
         const lEl1 = UI('fp-arr-label');
         if (lEl1) lEl1.style.display = 'none';
       }
-      // 亚像素抖动不写 DOM：投影值每帧都在动（机体振动），但四舍五入到
-      // 整数像素后大多数帧是同一个值，比较后再写能省掉绝大部分样式重算。
+      if (isLocked) {
+        if (!lockEl.classList.contains('locked')) {
+          lockEl.classList.add('locked');
+          lockEl.classList.remove('seeking');
+        }
+        const wEl = UI('fp-lock-w');
+        if (wEl && wEl.textContent !== wTip) wEl.textContent = wTip;
+      } else {
+        if (!lockEl.classList.contains('seeking')) {
+          lockEl.classList.add('seeking');
+          lockEl.classList.remove('locked');
+        }
+        const wEl = UI('fp-lock-w');
+        const sTip = '转向捕获 / 未锁定';
+        if (wEl && wEl.textContent !== sTip) wEl.textContent = sTip;
+      }
+      // 亚像素抖动不写 DOM
       const px = Math.round((v.x * 0.5 + 0.5) * innerWidth);
       const py = Math.round((-v.y * 0.5 + 0.5) * innerHeight);
       if (px !== C.x) { C.x = px; lockEl.style.left = px + 'px'; }
@@ -566,8 +823,7 @@ class FPView {
       const dm = Math.round(lockD * U2M);
       if (dm !== C.d) { C.d = dm; UI('fp-lock-d').textContent = dm + ' m'; }
     } else {
-      // 屏外：边缘方位箭头（绕屏心旋转指向，距离屏心 170px）+ 目标标签
-      //（P16 验收修复：目标名+武器建议挂箭头下方，屏外也有提示）
+      // 屏外：边缘方位箭头；当 v.z > 1（目标在相机背后）必须反转 NDC 坐标符号，否则反向 180°。
       const lEl = UI('fp-arr-label');
       if (C.mode !== 'arrow') {
         C.mode = 'arrow';
@@ -575,27 +831,209 @@ class FPView {
         arrEl.style.display = 'block';
         if (lEl) lEl.style.display = 'block';
       }
-      // 审核 #6：目标在相机背后时投影 w<0、NDC x/y 符号翻转（此时 v.z>1；目标都在 far 内），
-      // 不翻回来箭头会指向反方向——#6 全向锁定后背后目标正是最常见的场景
-      if (v.z > 1) { v.x = -v.x; v.y = -v.y; }
-      const ang = Math.atan2(v.y, v.x);
+      const sx = v.z > 1 ? -v.x : v.x, sy = v.z > 1 ? -v.y : v.y;
+      const ang = Math.atan2(sy, sx);
       const px = Math.round(innerWidth / 2 + Math.cos(ang) * 170);
       const py = Math.round(innerHeight / 2 - Math.sin(ang) * 170);
       if (px !== C.x) { C.x = px; arrEl.style.left = px + 'px'; }
       if (py !== C.y) { C.y = py; arrEl.style.top = py + 'px'; }
       if (lEl) {
-        // 标签内容/位置同款缓存写法（变化才写 DOM）；文字贴箭头下方
-        const lt = (lock.label || lock.type || '目标') + ' · ' + wTip;
+        const lt = (lock.label || lock.type || '目标') + ' · ' + (isLocked ? wTip : '转向捕获 / 未锁定');
         if (C.lt !== lt) { C.lt = lt; lEl.textContent = lt; }
         const ly = py + 18;
         if (ly !== C.ly) { C.ly = ly; lEl.style.top = ly + 'px'; }
         if (px !== C.lx) { C.lx = px; lEl.style.left = px + 'px'; }
       }
-      // 旋转量按 0.5° 量化：肉眼分辨不出，但能滤掉振动引起的逐帧重写
+      // 旋转量按 0.5° 量化
       if (Math.abs(ang - C.ang) > 0.0087) {
         C.ang = ang;
         arrEl.style.transform = `translate(-50%,-50%) rotate(${-ang}rad)`;
       }
+    }
+  }
+
+  // AH-64E IHADSS 真实航电平显绘制：航向带 / 人工地平线与俯仰梯 / 左侧空速扭矩 / 右侧雷达高度与 VSI / 提前量
+  _drawIhadss() {
+    if (typeof innerWidth === 'undefined' || typeof innerHeight === 'undefined' || typeof window === 'undefined') return;
+    const cv = UI('fp-ihadss');
+    if (!cv || !this.active || typeof cv.getContext !== 'function') return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.floor(innerWidth)), h = Math.max(1, Math.floor(innerHeight));
+    const pw = Math.round(w * dpr), ph = Math.round(h * dpr);
+    if (this._ihadssW !== pw || this._ihadssH !== ph) {
+      cv.width = pw; cv.height = ph;
+      this._ihadssW = pw; this._ihadssH = ph;
+      this._ihadssCtx = cv.getContext('2d');
+    }
+    const ctx = this._ihadssCtx;
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    const nv = HOST.nightVision && HOST.nightVision.getMode ? HOST.nightVision.getMode() : 'off';
+    const col = nv === 'whitehot' ? 'rgba(220,255,235,0.88)' : nv === 'blackhot' ? 'rgba(30,220,120,0.92)' : 'rgba(105,255,155,0.82)';
+    const dim = nv === 'blackhot' ? 'rgba(20,140,80,0.52)' : 'rgba(105,255,155,0.34)';
+    ctx.strokeStyle = col;
+    ctx.fillStyle = col;
+    ctx.lineWidth = 1.25;
+    ctx.font = '11px monospace';
+
+    const cx = w * 0.5, cy = h * 0.5;
+    // 1. 轻量座舱顶梁与斜撑剪影（低透明度，提供空间包围感而不遮挡战斗视野）
+    ctx.save();
+    ctx.strokeStyle = 'rgba(10,16,14,0.42)';
+    ctx.lineWidth = Math.max(6, Math.min(14, w * 0.01));
+    ctx.beginPath();
+    ctx.moveTo(w * 0.08, 0); ctx.lineTo(w * 0.02, h * 0.42);
+    ctx.moveTo(w * 0.92, 0); ctx.lineTo(w * 0.98, h * 0.42);
+    ctx.moveTo(0, h * 0.05); ctx.lineTo(w, h * 0.05);
+    ctx.stroke();
+    ctx.restore();
+
+    // 2. 顶部航向罗盘带（Heading Tape）
+    const hdgDeg = (((FLY.yaw * 180 / PI) % 360) + 360) % 360;
+    const navEl = UI('sortie-nav');
+    const navVis = !!(navEl && !navEl.hidden && document.body.classList.contains('sortie-visible'));
+    const navRect = navVis && navEl.getBoundingClientRect ? navEl.getBoundingClientRect() : null;
+    const tapeLayout = fpHeadingTapeLayout(w, h, navRect);
+    const tapeW = tapeLayout.tapeW;
+    const tapeHalf = tapeW * 0.5;
+    const tapeY = tapeLayout.tapeY;
+    const pxPerDeg = tapeW / 90;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(cx - tapeW * 0.5, tapeY - 22, tapeW, 34);
+    ctx.clip();
+    const startDeg = Math.floor((hdgDeg - 48) / 5) * 5;
+    for (let deg = startDeg; deg <= hdgDeg + 48; deg += 5) {
+      const dx = (deg - hdgDeg) * pxPerDeg;
+      const x = cx + dx;
+      const dNorm = ((deg % 360) + 360) % 360;
+      const major = dNorm % 15 === 0;
+      ctx.beginPath();
+      ctx.moveTo(x, tapeY);
+      ctx.lineTo(x, tapeY - (major ? 7 : 4));
+      ctx.stroke();
+      if (dNorm % 30 === 0) {
+        const lbl = dNorm === 0 ? 'N' : dNorm === 90 ? 'E' : dNorm === 180 ? 'S' : dNorm === 270 ? 'W' : String(dNorm / 10).padStart(2, '0');
+        ctx.textAlign = 'center';
+        ctx.fillText(lbl, x, tapeY - 10);
+      }
+    }
+    // FARP 基地方位菱形游标 + 当前目标方位三角游标
+    const m = HOST.S && HOST.S._mission;
+    const home = (m && m.deployment && m.deployment.home) || { x: 0, z: 0 };
+    const hAng = (((Math.atan2(home.x - FLY.x, home.z - FLY.z) * 180 / PI) - hdgDeg + 540) % 360) - 180;
+    if (Math.abs(hAng) <= 45) {
+      const hx = cx + hAng * pxPerDeg;
+      ctx.beginPath();
+      ctx.moveTo(hx, tapeY + 2); ctx.lineTo(hx + 4, tapeY + 6);
+      ctx.lineTo(hx, tapeY + 10); ctx.lineTo(hx - 4, tapeY + 6);
+      ctx.closePath(); ctx.stroke();
+    }
+    if (this.lockedTarget && (this.lockedTarget.pos || this.lockedTarget.group)) {
+      const tp = this.lockedTarget.pos || this.lockedTarget.group.position;
+      const tAng = (((Math.atan2(tp.x - FLY.x, tp.z - FLY.z) * 180 / PI) - hdgDeg + 540) % 360) - 180;
+      if (Math.abs(tAng) <= 45) {
+        const tx = cx + tAng * pxPerDeg;
+        ctx.beginPath();
+        ctx.moveTo(tx, tapeY + 2); ctx.lineTo(tx - 4, tapeY + 9); ctx.lineTo(tx + 4, tapeY + 9);
+        ctx.closePath(); ctx.fill();
+      }
+    }
+    ctx.restore();
+    // 航向中央指示线与数字框
+    ctx.beginPath();
+    ctx.moveTo(cx, tapeY + 1); ctx.lineTo(cx - 4, tapeY + 7); ctx.lineTo(cx + 4, tapeY + 7); ctx.closePath(); ctx.stroke();
+    ctx.strokeRect(cx - 20, tapeY - 36, 40, 15);
+    ctx.textAlign = 'center';
+    ctx.fillText(String(Math.round(hdgDeg) % 360).padStart(3, '0'), cx, tapeY - 25);
+
+    // 3. 中央人工地平线与俯仰梯（Pitch Ladder）
+    const pitchDeg = -(FLY.pitch || 0) * (180 / PI);
+    const pxPerPitch = Math.min(3.4, h * 0.0045);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(cx - 140, cy - 135, 280, 270);
+    ctx.clip();
+    ctx.translate(cx, cy);
+    ctx.rotate(FLY.roll || 0);
+    for (let p = -60; p <= 40; p += 10) {
+      const y = (pitchDeg - p) * pxPerPitch;
+      if (Math.abs(y) > 130) continue;
+      if (p === 0) {
+        ctx.strokeStyle = dim;
+        ctx.beginPath();
+        ctx.moveTo(-110, y); ctx.lineTo(-34, y);
+        ctx.moveTo(34, y); ctx.lineTo(110, y);
+        ctx.stroke();
+        ctx.strokeStyle = col;
+      } else {
+        if (p < 0) ctx.setLineDash([4, 3]); else ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.moveTo(-58, y); ctx.lineTo(-26, y); ctx.lineTo(-26, y + (p > 0 ? 5 : -5));
+        ctx.moveTo(58, y); ctx.lineTo(26, y); ctx.lineTo(26, y + (p > 0 ? 5 : -5));
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.textAlign = 'right'; ctx.fillText(String(p), -62, y + 4);
+        ctx.textAlign = 'left'; ctx.fillText(String(p), 62, y + 4);
+      }
+    }
+    ctx.restore();
+
+    // 4. 左侧：速度与发动机扭矩（TRQ%）/ 气动状态（IGE / VRS）
+    if (w >= 540) {
+      const lx = Math.max(24, cx - Math.min(240, w * 0.28));
+      const trq = Math.round(clamp(28 + Math.abs(this.spd) * 2.8 + Math.max(0, this.vy) * 6 + (FLY.ige > 1.05 ? -6 : 0), 18, 108));
+      ctx.textAlign = 'right';
+      ctx.strokeRect(lx - 58, cy - 12, 58, 22);
+      ctx.fillText(String(Math.round(this.spd * U2M * 3.6)).padStart(3, ' ') + ' KM', lx - 4, cy + 3);
+      ctx.fillText('TRQ ' + trq + '%', lx, cy - 26);
+      if (FLY.vrs) {
+        ctx.save(); ctx.strokeStyle = '#ff5a4a'; ctx.fillStyle = '#ff5a4a';
+        ctx.strokeRect(lx - 78, cy + 20, 78, 18);
+        ctx.fillText('VRS PULL UP', lx - 4, cy + 33);
+        ctx.restore();
+      } else if (FLY.ige > 1.04) {
+        ctx.fillText('IGE', lx, cy + 30);
+      }
+
+      // 5. 右侧：雷达高度 AGL + 垂直速度 VSI
+      const rx = Math.min(w - 24, cx + Math.min(240, w * 0.28));
+      const ground = HOST.groundHeightAt ? HOST.groundHeightAt(FLY.x, FLY.z) : 0;
+      const aglM = Math.max(0, Math.round((FLY.alt - ground) * U2M));
+      ctx.textAlign = 'left';
+      ctx.strokeRect(rx, cy - 12, 60, 22);
+      ctx.fillText(String(aglM).padStart(3, ' ') + ' M', rx + 5, cy + 3);
+      const vsi = Math.round(this.vy * U2M);
+      ctx.fillText('VSI ' + (vsi >= 0 ? '+' : '') + vsi, rx, cy - 26);
+      if (this.lockD > 0) {
+        ctx.fillText((this.lockProg >= 0.95 ? 'LASER ON ' : 'ACQ ') + Math.round(this.lockD * U2M) + 'M', rx, cy + 30);
+      }
+    }
+
+    // 6. 空中锁定目标提前量引导环（Lead Pip）
+    if (this.lockedTarget && this.lockedTarget.vel && (this.lockedTarget.pos || this.lockedTarget.group)) {
+      const tp = this.lockedTarget.pos || this.lockedTarget.group.position;
+      const tv = this.lockedTarget.vel;
+      const tHit = this.lockD / 260;
+      const lead = this._v.set(tp.x + (tv.x || 0) * tHit, tp.y + (tv.y || 0) * tHit, tp.z + (tv.z || 0) * tHit).project(this.W.camera);
+      if (lead.z < 1 && Math.abs(lead.x) < 0.95 && Math.abs(lead.y) < 0.95) {
+        const lpx = (lead.x * 0.5 + 0.5) * w, lpy = (-lead.y * 0.5 + 0.5) * h;
+        ctx.beginPath(); ctx.arc(lpx, lpy, 7, 0, PI * 2); ctx.stroke();
+      }
+    }
+
+    // 7. 威胁与交战状态平显指示（与 97-threatfeedback 单一事实源同源）
+    const tf = HOST.threatFeedback ? (HOST.threatFeedback.peek ? HOST.threatFeedback.peek() : HOST.threatFeedback.state()) : null;
+    if (tf && !tf.hudUnavailable && tf.top && tf.top.tier >= 2 && tf.displayIhadss) {
+      const tCol = tf.top.tier >= 4 ? '#ff5a4a' : tf.top.severity === 'caution' ? '#5fd0a8' : tf.top.tier === 3 ? '#ffb347' : '#ffe066';
+      const ty = h - Math.max(82, h * 0.14);
+      ctx.save();
+      ctx.strokeStyle = tCol; ctx.fillStyle = tCol;
+      ctx.textAlign = 'center';
+      ctx.strokeRect(cx - 72, ty - 14, 144, 20);
+      ctx.fillText(tf.displayIhadss, cx, ty);
+      ctx.restore();
     }
   }
 

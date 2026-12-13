@@ -33,7 +33,7 @@ def run(pg):
     # 2) brownout：低空悬停 → 场地雾密度爬升到吞没级（fogBase+≥0.02）
     pg.evaluate("__dbg.FLY.fp=true; __dbg.FLY.state='hover'; __dbg.FLY.alt=3.5; __dbg.FLY.pitch=0; __dbg.FLY.comp=0; __dbg.S._alt=0")
     pg.keyboard.press('Space')
-    pg.wait_for_timeout(7000)
+    pg.wait_for_function("() => __dbg.W.scene.fog.density - __dbg.W.fogBase.d >= 0.02", timeout=20000)
     fog = pg.evaluate("(()=>({d:__dbg.W.scene.fog.density, base:__dbg.W.fogBase.d}))()")
     assert fog['d'] - fog['base'] >= 0.02, ('brownout fog add', fog)
     print('brownout fog: base=%.4f now=%.4f' % (fog['base'], fog['d']))
@@ -43,7 +43,7 @@ def run(pg):
 
     # 3) 升高脱离 → 雾退场
     pg.evaluate("__dbg.FLY.alt=16; __dbg.S._alt=0")
-    pg.wait_for_timeout(6000)
+    pg.wait_for_function("() => __dbg.W.scene.fog.density - __dbg.W.fogBase.d < 0.008", timeout=15000)
     fog2 = pg.evaluate("(()=>({d:__dbg.W.scene.fog.density, base:__dbg.W.fogBase.d}))()")
     assert fog2['d'] - fog2['base'] < 0.008, ('brownout clears', fog2)
     print('clear fog: base=%.4f now=%.4f' % (fog2['base'], fog2['d']))

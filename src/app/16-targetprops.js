@@ -111,18 +111,8 @@ function _propPromise(k) {
   if (_propCache[k]) return _propCache[k];
   const d = PROP_DEFS[k];
   if (!d) return (_propCache[k] = Promise.resolve(null));
-  if (!_propByUrl[d.url]) {
-    const loader = new THREE.GLTFLoader();
-    // 审核 g1#13：同 16-targetmodels（审核 2026-10-25）——失败即删缓存项，下次调用重新下载；
-    // 删除须在 res(null) 之前，且只删仍指向本 Promise 的条目（防并发重入误删新条目）
-    const self = new Promise((res) => loader.load(d.url, (g) => { if (d.fix) try { d.fix(g.scene); } catch (e) { console.error('[props] fix ' + k + ': ' + e.message); } res(g.scene); }, undefined, () => {
-      if (_propByUrl[d.url] === self) delete _propByUrl[d.url];
-      for (const kk in _propCache) if (_propCache[kk] === self) delete _propCache[kk];
-      res(null);
-    }));
-    _propByUrl[d.url] = self;
-  }
-  _propCache[k] = _propByUrl[d.url];
+  const loader = new THREE.GLTFLoader();
+  _propCache[k] = _propByUrl[d.url] || (_propByUrl[d.url] = new Promise((res) => loader.load(d.url, (g) => { if (d.fix) try { d.fix(g.scene); } catch (e) { console.error('[props] fix ' + k + ': ' + e.message); } res(g.scene); }, undefined, () => { delete _propByUrl[d.url]; delete _propCache[k]; res(null); })));
   return _propCache[k];
 }
 const _propLazy = new Proxy({}, { get: (_, k) => (typeof k === 'string' ? _propPromise(k) : undefined) });
@@ -156,7 +146,11 @@ function _fixPalm(root) {
       parts.push(c);
     }
     const m = mergeGeos(parts);   // 保持原有索引/属性一致（后面 mergeTargetStatics 要求与树干同构）
+    // 注意：parts[0] 是 o.geometry 本身（仍在用），parts[1..] 是 clone —— 入参不是
+    // 「全为临时几何」，这里绝不能调 disposeMergeInputs（见 00-utils 所有权契约）。
+    // 但合并失败时 parts[0] 仍挂在 o 上，两个 clone 彻底无人接手，单独释放。
     if (m) o.geometry = m;
+    else for (const c of parts.slice(1)) c.dispose();
   });
 }
 
@@ -182,6 +176,7 @@ function _crashSite(parent, x, z, ry, def) {
     geos.push(bg);
   }
   const mg = geos.length ? mergeGeos(geos) : null;
+  disposeMergeInputs(geos, mg);   // geos 全为本次 new 的 BoxGeometry，无别名
   if (mg) { const m = new THREE.Mesh(mg, _debrisMat); m.castShadow = m.receiveShadow = true; parent.add(m); }
 }
 
@@ -254,6 +249,7 @@ function skinTownBuilding(b, key, ry) {
       if (!o.isMesh) return;
       o.castShadow = true; o.receiveShadow = true;
       o.material = o.material.clone();
+      if (!o.material.userData.c0) o.material.userData.c0 = o.material.color.clone();
       b.skinMats.push(o.material);
     });
     for (const ch of b.group.children) ch.visible = false;   // 程序化墙体 + 屋顶

@@ -32,9 +32,16 @@ try:
 
             assert pg.evaluate("matchMedia('(max-width:820px)').matches"), 'mobile media'
             # 导览按钮已并入右上角图标排（不再有底部重叠问题）
-            btn = pg.evaluate("(()=>{const b=document.getElementById('btn-tour');const r=b.getBoundingClientRect();"
-                              "return {top:+r.top.toFixed(0),inHost:!!b.closest('#top-right')}})()")
-            assert btn['inHost'] and btn['top'] < 80, ('tour btn not in top icon row', btn)
+            # 2026-11-09：窄屏 HUD 遥测项增多会 wrap 成多行，把整条 #top 撑高，
+            # 图标排随 align-items:center 一起下移（实测 top=95）。绝对阈值 80
+            # 是旧顶栏高度的残留；改用「与同排静态图标按钮同高」的相对判定，
+            # 仍真实覆盖「并入图标排、没掉到底部」的意图。
+            btn = pg.evaluate("""(()=>{const b=document.getElementById('btn-tour');
+                const p=document.getElementById('btn-panel');
+                const r=b.getBoundingClientRect(), pr=p.getBoundingClientRect();
+                return {top:+r.top.toFixed(0), peer:+pr.top.toFixed(0),
+                        inHost:!!b.closest('#top-right')}})()""")
+            assert btn['inHost'] and abs(btn['top'] - btn['peer']) <= 2, ('tour btn not in top icon row', btn)
             # 面板默认关闭——先 tap 打开，断言它确实进视口（真触控链路）
             open0 = pg.evaluate("(()=>{const p=document.getElementById('panel');"
                                 "const r=p.getBoundingClientRect();return {visible:r.width>0&&r.left>=0&&r.left<innerWidth}})()")
@@ -56,6 +63,26 @@ try:
             pg.wait_for_timeout(400)
             hit = pg.evaluate("document.elementFromPoint(100, 500).id")
             assert hit == 'gl', ('pinch 触点被面板/UI 拦截', hit)
+            # 触屏 HUD 防重叠：任务模式显示战术雷达时，提示条必须完整位于雷达上方。
+            # 这是用户实测红框问题的回归断言；同时检查提示条没有被底部机位条遮住。
+            pg.evaluate("__dbg.S.mode = 'mission'; __dbg.S._guide = 0")
+            pg.wait_for_function("() => getComputedStyle(document.getElementById('tac-radar')).display === 'block'", timeout=10000)
+            # 固定为与用户截图相同的横屏触控尺寸；竖屏/桌面布局不应误套此判定。
+            pg.set_viewport_size({'width': 844, 'height': 390})
+            pg.wait_for_timeout(300)
+            overlap = pg.evaluate("""(() => {
+              const g=document.getElementById('guide').getBoundingClientRect();
+              const r=document.getElementById('tac-radar').getBoundingClientRect();
+              const v=document.getElementById('views').getBoundingClientRect();
+              return {guideBottom:+g.bottom.toFixed(1), radarTop:+r.top.toFixed(1),
+                      guideTop:+g.top.toFixed(1), viewTop:+v.top.toFixed(1),
+                      guideText:document.getElementById('guide').textContent};
+            })()""")
+            assert overlap['guideText'], ('guide 提示条为空', overlap)
+            assert overlap['guideBottom'] <= overlap['radarTop'], ('guide 与战术雷达重叠', overlap)
+            print('触屏 HUD 防重叠 OK:', overlap)
+            pg.set_viewport_size({'width': 390, 'height': 844})
+            pg.wait_for_timeout(300)
             cdp = pg.context.new_cdp_session(pg)
             d0 = pg.evaluate("({dist: __dbg.orbit.dist, tDist: __dbg.orbit.tDist})")
             # 双指按下（间距 70px）→ Orbit 双指 pointerdown 后 _pinch=70

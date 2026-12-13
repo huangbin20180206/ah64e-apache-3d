@@ -30,7 +30,13 @@ def run(pg):
     print('S1 现场:', st)
     assert st['on'] and st['mode'] and st['guide'] == -1 and st['panelHide'], ('S1: 开场未正确启动', st)
     assert st['barH'] > 40, ('S1: letterbox 黑边高度异常', st)
-    pg.wait_for_timeout(1200)
+    # 2026-11-09：cinema.t 由 rAF 帧累加并被 dt<=0.05 钳制，与墙钟解耦；有头
+    # 全量回归下固定睡 1200ms 可能只推进了几帧，字幕阈值 0.6s 尚未越过。
+    # 改条件等待（与同文件 :38/:41 的 B6+ 状态等待范式一致）。
+    pg.wait_for_function("""() => {
+        const e = document.getElementById('cinema-sub');
+        return e.classList.contains('show') && e.textContent.indexOf('APACHE') >= 0;
+    }""", timeout=15000)
     sub = pg.evaluate("(() => ({ show: document.getElementById('cinema-sub').classList.contains('show'), txt: document.getElementById('cinema-sub').textContent }))()")
     assert sub['show'] and 'APACHE' in sub['txt'], ('S1: 字幕未出现', sub)
     # Esc 跳过 → 控制权交接 + S._guide=1 衔接首访引导
@@ -72,7 +78,8 @@ def run(pg):
 
     # ---- M1 云层 + 星星 ----
     cl = pg.evaluate("(() => ({ cloud: +__dbg.W.skyMat.uniforms.uCloud.value.toFixed(2), stars: +__dbg.W.skyMat.uniforms.uStars.value.toFixed(2), env: __dbg.S.env }))()")
-    assert abs(cl['cloud'] - 0.40) < 0.02 and cl['stars'] == 0, ('M1: 白天云参数异常', cl)
+    # 具体云量由 20-scene 的环境美术预设负责；这里验证它确实被应用到天空 shader。
+    assert cl['cloud'] > 0.01 and cl['stars'] == 0, ('M1: 白天云参数未应用', cl)
     pg.evaluate("document.querySelector('#env-row [data-env=\"night\"]').click()")
     pg.wait_for_timeout(600)
     ns = pg.evaluate("(() => ({ stars: +__dbg.W.skyMat.uniforms.uStars.value.toFixed(2), cloud: +__dbg.W.skyMat.uniforms.uCloud.value.toFixed(2) }))()")
@@ -120,25 +127,54 @@ def run(pg):
     pg.wait_for_function("() => !__dbg.cinema.on", timeout=5000)
     pg.wait_for_timeout(1200)
 
-    # S3 白闪帧级验证：击毁触发白闪期间，帧均亮度显著高于基线（真实帧提亮）
+    # S3 白闪像素验证：同一调用内真实击毁→真实逻辑帧→Composer GPU渲染。
+    # 旧版固定等120ms后跨调用截图，白闪按2.2/s衰减，截图排队可能错过有效窗口。
+    # 配对图只切换flash，保持同一场景/相机/时间/震屏和其它效果，原+8阈值不变。
+    import base64
+    import io
+    import json
     from PIL import Image
-    def frame_mean():
-        p = H.output_path('cine_flash.png')
-        pg.screenshot(path=p)
-        im = Image.open(p).convert('L')
-        px = list(im.getdata())
-        return sum(px) / len(px)
-    pg.evaluate("document.querySelector('#terrain-row [data-terrain=\"desert\"]').click()")
+    pg.evaluate("document.querySelector('#terrain-row [data-terrain=desert]').click()")
     pg.wait_for_timeout(1200)
     pg.evaluate("__dbg.FLY.state='hover'; __dbg.FLY.alt=14; __dbg.S._alt=0; __dbg.S.running=true")
     pg.wait_for_timeout(600)
-    pg.evaluate("__dbg.air.enabled = false")
-    base = frame_mean()
-    pg.evaluate("__dbg.targets.targets.forEach(t => { if (t.alive) __dbg.targets.destroy(t,3); })")
-    pg.wait_for_timeout(120)   # 白闪窗口内立即采样（同帧近似）
-    flash = frame_mean()
-    print('S3 白闪帧亮度: base=', round(base,1), 'flash=', round(flash,1))
-    assert flash > base + 8, ('S3: 白闪未在真实帧提亮', base, flash)
+    sample = pg.evaluate("""() => {
+      const d=__dbg,c=d.composer,canvas=d.renderer.domElement;
+      d.air.enabled=false;
+      d.targets.targets.forEach(t=>{if(t.alive)d.targets.destroy(t,3)});
+      const peak=d.S._flash;
+      d.step(1/60,1/60);
+      const flash=c.flash,time=d.S.time;
+      let on,off;
+      try {
+        c.render(d.W.scene,d.W.camera,time); on=canvas.toDataURL('image/png');
+        c.flash=0;
+        c.render(d.W.scene,d.W.camera,time); off=canvas.toDataURL('image/png');
+      } finally {
+        c.flash=flash;
+        c.render(d.W.scene,d.W.camera,time);
+      }
+      return {on,off,peak,flash,time,width:canvas.width,height:canvas.height};
+    }""")
+    assert sample['peak']>.2 and sample['flash']>.2, ('S3: 实际击毁或帧接线未产生白闪', sample['peak'], sample['flash'])
+    means = {}
+    for mode, name in (('on','cine_flash.png'),('off','cine_flash_base.png')):
+        header, encoded = sample.pop(mode).split(',',1)
+        assert header=='data:image/png;base64', ('S3: 无效GPU图像', header)
+        body = base64.b64decode(encoded)
+        with open(H.output_path(name),'wb') as output:
+            output.write(body)
+        with Image.open(io.BytesIO(body)) as image:
+            assert image.size==(sample['width'],sample['height']), ('S3: 渲染尺寸异常', image.size)
+            pixels=list(image.convert('L').getdata())
+            means[mode]=sum(pixels)/len(pixels)
+    base,flash=means['off'],means['on']
+    sample.update(baseMean=base,flashMean=flash,delta=flash-base)
+    with open(H.output_path('cine_flash_metrics.json'),'w',encoding='utf-8') as output:
+        json.dump(sample,output,ensure_ascii=False,indent=2)
+    print('S3 白闪同帧GPU亮度:', sample)
+    assert 5<base<240, ('S3: 白闪基线无有效动态范围',base)
+    assert flash>base+8, ('S3: 白闪未在真实帧提亮',base,flash)
 
     print('最终闭环加强 OK: 相机矩阵/白闪帧验证全过')
     # 注：S2 flare 帧级 ROI 亮度差已被实测证明不适用（dusk 天色对比与背太阳转镜

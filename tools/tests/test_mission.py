@@ -1,4 +1,20 @@
 # 任务系统验证：发现触发简报 → 全歼触发结算 → B 重置关闭面板
+def _wait_state(pg, expression, condition, timeout=15000):
+    predicate = '() => {const value=(%s)();return (%s) ? value : false;}' % (expression, condition)
+    try:
+        handle = pg.wait_for_function(predicate, timeout=timeout)
+    except Exception:
+        try:
+            print('mission等待超时原状态:', pg.evaluate(expression), flush=True)
+        except Exception as diagnostic_error:
+            print('mission超时诊断失败:', str(diagnostic_error), flush=True)
+        raise
+    try:
+        return handle.json_value()
+    finally:
+        handle.dispose()
+
+
 def run(pg):
     import pw_harness as H
     pg.wait_for_function("() => !!(window.__dbg && __dbg.apache && __dbg.targets && __dbg.targets.baseCenter)", timeout=60000)
@@ -10,26 +26,24 @@ def run(pg):
     #    （2026-10-15 P4f：基地中心 z 42→75，悬停点同步 20→53，保持 22u）
     pg.evaluate("__dbg.FLY.state='hover'; __dbg.FLY.alt=14; __dbg.FLY.x=0; __dbg.FLY.z=53; "
                 "__dbg.FLY.yaw=0; __dbg.FLY.pitch=0; __dbg.FLY.comp=0; __dbg.S._alt=0; __dbg.S.running=true")
-    pg.wait_for_timeout(1800)
-    st = pg.evaluate("""(()=>({
+    st = _wait_state(pg, """()=>({
       show:document.getElementById('mission').classList.contains('show'),
       title:document.getElementById('mission-title').textContent,
       hasStats:document.getElementById('mission-body').innerHTML.includes('剩余目标'),
       mission:!!__dbg.S._mission
-    }))()""")
+    })""", 'value.show && value.hasStats && value.mission')
     print('briefing:', st)
     assert st['show'] and st['hasStats'] and st['mission'], ('briefing not shown', st)
     # ② 全歼：直接摧毁全部存活目标 → 结算面板（评级 + 命中率）
     pg.evaluate("__dbg.air.enabled = false")
     pg.evaluate("""__dbg.targets.targets.forEach(t=>{ if(t.alive) __dbg.targets.destroy(t,3); })""")
-    pg.wait_for_timeout(1800)
-    res = pg.evaluate("""(()=>{
+    res = _wait_state(pg, """()=>{
       const mp=document.getElementById('mission');
       return {show:mp.classList.contains('show'),
         done:!!__dbg.S._mission.done,
         hasGrade:mp.innerHTML.includes('评级'),
         hasAcc:mp.innerHTML.includes('命中率')};
-    })()""")
+    }""", 'value.done && value.hasGrade && value.hasAcc')
     print('results:', res)
     assert res['done'] and res['hasGrade'] and res['hasAcc'], ('results panel missing', res)
     # ③ B 重置 → 面板关闭 + 任务清空。必须先飞离基地（>30u）：重置后若仍
@@ -40,16 +54,15 @@ def run(pg):
     pg.keyboard.press('KeyB')
     # B6+：#mission 面板由 loop-reachable 路径写（70-app.js:954/958）——等重置真正生效
     # 再断言，替代固定睡 800ms（分类器真候选 L40→L42）
-    pg.wait_for_function("""() => !__dbg.S._mission && __dbg.S._baseFound === false
-        && !document.getElementById('mission').classList.contains('show')""", timeout=15000)
-    fin = pg.evaluate("({mission:__dbg.S._mission, found:__dbg.S._baseFound, show:document.getElementById('mission').classList.contains('show')})")
+    fin = _wait_state(pg, "() => ({mission:__dbg.S._mission, found:__dbg.S._baseFound, show:document.getElementById('mission').classList.contains('show')})",
+                      '!value.mission && value.found === false && !value.show')
     assert not fin['mission'] and fin['found'] is False and not fin['show'], ('reset did not close mission', fin)
     print('reset OK:', fin)
     # ④ 再次接近 → 简报重新触发（重置后可再次触发是本修复的核心行为）
     #    （2026-10-15 P4f：悬停点随基地 20→53）
     pg.evaluate("__dbg.FLY.z = 53")
-    pg.wait_for_function("() => !!__dbg.S._mission && document.getElementById('mission').classList.contains('show')", timeout=15000)
-    again = pg.evaluate("({mission:__dbg.S._mission, show:document.getElementById('mission').classList.contains('show')})")
+    again = _wait_state(pg, "() => ({mission:__dbg.S._mission, show:document.getElementById('mission').classList.contains('show')})",
+                        'value.mission && value.show')
     assert again['mission'] and again['show'], ('briefing not re-triggered after reset', again)
     print('briefing re-triggered after reset OK:', again)
 

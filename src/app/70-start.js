@@ -6,10 +6,95 @@
 
 // ---------- 载入 ----------
 const loadFill = UI('load-fill'), loadTxt = UI('load-txt'), loading = UI('loading');
+let _startupStarted = false, _startupFadeTimer = 0;
+let _startupPaintEpoch = 0;
+let _startupCompileCancel = null;
+function invalidateStartupPaint() {
+  _startupPaintEpoch++;
+  clearTimeout(_startupFadeTimer);
+  _startupFadeTimer = 0;
+  if (_startupCompileCancel) { _startupCompileCancel(); _startupCompileCancel = null; }
+}
+// 持有本次编译的程序引用；异步树贴图替换会 dispose 旧材质，不能再查其空属性。
+function _beginStartupCompile(renderer, scene, camera, onReady) {
+  const pending = new Map();
+  let cancelled = false, timer = 0, failure = null;
+  const remove = material => {
+    const entry = pending.get(material);
+    if (!entry) return;
+    material.removeEventListener('dispose', entry.retire);
+    pending.delete(material);
+  };
+  const cancel = () => {
+    if (cancelled) return;
+    cancelled = true;
+    clearTimeout(timer); timer = 0;
+    for (const material of pending.keys()) remove(material);
+  };
+  try {
+    const materials = renderer.compile(scene, camera);
+    for (const material of materials) {
+      const properties = renderer.properties.get(material);
+      // 透明双面材质可拥有多个变体；只在此处取快照，退休后不再读取材质属性。
+      const programs = new Set(properties.programs ? properties.programs.values() : []);
+      if (properties.currentProgram) programs.add(properties.currentProgram);
+      if (!programs.size) throw new Error('预编译材质缺少显卡程序');
+      for (const program of programs) {
+        if (!program || typeof program.isReady !== 'function') throw new Error('预编译材质缺少显卡程序');
+      }
+      const retire = () => remove(material);
+      pending.set(material, { programs, retire });
+      material.addEventListener('dispose', retire);
+    }
+  } catch (error) { failure = error; }
+  const poll = () => {
+    timer = 0;
+    if (cancelled) return;
+    try {
+      if (failure) throw failure;
+      for (const [material, entry] of pending) {
+        let ready = true;
+        for (const program of entry.programs) {
+          if (pending.get(material) !== entry) break;
+          if (!program.isReady()) { ready = false; break; }
+        }
+        if (ready) remove(material);
+      }
+      if (pending.size) { timer = setTimeout(poll, 10); return; }
+    } catch (error) {
+      // 与原首帧补编译回退一致，同时保留诊断并终止本次轮询。
+      console.warn('启动预编译回退至首帧编译：', error);
+    }
+    cancel();
+    onReady();
+  };
+  // 先返回取消句柄，再允许就绪／失败回调触发 _start。
+  timer = setTimeout(poll, 0);
+  return cancel;
+}
+function queueStartupPaint() {
+  const epoch = _startupPaintEpoch;
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (epoch === _startupPaintEpoch) finishStartupPaint();
+  }));
+}
 function prog(p, msg) {
+  // 下载、编译与双 rAF 回调都可能晚于故障到达，错误提示必须保持可见。
+  if (_ctxLost || loading.dataset.error) return;
   loadFill.style.width = (clamp(p, 0, 1) * 100).toFixed(1) + '%';
   loading.setAttribute('aria-valuenow', (clamp(p, 0, 1) * 100).toFixed(0));   // Phase 2-A6：读屏进度
   if (msg) loadTxt.textContent = msg;
+}
+function finishStartupPaint() {
+  if (!_startupStarted || _ctxLost || loading.dataset.error) return;
+  prog(1, '就绪');
+  clearTimeout(_startupFadeTimer);
+  const epoch = _startupPaintEpoch;
+  _startupFadeTimer = setTimeout(() => {
+    if (epoch !== _startupPaintEpoch) return;
+    _startupFadeTimer = 0;
+    if (!_ctxLost && !loading.dataset.error) loading.classList.add('done');
+  }, 260);
 }
 
 function boot() {
@@ -38,6 +123,10 @@ function boot() {
       // 桨盘残影：挂在主旋翼枢轴上，随枢轴一起转（残影本身靠着色器动）
       disc = makeRotorDisc(AC.rotorRadius);
       discMat = disc.material;
+      // 桨盘不是黑色光盘：真实高速旋翼的明暗取决于天空与地面反射，
+      // 近黑 tint 在灰天空下会读成实心黑洞。改为中性偏亮的环境色，透明度仍由
+      // 70-loop 的转速曲线控制，不改变 FPV 隐藏/倒影隐藏逻辑。
+      discMat.uniforms.uTint.value.setRGB(0.085, 0.10, 0.115);
       disc.userData.noRefl = true;        // 湖面倒影克隆体中隐藏（实心盘会穿帮）
       if (apache.mainRotor) apache.mainRotor.add(disc);
 
@@ -47,22 +136,20 @@ function boot() {
 
       prog(0.9, '载入美军绿蒙皮…');
       _skinCb = () => {
-        if (_skinTex) apache.setArmySkin(_skinTex); else loadTxt.textContent = '蒙皮缺失，仅低可视灰可用';
+        if (_skinTex) apache.setArmySkin(_skinTex); else prog(0.9, '蒙皮缺失，仅低可视灰可用');
         finish();
       };
       if (_skinDone) _skinCb();
     },
     e => {
       if (e && e.total) prog(0.18 + 0.62 * (e.loaded / e.total), '载入机体模型…');
-      // 审核 70#19：gzip/分块传输没有 Content-Length（total=0）时至少显示已载入字节数
-      else if (e && e.loaded) prog(0.18, '载入机体模型… ' + (e.loaded / 1048576).toFixed(1) + ' MB');
     },
     err => window.__showErr('GLB 载入失败：' + (err && err.message || err))
   );
 }
 
 function finish() {
-  prog(0.95, '装配子系统…');   // 审核 70#19：「就绪」只在 _start 双 rAF 之后写，避免先就绪再回退
+  prog(1, '就绪');
   rig = new WeaponRig(W.scene, apache);
   HOST.rig = rig;                       // Phase 1-A：47-betty 弹药告警经 HOST 取用
   rig.onToast = toast;
@@ -102,10 +189,11 @@ function finish() {
   window.__rigFx = rig;   // 靶标爆炸特效借用武器烟尘池
   washfx = new WashFX(W.scene, W);
   audio = new RotorAudio();
-  HOST.audio = audio;   // 审核4x6x#11：供 47-betty 静音门控
+  HOST.audio = audio;
+  audio.setListener(W.camera.position, W.camera.quaternion, true);   // 空间音效随真实机位/朝向投影（标记相机 -Z 前向）
   // Phase 13-M4：动态天气（沙暴/夜雷暴）——先建 audio（雷声/风声走样本层）。
   // 构造器经 HOST 工厂取用（79 高编号不得被 70 反向引用，拓扑硬规则）
-  weather = HOST.makeWeather(renderer, W, audio);
+  weather = HOST.makeWeather(renderer, W, audio, S.quality);
   // Phase 13-S4：电影配乐（战斗鼓点/击毁铜管/胜利旋律/氛围垫乐）——共享音频上下文与样本
   music = HOST.makeMusic(audio);
   // Phase 13-M5：环境叙事（基地旋转雷达/防空车/探照灯/弹药堆/巡逻编队/远烟柱）
@@ -131,7 +219,7 @@ function finish() {
   rig.narrative = narrative;          // Phase 21：65-weapons 命中链桥接基地设施打击层（运行时注入，拓扑安全）
   resources = HOST.makeResources();
   campaign = HOST.makeCampaign();
-  progress = HOST.makeProgress();   // P2：游戏模式存档 v2（关卡星级/解锁；首建时迁移 v1 战役档）
+  progress = HOST.makeProgress();   // P2/P3：游戏模式存档 v3（星级/解锁/战役情报；兼容 v2 与 v1 迁移）
   // 空中打击目标（P4）：无人机/热气球/靶机，机炮可对空射击
   air = new AirTargets(W.scene, W);
   air.fx = rig;
@@ -163,35 +251,104 @@ function finish() {
   rig.onInfantryHit = (p) => {
     const h = infantry.bulletHit(p) || life.bulletHit(p);
     const m = S._mission;
-    if (h && m && !m.done) { const hb = m.hitsBy || (m.hitsBy = { 1: 0, 2: 0, 3: 0 }); hb[1]++; m.infHits = (m.infHits || 0) + 1; }   // P5-G4：步兵命中只进分武器统计，不改命中率口径
+    if (h && m && m.phase === 'active' && !m.frozen) { const hb = m.hitsBy || (m.hitsBy = { 1: 0, 2: 0, 3: 0 }); hb[1]++; m.infHits = (m.infHits || 0) + 1; }   // 步兵保留既有口径：只进分武器统计，不改命中率；爆炸波及不走此入口
     return h;
   };
   rig.onBlast = (x, y, z, t) => { scenery.blast(x, y, z, t); infantry.blast(x, y, z, t); life.blast(x, y, z, t); };   // 爆炸波及远景树（31-scenery）+ 步兵
+  rig.onBattlefieldRumble = (strength, ms) => { if (gamepad) gamepad.rumble(strength, ms); };
   rig.onTreeHit = (p, d) => scenery.bulletHit(p, d);         // 机炮打树：飞叶/打断
-  rig.onHitMark = () => hitMark();
-  targets.onSfx = rig.onSfx;
-  targets.onHitFx = () => {
-    rig.onHitMark();
-    const m = S._mission;
-    if (m && !m.done) {
-      m.hits++;
-      const hb = m.hitsBy || (m.hitsBy = { 1: 0, 2: 0, 3: 0 });   // P5-G4 战报：分武器命中
-      const pw = targets._hitPow >= 3 ? 3 : targets._hitPow === 2 ? 2 : 1;
-      hb[pw]++;
-    }
+  rig.onShot = weapon => { recordMissionShot(weapon); stopSortieCruise(); };
+  rig.onShotOutcome = event => HOST.weaponFeedback.outcome(event);
+  rig.onEffectiveHit = power => recordMissionHit(power);
+  rig.onHitMark = (isKill, kind) => {
+    hitMark(isKill, kind);
+    if (audio) audio.playSfx('hit', isKill ? 1.5 : 1.0);
   };
+  rig.onRicochet = pos => {
+    hitMark(false, 'ricochet');
+    if (audio) audio.playSfx('ricochet', 1.0, pos);
+    S._shake = Math.max(S._shake || 0, 0.12);
+  };
+  targets.onRicochet = (hit, pos, dir) => rig.ricochet(pos, dir ? { x: -dir.x, y: -dir.y, z: -dir.z } : null);
+  targets.onSfx = rig.onSfx;
+  targets.onHitFx = (isKill, kind) => {
+    rig.onHitMark(isKill, kind);
+    rig._lastHitKind = kind || (isKill ? 'kill' : 'impact');
+    recordMissionHit(targets._hitPow);
+  };
+  function damageSystemDelta(hitDelta, deltaDmg, hitSrc) {
+    return deltaDmg !== undefined && deltaDmg !== null && hitSrc !== 'collision'
+      ? hitDelta * 6.5 : hitDelta;
+  }
+
   // P8：机体受击反馈——损伤分级 toast + 受损后果（散布惩罚/武器卡壳）在此派生
-  targets.onHeliHit = (dmg, hitPos) => {
+  targets.onHeliHit = (dmg, hitPos, deltaDmg) => {
+    const hitDelta = deltaDmg !== undefined ? deltaDmg : dmg;
+    const isHeavy = hitDelta >= 2.0 || dmg >= 8.0;
     toast(`机体受损（Lv.${Math.min(3, Math.ceil(dmg / 4))}）——注意规避反击`);
     if (rig) rig._dmgPenalty = Math.min(0.5, dmg * 0.06)   // 散布惩罚：每伤 0.06，上限 +50%
       + (damageSys ? damageSys.fx().spreadAdd : 0);   // Phase 19：武器系统散布追加（事件驱动，保 D2 断言语义）
-    if (audio) audio.playSfx('hit');
-    // P5-G1 受击反馈：红色暗角 + 来向弧标 + 火花（来向优先用曳光反推点）
-    _hitFeedback(targets._lastHitFrom || hitPos);
+    if (audio) {
+      if (isHeavy) {
+        audio.playSfx('explo', 0.55);
+        audio.playSfx('hit', 1.8);
+      } else {
+        audio.playSfx('hit', 1.0);
+      }
+    }
+    // 受击闪光与震屏（轻击震颤、重创剧烈震颤与红白闪光）
+    S._shake = Math.max(S._shake || 0, isHeavy ? 1.25 : 0.6);
+    S._flash = Math.max(S._flash || 0, isHeavy ? 0.75 : 0.4);
+    if (isHeavy && betty) betty.warn('WARNING', 2);
+    // P5-G1 受击反馈：红色暗角 + 来向弧标 + 火花（来向优先用真实发射阵位反推）
+    _hitFeedback(targets._lastHitFrom || hitPos, isHeavy);
     if (S._mission && !S._mission.done) S._mission.hitsTaken = (S._mission.hitsTaken || 0) + 1;   // P5-G4 战报：中弹次数
+    // 死因分析：记录来源/增量/时钟方位（来源标签由各伤害入口写入，消费即清）
+    const hitSrc = targets._hitSrc || 'other';
+    _dmgLogPush(hitSrc, hitDelta, targets._lastHitFrom || hitPos);
+    targets._hitSrc = null;
     targets._lastHitFrom = null;
-    // Phase 19：命中方位 → 四子系统确定性分配（86-damage 纯逻辑）
-    _dmgApply(dmg, hitPos ? hitPos.x : null, hitPos ? hitPos.y : null, hitPos ? hitPos.z : null);
+    // Phase 19：命中方位 → 四子系统确定性分配（真实战斗增量按 6.5x 映射入 0..100 损伤区，2 参直调保 D2 契约兼容）
+    const sysDelta = damageSystemDelta(hitDelta, deltaDmg, hitSrc);
+    _dmgApply(sysDelta, hitPos ? hitPos.x : null, hitPos ? hitPos.y : null, hitPos ? hitPos.z : null);
+  };
+  // 敌方防空高炮近失弹呼啸与微震
+  targets.onFlyby = (pos) => {
+    if (audio) audio.playSfx('flyby', 1.0, pos);
+    S._shake = Math.max(S._shake || 0, 0.28);
+  };
+  // 高炮高空 Flak 空爆
+  targets.onFlak = (pos) => {
+    if (audio) audio.playSfx('flak', 0.85, pos);
+    if (rig) rig._puff(pos.x, pos.y, pos.z, { color: 0x242424, s0: 0.8, s1: 2.6, life: 0.9, base: 0.75 });
+  };
+  // 步兵掩体 RPG / 便携防空发射
+  targets.onRpg = (pos) => {
+    if (audio) audio.playSfx('rpg', 1.1, pos);
+    toast('⚠ 警报：地面便携导弹/RPG 升空！大机动或按 J 投放干扰弹！');
+    if (betty) betty.warn('WARNING', 2);
+  };
+  targets.onRpgSmoke = (x, y, z) => {
+    if (rig) rig._puff(x, y, z, { color: 0xd8d8d8, s0: 0.22, s1: 0.95, life: 0.65, base: 0.6 });
+  };
+  targets.onRpgExplode = (pos) => {
+    if (rig) rig.explosion(pos.x, pos.y, pos.z, 2);
+  };
+
+  // 沙赫德无人机自杀俯冲与冲撞
+  air.onNotice = (msg) => {
+    toast(msg);
+    if (betty) betty.warn('WARNING', 2);
+  };
+  air.onRam = (dmg, pos, fromPos) => {
+    targets._heliDmg += dmg;
+    targets._threatHitFlash = 3;
+    targets._lastHitFrom = fromPos || (pos ? pos.clone() : null);
+    targets._hitSrc = 'shahed';   // 死因分析：自杀无人机撞击
+    if (targets.onHeliHit) targets.onHeliHit(targets._heliDmg, pos, dmg);
+    S._flash = Math.max(S._flash || 0, 0.7);
+    S._shake = 1.25;
+    toast('⚠ 警报：自杀无人机撞击直升机！');
   };
   air.onKill = (label, type) => { _kills++; S._slowmo = 0.55; S._flash = 0.5; S._shake = 1.0; killFeed(label); updateTargetHUD(null); radioSay('air'); if (arcade && S._mission && S._mission.phase === 'active') { arcade.onKill(type, S._mission); } };
   // 机体夜间指示灯（航行灯/信标/频闪）：先建灯再绑倒影，灯珠才能进镜像
@@ -212,9 +369,14 @@ function finish() {
   // 特效密度按当前画质档位补齐（washfx 在 boot 的 applyQuality 之后才存在）
   washfx.setQualityEffects(qualityPreset(S.quality).effects);
   // 第一人称驾驶 + 瞄准（悬停时按 C 进入）
-  fp = new FPView({ apache, W, orbit, canvas, rig, targets, airTargets: air, enemyAir: enemyVis });
+  fp = new FPView({ apache, W, orbit, canvas, rig, targets, airTargets: air, enemyAir: enemyVis, narrative: () => narrative });
   fp.onSfx = t => audio.playSfx(t);
   HOST.fp = fp;                       // Phase 14-A：FPV 实例注册（01-host modeState 取用）
+  battlefield = HOST.makeBattlefield();
+  nightVision = HOST.makeNightVision();
+  gamepad = HOST.makeGamepad();
+  HOST.keyBindings = HOST.makeKeyBindings();
+  HOST.battlefield = battlefield; HOST.nightVision = nightVision; HOST.gamepad = gamepad;
   // 浏览器自动播放策略：首次任意手势后启动音频上下文。
   // 两个入口都要在成功后摘掉——旧实现只摘了 pointerdown，keydown 会一直挂着，
   // 之后每次按键都白跑一次 ensureStarted + setMedium（驾驶时按键极密集）。
@@ -235,10 +397,11 @@ function finish() {
       addEventListener('keydown', resumeKick);
     }
   };
-  addEventListener('pointerdown', audioKick);
-  addEventListener('keydown', audioKick);
   buildViewBar();
   HOST.bindUI();   // Phase 1-A：经宿主调用（72-uibind 注册，消除反向引用）
+  // 先注册驾驶键路由，避免首次音频初始化耗尽指针锁定所需的用户激活。
+  addEventListener('pointerdown', audioKick);
+  addEventListener('keydown', audioKick);
   appModeInit();   // P1：主菜单 / 展示 / 游戏（须在 bindUI 之后：依赖 HOST.setPlayMode）
   // P10：重点部件细节件（受控低模增量）。低压档下 setQuality(<1) 不加载；
   // 异步加载失败自动回退（fallback 报告），不影响场景。
@@ -253,12 +416,9 @@ function finish() {
   // 现在编译期间加载条停在"准备画面…"，支持并行编译的显卡（多数 Windows 版 Chrome/Edge）
   // 会在后台编译、页面不卡。
   //
-  // 审核 2026-10-25 修复 BUG-3：three r160 的 compileAsync 内部是
-  //   `setTimeout(轮询, 10)` + `program.isReady()`，**既不 resolve 也不 reject 直到全部就绪，且无超时**。
-  // 驱动不支持 KHR_parallel_shader_compile（SwiftShader / 老 Intel 驱动典型）时可能长期不就绪，
-  // 于是 Promise 挂着不动，只能靠下面 12 秒兜底——代价是白等 12 秒 + 每秒 100 次轮询遍历
-  // program 集合（纯烧 CPU）。现加一条 3 秒探测线：编译没在 3 秒内完成就先开画（第一帧再补编，
-  // 与旧版行为一致），成功路径会清掉探测线，不影响正常快机。
+  // three r160 的 compileAsync 在定时器里重读材质 currentProgram；图集异步替换
+  // 并释放旧树材质后会读到空属性。应用层持有程序并监听材质退休，统一管理轮询。
+  // 保留 3 秒探测／12 秒硬兜底：到期转首帧补编译，同时清理旧轮询和监听器。
   prog(1, '准备画面…');
   let _go = false;
   let _probeTimer = 0, _hardTimer = 0;   // 先声明再被 _start 引用（避免 TDZ）
@@ -266,19 +426,17 @@ function finish() {
     if (_go) return; _go = true;
     clearTimeout(_probeTimer);
     clearTimeout(_hardTimer);
+    if (_startupCompileCancel) { _startupCompileCancel(); _startupCompileCancel = null; }
+    _startupStarted = true;
     requestAnimationFrame(loop);
     // 第一帧画完（可能还要补编译、上传贴图）后才写"就绪"并淡出加载层，免得停在"就绪"却半天不动
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      prog(1, '就绪');
-      setTimeout(() => loading.classList.add('done'), 260);
-    }));
+    queueStartupPaint();
   };
   _hardTimer = setTimeout(_start, 12000);   // 硬兜底：无论如何都要开画
   _probeTimer = setTimeout(_start, 3000);   // 软探测：编译迟迟不就绪就别干等
   try {
-    if (renderer.compileAsync) renderer.compileAsync(W.scene, W.camera).then(_start, _start);
-    else _start();
-  } catch (e) { _start(); }
+    _startupCompileCancel = _beginStartupCompile(renderer, W.scene, W.camera, _start);
+  } catch (error) { console.warn('启动预编译回退至首帧编译：', error); _start(); }
 }
 
 // ---------- UI 绑定 ----------

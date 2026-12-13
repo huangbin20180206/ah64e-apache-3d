@@ -1,0 +1,141 @@
+{
+  "bundle_sha256": "87b84024e48ffe06a3eef22a2039d25be104f3394297a71e319e3f460881bb59",
+  "fixture": "隔离浏览器存档；命中走 narrative.hitTest/targets.destroy，任务成功和失败均由生产 tick 判定，成功经过真实稳定归队门禁；不代表玩家实飞",
+  "cases": [
+    {
+      "case": "unknown-paired",
+      "preview": "情报未知：战役档没有 3-1 的已确认压制结果；规划时按雷达与防空车仍可能活动处理。",
+      "briefing": "情报未知：战役档没有 3-1 的已确认压制结果；规划时按雷达与防空车仍可能活动处理。",
+      "status": "unknown"
+    },
+    {
+      "case": "failure-retry-unknown",
+      "save": {
+        "schema_version": 3,
+        "levels": {},
+        "extraUnlocked": [],
+        "migratedFrom": null,
+        "allUnlocked": true,
+        "campaignIntel": {}
+      }
+    },
+    {
+      "case": "real-sead-return-atomic-save",
+      "save": {
+        "schema_version": 3,
+        "levels": {
+          "3-1": {
+            "stars": 1,
+            "bestGrade": "C",
+            "bestScore": 9911,
+            "clears": 1,
+            "diff": "standard"
+          }
+        },
+        "extraUnlocked": [
+          "3-1"
+        ],
+        "migratedFrom": null,
+        "allUnlocked": false,
+        "campaignIntel": {
+          "3-1": {
+            "version": 1,
+            "radarSuppressed": true
+          }
+        }
+      },
+      "observed": {
+        "radarAlive": false,
+        "strikes": [
+          {
+            "key": "radar",
+            "alive": false,
+            "hp": -114.47
+          },
+          {
+            "key": "sam",
+            "alive": false,
+            "hp": -113.47
+          },
+          {
+            "key": "ammo",
+            "alive": true,
+            "hp": 1
+          }
+        ]
+      }
+    },
+    {
+      "case": "confirmed-reload-paired",
+      "preview": "已确认：3-1 雷达站与防空发射车均已摧毁；这不代表河谷威胁已全部解除。",
+      "briefing": "已确认：3-1 雷达站与防空发射车均已摧毁；这不代表河谷威胁已全部解除。",
+      "status": "confirmed"
+    },
+    {
+      "case": "known-replay-failure-retained",
+      "save": {
+        "schema_version": 3,
+        "levels": {
+          "3-1": {
+            "stars": 1,
+            "bestGrade": "C",
+            "bestScore": 9911,
+            "clears": 1,
+            "diff": "standard"
+          }
+        },
+        "extraUnlocked": [
+          "3-1"
+        ],
+        "migratedFrom": null,
+        "allUnlocked": false,
+        "campaignIntel": {
+          "3-1": {
+            "version": 1,
+            "radarSuppressed": true
+          }
+        }
+      }
+    },
+    {
+      "case": "schema2-migration-unknown",
+      "save": {
+        "schema_version": 3,
+        "levels": {
+          "3-1": {
+            "stars": 2,
+            "bestGrade": "A",
+            "bestScore": 810,
+            "clears": 3,
+            "diff": "veteran"
+          }
+        },
+        "extraUnlocked": [
+          "3-1"
+        ],
+        "migratedFrom": 1,
+        "allUnlocked": false,
+        "campaignIntel": {}
+      },
+      "preview": "情报未知：战役档没有 3-1 的已确认压制结果；规划时按雷达与防空车仍可能活动处理。",
+      "briefing": "情报未知：战役档没有 3-1 的已确认压制结果；规划时按雷达与防空车仍可能活动处理。",
+      "status": "unknown"
+    },
+    {
+      "case": "locked-no-consumption-or-entry",
+      "save": {
+        "schema_version": 3,
+        "levels": {},
+        "extraUnlocked": [],
+        "migratedFrom": null,
+        "allUnlocked": false,
+        "campaignIntel": {
+          "3-1": {
+            "version": 1,
+            "radarSuppressed": true
+          }
+        }
+      }
+    }
+  ]
+}

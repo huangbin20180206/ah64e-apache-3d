@@ -1,0 +1,32 @@
+{
+  "identity": {
+    "git_sha": "445177d61696603bbfb21ea632c29bdafc40d213",
+    "bundle_sha256": "cc1e620641c980a85c3b97de1b1c851e4164a9377bae47f48815bb8f6f93e472"
+  },
+  "performance": {
+    "id": "4-1-rally",
+    "fps": 60,
+    "p50": 16.7,
+    "p95": 16.8,
+    "p99": 16.8,
+    "max": 16.8,
+    "frames": 1201,
+    "calls": 390,
+    "triangles": 1232981,
+    "geometries": 394,
+    "textures": 174,
+    "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028E0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "quality": 1,
+    "viewport": [
+      1280,
+      800
+    ],
+    "phase": "active",
+    "phaseFrames": {
+      "active": 1202
+    },
+    "fuel": 93.68128738958836,
+    "profile": "canyon",
+    "shadowSpan": 29
+  }
+}

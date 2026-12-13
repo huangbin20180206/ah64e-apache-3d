@@ -16,53 +16,96 @@
 class MobileFire {
   constructor() {
     this.el = UI('mfire');
-    this._held = new Map();     // pointerId → 释放函数（按住类按键）
+    this._held = new Map();     // 按钮 id → 释放函数；每个按钮只认领一个指针。
+    this._taps = [];
+    const blocked = () => !!((HOST.uiSession && HOST.uiSession.paused) || HOST.isGameplayInputBlocked());
     const tap = (id, fn) => {
       const b = UI(id);
-      b.addEventListener('pointerdown', e => { e.preventDefault(); b.classList.add('on'); fn(); });
+      this._taps.push(b);
+      b.addEventListener('pointerdown', e => {
+        if (blocked()) { e.preventDefault(); return; }
+        b.classList.add('on');
+      });
+      // 动作只由原生 click 执行一次，保留键盘与辅助技术的按钮激活。
+      b.addEventListener('click', e => { if (blocked()) { e.preventDefault(); return; } fn(); });
+      for (const type of ['keydown', 'keyup']) b.addEventListener(type, e => {
+        if (e.key !== ' ' && e.key !== 'Enter') return;
+        e.stopPropagation();
+        // 保留首次原生激活，长按产生的重复事件不得重复启停或发射。
+        if (type === 'keydown' && e.repeat) e.preventDefault();
+      });
       const off = () => b.classList.remove('on');
-      b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('pointerleave', off);
+      for (const type of ['pointerup', 'pointercancel', 'pointerleave', 'lostpointercapture', 'blur']) b.addEventListener(type, off);
     };
     const hold = (id, on, offFn) => {
       const b = UI(id);
-      const rel = e => { if (!this._held.has(e.pointerId)) return; this._held.get(e.pointerId)(); this._held.delete(e.pointerId); };
+      let pointer = null, pointerOn = false, keyboardOn = false;
+      const heldKeys = new Set();
+      const sync = () => {
+        const p = pointer !== null, k = heldKeys.size > 0;
+        if (p !== pointerOn) { pointerOn = p; (p ? on : offFn)('touch'); }
+        if (k !== keyboardOn) { keyboardOn = k; (k ? on : offFn)('touch-keyboard'); }
+        b.classList.toggle('on', p || k); b.setAttribute('aria-pressed', String(p || k));
+        if (p || k) this._held.set(id, reset); else this._held.delete(id);
+      };
+      const releasePointer = () => {
+        const old = pointer; pointer = null;
+        try { if (old !== null && b.hasPointerCapture(old)) b.releasePointerCapture(old); } catch (_) {}
+      };
+      const reset = () => { releasePointer(); heldKeys.clear(); sync(); };
+      const rel = e => { if (e.pointerId !== pointer) return; releasePointer(); sync(); };
       b.addEventListener('pointerdown', e => {
         e.preventDefault();
+        if (blocked() || pointer !== null || (e.button !== undefined && e.button !== 0)) return;
+        pointer = e.pointerId;
         try { b.setPointerCapture(e.pointerId); } catch (_) {}
-        on(); b.classList.add('on');
-        this._held.set(e.pointerId, () => { offFn(); b.classList.remove('on'); });
+        sync();
       });
       b.addEventListener('pointerup', rel); b.addEventListener('pointercancel', rel); b.addEventListener('lostpointercapture', rel);
+      b.addEventListener('keydown', e => {
+        if (e.key !== ' ' && e.key !== 'Enter') return;
+        e.preventDefault(); e.stopPropagation();
+        if (blocked()) return;
+        if (e.repeat && !heldKeys.has(e.key)) return;
+        heldKeys.add(e.key); sync();
+      });
+      b.addEventListener('keyup', e => {
+        if (e.key !== ' ' && e.key !== 'Enter') return;
+        e.preventDefault(); e.stopPropagation(); heldKeys.delete(e.key); sync();
+      });
+      b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); });
+      b.addEventListener('blur', reset);
+      b.setAttribute('aria-pressed', 'false');
     };
     tap('mf-start', () => UI('btn-start').click());
     tap('mf-fly', () => { if (fp && fp.active) fp.exit(); UI('btn-fly').click(); });
-    hold('mf-gun', () => { if (rig) rig.gunOn = true; }, () => { if (rig) rig.gunOn = false; });
-    hold('mf-rk', () => { if (rig) rig.rocketOn = true; }, () => { if (rig) rig.rocketOn = false; });
-    tap('mf-hf', () => { if (rig && !rig.launchHf()) toast('地狱火已打完或未挂载'); });
+    hold('mf-gun', source => { if (rig) rig.setTrigger(source, 'gun', true); }, source => { if (rig) rig.setTrigger(source, 'gun', false); });
+    hold('mf-rk', source => { if (rig) rig.setTrigger(source, 'rocket', true); }, source => { if (rig) rig.setTrigger(source, 'rocket', false); });
+    tap('mf-hf', () => {
+      if (!rig || rig.launchHf()) return;
+      const r = rig.weaponReadiness ? rig.weaponReadiness('hf') : null;
+      toast(r && r.state === 'offline' ? (r.reason + '，' + r.action) : '地狱火已打完或未挂载');
+    });
     tap('mf-hoist', actHoist);
     tap('mf-chaff', actChaff);
     tap('mf-flare', () => launchFlare());
-    tap('mf-flir', () => setFlir(!NIGHT.flir));
-    // 审核#21：热成像键的 .lit / aria-pressed 跟随真实状态，不只在点本键时同步——
-    // 键盘 O 等其他路径调 setFlir 也会翻转 body.p5-flir（70-nightops），这里观察该类
-    //（与 76-mobile 观察 #fp-hud 同款，零轮询；不改低编号文件）
-    const flirBtn = UI('mf-flir');
-    const syncFlir = () => {
-      const on = !!NIGHT.flir;
-      if (flirBtn.classList.contains('lit') !== on) flirBtn.classList.toggle('lit', on);
-      if (flirBtn.getAttribute('aria-pressed') !== String(on)) flirBtn.setAttribute('aria-pressed', String(on));
-    };
-    syncFlir();
-    new MutationObserver(syncFlir).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    tap('mf-flir', () => { cycleNightVision(); UI('mf-flir').classList.toggle('lit', NIGHT.flir); });
     // 切后台/失焦：触屏不会送达配对 pointerup，主动全部释放
-    const all = () => { for (const f of this._held.values()) f(); this._held.clear(); };
+    const all = () => this.reset();
     addEventListener('blur', all);
     document.addEventListener('visibilitychange', () => { if (document.hidden) all(); });
+  }
+  reset() {
+    for (const f of this._held.values()) f();
+    this._held.clear();
+    for (const b of this._taps) b.classList.remove('on');
+    if (HOST.serviceActions) HOST.serviceActions.close();
   }
   state() { return { held: this._held.size, gun: !!(rig && rig.gunOn), rocket: !!(rig && rig.rocketOn) }; }
 }
 
 const mobileFire = new MobileFire();
+HOST.mobileFire = mobileFire;
 const _mfIv = setInterval(() => {
   if (window.__dbg) { window.__dbg.mobileFire = mobileFire; clearInterval(_mfIv); }
 }, 250);

@@ -1,0 +1,39 @@
+{
+  "utc": "2026-12-10T16:10:29.8376519Z",
+  "sourceBase": "40c849a9c34c827363016cff5db1ab8a87de9b72",
+  "bundle": "f76ede63deeb9b64f8d71b4629695c1241046fe7288d4e2bf47a58de25fbf779",
+  "files": [
+    {
+      "path": "src/app/65-weapons.js",
+      "sha256": "2d18fe9497da71805f7416567ea57032440a4999b4d4444d1858353ad344edf2"
+    },
+    {
+      "path": "src/app/70-hud.js",
+      "sha256": "8414ad47771fbb583f28a511c68c38b05fdad76c5de85d2ea5725d45e4c5bfcb"
+    },
+    {
+      "path": "src/app/70-start.js",
+      "sha256": "5e6b1604bbe76b0fda89a14f45ff990851613615e0a9ce35144a7902614b60c7"
+    },
+    {
+      "path": "src/app/70-appmode.js",
+      "sha256": "80f92bd2e00756192c625c480a6dc671b686c340ed1f2a727f7d668bdb83b6c7"
+    },
+    {
+      "path": "src/template.html",
+      "sha256": "59d6e132094ce99b9b30fd4014b993fdbd91c5f50bbb5057855890fbd8bace3c"
+    },
+    {
+      "path": "src/styles/product.css",
+      "sha256": "27c7674a6b195c3aa46c9a8a1c55d713f87ce671ebf0dd171f293d5fd4197665"
+    },
+    {
+      "path": "docs/module-contracts.md",
+      "sha256": "f0b37562791d678a920589d45e63e15d11304afe97a5c0b2eca353f44eb1a38c"
+    },
+    {
+      "path": "dist/index.html",
+      "sha256": "5dea3a6f77b1ed29f373fd712220ad77573c6c3d27a69fb31343e1f2909e8140"
+    }
+  ]
+}

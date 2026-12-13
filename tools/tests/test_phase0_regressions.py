@@ -204,6 +204,19 @@ def run(pg):
                 "__dbg.FLY.comp=0; __dbg.FLY.x=0; __dbg.FLY.z=0; __dbg.S._alt=0")
     pg.wait_for_timeout(400)
 
+    # ---------- B2: startMission 地面复位补全飞行残留（userAlt/auto/vrs/vrsBuffet/ige） ----------
+    # 旧实现 867-868 只置 state/alt/x/z/yaw/pitch/roll/fp，绕过 flyUpdate 触地清理，
+    # 残留跨任务泄漏。此处先造脏再 startMission，断言复位到 45-flight 初始定义。
+    pg.evaluate("__dbg.FLY.userAlt=5; __dbg.FLY.auto=true; __dbg.FLY.vrs=true; "
+                "__dbg.FLY.vrsBuffet=2; __dbg.FLY.ige=0.5")
+    pg.evaluate("__dbg.startMission('standard')")
+    b2 = pg.evaluate("({u:__dbg.FLY.userAlt, a:__dbg.FLY.auto, v:__dbg.FLY.vrs, "
+                     "vb:__dbg.FLY.vrsBuffet, ige:__dbg.FLY.ige, st:__dbg.FLY.state})")
+    assert b2['u'] is None and b2['a'] is False and b2['v'] is False \
+        and b2['vb'] == 0 and b2['ige'] == 1.0 and b2['st'] == 'ground', \
+        ('B2: startMission 未复位飞行残留', b2)
+    print('B2 startMission FLY residue reset OK')
+
 import pw_harness as H
 H.guarded_main(run, hard_timeout=300)
 print('PASS')

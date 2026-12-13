@@ -146,15 +146,15 @@ class WaterReflection {
         b.geos.push(geo);
         b.nodes.push(d);
       }
-      for (const b of buckets.values()) {
-        const mg = mergeGeos(b.geos);
-        if (!mg) continue;                          // 保底：属性集不齐放弃该桶
-        for (const n of b.nodes) { if (n.parent) n.parent.remove(n); }
-        const m = new THREE.Mesh(mg, this.mat);
-        m.castShadow = false; m.receiveShadow = false;
-        this.pivot.add(m);
-        this._mergedMeshes.push(m);
-      }
+      // 与靶标合批共用 00-utils 的收口函数：合并 / 释放临时几何 / 摘节点 / 重建一次做完
+      mergeBucketMeshes(buckets, {
+        material: this.mat,
+        parent: this.pivot,
+        onMesh: m => {
+          m.castShadow = false; m.receiveShadow = false;
+          this._mergedMeshes.push(m);
+        },
+      });
     }
   }
 
@@ -192,21 +192,19 @@ class WaterReflection {
   // C1 合并后只同步动态对（旋翼/尾桨/雷达/挂架/夜航灯）——静态子树已烘焙。
   update(apacheRoot, time) {
     if (!this.enabled || !this._pairs) return;
-    if (this._rate === 0) return;
-    // 审核 g1#7：整机根变换每帧同步（3 次 copy 近乎零成本）——旧实现把它放在跳帧 return 之后，
-    // 标准画质下倒影整机落后本体 2 帧，平飞时水面倒影拖影/抖动
-    const P = this.pivot;
-    P.position.copy(apacheRoot.position);
-    P.quaternion.copy(apacheRoot.quaternion);
-    P.scale.copy(apacheRoot.scale);
-    // 降级模式：跳帧更新（低频模式下每 3 帧做一次 uniforms + 动态节点同步，其余帧只同步根变换）
+    // 降级模式：跳帧更新（低频模式下每 3 帧做一次完整同步，其余帧只做相机跟随）
     if (this._rate === 1 && (this._frame = (this._frame || 0) + 1) % 3 !== 0) return;
+    if (this._rate === 0) return;
     this.uniforms.uTime.value = time;
     const fog = this.scene.fog;
     if (fog) {
       this.uniforms.uFogCol.value.copy(fog.color);
       this.uniforms.uFogD.value = fog.density;
     }
+    const P = this.pivot;
+    P.position.copy(apacheRoot.position);
+    P.quaternion.copy(apacheRoot.quaternion);
+    P.scale.copy(apacheRoot.scale);
     // 逐节点同步局部变换与可见性（旋翼/雷达/外挂离架/夜航灯闪）
     for (const [s, d] of this._dynPairs) {
       d.position.copy(s.position);

@@ -18,9 +18,18 @@ def run(pg):
     }""")
     assert missing == [], ('特效子对象缺 setQuality', missing)
 
+    # 2026-11-09：P4e 把 #sel-quality 移进 display:none 的隐藏后端
+    #（src/template.html:1240），可见 UI 是 #qual-row .chip。Playwright 的
+    # select_option 要求元素可见，隐藏控件会一直等到 30s 超时。改为与项目
+    # 其它测试一致的 evaluate 派发 change（含 '2' 极致档——它不在可见 chip 里，
+    # 仍须走隐藏后端，因此不能直接点 chip）。
+    def set_quality(v):
+        pg.evaluate("""(v) => { const s = document.getElementById('sel-quality');
+            s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); }""", v)
+
     seen = {}
     for value, levels in [('0.75', 2), ('1', 4), ('1.5', 4), ('2', 4)]:
-        pg.select_option('#sel-quality', value)
+        set_quality(value)
         pg.wait_for_timeout(120)
         state = pg.evaluate("""() => ({
           quality: __dbg.S.quality,
@@ -134,7 +143,7 @@ def run(pg):
         "document.querySelector('#terrain-row [data-terrain=\"water\"]').click()"), '切场地')
     expect_qcool(lambda: pg.evaluate(
         "document.querySelector('#env-row [data-env=\"night\"]').click()"), '切环境')
-    expect_qcool(lambda: pg.select_option('#sel-quality', '0.75'), '手动画质')
+    expect_qcool(lambda: set_quality('0.75'), '手动画质')
     # 切回 pad + 恢复画质（恢复测试前置状态）
     pg.evaluate("document.querySelector('#terrain-row [data-terrain=\"pad\"]').click()")
     pg.wait_for_timeout(200)
@@ -223,11 +232,20 @@ def run(pg):
         rm_state = rm_pg.evaluate("""() => ({
           vib: document.getElementById('chk-vib').checked,
           auto: document.getElementById('chk-auto').checked,
-          svib: __dbg.S.vib
+          svib: __dbg.S.vib,
+          reduced: __dbg.S._reducedMotion === true,
+          grain: __dbg.composer.grain,
+          chroma: __dbg.composer.chroma
         })""")
         assert rm_state['vib'] is False, ('reduced-motion chk-vib should be unchecked', rm_state)
         assert rm_state['auto'] is False, ('reduced-motion chk-auto should be unchecked', rm_state)
         assert rm_state['svib'] is False, ('reduced-motion S.vib should be false', rm_state)
+        assert rm_state['reduced'] and rm_state['grain'] == 0 and rm_state['chroma'] == 0, \
+            ('reduced-motion 应同时关闭后处理动态效果', rm_state)
+        rm_pg.evaluate("__dbg.S._flash=0.8; __dbg.S._shake=1.2; __dbg.S._slowmo=0.5")
+        H.step(rm_pg, 0.1)
+        rm_fx = rm_pg.evaluate("({flash:__dbg.composer.flash, shake:__dbg.composer.shake})")
+        assert rm_fx['flash'] == 0 and rm_fx['shake'] == 0, ('reduced-motion 不应输出白闪/震屏', rm_fx)
         # 手动勾回 chk-vib → S.vib 变 true
         rm_pg.evaluate("document.getElementById('chk-vib').checked = true; document.getElementById('chk-vib').dispatchEvent(new Event('change'))")
         assert rm_pg.evaluate("__dbg.S.vib") is True, 'reduced-motion 手动勾回 chk-vib 后 S.vib 应为 true'

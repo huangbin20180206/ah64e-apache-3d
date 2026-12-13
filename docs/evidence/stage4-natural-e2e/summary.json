@@ -1,0 +1,74 @@
+{
+  "bundle_sha256": "59057337dafba51448ccde425c64e0a35f1bfaf7ca1e2d406473758b5a92064d",
+  "phaseA_2_1": {
+    "init_ammo": {
+      "gun": 1200,
+      "rk": 38,
+      "hf": 8,
+      "alive": 8
+    },
+    "after_combat": {
+      "alive": 0,
+      "hits": 8,
+      "hitsBy": {
+        "1": 5,
+        "2": 0,
+        "3": 3
+      },
+      "returning": true,
+      "phase": "active",
+      "unlocked22": false,
+      "ammo": {
+        "gun": 1192,
+        "rk": 34,
+        "hf": 5
+      }
+    },
+    "done_state": {
+      "writes": 1,
+      "clears21": 1,
+      "stars21": 3,
+      "unlocked22": true,
+      "hp": null
+    },
+    "next_level": "2-2"
+  },
+  "phaseB_4_2_prep": {
+    "prep": {
+      "routeId": "flank",
+      "loadoutId": "unguided",
+      "ammo": {
+        "gun": 1200,
+        "rocket": 44,
+        "hellfire": 0
+      },
+      "route": [
+        {
+          "x": 0,
+          "z": 0,
+          "alt": 26
+        },
+        {
+          "x": 240,
+          "z": 540,
+          "alt": 26
+        },
+        {
+          "x": 84.777,
+          "z": 717.075,
+          "alt": 26
+        }
+      ]
+    },
+    "ammo": {
+      "gun": 1200,
+      "rocket": 44,
+      "hellfire": 0
+    },
+    "ammoText": "实际载荷 · 机炮 1200 · 火箭 44 · 地狱火 0"
+  },
+  "phaseB_5_5_intel": {
+    "status": "confirmed",
+    "copy": "已确认：5-4 高原雷达站与防空发射车均已摧毁；山口低空入口已打开，但雷暴纵队威胁仍在。"
+  }
+}

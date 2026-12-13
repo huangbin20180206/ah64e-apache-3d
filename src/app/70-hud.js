@@ -4,12 +4,135 @@
 // 2026-10-12 自 70-app.js 拆出（纯搬移 + 帧逻辑提成具名函数，行为不变）。
 // 同前缀 70-* 文件在拓扑检查里同级（互引不算反向引用），拼接顺序按文件名。
 
+// 缓存节点和派生对象；帧循环仅比较值，不读取布局。
+const _weaponHud = { notice: null, until: 0, text: '', shown: '', states: {}, nodes: {}, out: {} };
+const _weaponHudWeapons = ['gun', 'rk', 'hf'];
+function _weaponFeedbackWrite(text) {
+  if (!_weaponHud.notice) _weaponHud.notice = UI('weapon-feedback');
+  if (_weaponHud.shown === text) return;
+  _weaponHud.shown = text;
+  if (_weaponHud.notice) { _weaponHud.notice.textContent = text; _weaponHud.notice.hidden = !text; }
+}
+function _weaponFeedbackClear() {
+  _weaponHud.until = 0; _weaponHud.text = '';
+  for (const weapon of _weaponHudWeapons) delete _weaponHud.states[weapon];
+  _weaponFeedbackWrite('');
+}
+function _weaponFeedbackOutcome(event) {
+  if (S.app === 'menu' || event.kind !== 'terrain-blocked') return;
+  const name = event.weapon === 'gun' ? '机炮' : event.weapon === 'rk' ? '火箭' : '地狱火';
+  _weaponHud.text = name + '被地形拦截 · 调整射角';
+  _weaponHud.until = S.time + .8;
+  _weaponFeedbackWrite(_weaponHud.text);
+}
+function _tickWeaponFeedback() {
+  if (!rig || S.app === 'menu') { _weaponFeedbackClear(); return; }
+  for (const weapon of _weaponHudWeapons) {
+    const r = rig.weaponReadiness(weapon, _weaponHud.out);
+    const key = r.state + '|' + r.reason + '|' + r.action;
+    if (_weaponHud.states[weapon] === key) continue;
+    const hadState = _weaponHud.states[weapon] !== undefined;
+    _weaponHud.states[weapon] = key;
+    const node = _weaponHud.nodes[weapon] || (_weaponHud.nodes[weapon] = UI('ready-' + weapon));
+    if (node) { node.textContent = r.reason; node.title = r.action; node.dataset.state = r.state; }
+    if (hadState && r.state !== 'ready') {
+      _weaponHud.text = r.reason + ' · ' + r.action;
+      _weaponHud.until = S.time + .8;
+      _weaponFeedbackWrite(_weaponHud.text);
+    }
+  }
+  if (_weaponHud.until && S.time >= _weaponHud.until) { _weaponHud.until = 0; _weaponFeedbackWrite(''); }
+}
+if (typeof HOST !== 'undefined') HOST.weaponFeedback = { clear: _weaponFeedbackClear, outcome: _weaponFeedbackOutcome };
+
+function _hudKey(action, fallback) {
+  return HOST.keyBindings && HOST.keyBindings.display ? HOST.keyBindings.display(action) || fallback : fallback;
+}
+
+// 行动提示只读既有任务、部署与救援状态；返航原因交给同一归队接口。
+function _hudMissionActionTip() {
+  const m = S._mission, d = m && m.deployment;
+  if (!d || d.training || S.mode === 'train' || (m.variant && m.variant.startsWith('train_'))
+    || m.frozen || (m.phase !== 'active' && m.phase !== 'briefing')) return '';
+  // 正式部署在地面仍处于简报阶段；旋翼就绪后继续提示起飞与出发。
+  if (m.phase === 'briefing') return '出发 · 使用「航线巡航」前往集结点';
+  const passenger = rescue && rescue.state === 'aboard';
+  if (m.returning || m._homeRequested || passenger) {
+    const guidance = HOST.sortie && HOST.sortie.homeGuidance ? HOST.sortie.homeGuidance() : '';
+    return (passenger ? '送返医疗点' : m.returning ? '目标完成 · 返航' : '返航补给')
+      + (guidance ? ' · ' + guidance : ' · 沿航线返回友军起降区');
+  }
+  if (rescue && rescue.ok) {
+    if (rescue.state === 'lifting') return '救援 · 保持悬停，等待幸存者登机';
+    if (rescue.state === 'deploying' || rescue.state === 'holding') return '救援 · 保持低速悬停，对准幸存者等待挂接';
+    if (rescue.state === 'retracting') return '救援 · 绞车收回中，保持悬停';
+    if (m.rallyReached && (m.variant === 'timed_rescue' || (m.variant === 'finale' && m._fin === 3))
+      && rescue.state !== 'delivered') {
+      return '救援 · 跟随烟柱与信标找人，低速悬停后' + (_hudTouch ? '点「绞车」' : '按 ' + _hudKey('hoist', 'K') + ' 放绞车');
+    }
+  }
+  return m.rallyReached ? '接敌 · 跟随目标标记，确认目标后开火' : '出发 · 使用「航线巡航」前往集结点';
+}
+
+// 保留首访、训练教练与起降优先级，稳态由调用方缓存实际文案。
+function _hudContextTip(rotorKey, takeoffKey, fpvKey) {
+  const action = _hudMissionActionTip();
+  let tip = '';
+  if (fp && fp.active) tip = '';
+  else if (FLY.state === 'ground' && !S.running) tip = '按 ' + rotorKey + ' 启动旋翼';
+  else if (FLY.state === 'ground' && S.spin < FLY.MIN_SPIN) tip = '旋翼加速中…转速 92% 后按 ' + takeoffKey + ' 起飞';
+  else if (FLY.state === 'ground') tip = '按 ' + takeoffKey + ' 起飞 · ' + (action || fpvKey + ' 第一人称驾驶 · 环境切夜间看灯光');
+  else if (FLY.state === 'up') tip = '爬升中…';
+  else if (FLY.state === 'hover') tip = action || fpvKey + ' 第一人称驾驶 · ' + takeoffKey + ' 降落 · 切场地与环境换玩法';
+  else tip = '降落中…';
+  // Phase 2-A3：首访三步引导——覆盖默认提示，点击画面跳过
+  // Phase 11 T2：第三步改为"导览或训练"双入口；引导结束（2→3 完成时）
+  // 不再自动消失——给"进入训练/自由探索"的选择 toast（localStorage 键沿用 ah64_seen）
+  // Q1：训练关由 73-coach 实时教练接管，首访引导（含「切到训练模式」提示）让位
+  const lc = HOST.coachTip ? HOST.coachTip() : '';
+  // 正式任务空中由行动阶段主导；训练及地面起降仍保留教练必要动作。
+  const missionAction = action && FLY.state === 'hover';
+  if (lc && !missionAction && S._guide) S._guide = 0;
+  if (S._guide) {
+    if (S._guide === 1 && S.running) S._guide = 2;                 // ①→②：旋翼已启动
+    if (S._guide === 2 && FLY.state === 'hover') {                 // ②→③：已到悬停
+      S._guide = 3;
+      toast(action ? '首访起飞完成——' + action : '首访引导完成——切到「训练」模式学习完整操作，或点击画面自由探索', 4000);
+    }
+    if (S._guide === 1) tip = '① 按 ' + rotorKey + ' 启动旋翼（点击画面跳过引导）';
+    else if (S._guide === 2) tip = '② 按 ' + takeoffKey + ' 起飞至悬停';
+    else if (S._guide === 3) tip = action ? '③ ' + action : '③ 点右上角 ▶ 一键导览，或切到「训练」模式学习操作（点击画面跳过）';
+    else tip = '';
+  }
+  // Phase 11 用户反馈：训练提示只靠 4s toast 会消失、看完就忘——训练
+  // 进行中在 #guide 提示条常驻显示当前步操作（完成/跳过/切模式即消失）；
+  // 与首访引导互斥（进 train 时已清 S._guide），优先级高于默认上下文提示
+  if (S.mode === 'train' && S._train) {
+    tip = '训练 ' + TRAIN_NUM[S._train - 1] + '/⑤ ' + (HOST.keyBindings ? HOST.keyBindings.formatHint(TRAIN_STEPS[S._train - 1]) : TRAIN_STEPS[S._train - 1]) + '（按 Esc 跳过）';
+  }
+  // Q1：训练关（1-1~1-4）实时教练——按关卡状态给「第 n 步」，覆盖通用提示（73-coach）
+  if (lc && !missionAction && !(fp && fp.active)) tip = lc;
+  // polish3c：触屏展示模式没有键盘——把"按 空格 / T / C"换成面板按钮名（教练 lc 已自带触屏措辞，不再替换）
+  if (_hudTouch && tip && tip !== lc) {
+    tip = tip.replace('按 ' + rotorKey + ' 启动旋翼', '点面板「启动旋翼」').replace('后按 ' + takeoffKey + ' 起飞', '后点「起飞」')
+      .replace('按 ' + takeoffKey + ' 起飞至悬停', '点「起飞」升到悬停').replace('按 ' + takeoffKey + ' 起飞', '点「起飞」')
+      .replace(fpvKey + ' 第一人称驾驶', '「第一人称」驾驶').replace(takeoffKey + ' 降落', '「降落」');
+    const pnl = document.getElementById('panel');
+    if (pnl && pnl.classList.contains('hide')) tip = tip.replace('点面板「', '点右上 ☰ 打开面板，再点「');
+  }
+  return fp && fp.active ? '' : tip;
+}
+
 function syncFlyText() {
+  const takeoffKey = _hudKey('takeoff', 'T'), fpvKey = _hudKey('fpv', 'C');
   const m = { ground: '地面', up: '起飞中', hover: '悬停', down: '降落中' };
   UI('fly-state').textContent = m[FLY.state];
   const b = UI('btn-fly');
-  b.textContent = FLY.state === 'ground' ? '起飞 (T)' : FLY.state === 'hover' ? '降落 (T)' : '飞行中…';
+  b.textContent = FLY.state === 'ground' ? '起飞 (' + takeoffKey + ')' : FLY.state === 'hover' ? '降落 (' + takeoffKey + ')' : '飞行中…';
   b.classList.toggle('on', FLY.state !== 'ground');
+  const fpButton = UI('btn-fp');
+  if (fpButton) fpButton.textContent = '第一人称 (' + fpvKey + ')';
+  S._hudTakeoffKey = takeoffKey; S._hudFpvKey = fpvKey;
 }
 
   // 电影镜头包 S2/S3：太阳屏幕投影（光晕）+ 白闪/震屏衰减 + 击毁慢动作。
@@ -23,7 +146,7 @@ const _ssD = new THREE.Vector3();
 function _smokeSunOcc() {
   if (!targets || !targets.enabled || !W.sun) return 0;
   const C = W.camera.position;
-  _ssD.copy(W.sun.position).normalize();
+  _ssD.copy(W.sun.position).sub(W.sun.target.position).normalize();
   const hx = _ssD.x, hz = _ssD.z, h2 = hx * hx + hz * hz;
   if (h2 < 1e-4) return 0;
   let occ = 0;
@@ -49,7 +172,7 @@ function _tickPostFx(rawDt) {
   if (S._flash > 0) S._flash = Math.max(0, S._flash - rawDt * 2.2);
   if (S._shake > 0) S._shake = Math.max(0, S._shake - rawDt * 2.8);
   // 太阳方向（世界）投影到屏幕：屏内才有光晕（强度随预设天空太阳强度）
-  _v.copy(W.sun.position).normalize().multiplyScalar(300).add(W.camera.position).project(W.camera);
+  _v.copy(W.sun.position).sub(W.sun.target.position).normalize().multiplyScalar(300).add(W.camera.position).project(W.camera);
   composer.sunPos.set(_v.x * 0.5 + 0.5, _v.y * 0.5 + 0.5);
   const onScreen = _v.z < 1 && composer.sunPos.x > -0.15 && composer.sunPos.x < 1.15
                 && composer.sunPos.y > -0.15 && composer.sunPos.y < 1.15;
@@ -60,7 +183,7 @@ function _tickPostFx(rawDt) {
   composer.god = onScreen
     ? clamp(ENV_PRESETS[S.env].skySunI * 0.22 * (S.weather === 'sand' ? 1.8 : 1), 0, 0.9)
     : 0;
-  composer.godCol.copy(W.sun.color);
+  composer.godCol.set(W.sun.color.r, W.sun.color.g, W.sun.color.b);
   // E3 浓烟遮日：相机→太阳视线穿过燃烧残骸烟柱时，光晕/光柱减弱、阳光变暗（最多 −45%）
   const occ = _smokeSunOcc();
   S._smokeOcc = lerp(S._smokeOcc || 0, occ, Math.min(1, rawDt * 3));
@@ -89,10 +212,13 @@ function _tickPostFx(rawDt) {
   }
   // P4c：展示模式降低颗粒与色散（游戏模式保持电影质感）；摄影模式再干净一档
   const _show = appState.mode === 'show' || appState.mode === 'menu';
-  composer.grain = S._photo ? 0.15 : _show ? 0.35 : 1.0;
-  composer.chroma = S._photo ? 0.3 : _show ? 0.45 : 1.0;
-  composer.flash = S._flash || 0;
-  composer.shake = (S._shake || 0) * 0.012;
+  composer.grain = S._reducedMotion ? 0 : (S._photo ? 0.12 : _show ? 0.22 : 0.65);
+  composer.chroma = S._reducedMotion ? 0 : (S._photo ? 0.18 : _show ? 0.28 : 0.55);
+  // 暗角只做轻微边缘压暗：旧值 uVign*0.75 在英雄机位下把四角压成黑斑，
+  // 遮掉警戒目标与地形层次。现在保留中心亮度，同时仍有一点镜头感。
+  composer.vignette = S._reducedMotion ? 0.2 : (S._photo ? 0.25 : _show ? 0.38 : 0.55);
+  composer.flash = S._reducedMotion ? 0 : (S._flash || 0);
+  composer.shake = S._reducedMotion ? 0 : (S._shake || 0) * 0.012;
   // 审核 2026-10-25 订正注释：此前写"调用方 dt *= 返回值"，但 70-loop 的
   // `_tickPostFx(rawDt)` 调用处**丢弃了返回值**——慢动作缩放实际在帧首
   // （70-loop 开头 `if (S._slowmo > 0 && KC.allow) dt *= 0.25;`）完成。
@@ -108,6 +234,7 @@ function _tickPostFx(rawDt) {
   // modeState() 本体保留给 __dbg 与 P14 测试契约。**注意：首版声称"零行为差异"
   // 与事实不符**——cutscene 活跃态读错属性名，造成两条既有测试回归，已修（见下方注释）。
 function _tickModeChip() {
+  if (HOST.serviceActions) HOST.serviceActions.syncBlock();
   const fpOn = !!(fp && fp.active);
   const cinOn = !!(HOST.cinemaState && HOST.cinemaState.on);
   // cutscene 活跃态必须与 01-host modeState() 同源：该对象暴露的是 state() 方法，
@@ -115,10 +242,11 @@ function _tickModeChip() {
   // chip 永远显示不出"过场影像"——合并后实测 69/73，test_mode_chip 与
   // test_phase14_feedback 双双卡死超时，且单独跑同样失败（非抖动，是真回归）。
   let cutOn = false;
-  // 审核 70#8：82 若提供零分配的 `on` getter 就优先读它；没有时退回 state()（现状行为不变）
-  const _cs = HOST.cutsceneState;
-  if (_cs && 'on' in _cs) cutOn = !!_cs.on;
-  else if (_cs && _cs.state) cutOn = !!_cs.state().on;
+  // 本地优化 2026-10-30：优先走 isOn() 标量通道（82-cutscene，零分配）——
+  // state() 每帧新建 6 字段对象；无 isOn 的旧注册对象按原链回退，行为不变。
+  if (HOST.cutsceneState && HOST.cutsceneState.isOn) cutOn = HOST.cutsceneState.isOn();
+  else if (HOST.cutsceneState && HOST.cutsceneState.state) cutOn = !!HOST.cutsceneState.state().on;
+  else if (HOST.cutsceneState) cutOn = !!HOST.cutsceneState.on;
   let label = '';
   let warn = false;
   if (cutOn || cinOn) label = '过场影像';
@@ -132,6 +260,11 @@ function _tickModeChip() {
   else label = '展示';
   // 输入不可用原因：仅 FPV 模式且指针未锁定
   if (fpOn && !document.pointerLockElement) { label += ' · 指针未锁定'; warn = true; }
+  // 徽标只读模式标量，避免每帧复制热目标快照；旧注册对象保留兼容回退。
+  const nvMode = nightVision ? (nightVision.getMode ? nightVision.getMode() : nightVision.state().mode) : 'off';
+  const nvLabel = nvMode === 'flir' ? 'FLIR' : nvMode === 'whitehot' ? 'WHT' : nvMode === 'blackhot' ? 'BLK' : 'OFF';
+  const nvEl = UI('nv-mode');
+  if (nvEl && nvEl.dataset.v !== nvLabel) { nvEl.dataset.v = nvLabel; nvEl.textContent = nvLabel; nvEl.style.display = nvLabel === 'OFF' ? 'none' : ''; }
   const ch = UI('mode-chip');
   if (ch && (ch.dataset.v !== label || ch.dataset.w !== String(warn))) {
     ch.dataset.v = label; ch.dataset.w = String(warn);
@@ -140,34 +273,22 @@ function _tickModeChip() {
   }
 }
 
-function _tickHud(dt, s, rpm) {
-  // HUD：RPM 变化超过 1 才刷 DOM
-  const ri = Math.round(rpm);
-  if (ri !== S._rpmShown) {
-    S._rpmShown = ri;
-    UI('hud-rpm').textContent = String(ri);
-    UI('rpm').textContent = String(ri);
-    UI('rotor-pct').textContent = (s * 100).toFixed(0);
-    UI('rotor-fill').style.width = (s * 100).toFixed(1) + '%';
-  }
-  // 武器弹药读数（变化才刷 DOM）
-  if (rig) {
-    if (rig.gunAmmo !== S._ga) { S._ga = rig.gunAmmo; UI('v-gun').textContent = String(rig.gunAmmo); }
-    if (rig.rocketAmmo !== S._rk) { S._rk = rig.rocketAmmo; UI('v-rk').textContent = String(rig.rocketAmmo); }
-    { const hr = rig.hfReady ? rig.hfReady() : rig.hfAmmo;   // 审核4x6x#19：显示真正可发射的地狱火数
-      if (hr !== S._ha) { S._ha = hr; UI('v-hf').textContent = String(hr); } }
-  }
-  S._fa++; S._ft += dt;
+// 真实渲染墙钟独立于模拟 dt；诊断 step 从不调用此采样器。
+function _resetRenderTiming() { S._fa = 0; S._ft = 0; S._slow = 0; S._up = 0; }
+function _tickRenderFps(renderDt) {
+  if (!Number.isFinite(renderDt) || renderDt <= 0) return;
+  if (S._fpsApp !== S.app) { _resetRenderTiming(); S._fpsApp = S.app; }
+  S._fa = (S._fa || 0) + 1; S._ft = (S._ft || 0) + renderDt;
   if (S._ft >= 0.5) {
     const fps = S._fa / S._ft;
     UI('hud-fps').textContent = fps.toFixed(0);
     // 自动降档（P0-④ 防抖+滞回+冷却；P2-A1 修死变量 + 开关）：
-    //   降档阈值 <38fps（连续 3 窗）/ 升档阈值 >55fps、连续 20 个采样窗（约 10s）——滞回防反复跳档
+    //   降档阈值 <38fps / 恢复提示阈值 >48fps（滞回差 10fps 防止阈值附近反复跳档）
     //   连续 3 个采样窗（约 1.5s）低于阈值才触发；冷却 = _qCool 采样窗倒计时
     //   （降档/切场景/切环境/手动选画质时置 10 ≈ 5s，防止切换瞬间的短暂掉帧误触）
     //   用户手动选过档位或勾选"停用自动降档"后彻底让位
     // P4e 自动画质：逐档 低0.75 ↔ 正常1 ↔ 高1.5。降一档后把上限压到降档前的下一档（_qCeil），防止来回跳
-    if (!S._qManual && !S._qAutoOff) {
+    if (S.app !== 'menu' && !S._qManual && !S._qAutoOff) {
       S._qCool = Math.max(0, S._qCool - 1);   // 冷却倒计时（切场景/环境/画质后短暂豁免）
       S._slow = fps < 38 ? (S._slow || 0) + 1 : 0;
       S._up = fps > 55 ? (S._up || 0) + 1 : 0;
@@ -191,13 +312,90 @@ function _tickHud(dt, s, rpm) {
         toast('电脑跑得很顺，已自动调高画质');
       }
     }
+    S._fa = 0; S._ft = 0;
+  }
+}
+
+function _syncThreatHud(hudUnavailable) {
+  const tf = (typeof HOST !== 'undefined' && HOST.threatFeedback)
+    ? (HOST.threatFeedback.peek ? HOST.threatFeedback.peek() : HOST.threatFeedback.state()) : null;
+  if (samwar) {
+    const rEl = UI('hud-rwr');
+    const suppressed = samwar.phase === 'idle' && narrative && !narrative.radarAlive();
+    const rTxt = hudUnavailable ? '---' : samwar.phase === 'launch' ? '来袭' : samwar.phase === 'lock' ? '锁定'
+      : samwar.phase === 'track' ? '扫描' : suppressed ? '压制' : '安全';
+    if (rEl) {
+      if (rEl.dataset.v !== rTxt) {
+        rEl.dataset.v = rTxt;
+        rEl.textContent = rTxt;
+        rEl.style.color = samwar.phase === 'launch' ? 'var(--warn)'
+          : (samwar.phase !== 'idle' || suppressed) ? 'var(--accent2)' : '';
+      }
+      const tid = tf && tf.top ? tf.top.id : 'clear';
+      const ttier = tf && tf.top ? String(tf.top.tier) : '0';
+      if (rEl.dataset.threatId !== tid) rEl.dataset.threatId = tid;
+      if (rEl.dataset.threatTier !== ttier) rEl.dataset.threatTier = ttier;
+    }
+    const fEl = UI('hud-flare');
+    if (fEl && fEl.dataset.v !== String(samwar.flares)) {
+      fEl.dataset.v = String(samwar.flares);
+      fEl.textContent = String(samwar.flares);
+    }
+  }
+  const cueEl = UI('hud-threat-cue');
+  if (cueEl) {
+    const inCombat = !!(S.mode === 'mission' || (targets && targets.enabled && !targets.passive));
+    const showCue = !!(inCombat && tf && tf.top && tf.top.tier >= 2 && !(S._mission && S._mission.frozen));
+    const sev = showCue ? (tf.hudUnavailable ? 'warn' : tf.top.severity) : '';
+    const txt = showCue ? (tf.hudUnavailable ? 'RWR / 威胁指示失效 ---' : (tf.displayLabel + (tf.displayAction ? ' · ' + tf.displayAction : ''))) : '';
+    const key = (showCue ? '1:' : '0:') + sev + ':' + txt;
+    if (cueEl.dataset.k !== key) {
+      cueEl.dataset.k = key;
+      cueEl.hidden = !showCue;
+      if (showCue) {
+        cueEl.dataset.sev = sev;
+        cueEl.textContent = txt;
+      } else {
+        if (cueEl.removeAttribute) cueEl.removeAttribute('data-sev');
+        else cueEl.dataset.sev = '';
+        cueEl.textContent = '';
+      }
+    }
+  }
+}
+
+function _tickHud(dt, s, rpm) {
+  _tickWeaponFeedback();
+  const damageFxNow = damageSys ? damageSys.fx() : null;
+  _syncThreatHud(!!(damageFxNow && (damageFxNow.hudFail || damageFxNow.hudDead)));
+  // HUD：RPM 变化超过 1 才刷 DOM
+  const ri = Math.round(rpm);
+  if (ri !== S._rpmShown) {
+    S._rpmShown = ri;
+    UI('hud-rpm').textContent = String(ri);
+    UI('rpm').textContent = String(ri);
+    UI('rotor-pct').textContent = (s * 100).toFixed(0);
+    UI('rotor-fill').style.width = (s * 100).toFixed(1) + '%';
+  }
+  // 武器弹药读数（变化才刷 DOM）
+  if (rig) {
+    if (rig.gunAmmo !== S._ga) { S._ga = rig.gunAmmo; UI('v-gun').textContent = String(rig.gunAmmo); }
+    if (rig.rocketAmmo !== S._rk) { S._rk = rig.rocketAmmo; UI('v-rk').textContent = String(rig.rocketAmmo); }
+    if (rig.hfAmmo !== S._ha) { S._ha = rig.hfAmmo; UI('v-hf').textContent = String(rig.hfAmmo); }
+  }
+  S._hudTime = (S._hudTime || 0) + dt;
+  if (S._hudTime >= 0.5) {
     UI('hud-draw').textContent = String(composer.drawCalls || 0);
-    UI('hud-alt').textContent = (FLY.alt * U2M).toFixed(0);   // U2M（审核 2026-10-25：原为字面量 2.27）
+    // 航电失效先参与最终显示值，再统一写入缓存。若事后只覆盖 textContent，
+    // 恢复时不变的威胁/RWR 会命中旧缓存，导致占位符永远留在屏幕上。
+    const damageFx = damageSys ? damageSys.fx() : null;
+    const hudUnavailable = !!(damageFx && (damageFx.hudFail || damageFx.hudDead));
+    UI('hud-alt').textContent = hudUnavailable ? '---' : (FLY.alt * U2M).toFixed(0);   // U2M（审核 2026-10-25：原为字面量 2.27）
     // P8：威胁 HUD（节流随 0.5s 刷新块）——等级文字 + 最近受击闪红
     if (targets) {
       const t = targets._threat || 0;
       const tEl = UI('hud-threat');
-      const tTxt = ['无', '低', '中', '高'][Math.min(3, t)];
+      const tTxt = hudUnavailable ? '---' : ['无', '低', '中', '高'][Math.min(3, t)];
       if (tEl.dataset.v !== tTxt || tEl.dataset.flash !== String(t === 3)) {
         tEl.dataset.v = tTxt; tEl.dataset.flash = String(t === 3);
         tEl.textContent = tTxt;
@@ -207,8 +405,8 @@ function _tickHud(dt, s, rpm) {
     // Phase 18：分数/连击 HUD（同 0.5s 节流块；dataset 缓存只写变化）
     if (arcade) {
       const sEl = UI('hud-score');
-      const sv = String(arcade.score);   // 审核 70#13：dataset 存字符串，按字符串比较才是真脏检查
-      if (sEl && sEl.dataset.v !== sv) { sEl.dataset.v = sv; sEl.textContent = sv; }
+      const scoreTxt = String(arcade.score);   // dataset 总是字符串，保持同类型比较才会命中缓存
+      if (sEl && sEl.dataset.v !== scoreTxt) { sEl.dataset.v = scoreTxt; sEl.textContent = scoreTxt; }
       const cEl = UI('hud-combo');
       if (cEl) {
         const on = arcade.combo > 1;
@@ -220,32 +418,16 @@ function _tickHud(dt, s, rpm) {
         }
       }
     }
-    // Phase 19：RWR / 干扰弹 HUD（同 0.5s 节流块；dataset 缓存只写变化）
-    if (samwar) {
-      const rEl = UI('hud-rwr');
-      // Phase 22：SEAD 可读性——雷达已毁（防空致盲）时 idle 态显"压制"而非"安全"，
-      // 让玩家看到 SEAD 成果（读 narrative.radarAlive，不改 81）
-      const suppressed = samwar.phase === 'idle' && narrative && !narrative.radarAlive();
-      const rTxt = samwar.phase === 'launch' ? '来袭' : samwar.phase === 'lock' ? '锁定'
-        : samwar.phase === 'track' ? '扫描' : suppressed ? '压制' : '安全';
-      if (rEl && rEl.dataset.v !== rTxt) {
-        rEl.dataset.v = rTxt;
-        rEl.textContent = rTxt;
-        rEl.style.color = samwar.phase === 'launch' ? 'var(--warn)'
-          : (samwar.phase !== 'idle' || suppressed) ? 'var(--accent2)' : '';
-      }
-      const fEl = UI('hud-flare');
-      if (fEl && fEl.dataset.v !== String(samwar.flares)) {
-        fEl.dataset.v = String(samwar.flares);
-        fEl.textContent = String(samwar.flares);
-      }
-    }
+    // Phase 19：RWR / 干扰弹 HUD 已随 _syncThreatHud 零分配脏检查实时同步（无 0.5s 滞后）
     // Phase 19：机务告警 HUD（四系统最高级缩写）+ 航电失效窗口守卫
     if (damageSys) {
-      const st = damageSys.state();
+      // 本地优化 2026-10-30：原每帧调 damageSys.state()——每次新建 sys/levels/
+      // events 等 5+ 个对象（~60 组/s 进新生代）。HUD 只需等级与失效窗口两个
+      // 标量源：fx()（recompute 每帧字段级复写）与 levels()（持久缓存引用）。
+      const st = damageFx;
       const mxEl = UI('hud-mx');
       if (mxEl) {
-        const L = st.levels;
+        const L = damageSys.levels();
         const AB = { rotor: 'ROT', engine: 'ENG', weapons: 'WPN', avionics: 'AVN' };
         let bk = null, bl = 0;
         for (const k of ['rotor', 'engine', 'weapons', 'avionics']) if (L[k] > bl) { bl = L[k]; bk = k; }
@@ -256,23 +438,17 @@ function _tickHud(dt, s, rpm) {
           mxEl.style.color = bl >= 3 ? 'var(--warn)' : bl >= 1 ? 'var(--accent2)' : '';
         }
       }
-      // 航电失效/重启全黑：姿态/威胁/RWR 读数写 ---（信息战语义）
-      if (st.hudFail || st.hudDead) {
-        UI('hud-alt').textContent = '---';
-        // 审核 70#3：同时让 dataset 缓存失效，窗口结束后下一次 0.5s 刷新即写回真实值
-        const tE = UI('hud-threat'); tE.textContent = '---'; tE.dataset.v = '';
-        const rEl2 = UI('hud-rwr'); if (rEl2) { rEl2.textContent = '---'; rEl2.dataset.v = ''; }
-      }
     }
     // Phase 20：燃油 HUD（任务局显示；补给窗口内改显进度——dataset 缓存只写变化）
     if (resources) {
       const fw = UI('hud-fuel-wrap'), fb = UI('hud-fuel');
       const inMission = !!(S._mission && !S._mission.frozen);
-      const rs = resources.state();
+      const rs = resources.fast ? resources.fast() : resources.state();   // 本地优化：每帧零分配通道
       const show = inMission ? '' : 'none';
       if (fw && fw.style.display !== show) fw.style.display = show;
       if (fb && inMission) {
-        const txt = rs.rtbOn ? '补给' + Math.round(rs.rtbP * 100) + '%' : String(Math.round(rs.fuel));
+        // 百分号由外层HUD模板统一提供，补给进度也只显示一个。
+        const txt = rs.rtbOn ? '补给' + Math.round(rs.rtbP * 100) : String(Math.round(rs.fuel));
         if (fb.dataset.v !== txt) {
           fb.dataset.v = txt;
           fb.textContent = txt;
@@ -280,51 +456,375 @@ function _tickHud(dt, s, rpm) {
         }
       }
     }
-    if (FLY.state !== S._fs) { S._fs = FLY.state; syncFlyText(); }
-    // 上下文提示条：按状态提示当前可做动作（新体验者零学习成本走完全程）
-    let tip = '';
-    if (fp && fp.active) tip = '';
-    else if (FLY.state === 'ground' && !S.running) tip = '按 空格 启动旋翼';
-    else if (FLY.state === 'ground' && S.spin < FLY.MIN_SPIN) tip = '旋翼加速中…转速 92% 后按 T 起飞';
-    else if (FLY.state === 'ground') tip = '按 T 起飞 · C 第一人称驾驶 · 环境切夜间看灯光';
-    else if (FLY.state === 'up') tip = '爬升中…';
-    else if (FLY.state === 'hover') tip = 'C 第一人称驾驶 · T 降落 · 切场地与环境换玩法';
-    else tip = '降落中…';
-    // Phase 2-A3：首访三步引导——覆盖默认提示，点击画面跳过
-    // Phase 11 T2：第三步改为"导览或训练"双入口；引导结束（2→3 完成时）
-    // 不再自动消失——给"进入训练/自由探索"的选择 toast（localStorage 键沿用 ah64_seen）
-    // Q1：训练关由 73-coach 实时教练接管，首访引导（含「切到训练模式」提示）让位
-    const lc = HOST.coachTip ? HOST.coachTip() : '';
-    if (lc && S._guide) S._guide = 0;
-    if (S._guide) {
-      if (S._guide === 1 && S.running) S._guide = 2;                 // ①→②：旋翼已启动
-      if (S._guide === 2 && FLY.state === 'hover') {                 // ②→③：已到悬停
-        S._guide = 3;
-        toast('首访引导完成——切到「训练」模式学习完整操作，或点击画面自由探索', 4000);
-      }
-      if (S._guide === 1) tip = '① 按 空格 启动旋翼（点击画面跳过引导）';
-      else if (S._guide === 2) tip = '② 按 T 起飞至悬停';
-      else if (S._guide === 3) tip = '③ 点右上角 ▶ 一键导览，或切到「训练」模式学习操作（点击画面跳过）';
-      else tip = '';
+    const rotorKey = _hudKey('rotor', '空格');
+    const takeoffKey = _hudKey('takeoff', 'T'), fpvKey = _hudKey('fpv', 'C');
+    // 重绑后即使飞行状态不变，按钮和提示也应在下一次 HUD 刷新时同步。
+    if (FLY.state !== S._fs || S._hudTakeoffKey !== takeoffKey || S._hudFpvKey !== fpvKey) { S._fs = FLY.state; syncFlyText(); }
+    const tip = _hudContextTip(rotorKey, takeoffKey, fpvKey);
+    const service = (typeof HOST !== 'undefined' && HOST.serviceActions) ? HOST.serviceActions.sync() : null;
+    if (service && service.jammed && !service.jamBusy) {
+      const serviceTip = service.jamCool > 0 ? '武器卡壳 · 机务处置将在冷却后开放' : '武器卡壳 · 展开「机务」重新上膛';
+      const gEl = UI('guide');
+      if (gEl.dataset.tip !== serviceTip) { gEl.dataset.tip = serviceTip; gEl.textContent = serviceTip; gEl.style.opacity = 1; }
+    } else if (service && service.hudFail && !service.hudDead) {
+      const serviceTip = service.rebootCool > 0 ? '航电失效 · 机务重启冷却中' : '航电失效 · 展开「机务」重启';
+      const gEl = UI('guide');
+      if (gEl.dataset.tip !== serviceTip) { gEl.dataset.tip = serviceTip; gEl.textContent = serviceTip; gEl.style.opacity = 1; }
+    } else if (service && service.overheat >= 1 && !service.mitigate) {
+      const serviceTip = '引擎超温 · 展开「机务」降功率冷却';
+      const gEl = UI('guide');
+      if (gEl.dataset.tip !== serviceTip) { gEl.dataset.tip = serviceTip; gEl.textContent = serviceTip; gEl.style.opacity = 1; }
+    } else {
+      const gEl = UI('guide');
+      if (gEl.dataset.tip !== tip) { gEl.dataset.tip = tip; gEl.textContent = tip; gEl.style.opacity = tip ? 1 : 0; }
     }
-    // Phase 11 用户反馈：训练提示只靠 4s toast 会消失、看完就忘——训练
-    // 进行中在 #guide 提示条常驻显示当前步操作（完成/跳过/切模式即消失）；
-    // 与首访引导互斥（进 train 时已清 S._guide），优先级高于默认上下文提示
-    if (S.mode === 'train' && S._train) {
-      tip = '训练 ' + TRAIN_NUM[S._train - 1] + '/⑤ ' + TRAIN_STEPS[S._train - 1] + '（按 Esc 跳过）';
-    }
-    // Q1：训练关（1-1~1-4）实时教练——按关卡状态给「第 n 步」，覆盖通用提示（73-coach）
-    if (lc && !(fp && fp.active)) tip = lc;
-    // polish3c：触屏展示模式没有键盘——把"按 空格 / T / C"换成面板按钮名（教练 lc 已自带触屏措辞，不再替换）
-    if (_hudTouch && tip && tip !== lc) {
-      tip = tip.replace('按 空格 启动旋翼', '点面板「启动旋翼」').replace('后按 T 起飞', '后点「起飞」')
-        .replace('按 T 起飞至悬停', '点「起飞」升到悬停').replace('按 T 起飞', '点「起飞」')
-        .replace('C 第一人称驾驶', '「第一人称」驾驶').replace('T 降落', '「降落」');
-      const pnl = document.getElementById('panel');
-      if (pnl && pnl.classList.contains('hide')) tip = tip.replace('点面板「', '点右上 ☰ 打开面板，再点「');
-    }
-    const gEl = UI('guide');
-    if (gEl.dataset.tip !== tip) { gEl.dataset.tip = tip; gEl.textContent = tip; gEl.style.opacity = tip ? 1 : 0; }
-    S._fa = 0; S._ft = 0;
+    S._hudTime = 0;
   }
 }
+
+// ============================================================
+// 战术升级特性：长弓 AN/APG-78 360° 全向雷达与 FARP 战地补给导航
+// ============================================================
+let _radarCv = null, _radarCtx = null;
+let _radarTimer = 0;
+// 2026-11-07：雷达每 0.08s 刷新一次。标绘点全是"用完即弃"，复用同一 scratch
+// 对象（每目标不再新建对象）；文本/颜色读数只在值变化时写 DOM，与 _tickHud
+// 的 dataset 缓存同纪律，零视觉变化。
+const _radarPt = { px: 0, py: 0, d: 0, rx: 0, rz: 0 };
+const _radarDom = { cnt: '', info: '', color: '' };
+
+function updateTacticalRadar(dt) {
+  const rEl = UI('tac-radar');
+  if (!rEl) return;
+  // 仅在任务模式、训练模式或开启了靶标战斗时显示；在展示/航线/全屏图鉴中隐藏
+  const inCombat = !!(apache && (S.mode === 'mission' || S.mode === 'train' || (targets && targets.enabled && !targets.passive)));
+  const cutOn = !!(HOST.cutsceneState && HOST.cutsceneState.isOn && HOST.cutsceneState.isOn());
+  const cinOn = !!(HOST.cinemaState && HOST.cinemaState.on);
+  const show = inCombat && !cutOn && !cinOn && !S.armoryOpen;
+  
+  if (!show) {
+    if (rEl.style.display !== 'none') rEl.style.display = 'none';
+    return;
+  }
+  if (rEl.style.display !== 'block') rEl.style.display = 'block';
+
+  _radarTimer += dt;
+  if (_radarTimer < 0.08) return; // ~12fps 刷新率，保证极致性能与 0 GC
+  _radarTimer = 0;
+
+  if (!_radarCv) {
+    _radarCv = UI('tac-radar-cv');
+    if (_radarCv && _radarCv.getContext) _radarCtx = _radarCv.getContext('2d');
+  }
+  if (!_radarCtx) return;
+
+  const ctx = _radarCtx;
+  const W = 136, H = 136;
+  const cx = W / 2, cy = H / 2, cr = 58;
+  const maxR = 120; // 探测半径 120u (~270m)
+  const hp = apache.root.position;
+  const yaw = FLY.yaw || 0;
+  const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+
+  ctx.clearRect(0, 0, W, H);
+
+  // 雷达底盘背景圆
+  ctx.fillStyle = 'rgba(7, 18, 14, 0.72)';
+  ctx.beginPath();
+  ctx.arc(cx, cy, cr, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 同心距离圈 (40u, 80u, 120u)：每次圆弧起笔 moveTo 避免连接出右侧水平射线伪影
+  ctx.strokeStyle = 'rgba(95, 208, 168, 0.22)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (const rRing of [cr * (40 / maxR), cr * (80 / maxR), cr]) {
+    ctx.moveTo(cx + rRing, cy);
+    ctx.arc(cx, cy, rRing, 0, Math.PI * 2);
+  }
+  ctx.stroke();
+
+  // 十字十字基线（Heading-up：上方为机头方向）
+  ctx.strokeStyle = 'rgba(95, 208, 168, 0.15)';
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - cr); ctx.lineTo(cx, cy + cr);
+  ctx.moveTo(cx - cr, cy); ctx.lineTo(cx + cr, cy);
+  ctx.stroke();
+
+  // 雷达扫描线扇区：同步 3D 长弓桅杆 ±150° 往复扫描角（上方 -PI/2 为机头前方）
+  if (S.running) {
+    const swAng = -Math.PI / 2 + Math.sin(S.radarPhase || 0) * (150 * Math.PI / 180);
+    ctx.strokeStyle = 'rgba(95, 208, 168, 0.45)';
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(swAng) * cr, cy + Math.sin(swAng) * cr);
+    ctx.stroke();
+  }
+
+  // 标绘本机（中心绿色三角）
+  ctx.fillStyle = '#5fd0a8';
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - 5);
+  ctx.lineTo(cx - 3.5, cy + 3.5);
+  ctx.lineTo(cx + 3.5, cy + 3.5);
+  ctx.closePath();
+  ctx.fill();
+
+  let threatCount = 0;
+  let nearestDist = 1e9, nearestClock = 12;
+
+  // 辅助坐标转换 (世界坐标 -> 相对机体 Heading-Up 屏幕像素)
+  function toRadar(wx, wz) {
+    const dx = wx - hp.x;
+    const dz = wz - hp.z;
+    // 相对机体坐标系（yaw=0 时 +Z 为机头）：
+    // 前向: dx * sin(yaw) + dz * cos(yaw)
+    // 右向: dx * cos(yaw) - dz * sin(yaw)
+    const rx = dx * cosY - dz * sinY;
+    const rz = dx * sinY + dz * cosY;
+    const d = Math.hypot(rx, rz);
+    const o = _radarPt;
+    o.px = cx + (rx / maxR) * cr;
+    o.py = cy - (rz / maxR) * cr;
+    o.d = d; o.rx = rx; o.rz = rz;
+    return o;
+  }
+
+  // 1. 标绘 FARP 真实前线停机坪（取当前部署 home，不再写死原点）
+  const farpHome = (S._mission && S._mission.deployment && S._mission.deployment.home) || { x: 0, z: 0 };
+  const farp = toRadar(farpHome.x, farpHome.z);
+  if (farp.d <= maxR * 1.5) {
+    const cpx = clamp(farp.px, cx - cr + 4, cx + cr - 4);
+    const cpy = clamp(farp.py, cy - cr + 4, cy + cr - 4);
+    ctx.strokeStyle = '#4fc3f7';
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(cpx - 3, cpy - 3, 6, 6);
+    ctx.fillStyle = '#4fc3f7';
+    ctx.font = '8px monospace';
+    ctx.fillText('H', cpx - 2.5, cpy + 2.5);
+  }
+
+  // 2. 标绘地面目标
+  if (targets && targets.targets) {
+    for (const t of targets.targets) {
+      if (!t.alive) continue;
+      threatCount++;
+      const pos = t.pos || (t.group && t.group.position);
+      if (!pos) continue;
+      const r = toRadar(pos.x, pos.z);
+      if (r.d < nearestDist) {
+        nearestDist = r.d;
+        // 计算时钟方位（1~12点钟）：以 rz 为前向，rx 为右向
+        let deg = Math.atan2(r.rx, r.rz) * 180 / Math.PI;
+        if (deg < 0) deg += 360;
+        nearestClock = Math.round(deg / 30) || 12;
+      }
+      if (r.d > maxR) {
+        // 屏外边缘圆弧点指示
+        const ang = Math.atan2(r.py - cy, r.px - cx);
+        const ex = cx + Math.cos(ang) * (cr - 2);
+        const ey = cy + Math.sin(ang) * (cr - 2);
+        ctx.fillStyle = 'rgba(255, 100, 100, 0.65)';
+        ctx.beginPath();
+        ctx.arc(ex, ey, 2, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = (t.type === 'sam' || t.type === 'radar') ? '#ff4d4f' : '#ff9800';
+        ctx.fillRect(r.px - 2, r.py - 2, 4, 4);
+      }
+    }
+  }
+
+  // 3. 标绘敌方空中战机、靶机与神风无人机（兼容 air.list / air.targets）
+  const airList = air && (air.list || air.targets);
+  if (air && air.enabled && airList) {
+    for (const at of airList) {
+      if (!at.alive || at.off || (at.group && !at.group.visible) || (at.g && !at.g.visible)) continue;
+      const ap = at.pos || (at.g && at.g.position);
+      if (!ap) continue;
+      threatCount++;
+      const r = toRadar(ap.x, ap.z);
+      if (r.d < nearestDist) {
+        nearestDist = r.d;
+        let deg = Math.atan2(r.rx, r.rz) * 180 / Math.PI;
+        if (deg < 0) deg += 360;
+        nearestClock = Math.round(deg / 30) || 12;
+      }
+      const cpx = clamp(r.px, cx - cr + 3, cx + cr - 3);
+      const cpy = clamp(r.py, cy - cr + 3, cy + cr - 3);
+      ctx.fillStyle = '#ff3366';
+      ctx.beginPath();
+      ctx.moveTo(cpx, cpy - 3);
+      ctx.lineTo(cpx - 3, cpy + 3);
+      ctx.lineTo(cpx + 3, cpy + 3);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  if (enemyAir && enemyAir.enabled && enemyAir.units) {
+    for (const u of enemyAir.units) {
+      if (!u.on || u.phase === 'down') continue;
+      threatCount++;
+      const r = toRadar(u.x, u.z);
+      if (r.d < nearestDist) {
+        nearestDist = r.d;
+        let deg = Math.atan2(r.rx, r.rz) * 180 / Math.PI;
+        if (deg < 0) deg += 360;
+        nearestClock = Math.round(deg / 30) || 12;
+      }
+      const cpx = clamp(r.px, cx - cr + 3, cx + cr - 3);
+      const cpy = clamp(r.py, cy - cr + 3, cy + cr - 3);
+      ctx.fillStyle = '#ff1744';
+      ctx.beginPath();
+      ctx.arc(cpx, cpy, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // 3.5 标绘环境侦察/巡逻无人机与 SEAD 雷达/SAM 设施
+  if (narrative && narrative.enabled && narrative.patrol) {
+    for (const p of narrative.patrol) {
+      if (!p.alive || p.crashed) continue;
+      threatCount++;
+      const r = toRadar(p.pos.x, p.pos.z);
+      if (r.d < nearestDist) {
+        nearestDist = r.d;
+        let deg = Math.atan2(r.rx, r.rz) * 180 / Math.PI;
+        if (deg < 0) deg += 360;
+        nearestClock = Math.round(deg / 30) || 12;
+      }
+      const cpx = clamp(r.px, cx - cr + 3, cx + cr - 3);
+      const cpy = clamp(r.py, cy - cr + 3, cy + cr - 3);
+      ctx.fillStyle = '#ff7043';
+      ctx.beginPath();
+      ctx.moveTo(cpx, cpy - 3.5);
+      ctx.lineTo(cpx - 3, cpy + 3.5);
+      ctx.lineTo(cpx + 3, cpy + 3.5);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  if (narrative && narrative.enabled && narrative.strikeTargets) {
+    for (const st of narrative.strikeTargets()) {
+      const sp = st.pos || (st.group && st.group.position);
+      if (!sp) continue;
+      threatCount++;
+      const r = toRadar(sp.x, sp.z);
+      if (r.d < nearestDist) {
+        nearestDist = r.d;
+        let deg = Math.atan2(r.rx, r.rz) * 180 / Math.PI;
+        if (deg < 0) deg += 360;
+        nearestClock = Math.round(deg / 30) || 12;
+      }
+      const cpx = clamp(r.px, cx - cr + 3, cx + cr - 3);
+      const cpy = clamp(r.py, cy - cr + 3, cy + cr - 3);
+      ctx.fillStyle = '#ff4d4f';
+      ctx.fillRect(cpx - 2.5, cpy - 2.5, 5, 5);
+    }
+  }
+
+  // 4. 标绘绞车救援幸存者（兼容 rescue._home 与 rescue.targetPos）
+  const rescuePos = rescue && rescue.ok && rescue.state !== 'delivered' ? (rescue.targetPos || rescue._home) : null;
+  if (rescuePos) {
+    const rp = toRadar(rescuePos.x, rescuePos.z);
+    if (rp.d <= maxR * 1.5) {
+      const cpx = clamp(rp.px, cx - cr + 3, cx + cr - 3);
+      const cpy = clamp(rp.py, cy - cr + 3, cy + cr - 3);
+      ctx.strokeStyle = '#ffd700';
+      ctx.beginPath();
+      ctx.arc(cpx, cpy, 3, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  // 更新文本读数（只在值变化时写 DOM）
+  const cntTxt = threatCount > 0 ? `${threatCount} 威胁` : '空域净空';
+  if (_radarDom.cnt !== cntTxt) {
+    const cntEl = UI('tac-radar-cnt');
+    if (cntEl) cntEl.textContent = cntTxt;
+    _radarDom.cnt = cntTxt;
+  }
+  let infoTxt, infoColor;
+  if (threatCount === 0) {
+    infoTxt = '空域清空 · 可返航停机坪';
+    infoColor = '#5fd0a8';
+  } else {
+    const dMeters = Math.round(nearestDist * U2M);
+    infoTxt = `最近威胁: ${nearestClock}点钟 · ${dMeters}m`;
+    infoColor = nearestDist < 35 ? '#ff4d4f' : '#ffc107';
+  }
+  const infoEl = UI('tac-radar-info');
+  if (infoEl) {
+    if (_radarDom.info !== infoTxt) { infoEl.textContent = infoTxt; _radarDom.info = infoTxt; }
+    if (_radarDom.color !== infoColor) { infoEl.style.color = infoColor; _radarDom.color = infoColor; }
+  }
+}
+
+// 2026-11-07：本函数由 _frame 每帧调用，原先无条件写 textContent 与布局属性
+// style.width（每次都触发样式重算）。改为值变化才写，零视觉变化。
+const _farpCache = { txt: '', pct: -1 };
+function _farpWrite(txt, pct) {
+  if (_farpCache.txt !== txt) {
+    const el = UI('farp-hud-txt');
+    if (el) el.textContent = txt;
+    _farpCache.txt = txt;
+  }
+  if (_farpCache.pct !== pct) {
+    const el = UI('farp-hud-fill');
+    if (el) el.style.width = pct + '%';
+    _farpCache.pct = pct;
+  }
+}
+
+function updateFarpHud() {
+  const fEl = UI('farp-hud');
+  if (!fEl) return;
+  const inMission = !!(S._mission && !S._mission.frozen && S.mode === 'mission');
+  const cutOn = !!(HOST.cutsceneState && HOST.cutsceneState.isOn && HOST.cutsceneState.isOn());
+  if (!inMission || cutOn || !resources) {
+    if (fEl.style.display !== 'none') fEl.style.display = 'none';
+    return;
+  }
+
+  const rs = resources.fast ? resources.fast() : resources.state();
+  const heliDmg = targets ? (targets._heliDmg || 0) : 0;
+  const lowFuel = rs.fuel < 35;
+  const lowAmmo = rig && (rig.gunAmmo < 200 || (rig.rocketAmmo === 0 && rig.hfAmmo === 0));
+  const damaged = heliDmg >= 4;
+  const needSupply = lowFuel || lowAmmo || damaged;
+
+  // 离当前部署真实前线停机坪的距离与方位
+  const farpHome = (S._mission && S._mission.deployment && S._mission.deployment.home) || { x: 0, z: 0 };
+  const dx = farpHome.x - (FLY.x || 0), dz = farpHome.z - (FLY.z || 0);
+  const distToPad = Math.hypot(dx, dz);
+
+  if (rs.rtbOn) {
+    if (fEl.style.display !== 'block') fEl.style.display = 'block';
+    fEl.classList.add('rtb-active');
+    const pct = Math.round(rs.rtbP * 100);
+    _farpWrite(`FARP 战地抢修与弹药再装填... ${pct}%`, pct);
+    return;
+  }
+  fEl.classList.remove('rtb-active');
+
+  if (needSupply || distToPad < 14) {
+    if (fEl.style.display !== 'block') fEl.style.display = 'block';
+    const distM = Math.round(distToPad * U2M);
+    let txt;
+    if (distToPad < 6) {
+      txt = FLY.state === 'hover' ? '已抵达 FARP · 降落或悬停 3 秒开始再装填' : 'FARP 准备补给中';
+    } else {
+      const yaw = FLY.yaw || 0;
+      const rx = dx * Math.cos(yaw) - dz * Math.sin(yaw);
+      const rz = dx * Math.sin(yaw) + dz * Math.cos(yaw);
+      let deg = Math.atan2(rx, rz) * 180 / Math.PI;
+      if (deg < 0) deg += 360;
+      const clock = Math.round(deg / 30) || 12;
+      txt = `返航指引: 前线停机坪 (FARP) ${clock}点钟 · ${distM}m`;
+    }
+    _farpWrite(txt, 0);
+  } else {
+    if (fEl.style.display !== 'none') fEl.style.display = 'none';
+  }
+}
+

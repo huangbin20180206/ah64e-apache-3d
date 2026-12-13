@@ -1,0 +1,22 @@
+{
+  "aim_err": {
+    "angleDeg": 0,
+    "lit": 1898,
+    "w": 1280,
+    "h": 800,
+    "dofActive": true
+  },
+  "cruise": {
+    "fp": false,
+    "state": "hover",
+    "alt": 26,
+    "on": true
+  },
+  "farp_ui": {
+    "shown": "block",
+    "active": true,
+    "barDisplay": "block"
+  },
+  "hf_toast": "地狱火系统离线，本任务无法维修，切换可用武器",
+  "radar_cnt": "7 威胁"
+}

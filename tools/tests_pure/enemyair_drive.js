@@ -80,8 +80,8 @@ const CASES = {
     return { hit: !!hit, dmg: hit ? hit.dmg : 0, near: +near.toFixed(2), fires, fireHits };
   },
 
-  // 稳定度开关（机动规避收益）：rng=0.12 恰落在 stab=1（p≈0.16）与
-  // stab=0.25（p≈0.10）的命中概率之间——悬停必中、机动必不中（确定性）
+  // 稳定度开关（机动规避收益）：在 24~32u 保持带下（P_DIST0=30），rng=0.12 恰落在
+  // stab=1（24u 处机炮 0.132 / 火箭 0.180）与 stab=0.25（≤0.112）之间——悬停 44 发全中、机动 0 命中
   stability() {
     const run = (stab) => {
       const mod = makeEnemyAir({ rng: () => 0.12, seed: 1 });
@@ -264,6 +264,147 @@ const CASES = {
     const empty = mod.killEvent === null;
     mod.killEvent = { i: 2 }; mod.reset();
     return { first, second, empty, clearedByReset: mod.killEvent === null };
+  },
+  // 安全期门控：env.safe=true 时即使玩家在视距视锥内也不索敌，保持 patrol
+  safe_patrol() {
+    const mod = makeEnemyAir({ seed: 20260918 });
+    const env = mkEnv({ safe: true });
+    mod.spawn({ x: 0, z: 42 });
+    env.heli = { x: 30, y: 14, z: 60 };
+    for (let i = 0; i < 40; i++) mod.update(env);
+    const staysPatrol = mod.units[0].phase === 'patrol';
+    return { staysPatrol, phase: mod.units[0].phase };
+  },
+
+  // 安全期禁火：env.safe=true 时不消耗弹药也不产生火控事件
+  safe_no_ammo_drain() {
+    const mod = makeEnemyAir({ rng: () => 0.01, seed: 1 });
+    const env = mkEnv();
+    mod.spawn({ x: 0, z: 42 });
+    driveTo(mod, env, 'attack', 200);
+    // 进入 attack 后切 safe=true
+    env.safe = true;
+    const g0 = mod.units[0].gunN, r0 = mod.units[0].rkN;
+    for (let i = 0; i < 100; i++) mod.update(env);
+    return {
+      phase: mod.units[0].phase,
+      gunPreserved: mod.units[0].gunN === g0,
+      rkPreserved: mod.units[0].rkN === r0,
+      hitPendingNull: mod.hitPending === null,
+    };
+  },
+
+  // 接触记忆：attack 中记住最后目视位置；失去目视(>VISION_LOSE)后转
+  // search 飞向记忆点（而非直接回 patrol），且位置向记忆点收敛
+  lost_mem_search() {
+    const mod = makeEnemyAir({ seed: 20260918 });
+    const env = mkEnv();
+    mod.spawn({ x: 0, z: 42 });
+    driveTo(mod, env, 'attack', 200);
+    const u = mod.units[0];
+    const hasMem = !!(u.memOk && u.memConf > 0);
+    const mx = u.memX, my = u.memY, mz = u.memZ;
+    env.heli = { x: 500, y: 14, z: 500 };   // 远超 VISION_LOSE(66)
+    mod.update(env);
+    const phaseAfterLoss = u.phase;
+    const d0 = Math.hypot(u.x - mx, u.y - my, u.z - mz);
+    for (let i = 0; i < 10; i++) mod.update(env);
+    const d1 = Math.hypot(u.x - mx, u.y - my, u.z - mz);
+    return {
+      hasMem, memX: mx, memZ: mz, phaseAfterLoss,
+      d0: +d0.toFixed(2), d1: +d1.toFixed(2), closing: d1 < d0,
+    };
+  },
+
+  // 记忆过期：失去目视后记忆搜索超时(置信度衰减归零)最终回 patrol
+  memory_expiry() {
+    const mod = makeEnemyAir({ seed: 20260918 });
+    const env = mkEnv();
+    mod.spawn({ x: 0, z: 42 });
+    driveTo(mod, env, 'attack', 200);
+    env.heli = { x: 500, y: 14, z: 500 };
+    let sawSearch = false, backPatrol = false;
+    for (let i = 0; i < 600; i++) {   // 600×0.05=30s > MEM_TTL(12s)+MEM_SEARCH_T
+      mod.update(env);
+      if (mod.units[0].phase === 'search') sawSearch = true;
+      if (sawSearch && mod.units[0].phase === 'patrol') { backPatrol = true; break; }
+    }
+    const u = mod.units[0];
+    return {
+      sawSearch, backPatrol, phase: u.phase,
+      memConf: +(u.memConf || 0).toFixed(2), memOk: !!u.memOk,
+    };
+  },
+
+  // 共享接触：僚机自身无记忆时可用长机记忆进入记忆搜索（各自状态独立）
+  shared_contact() {
+    const mod = makeEnemyAir({ seed: 20260918 });
+    const env = mkEnv();
+    mod.spawn({ x: 0, z: 42 });
+    driveTo(mod, env, 'attack', 200);
+    // 把僚机也驱动到 attack（巡逻 FOV 扫到玩家需要整圈时间，上限放宽）
+    for (let i = 0; i < 2000 && mod.units[1].phase !== 'attack'; i++) mod.update(env);
+    const wPhaseBefore = mod.units[1].phase;
+    // 模拟僚机从未目视：清空自身记忆，仅保留长机记忆→共享槽
+    const w = mod.units[1];
+    w.memOk = false; w.memConf = 0; w.memT = -99;
+    const sx = mod.units[0].memX, sy = mod.units[0].memY, sz = mod.units[0].memZ;
+    env.heli = { x: 500, y: 14, z: 500 };
+    mod.update(env);
+    mod.update(env);
+    const d0 = Math.hypot(w.x - sx, w.y - sy, w.z - sz);
+    for (let i = 0; i < 10; i++) mod.update(env);
+    const d1 = Math.hypot(w.x - sx, w.y - sy, w.z - sz);
+    return {
+      wPhaseBefore, wingPhase: w.phase,
+      sharedX: sx, sharedZ: sz, d0: +d0.toFixed(2), d1: +d1.toFixed(2),
+      usesShared: w.phase === 'search' && d1 < d0,
+      leadPhase: mod.units[0].phase,   // 各自状态保留（仅目标区域共享）
+    };
+  },
+
+  // 编队分离（动态协同）：玩家朝向给定(aim)时两机分居玩家机头两侧、
+  // 攻击间距>8u，避免完全重叠；无 aim 回退固定站位（wing 用例已覆盖）
+  formation_sep() {
+    const mod = makeEnemyAir({ seed: 20260918 });
+    const env = mkEnv({ aim: { x: 0, y: 0, z: 1 } });
+    mod.spawn({ x: 0, z: 42 });
+    driveTo(mod, env, 'attack', 200);
+    // 僚机直接投入攻击（harness 场景设置，跳过慢速巡逻索敌；弹药全新）
+    const L = mod.units[0], w = mod.units[1];
+    w.phase = 'attack'; w.pt = 0;
+    w.x = L.x - 3; w.z = L.z; w.y = L.y + 2;   // 与长机同侧（换侧逻辑需工作）
+    w.memOk = false; w.memConf = 0;
+    for (let i = 0; i < 150; i++) mod.update(env);
+    const a = mod.units[0], b = mod.units[1];
+    const dist = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+    // 相对玩家机头向量的两侧性：cross = aim × (unit-heli)
+    const c0 = env.aim.x * (a.z - env.heli.z) - env.aim.z * (a.x - env.heli.x);
+    const c1 = env.aim.x * (b.z - env.heli.z) - env.aim.z * (b.x - env.heli.x);
+    return {
+      leadPhase: a.phase, wingPhase: b.phase,
+      atkDist: +dist.toFixed(1), c0: +c0.toFixed(1), c1: +c1.toFixed(1),
+      opposite: (c0 * c1) < 0, separated: dist > 8,
+    };
+  },
+
+  // 安全期规避脱离：在 evade 态切 safe=true 时立即脱离并转回 patrol
+  safe_evade() {
+    const mod = makeEnemyAir({ seed: 1 });
+    const env = mkEnv();
+    mod.spawn({ x: 0, z: 42 });
+    driveTo(mod, env, 'attack', 200);
+    // 注入伤害进入 evade
+    mod.hitTest(mod.units[0], 3);
+    mod.update(env);
+    const inEvade = mod.units[0].phase === 'evade';
+    // 切 safe=true
+    env.safe = true;
+    mod.update(env);
+    return {
+      inEvade,
+      returnsPatrol: mod.units[0].phase === 'patrol',
+    };
   },
 };
 

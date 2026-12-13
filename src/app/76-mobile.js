@@ -8,7 +8,7 @@
 //   左摇杆 = 悬停平移（写 46-fpview 的 keys 表 arrowup/down/left/right，
 //            与键盘方向键同一条通路，70-app 悬停平移分支零改动）；
 //   右摇杆 X = 偏航（写 keys a/d——与 A/D 蹬舵同通路）；
-//   右摇杆 Y = 升降（按住期间按 dt 积分，满偏 6u/s；FLY.userAlt 新状态通道：45-flight hover 分支在
+//   右摇杆 Y = 升降（FLY.userAlt 新状态通道：45-flight hover 分支在
 //            userAlt≠null 时钉在用户高度；仅 hover 且非 FPV 时写入，
 //            从当前高度起算，触地自动解除、FPV 退出自动同步）。
 // 输入实现：Pointer Events 单套状态，每摇杆 setPointerCapture 且只认
@@ -33,6 +33,7 @@ class MobileSticks {
     this._lk = { x: 0, y: 0 };  // knob 当前偏移（遥测/归中判断）
     this._rk = { x: 0, y: 0 };
     this._lOn = []; this._rOn = [];  // 因摇杆而按下的键（释放只清自己的）
+    this._altIntent = 0; this._altKeys = new Set();
     this._bind(this.l, this.lk, '_pl', this._lk, this._lOn, e => this._lMove(e));
     this._bind(this.r, this.rk, '_pr', this._rk, this._rOn, e => this._rMove(e));
     // 键盘降级入口：右摇杆聚焦时 ↑↓=升降（拦截冒泡，防全局键表误记平移）
@@ -40,9 +41,17 @@ class MobileSticks {
     this.r.addEventListener('keydown', e => {
       if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         e.preventDefault(); e.stopPropagation();
-        this._altStep(e.key === 'ArrowUp' ? 0.8 : -0.8);
+        if (this._blocked()) return;
+        if (e.repeat && !this._altKeys.has(e.key)) return;
+        this._altKeys.add(e.key);
       }
     });
+    this.r.addEventListener('keyup', e => {
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault(); e.stopPropagation(); this._altKeys.delete(e.key);
+      }
+    });
+    this.r.addEventListener('blur', () => this.reset());
     // 失焦/页面隐藏：触摸屏没有配对的 keyup/pointerup，必须主动清零
     addEventListener('blur', () => this.reset());
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.reset(); });
@@ -61,6 +70,7 @@ class MobileSticks {
   _bind(base, knob, pid, st, on, move) {
     base.addEventListener('pointerdown', e => {
       e.preventDefault();
+      if (this._blocked() || (e.button !== undefined && e.button !== 0)) return;
       if (this[pid] !== -1) return;      // 已有手指占用（多指隔离）
       this[pid] = e.pointerId;
       // 合成 pointerdown（无活跃指针）会在这里抛异常——真实触控不可能，
@@ -73,6 +83,7 @@ class MobileSticks {
     });
     base.addEventListener('pointermove', e => {
       if (e.pointerId !== this[pid]) return;
+      if (this._blocked()) { this.reset(); return; }
       e.preventDefault();
       move(e);
     });
@@ -87,12 +98,15 @@ class MobileSticks {
 
   // 释放：清自己按下的键 + knob/遥测归中（60ms 缓动由 CSS transition 承担）
   _rel(base, knob, pid, st, on) {
+    const pointer = this[pid];
     this[pid] = -1;
+    if (pid === '_pr') this._altIntent = 0;
+    try { if (pointer !== -1 && base.hasPointerCapture(pointer)) base.releasePointerCapture(pointer); } catch (_) {}
     base.classList.remove('on');
     knob.style.transition = '';
     knob.style.transform = '';
     st.x = 0; st.y = 0;
-    for (const k of on) keys[k] = false;
+    for (const k of on) HOST.flightInput.set('touch-stick', k, false);
     on.length = 0;
   }
 
@@ -111,8 +125,8 @@ class MobileSticks {
   // 键位增减（只动自己 on 列表里的键，避免误清键盘用户的按住态）
   _key(on, k, v) {
     const i = on.indexOf(k);
-    if (v && i < 0) { on.push(k); keys[k] = true; }
-    else if (!v && i >= 0) { on.splice(i, 1); keys[k] = false; }
+    if (v && i < 0) { on.push(k); HOST.flightInput.set('touch-stick', k, true); }
+    else if (!v && i >= 0) { on.splice(i, 1); HOST.flightInput.set('touch-stick', k, false); }
   }
 
   // 左摇杆：8 向阈值（偏移超 35% 半径即按下，双轴同过=斜向）
@@ -125,41 +139,39 @@ class MobileSticks {
     this._key(this._lOn, 'arrowright', dx > T);
   }
 
-  // 右摇杆：X=偏航（a/d 蹬舵同通路）Y=升降（按时间积分，见 _altKick）
-  // 审核#3：旧版按 pointermove 事件次数累加（-dy*0.05/事件），手指不动不升降、
-  // 一动在高刷触屏上可达 100–200u/s 直接撞上下限；改为 move 只记偏移，
-  // 按住期间由自管 rAF 按 dt 积分（与键盘 PageUp/PageDown 的 *dt 同一口径）
+  // 右摇杆：事件只记录升降意图，实际高度按模拟时间积分。
   _rMove(e) {
-    const [dx] = this._off(this.r, this.rk, this._rk, e);
+    const [dx, dy] = this._off(this.r, this.rk, this._rk, e);
     const T = this.R * 0.35;
     this._key(this._rOn, 'a', dx < -T);
     this._key(this._rOn, 'd', dx > T);
-    this._altKick();
+    this._altIntent = -dy / this.R;
   }
 
-  // 升降积分循环：仅右摇杆被按住期间运行，松手（_pr 回 -1）后下一帧自停；
-  // 死区 20% 半径，满偏 ALT_RATE u/s；dt 钳 50ms 防切后台回来跳变
-  _altKick() {
-    if (this._altRaf) return;
-    this._altT = performance.now();
-    const tick = ts => {
-      if (this._pr === -1) { this._altRaf = 0; return; }
-      const dt = Math.min(0.05, Math.max(0, (ts - this._altT) / 1000));
-      this._altT = ts;
-      const v = -this._rk.y / this.R;            // -1..1（上推为正=爬升）
-      if (Math.abs(v) > 0.2 && FLY.state === 'hover' && !FLY.fp) this._altStep(v * MobileSticks.ALT_RATE * dt);
-      this._altRaf = requestAnimationFrame(tick);
-    };
-    this._altRaf = requestAnimationFrame(tick);
+  _blocked() {
+    return !!((HOST.uiSession && HOST.uiSession.paused) || HOST.isGameplayInputBlocked());
+  }
+
+  // 主模拟帧调用；move 频率不参与速度，松手保留 userAlt。
+  update(dt) {
+    if (this._blocked()) { this.reset(); return; }
+    if (!(dt > 0) || !Number.isFinite(dt) || FLY.state !== 'hover' || FLY.fp) return;
+    const keyboard = Number(this._altKeys.has('ArrowUp')) - Number(this._altKeys.has('ArrowDown'));
+    const intent = clamp(this._altIntent + keyboard, -1, 1);
+    if (intent) this._altStep(intent * 8 * dt);
   }
 
   _altStep(d) {
+    if (this._blocked()) return;
+    if (d && HOST.sortie) HOST.sortie.stop();
     // 从当前高度起算（首次接管不跳变）；下限 2u 保持明显离地
-    FLY.userAlt = clamp((FLY.userAlt != null ? FLY.userAlt : FLY.alt) + d, 2, 40);
+    const ground = HOST.groundHeightAt ? HOST.groundHeightAt(FLY.x, FLY.z) : 0;
+    FLY.userAlt = clamp((FLY.userAlt != null ? FLY.userAlt : FLY.alt) + d, ground + 2, Math.max(40, ground + 40));
   }
 
   // 触控取消/失焦/页面隐藏的总清零
   reset() {
+    this._altKeys.clear();
     this._rel(this.l, this.lk, '_pl', this._lk, this._lOn);
     this._rel(this.r, this.rk, '_pr', this._rk, this._rOn);
   }
@@ -168,15 +180,14 @@ class MobileSticks {
   state() {
     return {
       l: { x: this._lk.x, y: this._lk.y, on: this._lOn.slice() },
-      r: { x: this._rk.x, y: this._rk.y, on: this._rOn.slice() },
+      r: { x: this._rk.x, y: this._rk.y, on: this._rOn.slice(), altitudeIntent: this._altIntent },
       userAlt: FLY.userAlt, fpMode: document.body.classList.contains('fp-mode'),
     };
   }
 }
 
-MobileSticks.ALT_RATE = 6;        // 右摇杆满偏升降速率（u/s）
-
 const mobileSticks = new MobileSticks();
+HOST.mobileSticks = mobileSticks;
 
 // __dbg 在 72-uibind 的 bindUI（GLB 载入完成）时才创建——轻量轮询挂上
 // 遥测后自清（页面正常启动必然命中；挂不上也不影响摇杆功能本身）

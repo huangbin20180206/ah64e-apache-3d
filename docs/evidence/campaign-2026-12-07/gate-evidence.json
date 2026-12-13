@@ -1,0 +1,551 @@
+﻿{
+    "run_id":  "20261207-102747-2145",
+    "started_at":  "2026-12-07T10:27:47.3358426+08:00",
+    "finished_at":  "2026-12-07T10:51:25.3017137+08:00",
+    "head_sha":  "445177d61696603bbfb21ea632c29bdafc40d213",
+    "expected_sha":  "445177d61696603bbfb21ea632c29bdafc40d213",
+    "manifest_sha256":  "6ff6d08540e56afb0b3f5b1336caddecb11f9d7976eff252aea493ace7467b83",
+    "src_set_sha256":  "83f7c50eae8260c2b270e7afaa40c0efaac8e8374ba652a9392245bb7cc19c46",
+    "dist_tree_sha256":  "2bcd171f1d5963426b0a84e8ad8a5889e85f438313708ce7b3816fae9cb21a9b",
+    "manifest_count":  "104",
+    "dirty_before":  false,
+    "dirty_before_snapshot":  "",
+    "dirty_capture_method":  "script-scope immutable snapshot taken before any test process starts ($script:GateDirtyBefore); env-var override impossible",
+    "dirty_scope":  "src build.mjs tools dist",
+    "dirty_out_of_scope_snapshot":  "",
+    "post_consistency_ok":  true,
+    "certification_valid":  true,
+    "subset_only":  false,
+    "subset_requested":  [
+
+                         ],
+    "manifest_used":  "E:\\ai_test\\new_apache\\apache_web-main\\tools\\tests\\test-manifest.json",
+    "tests":  [
+                  {
+                      "name":  "test_ci_smoke",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_fpv",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_navlights",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_weapons_air",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_water_ripple",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_reflection",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_wind",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_sand_tracks",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_edge_cases",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_grass",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_desert",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_desert_sink",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_targets_mov",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_tour",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_tour_full",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_view_anchor",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_hover_translation",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_orbit_yaw",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_dive",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_betty",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_mission",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_rescue",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_phase0_regressions",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_phase0_evidence",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_mobile",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_mobile_drive",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_mobile_mission",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_visual_continuity",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_visual_feedback_cleanup",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_entry_consistency",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_mission_loop",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_flight_tactics",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_threat_damage",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_visual_materials",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_visual_detail",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_detail_parts",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_detail_fallback",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_fail_paths",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_training",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_challenge_variants",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_cross_platform",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_fixes",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_cinematic",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_audio",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_weather",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_music",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_dof",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_narrative",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_cutscene",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_input_passthrough",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_camera_owner",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_reset_round",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_audio_resume",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_music_bus",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_dof_resources",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_dof_fb",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_gate_harness",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_pl_acq",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_mode_transitions",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_mode_chip",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_phase14_bbox",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_phase14_display",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_phase14_lifecycle",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_phase14_feedback",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_phase14_scene_readability",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_weapons_range",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_ground_ring",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_arcade",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_arcade_settle",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_arcade_hi",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_arcade_privacy",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_samwar",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_damage",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_enemyair",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_narrative_strike",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_resources",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_campaign",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_damage_hints",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_jam_trigger",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_air_superiority",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_target_len_yaw",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_gameplay_b",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_town",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_canyon",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_canyon_fp",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_appmode",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_levels",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_finale",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_layouts",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_livery_fp",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_fp_aim",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_routes",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_armory",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_level_expedition",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_realism_next",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_hit_feedback",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_battlefield_next",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_battlefield_lifecycle",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_keybindings",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_hud_recovery",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_input_sources",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_physics_gameplay",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_gameplay_integrity",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  },
+                  {
+                      "name":  "test_operations",
+                      "status":  "PASS",
+                      "exit_code":  0
+                  }
+              ],
+    "summary":  {
+                    "passed":  104,
+                    "total":  104,
+                    "all_pass":  true
+                },
+    "gate_exit_code":  0
+}

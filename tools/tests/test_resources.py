@@ -51,6 +51,11 @@ def run(pg):
     H.step(pg, 0.2)
     pre = pg.evaluate("(() => ({ fuel: __dbg.resources.state().fuel, gun: __dbg.rig.gunAmmo }))()")
     assert pre['fuel'] < 100 and pre['gun'] < 1200, ('R4: 补给前应有损耗', pre)
+    # B3: 补给前先造脏（结构伤 4 + 散布惩罚 0.5），补给后应降伤并按同公式重算惩罚；
+    # 旧实现只降伤 + damageSys.reset，惩罚恒 0.5 残留。伤值取 4（而非更大）是给
+    # 补给窗口内可能命中的 AA 火力留足 headroom（≥12 即 damage 失败会冻结任务，
+    # 导致 resupplied 永不触发——实测脏 10 时即踩中此坑）。
+    pg.evaluate("(() => { __dbg.targets._heliDmg = 4; __dbg.rig._dmgPenalty = 0.5; })()")
     # 停机坪低空稳定悬停（0,0 8u 内、alt 2、无机动）。fp=true 让 hover 沉浮
     # 让位——否则 flyUpdate 每帧把 alt 钉回 HOVER=14，补给窗（alt<4）随即断裂
     # （首轮实测 rtbOn 闪断后 rtbT 清零永不 resupplied 的根因；probe_perf
@@ -62,6 +67,14 @@ def run(pg):
     r4 = pg.evaluate("(() => ({ fuel: __dbg.resources.state().fuel, gun: __dbg.rig.gunAmmo }))()")
     assert r4['fuel'] == 100 and r4['gun'] == 1200, ('R4: 补给应满油满弹', (pre, r4))
     print('R4 PASS: RTB 补给（油 %.0f→100 · 机炮 %d→1200）' % (pre['fuel'], pre['gun']))
+    # B3: 补给后结构伤应 4-6=0（允许窗口内极小概率被 AA 追加命中，故只断言 <4），
+    # 散布惩罚必须 = min(0.5, dmg*0.06)+spreadAdd（与 70-start onHeliHit 同公式）。
+    r4b = pg.evaluate("(() => ({ dmg: __dbg.targets._heliDmg, pen: __dbg.rig._dmgPenalty, "
+                      "spread: __dbg.damageSys.fx().spreadAdd }))()")
+    assert r4b['dmg'] < 4, ('B3: 补给后结构伤应下降', r4b)
+    assert abs(r4b['pen'] - (min(0.5, r4b['dmg'] * 0.06) + r4b['spread'])) < 1e-6, \
+        ('B3: 补给后散布惩罚未按公式重算', r4b)
+    print('B3 PASS: 补给后 dmg=%.1f pen=%.3f（公式重算）' % (r4b['dmg'], r4b['pen']))
 
     # ---- R5: limited_ammo 变体禁补给窗（frugal 成就保护） ----
     pg.evaluate("(() => { __dbg.startMission('limited_ammo'); })()")

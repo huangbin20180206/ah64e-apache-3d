@@ -206,6 +206,10 @@ select{width:100%;padding:6px 8px;border:1px solid rgba(95,208,168,.30);border-r
 /* ---------- 第一人称 HUD ---------- */
 #fp-hud{position:fixed;inset:0;z-index:18;pointer-events:none;display:none;
   font-family:var(--mono)}
+#fp-ihadss{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
+#fp-hud::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:0;
+  background:radial-gradient(ellipse at center,rgba(0,0,0,0) 64%,rgba(4,12,9,.46) 100%);
+  box-shadow:inset 0 28px 36px rgba(2,6,8,.55),inset 0 -38px 42px rgba(2,6,8,.42)}
 #fp-reticle{position:absolute;left:50%;top:50%;width:44px;height:44px;
   transform:translate(-50%,-50%)}
 #fp-reticle::before{content:'';position:absolute;left:50%;top:50%;width:4px;height:4px;
@@ -236,6 +240,10 @@ select{width:100%;padding:6px 8px;border:1px solid rgba(95,208,168,.30);border-r
   border:2px solid var(--accent2);border-radius:4px;pointer-events:none;
   box-shadow:0 0 8px rgba(240,180,90,.5);display:none;
   animation:lockPop .28s cubic-bezier(.2,1.4,.4,1)}
+#fp-lock.locked{border-color:var(--accent);border-style:solid;box-shadow:0 0 10px rgba(95,208,168,.75)}
+#fp-lock.locked #fp-lock-d{color:var(--accent)}
+#fp-lock.seeking{border-color:var(--accent2);border-style:dashed;box-shadow:0 0 6px rgba(240,180,90,.35)}
+#fp-lock.seeking #fp-lock-w{color:var(--accent2)}
 @keyframes lockPop{0%{transform:scale(1.9);opacity:0}100%{transform:scale(1);opacity:1}}
 #fp-lock-d{position:absolute;left:50%;top:calc(100% + 4px);transform:translateX(-50%);
   font-family:var(--mono);font-size:10px;color:var(--accent2);white-space:nowrap}
@@ -268,15 +276,8 @@ select{width:100%;padding:6px 8px;border:1px solid rgba(95,208,168,.30);border-r
   pointer-events:auto;touch-action:none}
 @media (pointer:coarse){
   #fp-touch{display:grid} #fp-touch-rq{display:flex}
-  /* 审核#18：触屏点击目标 ≥44px——FPV 方向键/升降键 42→44；顶栏图标钮视觉 38px，
-     ::after 自内边距盒（36px）向外各扩 4px 成 44px 命中区（超出边框各 3px，相邻 gap
-     6px 恰好不重叠；顶栏高 10+38=48，不压窄屏面板 top:48px） */
-  #fp-touch{grid-template-columns:repeat(3,44px);grid-template-rows:repeat(3,44px)}
-  #fp-touch button,#fp-touch-rq button{width:44px;height:44px}
-  .iconbtn{width:38px;height:38px;position:relative}
-  .iconbtn::after{content:'';position:absolute;inset:-4px}
   .chip{padding:9px 14px;font-size:11px}          /* 触控最小目标 28px+ */
-  #views .chip{font-size:10.5px;padding:7px 10px}
+  #views .chip{font-size:10.5px;padding:7px 10px;min-width:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center}
 }
 
 /* ---------- P4-A 移动端虚拟驾驶摇杆（环绕模式，76-mobile.js） ---------- */
@@ -312,7 +313,7 @@ body.fp-mode #mstick{display:none!important}
 #mf-gun,#mf-rk,#mf-hf{border-color:rgba(255,170,90,.7);color:#ffd9b0}
 @media (pointer:coarse){ #mfire{display:grid} }
 /* 横屏手机（矮屏）：挪到右摇杆左侧，避开顶部读数和底部机位条 */
-@media (max-height:520px){ #mfire{right:134px;bottom:104px;gap:4px} #mfire button{height:40px} }   /* 审核#18：矮屏 36→40px，gap 收 1px 换空间 */
+@media (max-height:520px){ #mfire{right:134px;bottom:104px;gap:5px} #mfire button{height:36px} }
 #panel:not(.hide) ~ #mfire{display:none!important}
 
 /* ---------- P14-B 模式/输入状态徽标 ---------- */
@@ -329,6 +330,14 @@ body.fp-mode #mstick{display:none!important}
   opacity:0;transition:opacity .3s;pointer-events:none;letter-spacing:.03em}
 /* Q1 触屏：提示条居中放在两摇杆之间、机位条上方（原位置被左摇杆压住），长句换行 */
 @media (pointer:coarse){ #guide{left:50%;transform:translateX(-50%);bottom:58px;max-width:calc(100vw - 300px);text-align:center;line-height:1.5} }
+/* 触屏战术雷达与提示条共用左下/底部区域：雷达上移，提示条保持在机位条上方，避免重叠。 */
+@media (pointer:coarse){ #tac-radar{bottom:96px} }
+/* 触屏横屏时优先保证提示条可读：机位条降为单行紧凑高度，提示条相应上移。 */
+@media (pointer:coarse) and (max-height:520px){
+  #views{padding:3px;gap:2px;bottom:6px}
+  #views .chip{padding:4px 6px;font-size:9px}
+  #guide{bottom:270px;font-size:10.5px;padding:5px 9px;line-height:1.35}
+}
 /* Q1 横屏手机：任务卡限高可滚动，不压住左摇杆 */
 @media (pointer:coarse) and (max-height:520px){ #mission{max-height:calc(100vh - 276px);overflow-y:auto} }
 
@@ -362,7 +371,41 @@ body.fp-mode #mstick{display:none!important}
 #fp-reticle.hit{animation:fpHit .18s ease-out}
 #fp-reticle.hit::after{content:'';position:absolute;inset:-7px;border:2px solid #fff;
   border-radius:50%;opacity:.9;box-shadow:0 0 10px rgba(255,255,255,.8)}
+#fp-reticle.kill{animation:fpKill .26s ease-out}
+#fp-reticle.kill::after{content:'';position:absolute;inset:-10px;border:3px solid #ff3333;
+  border-radius:50%;opacity:1;box-shadow:0 0 14px rgba(255,50,40,.95)}
 @keyframes fpHit{0%{transform:translate(-50%,-50%) scale(1.35)}100%{transform:translate(-50%,-50%) scale(1)}}
+@keyframes fpKill{0%{transform:translate(-50%,-50%) scale(1.6)}100%{transform:translate(-50%,-50%) scale(1)}}
+
+/* ---------- 准星命中反馈 ✕ 标记（全机位通用） ---------- */
+#hud-hitmarker{position:fixed;left:50%;top:50%;width:32px;height:32px;transform:translate(-50%,-50%);pointer-events:none;z-index:42;opacity:0}
+#hud-hitmarker.hit{animation:hmPop .16s ease-out}
+#hud-hitmarker.kill{animation:hmPopKill .26s ease-out}
+#hud-hitmarker.ricochet{animation:hmPop .18s ease-out}
+#hud-hitmarker.penetration{animation:hmPop .16s ease-out}
+#hud-hitmarker .ric-extra{display:none}
+#hud-hitmarker.ricochet .ric-extra{display:block}
+#hud-hitmarker i{position:absolute;background:#fff;box-shadow:0 0 5px rgba(255,255,255,.95);width:7px;height:2px;border-radius:1px}
+#hud-hitmarker i:nth-child(1){left:4px;top:4px;transform:rotate(45deg);transform-origin:center}
+#hud-hitmarker i:nth-child(2){right:4px;top:4px;transform:rotate(-45deg);transform-origin:center}
+#hud-hitmarker i:nth-child(3){left:4px;bottom:4px;transform:rotate(-45deg);transform-origin:center}
+#hud-hitmarker i:nth-child(4){right:4px;bottom:4px;transform:rotate(45deg);transform-origin:center}
+#hud-hitmarker.kill i{background:#ff3333;box-shadow:0 0 8px rgba(255,40,40,1);width:9px;height:2.5px}
+#hud-hitmarker.ricochet i{left:15px;top:15px;width:2px;height:11px;background:#ffd27a;box-shadow:0 0 6px #ff9b32;transform-origin:1px 1px}
+#hud-hitmarker.ricochet i:nth-child(1){transform:translateY(-9px) rotate(0deg)}
+#hud-hitmarker.ricochet i:nth-child(2){transform:translateY(-9px) rotate(60deg)}
+#hud-hitmarker.ricochet i:nth-child(3){transform:translateY(-9px) rotate(120deg)}
+#hud-hitmarker.ricochet i:nth-child(4){transform:translateY(-9px) rotate(180deg)}
+#hud-hitmarker.ricochet i:nth-child(5){transform:translateY(-9px) rotate(240deg)}
+#hud-hitmarker.ricochet i:nth-child(6){transform:translateY(-9px) rotate(300deg)}
+#hud-hitmarker.penetration i{width:2px;height:9px;background:#ffe6a0;box-shadow:0 0 6px #fff}
+#hud-hitmarker.penetration i:nth-child(1){left:15px;top:5px;transform:none}
+#hud-hitmarker.penetration i:nth-child(2){left:15px;top:18px;transform:none}
+#hud-hitmarker.penetration i:nth-child(n+3){display:none}
+#fp-reticle.ricochet{filter:drop-shadow(0 0 5px #ffb347);animation:hmPop .18s ease-out}
+#fp-reticle.penetration{filter:drop-shadow(0 0 5px #fff2b0);animation:hmPop .16s ease-out}
+@keyframes hmPop{0%{opacity:1;transform:translate(-50%,-50%) scale(0.85)}40%{opacity:1;transform:translate(-50%,-50%) scale(1.2)}100%{opacity:0;transform:translate(-50%,-50%) scale(1)}}
+@keyframes hmPopKill{0%{opacity:1;transform:translate(-50%,-50%) scale(0.9)}35%{opacity:1;transform:translate(-50%,-50%) scale(1.45)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.15)}}
 
 /* ---------- 视角条 ---------- */
 #views{position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:20;
@@ -371,6 +414,17 @@ body.fp-mode #mstick{display:none!important}
   overflow-x:auto;scrollbar-width:none}
 #views::-webkit-scrollbar{display:none}
 #views .chip{font-size:10px;padding:5px 7px;white-space:nowrap}
+/* P2a：移动出动 HUD 默认收纳机位条，保留原生可触控披露入口。 */
+#btn-views{display:none;position:fixed;left:50%;bottom:8px;transform:translateX(-50%);z-index:20;
+  min-width:64px;min-height:44px;padding:8px 14px;border:1px solid var(--line);border-radius:8px;
+  background:var(--panel);backdrop-filter:blur(12px);color:var(--fg);font:11px var(--sans);
+  cursor:pointer;touch-action:manipulation}
+#btn-views:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+#btn-views[hidden],#views[hidden]{display:none!important}
+@media (pointer:coarse){
+  body.app-play.sortie-visible #btn-views{display:block}
+  body.app-play.sortie-visible #views{max-width:calc(100vw - 24px)}
+}
 
 /* ---------- 提示 ---------- */
 #hint{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:50;
@@ -418,9 +472,9 @@ body.fp-mode #mstick{display:none!important}
   #specs{display:none}
   #views{max-width:calc(100vw - 24px);bottom:8px}
   #hud{font-size:9px;gap:8px}
-  /* P4-B：窄屏下控制面板(右抽屉)打开时任务面板让位——与 #mstick 同模式，
-     防右侧被抽屉裁切遮挡（桌面宽屏两者共存不适用） */
-  #panel:not(.hide) ~ #mission{display:none!important}
+  /* P4-B：窄屏下控制面板(右抽屉)打开时普通任务面板让位；
+     结算保留独立可见操作，避免结果被抽屉隐藏（桌面宽屏两者共存不适用）。 */
+  #panel:not(.hide) ~ #mission:not(.result){display:none!important}
   /* Phase 11 X3：结算面板窄屏字号 ≥13px，内容不溢出 */
   #mission.result{font-size:13px}
   /* Phase 11 X2：hint 对话框窄屏可滚动（内容多于 70vh 时滚动条接管） */
@@ -433,7 +487,7 @@ body.fp-mode #mstick{display:none!important}
 /* Phase 11 X5：prefers-reduced-motion 全覆盖——训练/简报/结算/提示无过渡动画
    （transitions 归零直接显示；振动/自动旋转关闭逻辑在 72-uibind 既有实现不变） */
 @media (prefers-reduced-motion: reduce){
-  #mission,#toast,#hint,#guide{transition:none!important}
+  body.reduced-motion #mission,body.reduced-motion #toast,body.reduced-motion #hint,body.reduced-motion #guide{transition:none!important}
 }
 
 /* ============================================================
@@ -478,6 +532,16 @@ body.fp-mode #mstick{display:none!important}
 .app-show .dev-only,.app-play .dev-only,.app-menu .dev-only{display:none}
 .app-all #btn-home{display:none}
 .know-tip{font-size:11px;color:var(--dim);margin-bottom:8px;line-height:1.5}
+.keybind-list{display:grid;grid-template-columns:1fr;gap:5px;margin:4px 0 8px}
+.keybind-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:30px;padding:4px 6px;border:1px solid var(--line);background:rgba(8,16,20,.35)}
+.keybind-label{font-size:11px;color:var(--text)}
+.keybind-key{min-width:76px;padding:4px 8px;border:1px solid var(--accent);background:rgba(60,180,170,.08);color:var(--accent);font:600 11px monospace;cursor:pointer}
+.keybind-key.pending{background:var(--accent);color:#071116}
+.keybind-key:focus-visible{outline:2px solid #fff;outline-offset:2px}
+@media (pointer:coarse){
+  .keybind-key{min-height:44px;min-width:88px;font-size:13px;touch-action:manipulation}
+  .keybind-label{font-size:13px;line-height:1.5}
+}
 #know-list{display:flex;flex-direction:column;gap:4px}
 body.photo-mode > *:not(canvas):not(#photo-exit):not(.route-bar):not(#tour-cap){visibility:hidden!important}
 .chip.pc::before{content:'';display:block;height:22px;margin:-2px -4px 5px;border-radius:2px;background:var(--th);
@@ -569,6 +633,31 @@ body.photo-mode > *:not(canvas):not(#photo-exit):not(.route-bar):not(#tour-cap){
   background:linear-gradient(180deg,rgba(9,12,12,.92),rgba(9,12,12,.84));width:250px}
 .app-play #mission-title{color:var(--mil-dim)}
 .app-play #mission-title::before{width:3px;clip-path:none;background:var(--mil)}
+/* 窄屏游戏：导航独占首行，遥测整项换行；浮层避开实际顶部高度。 */
+@media (max-width:900px){
+  .app-play #top{display:grid;grid-template-columns:minmax(0,1fr) max-content;gap:4px 8px;
+    background:linear-gradient(180deg,rgba(3,5,6,.9),rgba(3,5,6,.72))}
+  .app-play #brand{grid-column:1;grid-row:1;align-self:start;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .app-play #top-right{grid-column:2;grid-row:1;flex-shrink:0}
+  .app-play #hud{grid-column:1/-1;grid-row:2;align-self:start;gap:3px 4px;font-size:9px;line-height:14px}
+  .app-play #hud>span{white-space:nowrap}
+  .app-play #panel,.app-play #mission,.app-play #toast,.app-play #mode-chip,.app-play #fp-tip{top:calc(var(--top-height,80px) + 8px)}
+  .app-play #panel{max-height:calc(100vh - var(--top-height,80px) - 20px)}
+  .app-play #fp-capture{top:calc(var(--top-height,80px) + 38px)}
+}
+/* 320px 级窄屏保留完整遥测，维持易读字号并接受有界两行。 */
+@media (max-width:360px){
+  .app-play #hud{gap:2px 1px;font-size:9px;letter-spacing:-.03em}
+}
+/* 竖屏长教练提示移到3×3操作键上方，不再挤在两摇杆之间的窄缝。 */
+@media (pointer:coarse) and (max-width:600px) and (min-height:521px){
+  .app-play #guide{width:calc(100vw - 24px);max-width:calc(100vw - 24px);bottom:382px}
+}
+/* 横屏任务卡在左上，教练提示让到其右侧并避开操作键；模式徽标放到下方空隙。 */
+@media (pointer:coarse) and (min-width:701px) and (max-height:520px){
+  .app-play #guide{left:274px;right:12px;width:auto;max-width:none;transform:none;bottom:234px}
+  .app-play #mode-chip{top:auto;bottom:58px}
+}
 
 /* ============================================================
    P2（2026-10-13）：战役地图 + 关卡简报/结算
@@ -610,6 +699,30 @@ body.photo-mode > *:not(canvas):not(#photo-exit):not(.route-bar):not(#tour-cap){
 .b-lock,.b-wip{color:#8a9a92;font-size:10.5px!important;border:1px solid rgba(255,255,255,.14);padding:1px 6px}
 .lv-m{grid-column:2/4;font-size:11px;color:#8a9a92}
 .lm-foot{max-width:1180px;margin:16px auto 0;font-size:11.5px;color:#7d8a83}
+.lm-savebar{display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:1180px;margin:0 auto 16px;padding:9px 16px;background:rgba(12,18,17,.75);border:1px solid rgba(159,212,184,.18);border-radius:4px;flex-wrap:wrap}
+.lm-sb-left{display:flex;flex-direction:column;gap:3px}
+.lm-sb-status{font-family:var(--mono);font-size:11.5px;color:#c9d6cf;display:flex;align-items:center;gap:7px}
+.lm-sb-dot{width:7px;height:7px;border-radius:50%;background:#49d88a;box-shadow:0 0 6px #49d88a;display:inline-block}
+.lm-sb-tip{font-size:10.5px;color:#7e8f85}
+.lm-sb-actions{display:flex;gap:8px;flex-wrap:wrap}
+.lm-sb-btn{padding:5px 12px;font-size:11.5px;background:rgba(255,255,255,.05);border:1px solid rgba(159,212,184,.25);color:#dce7e1;border-radius:3px;cursor:pointer;transition:all .15s ease;font-family:var(--sans);display:inline-flex;align-items:center;gap:4px}
+.lm-sb-btn:hover{background:rgba(159,212,184,.18);border-color:var(--mil);color:#fff}
+.lm-sb-btn.lm-sb-unlocked{background:rgba(240,196,106,.15);border-color:#f0c46a;color:#ffe082}
+.lm-sb-btn.lm-sb-danger:hover{background:rgba(244,67,54,.2);border-color:#f44336;color:#ff8a80}
+.save-modal{position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.75);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;padding:16px}
+.sm-card{background:linear-gradient(145deg,#0d1514,#070a09);border:1px solid rgba(159,212,184,.35);box-shadow:0 12px 36px rgba(0,0,0,.7);border-radius:6px;width:100%;max-width:560px;padding:20px;display:flex;flex-direction:column;gap:12px;font-family:var(--sans)}
+.sm-head{display:flex;justify-content:space-between;align-items:center}
+.sm-title{font-size:16px;font-weight:700;color:#eef4f0;letter-spacing:1px}
+.sm-close{background:transparent;border:none;color:#9aa7a0;font-size:22px;cursor:pointer;padding:0 4px;line-height:1}
+.sm-close:hover{color:#fff}
+.sm-desc{font-size:12px;color:#8a9a92;line-height:1.5}
+.sm-textarea{width:100%;height:130px;background:rgba(0,0,0,.6);border:1px solid rgba(159,212,184,.2);border-radius:4px;color:#a3e0c0;font-family:var(--mono);font-size:11px;padding:10px;resize:vertical;outline:none}
+.sm-textarea:focus{border-color:var(--mil)}
+.sm-actions{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.sm-btn{padding:7px 13px;font-size:12px;background:rgba(255,255,255,.06);border:1px solid rgba(159,212,184,.25);color:#dce7e1;border-radius:3px;cursor:pointer;transition:all .15s}
+.sm-btn:hover{background:rgba(159,212,184,.2);border-color:var(--mil);color:#fff}
+.sm-btn-primary{background:rgba(159,212,184,.2);border-color:var(--mil);color:#9fd4b8;font-weight:700}
+.sm-btn-primary:hover{background:var(--mil);color:#0a100d}
 @media (max-width:900px){.lm-cols{grid-template-columns:repeat(2,minmax(0,1fr))}.lm-diff{margin-left:0}}
 @media (max-width:520px){.lm-cols{grid-template-columns:1fr}}
 #mission-body .mintro{color:#c9d6cf;font-family:var(--sans);font-size:11.5px;line-height:1.6;margin:2px 0 8px}
@@ -619,6 +732,467 @@ body.photo-mode > *:not(canvas):not(#photo-exit):not(.route-bar):not(#tour-cap){
 #mission-body .mobj i.ok{color:#9fd4b8}
 #mission-body .mstars{font-size:26px;letter-spacing:.18em;color:#f0c46a;margin:2px 0 6px}
 #ln-credit{position:absolute;left:0;right:0;bottom:6px;text-align:center;font-size:10px;letter-spacing:.04em;color:rgba(200,214,207,.45);pointer-events:none;padding:0 12px}
+
+/* 关卡开场战术目标导览 HUD */
+#briefing-tour {
+  position: fixed;
+  left: 0; right: 0;
+  top: 9vh;
+  z-index: 72;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  font-family: var(--sans);
+  transition: opacity .35s ease;
+}
+#briefing-goal {
+  background: rgba(10, 16, 20, 0.85);
+  border: 1px solid rgba(159, 212, 184, 0.25);
+  color: #c9d6cf;
+  font-size: 13px;
+  padding: 6px 18px;
+  border-radius: 20px;
+  backdrop-filter: blur(8px);
+  margin-bottom: 12px;
+  letter-spacing: 0.05em;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+}
+.briefing-card {
+  background: rgba(8, 12, 16, 0.90);
+  border: 1px solid rgba(159, 212, 184, 0.35);
+  border-left: 3px solid var(--accent, #5fd0a8);
+  padding: 14px 24px;
+  border-radius: 6px;
+  max-width: min(540px, 90vw);
+  text-align: center;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 10px 30px rgba(0,0,0,0.6);
+}
+#briefing-badge {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.15em;
+  color: #0b0f13;
+  background: var(--accent2, #f0b45a);
+  padding: 2px 8px;
+  border-radius: 3px;
+  margin-bottom: 6px;
+}
+#briefing-name {
+  color: #ffffff;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  margin-bottom: 4px;
+  text-shadow: 0 2px 8px rgba(0,0,0,0.8);
+}
+#briefing-desc {
+  color: #9fd4b8;
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+#briefing-feat {
+  color: #ffd27a;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  margin-bottom: 6px;
+}
+#briefing-dist {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: #7e9d8f;
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(159, 212, 184, 0.2);
+}
+.briefing-ctrl {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  pointer-events: auto;
+}
+.briefing-ctrl button {
+  background: rgba(18, 28, 34, 0.88);
+  border: 1px solid rgba(159, 212, 184, 0.32);
+  color: #d6e4dd;
+  font: 600 12px/1 var(--sans);
+  padding: 6px 12px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all .15s ease;
+}
+.briefing-ctrl button:hover {
+  background: rgba(95, 208, 168, 0.22);
+  border-color: #5fd0a8;
+  color: #fff;
+}
+.briefing-ctrl button.pri {
+  background: rgba(240, 180, 90, 0.18);
+  border-color: rgba(240, 180, 90, 0.55);
+  color: #ffd27a;
+}
+.briefing-ctrl button.pri:hover {
+  background: rgba(240, 180, 90, 0.32);
+}
+#briefing-skip {
+  position: fixed;
+  right: 28px;
+  bottom: 11vh;
+  z-index: 72;
+  color: rgba(232, 237, 242, 0.65);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  background: rgba(0, 0, 0, 0.55);
+  padding: 6px 14px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  pointer-events: none;
+  animation: kcBlink 1.8s ease-in-out infinite;
+}
+
+/* 长弓 AN/APG-78 360° 全向战术雷达显示器 (HSD) */
+#tac-radar {
+  position: fixed;
+  left: 16px;
+  bottom: 64px;
+  z-index: 18;
+  width: 152px;
+  background: rgba(8, 14, 16, 0.84);
+  border: 1px solid rgba(95, 208, 168, 0.35);
+  border-radius: 8px;
+  padding: 7px 8px;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+  display: none;
+}
+body.cut-mode #tac-radar, body.kc-on #tac-radar { opacity: 0; }
+#tac-radar .tr-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font: 700 9.5px/1 var(--mono);
+  color: #5fd0a8;
+  letter-spacing: 0.06em;
+  margin-bottom: 5px;
+}
+#tac-radar .tr-head em {
+  font-style: normal;
+  color: #f0b45a;
+}
+#tac-radar-cv {
+  display: block;
+  width: 136px;
+  height: 136px;
+  margin: 0 auto;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(16, 40, 32, 0.65) 0%, rgba(6, 14, 12, 0.92) 100%);
+  border: 1px solid rgba(95, 208, 168, 0.28);
+}
+#tac-radar-info {
+  margin-top: 5px;
+  font: 500 10.5px/1.25 var(--mono);
+  color: #b7d2c5;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* FARP 野战停机坪返航导航与抢修补给进度条 */
+#farp-hud {
+  position: fixed;
+  left: 50%;
+  bottom: 72px;
+  transform: translateX(-50%);
+  z-index: 22;
+  background: rgba(8, 16, 20, 0.88);
+  border: 1px solid rgba(95, 208, 168, 0.45);
+  border-radius: 6px;
+  padding: 7px 16px;
+  min-width: 280px;
+  max-width: 90vw;
+  text-align: center;
+  pointer-events: none;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+  display: none;
+}
+body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
+#farp-hud-txt {
+  display: block;
+  font: 600 12px/1.3 var(--sans);
+  color: #9fd4b8;
+  letter-spacing: 0.04em;
+}
+#farp-hud .farp-bar {
+  margin-top: 5px;
+  height: 5px;
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 3px;
+  overflow: hidden;
+  display: none;
+}
+#farp-hud.rtb-active .farp-bar { display: block; }
+#farp-hud-fill {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #5fd0a8, #ffd27a);
+  transition: width 0.1s linear;
+}
+
+/* 导览结束任务确认交互浮窗 */
+#briefing-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 75;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(4, 6, 8, 0.65);
+  backdrop-filter: blur(4px);
+  transition: opacity 0.3s ease;
+  font-family: var(--sans);
+}
+#briefing-modal .bm-box {
+  background: rgba(11, 15, 20, 0.95);
+  border: 1px solid rgba(159, 212, 184, 0.35);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7), 0 0 40px rgba(95, 208, 168, 0.1);
+  border-radius: 8px;
+  padding: 26px 34px 22px;
+  max-width: min(640px, 92vw);
+  width: 100%;
+  color: #e8edf2;
+  box-sizing: border-box;
+}
+.bm-tag {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.25em;
+  color: var(--mil-dim, #6f8a7d);
+  margin-bottom: 6px;
+}
+.bm-title {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #ffffff;
+  margin-bottom: 8px;
+}
+.bm-goal {
+  font-size: 14px;
+  color: #f0c46a;
+  background: rgba(240, 196, 106, 0.1);
+  border-left: 3px solid #f0c46a;
+  padding: 8px 14px;
+  border-radius: 2px;
+  margin-bottom: 14px;
+  line-height: 1.4;
+}
+.bm-objs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 22px;
+  max-height: 160px;
+  overflow-y: auto;
+}
+.bm-obj-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: #c9d6cf;
+  background: rgba(255, 255, 255, 0.03);
+  padding: 6px 12px;
+  border-radius: 4px;
+}
+.bm-obj-item span {
+  color: #5fd0a8;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+.bm-actions {
+  display: flex;
+  gap: 14px;
+  justify-content: flex-end;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding-top: 16px;
+}
+.bm-btn {
+  padding: 10px 22px;
+  border-radius: 4px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  letter-spacing: 0.04em;
+  font-family: var(--sans);
+  transition: all 0.15s ease;
+  outline: none;
+}
+.bm-btn.sec {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #cfd8d3;
+}
+.bm-btn.sec:hover, .bm-btn.sec:focus-visible {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: #9fd4b8;
+  color: #ffffff;
+}
+.bm-btn.pri {
+  background: #5fd0a8;
+  border: 1px solid #5fd0a8;
+  color: #0b0f13;
+  box-shadow: 0 4px 16px rgba(95, 208, 168, 0.35);
+}
+.bm-btn.pri:hover, .bm-btn.pri:focus-visible {
+  background: #7fe0be;
+  box-shadow: 0 4px 22px rgba(95, 208, 168, 0.55);
+  transform: translateY(-1px);
+}
+/* 晨星走廊：故事留在可展开档案和任务卡，飞行中只显示位置与下一站。 */
+.lm-operation-lead{max-width:1180px;margin:0 auto 18px;color:#a6b9ad;font-size:13px;line-height:1.7}
+.lm-lv .lv-location{grid-column:1/-1;color:#a6b9ad;font-size:11px;line-height:1.5;margin-top:3px}
+.lm-story-detail{margin:-3px 0 12px;padding:0 12px 7px;border-left:2px solid rgba(159,212,184,.2);color:#bdcbc2;font-size:12px;line-height:1.65}
+.lm-story-detail summary{cursor:pointer;padding:7px 0;color:#9fd4b8;min-height:32px;box-sizing:border-box}
+.lm-story-detail summary:focus-visible{outline:1px solid #f0c46a;outline-offset:3px}
+.lm-story-detail p{margin:3px 0 8px;overflow-wrap:anywhere}
+.operation-story{padding:2px 0 9px;margin:0 0 8px;border-bottom:1px solid rgba(159,212,184,.2);font-family:var(--sans);line-height:1.65}
+.operation-kicker{font-family:var(--mono);font-size:10px;letter-spacing:.12em;color:#9fd4b8}
+.operation-place{font-size:11px;color:#b8c8bd;margin:3px 0 5px}
+.operation-story p{font-size:12px;margin:4px 0;overflow-wrap:anywhere}
+.operation-situation,.operation-outcome{color:#e2ebe5}
+.operation-handoff{color:#edcd8f}
+.operation-route{font-size:10px;color:#98ac9f;margin-top:7px;line-height:1.6}
+#sortie-nav[hidden]{display:none!important}
+#sortie-nav{position:fixed;left:50%;transform:translateX(-50%);top:calc(var(--top-height,44px) + 8px);z-index:23;display:flex;align-items:center;gap:12px;width:min(360px,calc(100vw - 600px));box-sizing:border-box;padding:7px 9px 7px 12px;border-left:2px solid #9fd4b8;border-bottom:1px solid rgba(159,212,184,.24);background:rgba(8,15,12,.88);color:#e0eae3;pointer-events:none;min-height:58px}
+.sortie-readout{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.sortie-location{font-size:10px;color:#96b2a2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sortie-status{font:11px/1.5 var(--mono);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#sortie-cruise{pointer-events:auto;flex:0 0 100px;min-height:44px;padding:6px;border:1px solid rgba(159,212,184,.55);border-radius:3px;background:#14291f;color:#dff1e6;font:12px var(--sans);cursor:pointer;touch-action:manipulation}
+#sortie-cruise:hover:not(:disabled){background:#244b37;border-color:#d4efdf}
+#sortie-cruise:active:not(:disabled){background:#366c50}
+#sortie-cruise:focus-visible{outline:2px solid #f0c46a;outline-offset:3px}
+#sortie-cruise:disabled{color:#83968a;border-color:#394b40;background:#131d17;cursor:default}
+#sortie-return{pointer-events:auto;flex:0 0 44px;min-height:44px;padding:4px;border:1px solid #687463;border-radius:3px;background:#172119;color:#d8e5db;cursor:pointer;touch-action:manipulation}
+#sortie-return:disabled{opacity:.45;cursor:default}
+#sortie-return:focus-visible{outline:2px solid #f0c46a;outline-offset:2px}
+/* 航线条占据顶部反馈区时，把短提示留在下一行。 */
+.app-play.sortie-visible #toast{top:calc(var(--top-height,44px) + 88px);max-width:min(480px,calc(100vw - 32px));box-sizing:border-box}
+.app-menu #sortie-nav,.app-show #sortie-nav,.lm-open #sortie-nav{display:none!important}
+@media(max-width:1000px){
+  #sortie-nav{left:auto;right:12px;transform:none;width:280px}
+  .sortie-visible #mode-chip{display:none}
+  #panel:not(.hide) ~ #sortie-nav{display:none!important}
+}
+@media(max-width:600px) and (min-height:521px){
+  #sortie-nav{left:12px;right:12px;width:auto;top:calc(var(--top-height,80px) + 8px + env(safe-area-inset-top,0px))}
+  .app-play.sortie-visible #mission{top:calc(var(--top-height,80px) + 82px + env(safe-area-inset-top,0px));max-height:max(100px,calc(100dvh - var(--top-height,80px) - 480px));overflow-y:auto}
+}
+@media(pointer:coarse) and (max-height:520px){
+  #sortie-nav{right:calc(12px + env(safe-area-inset-right,0px));width:260px;top:calc(var(--top-height,68px) + 8px);gap:7px;padding:4px 7px;min-height:52px}
+  #sortie-cruise{flex-basis:90px}
+  .sortie-visible #guide{left:274px;right:12px;top:calc(var(--top-height,68px) + 74px);bottom:auto;width:auto;max-width:none;transform:none;font-size:10px;max-height:34px;overflow:hidden}
+}
+@media(max-width:600px) and (max-height:520px){
+  #sortie-nav{width:calc(100vw - 284px);min-width:190px;gap:5px}
+  .app-play.sortie-visible #mission{width:220px}
+  #sortie-status{font-size:10px}
+}
+@media(max-width:480px) and (max-height:520px){
+  #sortie-nav{left:12px;right:12px;width:auto;min-width:0}
+  .app-play.sortie-visible #mission{top:calc(var(--top-height,80px) + 76px);max-height:100px;overflow-y:auto}
+  .sortie-visible #guide{display:none}
+}
+@media(pointer:coarse){.lm-story-detail summary{min-height:44px;display:flex;align-items:center}}
+/* 出动 HUD 以实际边界排布：顶部换行、提示变长和朝向切换共用同一安全间隔。 */
+.app-play.sortie-visible #sortie-nav{top:calc(var(--hud-top,85px) + 8px)}
+.app-play.sortie-visible #mission{top:calc(var(--hud-top,50px) + 8px)}
+.app-play.sortie-visible #guide{display:block;left:12px;right:auto;
+  top:auto;bottom:calc(100dvh - var(--hud-radar-top,540px) + 12px);transform:none;max-width:calc(100vw - 210px);box-sizing:border-box}
+#sortie-feedback{pointer-events:none}
+@media(pointer:coarse) and (orientation:landscape){
+  .app-play.sortie-visible #mission{top:calc(var(--hud-top,68px) + 8px);
+    max-height:calc(100dvh - var(--hud-top,68px) - 235px);min-height:72px;
+    overflow-y:auto;pointer-events:auto;touch-action:pan-y}
+  .app-play.sortie-visible #guide{left:12px;right:auto;width:250px;max-width:none;
+    top:calc(var(--hud-mission-bottom,150px) + 8px);bottom:auto;max-height:none;overflow:visible;
+    font-size:11px;line-height:1.4;padding:5px 8px}
+  /* 下移火力簇2px，给短横屏雷达与44px动作键留出至少6px间隔。 */
+  .app-play.sortie-visible #mfire{bottom:46px;gap:6px}
+  .app-play.sortie-visible #mfire button{height:44px}
+  .app-play.sortie-visible #mstick-l,.app-play.sortie-visible #mstick-r{bottom:48px}
+  .app-play.sortie-visible #tac-radar{left:274px;top:calc(var(--hud-top,68px) + 8px);bottom:auto;width:104px;padding:3px;box-sizing:border-box}
+  .app-play.sortie-visible #tac-radar-cv{width:44px;height:44px}
+  .app-play.sortie-visible #tac-radar .tr-head{font-size:8px;line-height:1.1;margin-bottom:2px}
+  .app-play.sortie-visible #tac-radar-info{font-size:9px}
+  .app-play.sortie-visible #toast{left:274px;right:284px;transform:none;max-width:none;width:auto;
+    top:calc(var(--hud-top,68px) + 8px);max-height:calc(var(--hud-nav-bottom,135px) - var(--hud-top,68px) - 8px);
+    overflow-y:auto;pointer-events:auto;padding:5px 6px;font-size:11px;line-height:1.4}
+  .app-play.sortie-visible #sortie-feedback{left:138px;right:304px;top:calc(max(var(--hud-mission-bottom,170px),var(--hud-guide-bottom,170px)) + 8px);bottom:60px}
+}
+@media(pointer:coarse) and (orientation:portrait) and (max-width:600px){
+  .app-play.sortie-visible #sortie-nav{left:12px;right:12px;width:auto;min-width:0;gap:7px;padding:6px 7px;min-height:58px}
+  .app-play.sortie-visible #sortie-cruise{flex-basis:90px}
+  .app-play.sortie-visible #mission{top:calc(var(--hud-nav-bottom,160px) + 8px);
+    width:calc(100vw - 140px);max-height:180px;min-height:0;box-sizing:border-box;
+    padding:7px 8px;overflow-y:auto;pointer-events:auto;touch-action:pan-y}
+  .app-play.sortie-visible #tac-radar{left:auto;right:12px;bottom:auto;
+    top:calc(var(--hud-nav-bottom,160px) + 8px);width:104px;padding:5px;box-sizing:border-box}
+  .app-play.sortie-visible #tac-radar-cv{width:80px;height:80px}
+  .app-play.sortie-visible #tac-radar .tr-head{font-size:9px;line-height:1.2;gap:3px}
+  .app-play.sortie-visible #tac-radar-info{font-size:10px}
+  .app-play.sortie-visible #guide{left:12px;right:12px;top:calc(max(var(--hud-mission-bottom,300px),var(--hud-radar-bottom,300px)) + 8px);
+    bottom:auto;width:auto;max-width:none;max-height:none;overflow:visible;transform:none;
+    padding:5px 8px;font-size:11px;line-height:1.4;text-align:left}
+  .app-play.sortie-visible #toast{left:12px;right:12px;transform:none;max-width:none;width:auto;
+    top:calc(var(--hud-guide-bottom,350px) + 8px);padding:6px 8px;font-size:12px;line-height:1.4}
+  .app-play.sortie-visible #mfire{max-height:none;overflow:visible;left:50%;right:auto;transform:translateX(-50%);bottom:60px;grid-template-columns:repeat(5,48px);gap:6px}
+  .app-play.sortie-visible #mfire button{height:44px}
+  .app-play.sortie-visible #mstick-l,.app-play.sortie-visible #mstick-r{bottom:166px;width:88px;height:88px}
+  .app-play.sortie-visible #fp-touch{bottom:166px;grid-template-columns:repeat(2,44px);grid-template-rows:repeat(2,44px)}
+  .app-play.sortie-visible #fp-touch-w{grid-column:1;grid-row:1}
+  .app-play.sortie-visible #fp-touch-s{grid-column:1;grid-row:2}
+  .app-play.sortie-visible #fp-touch-a{grid-column:2;grid-row:1}
+  .app-play.sortie-visible #fp-touch-d{grid-column:2;grid-row:2}
+  .app-play.sortie-visible #fp-touch-rq{bottom:166px;flex-direction:column}
+}
+@media(pointer:coarse) and (orientation:portrait) and (max-width:600px) and (max-height:650px){
+  .app-play.sortie-visible #mission{max-height:104px;font-size:10.5px;line-height:1.5}
+  .app-play.sortie-visible #mission-difficulties{margin-bottom:3px;flex-wrap:nowrap}
+  .app-play.sortie-visible #mission-difficulties .chip{min-width:0;padding:2px 3px;font-size:10px}
+  .app-play.sortie-visible #mission-difficulties .chip::before{display:none}
+  .app-play.sortie-visible #mstick-l,.app-play.sortie-visible #mstick-r{width:56px;height:56px;bottom:162px}
+  .app-play.sortie-visible #toast{left:78px;right:78px;max-height:70px;overflow-y:auto;pointer-events:auto}
+}
+@media(pointer:coarse){
+  .app-play.sortie-visible #sortie-feedback{position:fixed;z-index:32;overflow-y:auto;overscroll-behavior:contain;
+    scrollbar-width:thin;pointer-events:auto;touch-action:pan-y;display:flex;flex-direction:column;gap:5px}
+  .app-play.sortie-visible #sortie-feedback::before{content:'行动消息 · 上下滑动';position:sticky;top:0;
+    padding:3px 5px;font:10px var(--sans);background:#12231d;color:#a2bcaf;z-index:1}
+  .app-play.sortie-visible #sortie-feedback #toast,
+  .app-play.sortie-visible #sortie-feedback #farp-hud,
+  .app-play.sortie-visible #sortie-feedback #radio-sub{position:static;left:auto;right:auto;top:auto;bottom:auto;
+    transform:none;width:auto;min-width:0;max-width:none;max-height:none;box-sizing:border-box;
+    flex-shrink:0;padding:5px 7px;font-size:11px;line-height:1.4;margin:0}
+  .app-play.sortie-visible #sortie-feedback #toast:not(.show),
+  .app-play.sortie-visible #sortie-feedback #radio-sub:not(.on){display:none}
+}
+@media(pointer:coarse) and (orientation:portrait) and (max-width:600px){
+  .app-play.sortie-visible #sortie-feedback{left:112px;right:112px;top:calc(var(--hud-guide-bottom,350px) + 8px);bottom:162px}
+}
+@media(pointer:coarse) and (orientation:portrait) and (max-width:600px) and (max-height:650px){
+  .app-play.sortie-visible #sortie-feedback{left:78px;right:78px;bottom:162px}
+}
+/*__PRODUCT_STYLES__*/
 </style>
 </head>
 <body>
@@ -637,8 +1211,17 @@ body.photo-mode > *:not(canvas):not(#photo-exit):not(.route-bar):not(#tour-cap){
   <div id="ln-brand">
     <div class="ln-k">AH-64E APACHE GUARDIAN</div>
     <div class="ln-t">阿帕奇</div>
-    <div class="ln-s">攻击直升机 · 三维交互平台</div>
+    <div class="ln-s">晨星走廊 · 连续行动战役</div>
   </div>
+  <section class="ln-recommend" aria-label="推荐行动">
+    <div class="ln-recommend-top"><span class="ui-eyebrow" id="ln-recommend-kicker">下一次行动</span><span class="ui-ready"><i></i>机组就绪</span></div>
+    <h1 id="ln-recommend-title">准备首飞</h1>
+    <div id="ln-recommend-place">南部机场 · 第一日</div>
+    <p id="ln-recommend-desc">从首次起飞开始，沿晨星走廊推进你的行动。</p>
+    <button id="ln-continue" type="button" class="ui-primary">准备任务 <span aria-hidden="true">↗</span></button>
+    <div class="ln-motto"><span>01 / 05</span> 训练 · 防线 · 纵深 · 精英 · 远征</div>
+  </section>
+  <div class="ln-aircraft-note" aria-hidden="true"><span>机型识别 / 001</span><b>AH–64E</b><span>双发 · 串列座舱 · 长弓雷达</span><i></i><span>由后方出动，带机组平安归来。</span></div>
   <div id="ln-cards">
     <button class="ln-card" id="ln-show" data-go="show">
       <span class="ln-idx">01</span>
@@ -658,7 +1241,7 @@ body.photo-mode > *:not(canvas):not(#photo-exit):not(.route-bar):not(#tour-cap){
       <span class="ln-idx">03</span>
       <span class="ln-name">图鉴</span>
       <span class="ln-en">ARMORY</span>
-      <span class="ln-desc">结构与武器 · 真实照片 · 转盘浏览（不吃显卡）</span>
+      <span class="ln-desc">结构与武器 · 真实照片 · 装备转盘</span>
       <span class="ln-go">打开 →</span>
     </button>
   </div>
@@ -692,28 +1275,44 @@ body.photo-mode > *:not(canvas):not(#photo-exit):not(.route-bar):not(#tour-cap){
   <div id="top-right">
     <!-- P1：返回主菜单（展示/游戏两侧共用；legacy 全功能模式隐藏） -->
     <button class="iconbtn" id="btn-home" title="主菜单" aria-label="返回主菜单">⌂</button>
+    <button class="iconbtn" id="btn-pause" type="button" title="暂停与设置 (Esc)" aria-label="暂停与设置" aria-expanded="false" aria-controls="pause-dialog">Ⅱ</button>
     <button class="iconbtn" id="btn-help" tabindex="6" title="帮助 (H)" aria-label="帮助与键位说明 (H)" aria-expanded="false">?</button>
-    <!-- P18：成就面板按钮（M 键，H 键位不动；动态渲染 #arcade 抽屉） -->
-    <button class="iconbtn g-only" id="btn-arcade" tabindex="7" title="成就 (M)" aria-label="成就面板 (M)" aria-expanded="false">★</button>
+    <!-- P18：成就面板按钮（A 键，H 键位不动；动态渲染 #arcade 抽屉） -->
+    <button class="iconbtn g-only" id="btn-arcade" tabindex="7" title="成就 (A)" aria-label="成就面板 (A)" aria-expanded="false">★</button>
     <button class="iconbtn" id="btn-shot" tabindex="8" title="截图 (P)" aria-label="保存截图 (P)">▣</button>
-    <button class="iconbtn on" id="btn-panel" tabindex="9" title="面板" aria-label="显示或隐藏控制面板" aria-expanded="true">☰</button>
+    <button class="iconbtn on" id="btn-panel" tabindex="9" title="隐藏控制面板" aria-label="隐藏控制面板" aria-expanded="true" aria-controls="panel">☰</button>
   </div>
+</div>
+<!-- 机务快捷处置：默认收起；按钮复用现有损伤系统与装填门控。 -->
+<div id="service-actions" role="group" aria-label="机务快捷处置">
+  <button id="service-toggle" type="button" aria-expanded="false" aria-controls="service-panel" title="展开机务处置">机务<span id="service-alert" role="status" aria-live="polite" hidden></span></button>
+  <section id="service-panel" aria-label="机务处置操作" hidden>
+    <div class="service-head"><b>机务处置</b><button id="service-close" type="button" aria-label="收起机务处置">收起</button></div>
+    <div class="service-grid">
+      <button id="service-cycle" type="button">重新上膛 · N</button>
+      <button id="service-reboot" type="button">航电重启 · I</button>
+      <button id="service-power" type="button" aria-pressed="false">降功率 · U</button>
+      <button id="service-reload" type="button">装填弹药 · V</button>
+    </div>
+    <p id="service-status" role="status" aria-live="polite">待命 · 卡壳时上膛，航电失效时重启，引擎超温时降功率</p>
+  </section>
 </div>
 
 <div id="panel" role="region" aria-label="控制面板">
   <!-- P1（2026-10-13）：展示模式分页标签（app-show 才显示；legacy/all 模式全部分节平铺） -->
   <div id="ptabs" role="tablist" aria-label="展示分页">
-    <div class="ptab on" data-tab="fly" role="tab" tabindex="0">飞行</div>
-    <div class="ptab" data-tab="body" role="tab" tabindex="0">机体</div>
-    <div class="ptab" data-tab="env" role="tab" tabindex="0">环境</div>
-    <div class="ptab" data-tab="arm" role="tab" tabindex="0">武器</div>
-    <div class="ptab" data-tab="know" role="tab" tabindex="0">知识</div>
+    <div class="ptab on" data-tab="fly" role="tab" id="ptab-fly" aria-controls="show-tabpanel" aria-selected="true" tabindex="0">飞行</div>
+    <div class="ptab" data-tab="body" role="tab" id="ptab-body" aria-controls="show-tabpanel" aria-selected="false" tabindex="-1">机体</div>
+    <div class="ptab" data-tab="env" role="tab" id="ptab-env" aria-controls="show-tabpanel" aria-selected="false" tabindex="-1">环境</div>
+    <div class="ptab" data-tab="arm" role="tab" id="ptab-arm" aria-controls="show-tabpanel" aria-selected="false" tabindex="-1">武器</div>
+    <div class="ptab" data-tab="know" role="tab" id="ptab-know" aria-controls="show-tabpanel" aria-selected="false" tabindex="-1">知识</div>
   </div>
   <div id="play-head">
     <div class="ph-k">MISSION CONTROL</div>
     <div class="ph-t">作战任务</div>
   </div>
 
+  <div id="show-tabpanel">
   <div class="sec" data-tab="play">
     <h3>模式</h3>
     <div class="grid3" id="mode-row">
@@ -759,6 +1358,14 @@ body.photo-mode > *:not(canvas):not(#photo-exit):not(.route-bar):not(#tour-cap){
     <h3>驾驶</h3>
     <label class="sl"><span>FPV 灵敏度 <b id="v-fpsens">1.0</b></span>
       <input type="range" id="fpsens" min="0.5" max="2" step="0.1" value="1"></label>
+  </div>
+
+  <div class="sec" data-tab="fly play">
+    <h3>键盘操作</h3>
+    <div class="know-tip">点击按键后按下新键；Esc 取消。重复键位会被拒绝，设置保存在本机。</div>
+    <div id="keybind-list" class="keybind-list" role="list" aria-label="可自定义键盘操作"></div>
+    <button class="btn" id="btn-keybind-reset" type="button">恢复默认键位</button>
+    <div id="keybind-status" class="know-tip" role="status" aria-live="polite"></div>
   </div>
 
   <div class="sec" data-tab="body">
@@ -833,9 +1440,9 @@ body.photo-mode > *:not(canvas):not(#photo-exit):not(.route-bar):not(#tour-cap){
       <div class="chip" id="btn-gun" title="按住连发">机炮 (按住 G)</div>
     </div>
     <div class="rotor-info" style="margin-top:5px">
-      <span>链炮 <b id="v-gun">1200</b></span>
-      <span>火箭 <b id="v-rk">38</b></span>
-      <span>地狱火 <b id="v-hf">8</b></span>
+      <span>链炮 <b id="v-gun">1200</b> <small id="ready-gun"></small></span>
+      <span>火箭 <b id="v-rk">38</b> <small id="ready-rk"></small></span>
+      <span>地狱火 <b id="v-hf">8</b> <small id="ready-hf"></small></span>
     </div>
     <div class="chip" style="width:100%;margin-top:6px" id="btn-v" title="装填全部弹药">装填弹药 (V)</div>
   </div>
@@ -883,6 +1490,7 @@ body.photo-mode > *:not(canvas):not(#photo-exit):not(.route-bar):not(#tour-cap){
       <label class="ck"><input type="checkbox" id="chk-qauto" checked>自动</label>
     </div>
   </div>
+  </div>
 </div>
 
 <div id="specs" class="s-only">
@@ -895,6 +1503,12 @@ body.photo-mode > *:not(canvas):not(#photo-exit):not(.route-bar):not(#tour-cap){
 
 <div id="labels" aria-hidden="true"></div>
 <div id="label-info" role="status" aria-live="polite" title="点击收起解说"></div>
+<!-- 航线状态由70-sortie更新，按钮只发出巡航意图。 -->
+<nav id="sortie-nav" aria-label="出动航线" hidden>
+  <div class="sortie-readout"><span class="sortie-location"></span><span id="sortie-status">等待起飞</span></div>
+  <button id="sortie-cruise" type="button" disabled>航线巡航</button>
+  <button id="sortie-return" type="button" disabled aria-label="提前返航补给或撤离" title="提前返航补给或撤离">返航</button>
+</nav>
 <div id="mission" role="region" aria-label="任务面板">
   <div id="mission-title">作战简报</div>
   <!-- Phase 20-D：战役关卡链（前关达 B 解锁下一关；选中关卡进入对应变体×难度） -->
@@ -902,16 +1516,107 @@ body.photo-mode > *:not(canvas):not(#photo-exit):not(.route-bar):not(#tour-cap){
   <div id="mission-variants" role="radiogroup" aria-label="任务变体"></div>
   <div id="mission-difficulties" role="radiogroup" aria-label="难度"></div>
   <div id="mission-body"></div>
+  <div id="mission-reading" class="reading-hint" hidden><span id="mission-reading-text"></span><button type="button" aria-controls="mission-body">继续向下阅读</button></div>
 </div>
 <!-- P2：战役地图（70-play 动态渲染） -->
 <div id="levelmap" role="dialog" aria-modal="true" aria-label="战役地图"></div>
+
+<section id="pause-dialog" role="dialog" aria-modal="true" aria-labelledby="session-title" hidden>
+  <div class="session-shell">
+    <header class="session-head"><div><span class="ui-eyebrow">机组休整 / SESSION</span><h2 id="session-title">暂停与设置</h2><p id="session-state">行动已暂停</p></div><button id="session-close" type="button" class="ui-close" aria-label="关闭暂停并继续">×</button></header>
+    <div class="session-primary"><button id="session-resume" type="button" class="ui-primary">继续行动 <span aria-hidden="true">↗</span></button></div>
+    <div id="session-content" class="session-content" tabindex="0" role="region" aria-label="暂停设置与行动消息" aria-describedby="session-reading-text">
+      <div class="session-main">
+        <p class="session-tip">暂停时停止飞行、交战与任务计时。继续后由你重新接管操纵。</p>
+        <fieldset class="session-settings"><legend>画面与声音</legend>
+          <label for="session-quality">显示画质<select id="session-quality"><option value="auto">自动 · 推荐</option><option value="0.75">流畅</option><option value="1">标准</option><option value="1.5">精细</option></select></label>
+          <label class="session-check" for="session-audio"><span>环境与战斗音效</span><input id="session-audio" type="checkbox" checked></label>
+          <label class="session-check" for="session-motion"><span>降低动态效果<small>减少震屏、闪光与镜头晃动</small></span><input id="session-motion" type="checkbox"></label>
+        </fieldset>
+        <nav class="session-actions" aria-label="暂停操作"><button id="session-help" type="button">操作说明 <span>?</span></button><button id="session-map" type="button">战役地图 <span>↗</span></button><button id="session-home" type="button">返回主菜单 <span>⌂</span></button></nav>
+      </div>
+      <section class="session-log" aria-labelledby="session-log-title"><div class="session-log-head"><h3 id="session-log-title">行动消息</h3><span>本次会话 · 最近32条</span></div><ol id="session-messages"></ol></section>
+    </div>
+    <div id="session-reading" class="reading-hint" hidden><span id="session-reading-text"></span><button type="button" aria-controls="session-content">继续向下阅读</button></div>
+    <footer class="session-footer"><span>ESC 继续 · TAB 切换操作</span><span>AH-64E / 晨星走廊</span></footer>
+  </div>
+</section>
+
+<!-- 战役存档与演练特权管理弹窗 -->
+<div id="save-modal" class="save-modal" role="dialog" aria-modal="true" aria-label="战役存档管理" style="display:none">
+  <div class="sm-card">
+    <div class="sm-head">
+      <div id="sm-title" class="sm-title">战役存档管理</div>
+      <button id="sm-close" class="sm-close" aria-label="关闭">×</button>
+    </div>
+    <div id="sm-desc" class="sm-desc">导出存档以供备份或换设备导入，也可在此粘贴存档代码导入。</div>
+    <textarea id="sm-text" class="sm-textarea" spellcheck="false" placeholder="在此粘贴存档代码或 JSON 内容..."></textarea>
+    <input type="file" id="sm-file" accept=".json,application/json,text/plain" style="display:none">
+    <div class="sm-actions">
+      <button id="sm-btn-copy" class="sm-btn">📋 复制存档代码</button>
+      <button id="sm-btn-download" class="sm-btn">💾 下载存档文件 (.json)</button>
+      <button id="sm-btn-upload" class="sm-btn">📂 从文件导入</button>
+      <button id="sm-btn-confirm" class="sm-btn sm-btn-primary">确认导入</button>
+    </div>
+  </div>
+</div>
+
+<!-- 关卡开场目标导览与任务提示浮窗 -->
+<div id="briefing-tour" aria-label="战术目标导览" style="display:none">
+  <div id="briefing-goal"></div>
+  <div class="briefing-card">
+    <div id="briefing-badge"></div>
+    <div id="briefing-name"></div>
+    <div id="briefing-feat"></div>
+    <div id="briefing-desc"></div>
+    <div id="briefing-dist"></div>
+    <div class="briefing-ctrl">
+      <button id="btn-tour-prev" type="button">◀ 上一目标 (←)</button>
+      <button id="btn-tour-pause" type="button">⏸ 暂停检视 (P)</button>
+      <button id="btn-tour-next" type="button">下一目标 (→) ▶</button>
+      <button id="btn-tour-skip" type="button" class="pri">直接出击 (空格) ⏭</button>
+    </div>
+  </div>
+  <div id="briefing-skip">← / → 切换目标 · P 暂停细看 · 空格 / ESC 跳过导览</div>
+</div>
+
+<!-- 长弓 AN/APG-78 360° 全向战术雷达显示器 (HSD) -->
+<div id="tac-radar" class="g-only" aria-label="长弓战术雷达">
+  <div class="tr-head"><span>AN/APG-78 LONGBOW</span><em id="tac-radar-cnt"></em></div>
+  <canvas id="tac-radar-cv" width="136" height="136"></canvas>
+  <div id="tac-radar-info">雷达扫描就绪</div>
+</div>
+
+<!-- FARP 野战停机坪返航导航与抢修补给提示 -->
+<div id="farp-hud" class="g-only" role="status" aria-live="polite">
+  <span id="farp-hud-txt"></span>
+  <div class="farp-bar"><i id="farp-hud-fill"></i></div>
+</div>
+
+<div id="briefing-modal" role="dialog" aria-modal="true" aria-label="任务准备提示" style="display:none">
+  <div class="bm-box">
+    <div class="bm-tag" id="bm-tag">MISSION BRIEFING COMPLETE</div>
+    <div class="bm-title" id="bm-title"></div>
+    <div class="bm-goal" id="bm-goal"></div>
+    <div class="bm-objs" id="bm-objs"></div>
+    <div class="bm-actions">
+      <button id="btn-tour-replay" class="bm-btn sec">↺ 再看一次 (R)</button>
+      <button id="btn-tour-start" class="bm-btn pri">▶ 开始任务 (空格/Enter)</button>
+    </div>
+  </div>
+</div>
+<div id="nv-mode" aria-live="polite" style="display:none;position:fixed;top:116px;left:50%;transform:translateX(-50%);z-index:39;color:#d8ffd8;font:12px var(--mono);letter-spacing:2px;text-shadow:0 0 6px #6f6">OFF</div>
 <div id="guide" role="status" aria-live="polite"></div>
 <div id="killfeed" role="log" aria-live="polite" aria-label="击毁记录"></div>
 <div id="streak" aria-hidden="true"></div>
 <div id="canyon-hud" aria-hidden="true"><span>雷达暴露</span><i><b></b></i><em></em></div>
+<div id="hud-hitmarker" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+<div id="hud-threat-cue" class="hud-threat-cue" role="status" aria-live="polite" hidden></div>
+<div id="weapon-feedback" role="status" aria-live="polite" hidden></div>
 <div id="fp-hud">
+  <canvas id="fp-ihadss" aria-hidden="true"></canvas>
   <div id="fp-reticle" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-  <div id="fp-tip">W/S 前后 · A/D 转向 · R/Q 升降 · Z/X 侧飞 · 鼠标 瞄准 · 左键机炮 · 右键火箭 · F 地狱火 · V 装填 · J 干扰弹 · O 热成像 · Y 照明弹 · C 退出</div>
+  <div id="fp-tip">W/S 前后 · A/D 转向 · R/Q 升降 · Z/E 侧飞 · 鼠标瞄准 · 左键机炮 · 右键火箭 · F 地狱火 · Tab 切目标 · V 装填 · J 干扰弹 · O 夜视 · C 退出</div>
   <div id="fp-lock" aria-hidden="true"><span id="fp-lock-d"></span><span id="fp-lock-w"></span></div>
   <div id="fp-arr" aria-hidden="true">➤</div>
   <div id="fp-arr-label" aria-hidden="true"></div>
@@ -946,12 +1651,13 @@ body.photo-mode > *:not(canvas):not(#photo-exit):not(.route-bar):not(#tour-cap){
 </div>
 <!-- Q1 触屏浮动操作键（77-mobilefire）：仅触屏显示，面板打开时让位 -->
 <div id="mfire" role="group" aria-label="触屏操作键">
-  <button id="mf-start">启旋</button><button id="mf-fly">起降</button><button id="mf-flir" aria-pressed="false">热成像</button>
+  <button id="mf-start">启旋</button><button id="mf-fly">起降</button><button id="mf-flir">热成像</button>
   <button id="mf-gun">机炮</button><button id="mf-rk">火箭</button><button id="mf-hf">地狱火</button>
   <button id="mf-hoist">绞车</button><button id="mf-chaff">干扰弹</button><button id="mf-flare">照明弹</button>
 </div>
-<div id="views"></div>
-<div id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
+<button id="btn-views" type="button" aria-expanded="false" aria-controls="views" aria-label="展开机位选择" title="展开机位选择" hidden>机位</button>
+<div id="views" hidden></div>
+<aside id="sortie-feedback" aria-label="行动消息，可上下滑动"><div id="toast" role="status" aria-live="polite" aria-atomic="true"></div></aside>
 
 <div id="hint" role="dialog" aria-modal="false" aria-label="操作说明">
   <h4>操作说明</h4>
@@ -959,26 +1665,27 @@ body.photo-mode > *:not(canvas):not(#photo-exit):not(.route-bar):not(#tour-cap){
     <tr><td>拖拽</td><td>环绕旋转</td></tr>
     <tr><td>Shift+拖拽</td><td>平移视点</td></tr>
     <tr><td>滚轮 / 双指</td><td>缩放</td></tr>
-    <tr><td>空格</td><td>启动 / 关停旋翼</td></tr>
-    <tr><td>T</td><td>起飞 / 降落</td></tr>
-    <tr><td>C</td><td>第一人称驾驶（悬停时）</td></tr>
+    <tr><td data-kb-help="rotor">空格</td><td>启动 / 关停旋翼</td></tr>
+    <tr><td data-kb-help="takeoff">T</td><td>起飞 / 降落</td></tr>
+    <tr><td data-kb-help="fpv">C</td><td>第一人称驾驶（悬停时）</td></tr>
     <tr><td>FP·鼠标</td><td>瞄准（十字线=机头）</td></tr>
-    <tr><td>FP·W/S</td><td>前进 / 后退</td></tr>
-    <tr><td>FP·A/D</td><td>左转 / 右转</td></tr>
-    <tr><td>FP·R/Q</td><td>上升 / 下降</td></tr>
+    <tr><td>FP·<span data-kb-help="forward">W</span>/<span data-kb-help="backward">S</span></td><td>前进 / 后退</td></tr>
+    <tr><td>FP·<span data-kb-help="turnLeft">A</span>/<span data-kb-help="turnRight">D</span></td><td>左转 / 右转</td></tr>
+    <tr><td>FP·<span data-kb-help="climb">R</span>/<span data-kb-help="descend">Q</span></td><td>上升 / 下降</td></tr>
+    <tr><td>FP·<span data-kb-help="strafeLeft">Z</span>/<span data-kb-help="strafeRight">E</span></td><td>左侧飞 / 右侧飞</td></tr>
     <tr><td>FP·左/右键</td><td>机炮 / 火箭</td></tr>
     <tr><td>1 – 9 0 - =</td><td>切换 12 个机位</td></tr>
-    <tr><td>G(按住)</td><td>M230 机炮连发</td></tr>
-    <tr><td>X(按住)</td><td>Hydra-70 火箭连发</td></tr>
-    <tr><td>F</td><td>发射地狱火</td></tr>
-    <tr><td>V</td><td>装填弹药</td></tr>
-    <tr><td>J</td><td>投放干扰弹（规避来袭导弹）</td></tr>
-    <tr><td>O</td><td>热成像开关（白色 = 热：人、车、发动机，夜战找目标）</td></tr>
-    <tr><td>Y</td><td>发射照明弹（升空后挂伞慢落，照亮战场约 25 秒，每局 4 发）</td></tr>
+    <tr><td><span data-kb-help="gun">G</span>(按住)</td><td>M230 机炮连发</td></tr>
+    <tr><td><span data-kb-help="rocket">X</span>(按住)</td><td>Hydra-70 火箭连发</td></tr>
+    <tr><td data-kb-help="hellfire">F</td><td>发射地狱火</td></tr>
+    <tr><td data-kb-help="reload">V</td><td>装填弹药</td></tr>
+    <tr><td data-kb-help="chaff">J</td><td>投放干扰弹（规避来袭导弹）</td></tr>
+    <tr><td data-kb-help="nightVision">O</td><td>夜视循环（FLIR / 白热 / 黑热 / 关闭）</td></tr>
+    <tr><td data-kb-help="flare">Y</td><td>发射照明弹（升空后挂伞慢落，照亮战场约 25 秒，每局 4 发）</td></tr>
     <tr><td>U</td><td>引擎降功率（超温时降温，功率上限 -15%）</td></tr>
     <tr><td>N</td><td>重新上膛（武器卡壳时，3 秒）</td></tr>
     <tr><td>I</td><td>航电重启（读数失效时，2 秒全黑）</td></tr>
-    <tr><td>K</td><td>救援绞车（悬停时放下 / 收起）</td></tr>
+    <tr><td data-kb-help="hoist">K</td><td>救援绞车（悬停时放下 / 收起）</td></tr>
     <tr><td>B</td><td>重置靶场</td></tr>
     <tr><td>R</td><td>自动旋转</td></tr>
     <tr><td>L</td><td>部件标签</td></tr>
@@ -989,9 +1696,13 @@ body.photo-mode > *:not(canvas):not(#photo-exit):not(.route-bar):not(#tour-cap){
     <tr><td>训练模式</td><td>面板「模式」切到训练——分步学习：启动/起飞/观察/武器/救援（Esc 跳过）</td></tr>
     <tr><td>任务变体</td><td>任务简报面板选「标准 / 限时救援 / 受限弹药」（← → 方向键切换）</td></tr>
     <tr><td>难度</td><td>任务简报面板选「新手 / 标准 / 老兵」——影响敌方火力/时限/得分，本局生效</td></tr>
-    <tr><td>M</td><td>成就面板（各难度最高分 + 8 项成就）</td></tr>
+    <tr><td>A</td><td>成就面板（各难度最高分 + 8 项成就）</td></tr>
     <tr><td>移动端·左摇杆</td><td>悬停平移（上/下/左/右）</td></tr>
     <tr><td>移动端·右摇杆</td><td>左右转向 · 上下升降</td></tr>
+    <tr><td>手柄·左/右杆</td><td>左杆平移 · 右杆转向/视角 · LT/RT 下降/上升</td></tr>
+    <tr><td>手柄·X/Y/RB/LB</td><td>机炮 / 火箭 / 地狱火 / 干扰弹（X、Y 可按住）</td></tr>
+    <tr><td>手柄·A/B/Menu</td><td>起飞降落 / 退出第一人称 / 循环夜视</td></tr>
+    <tr><td>装甲命中</td><td>火花标记=跳弹（不计命中率）· 竖线=穿透 · 叉号=有效命中/击毁</td></tr>
   </table>
   <button class="btn close" id="hint-close">关闭</button>
 </div>
@@ -1010,8 +1721,20 @@ window.__showErr = function (msg) {
   var t = document.getElementById('load-txt');
   if (t) { t.textContent = '出错：' + msg; t.style.color = '#e0684f'; }
   var l = document.getElementById('loading');
-  if (l) l.classList.remove('done');
+  if (l) { l.dataset.error = msg; l.classList.remove('done'); }
   document.title = '错误 · AH-64E';
+  // 本地优化 2026-10-30：错误态补一个"重新载入"按钮——移动端/嵌入预览里
+  // 出错后停在载入层，用户没有浏览器刷新入口只能杀掉页面（幂等：只加一次）。
+  if (l && !document.getElementById('load-reload')) {
+    var b = document.createElement('button');
+    b.id = 'load-reload';
+    b.textContent = '重新载入';
+    b.style.cssText = 'display:block;margin:14px auto 0;padding:8px 22px;background:rgba(224,104,79,.16);' +
+      'border:1px solid #e0684f;border-radius:4px;color:#e0684f;font:13px/1.4 system-ui,sans-serif;' +
+      'letter-spacing:.12em;cursor:pointer';
+    b.onclick = function () { location.reload(); };
+    (t && t.parentNode ? t.parentNode : l).appendChild(b);
+  }
 };
 window.addEventListener('error', function (e) {
   window.__showErr((e.message || 'unknown') + (e.filename ? ' @ ' + e.filename + ':' + e.lineno : ''));

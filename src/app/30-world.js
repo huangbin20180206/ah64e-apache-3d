@@ -2,15 +2,64 @@
 // 30-world.js — 搭建场景对象：天空球 / 灯光 / 停机坪 / 远景 / PMREM（环境切换→32-envpreset.js）
 // ============================================================
 
+// 从实际顶点插值地面高度，避开解析沙丘峰值与低细分可见地面之间的偏差。
+// 两块规则网格均可常数时间定位单元，无需逐帧 Raycaster 扫描几十万三角形。
+function makeGroundHeightSampler(pad, duneFar, getTerrain) {
+  function cell(mesh, offset, x, z, rotated) {
+    const p = mesh.geometry.attributes.position, ids = mesh.geometry.index;
+    for (let k = 0; k < 6; k += 3) {
+      const a = ids.getX(offset + k), b = ids.getX(offset + k + 1), c = ids.getX(offset + k + 2);
+      const ax = p.getX(a), bx = p.getX(b), cx = p.getX(c);
+      const az = rotated ? -p.getY(a) : p.getZ(a);
+      const bz = rotated ? -p.getY(b) : p.getZ(b);
+      const cz = rotated ? -p.getY(c) : p.getZ(c);
+      const det = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
+      if (Math.abs(det) < 1e-12) continue;
+      const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / det;
+      const v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / det;
+      if (u < -1e-7 || v < -1e-7 || u + v > 1 + 1e-7) continue;
+      return rotated
+        ? u * p.getZ(a) + v * p.getZ(b) + (1 - u - v) * p.getZ(c) + mesh.position.y
+        : u * p.getY(a) + v * p.getY(b) + (1 - u - v) * p.getY(c) + mesh.position.y;
+    }
+    return -Infinity;
+  }
+  return (x, z) => {
+    if (getTerrain() !== 'desert') return 0;
+    let h = 0;
+    const r = Math.hypot(x, z);
+    if (pad.visible && r <= 15) {
+      const g = pad.geometry.parameters;
+      const sectors = g.thetaSegments, rings = g.phiSegments;
+      const radial = Math.min(rings - 1, Math.floor(r / g.outerRadius * rings));
+      const theta = ((Math.atan2(-z, x) + Math.PI * 2) % (Math.PI * 2));
+      const sector = Math.min(sectors - 1, Math.floor(theta / (Math.PI * 2) * sectors));
+      // 圆弧与三角形弦不同：同方位至多跨相邻一圈。
+      for (let j = Math.max(0, radial - 1); j <= Math.min(rings - 1, radial + 1); j++) {
+        h = Math.max(h, cell(pad, (j * sectors + sector) * 6, x, z, true));
+      }
+    }
+    if (duneFar.visible) {
+      const g = duneFar.geometry.parameters;
+      const ix = Math.floor((x + g.width / 2) / g.width * g.widthSegments);
+      const iz = Math.floor((z + g.height / 2) / g.height * g.heightSegments);
+      if (ix >= 0 && ix < g.widthSegments && iz >= 0 && iz < g.heightSegments) {
+        h = Math.max(h, cell(duneFar, (iz * g.widthSegments + ix) * 6, x, z, false));
+      }
+    }
+    return h;
+  };
+}
+
 function buildWorld(renderer) {
   const scene = new THREE.Scene();
 
-  const camera = new THREE.PerspectiveCamera(34, 1, 0.05, 2000);
+  const camera = new THREE.PerspectiveCamera(34, 1, 0.05, 6000);
   camera.position.set(7.5, 3.4, 9.5);
 
-  // ---- 天空球：半径 900，永远最先画，不写深度 ----
+  // ---- 天空球：半径 4500，覆盖远程战区，永远最先画，不写深度 ----
   const skyMat = skyMaterial();
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(900, 48, 32), skyMat);
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(4500, 48, 32), skyMat);
   sky.renderOrder = -100;
   sky.frustumCulled = false;
   scene.add(sky);
@@ -27,10 +76,6 @@ function buildWorld(renderer) {
   sun.shadow.radius = 1.6;
   scene.add(sun);
   scene.add(sun.target);
-  // 太阳方向（单位向量，32-envpreset applyPreset 写入）。阴影相机跟随机体后
-  // sun.position 不再是纯方向，凡需要太阳方向处一律读它，不要再 normalize(sun.position)
-  const sunDir = new THREE.Vector3(0, 1, 0);
-  const shadowAt = { x: 0, z: 0 };   // 阴影相机当前中心（已吸附网格的 xz）
 
   const fill = new THREE.DirectionalLight(0xbcd0e8, 0.3);
   fill.position.set(-6, 4.5, -7);
@@ -119,7 +164,8 @@ function buildWorld(renderer) {
         vec2 e = vec2(0.035, 0.0);
         float dx = (wave(q + e.xy) - wave(q - e.xy)) / (2.0 * e.x);
         float dy = (wave(q + e.yx) - wave(q - e.yx)) / (2.0 * e.x);
-        vNormal = normalize(normalMatrix * vec3(-dx, -dy, 1.0));
+        // 与片元世界坐标 viewDir / uSunDir 对齐到同一世界法线空间。
+        vNormal = normalize(mat3(modelMatrix) * vec3(-dx, -dy, 1.0));
         vec4 wp = modelMatrix * vec4(p, 1.0);
         vWorld = wp.xyz;
         vec4 mv = viewMatrix * wp;
@@ -228,7 +274,7 @@ function buildWorld(renderer) {
     // 离地衰减），签名保持与调用点一致。
     waterUniforms.uWash.value = wash || 0;
     if (hx !== undefined) waterUniforms.uHeli.value.set(hx, hz);
-    waterUniforms.uSunDir.value.copy(sunDir);
+    waterUniforms.uSunDir.value.copy(sun.position).sub(sun.target.position).normalize();
     waterUniforms.uSunCol.value.copy(sun.color);
     waterUniforms.uSunI.value = sun.intensity;
     waterUniforms.uSky.value.copy(hemi.color).multiplyScalar(hemi.intensity);
@@ -254,7 +300,7 @@ function buildWorld(renderer) {
   const farMat = new THREE.MeshStandardMaterial({
     map: farBase, roughness: 0.96, metalness: 0.0,
   });
-  const far = new THREE.Mesh(new THREE.CircleGeometry(600, 64), farMat);
+  const far = new THREE.Mesh(new THREE.CircleGeometry(2200, 64), farMat);
   far.rotation.x = -PI / 2;
   far.position.y = GROUND_Y - 0.012;
   scene.add(far);
@@ -359,10 +405,10 @@ function buildWorld(renderer) {
         // farTex 独立一份 repeat，避免修改近景 map 的采样状态。
         const farTex = made.map.clone();
         farTex.needsUpdate = true;
-        farTex.repeat.setScalar(made.map.repeat.x * 40);
+        farTex.repeat.setScalar(made.map.repeat.x * (2200 / 15));
         // —— P30：r=15 盘界"固定纹路"根治（消融定案见下）——
-        // RingGeometry(0,15) 与 CircleGeometry(600) 的 UV 都把各自直径映到
-        // 0..1，repeat×40 恰使盘内外 texel 密度一致（同 tile 尺寸），但常数
+        // RingGeometry(0,15) 与 CircleGeometry(2200) 的 UV 都把各自直径映到
+        // 0..1，repeat×(2200/15) 保持盘内外 texel 密度一致（同 tile 尺寸），但常数
         // 项差 (F−P)/2 个 tile → far 相对 pad 错开半 tile，贴图内容在 r=15
         // 圆周跳变；更关键的是 pad 有 normalMap 微凹凸而 far 没有——两侧
         // 光照响应不同，远距俯瞰就是一圈"浅黄绿色带"（用户实测：草地上
@@ -371,14 +417,14 @@ function buildWorld(renderer) {
         // offset=−(F−P)/2 使采样坐标逐点相等，farNormal 同图 clone 同式对齐，
         // 接缝两侧内容与微凹凸光照严格连续。同图 clone 非新增资产、零 draw。
         const P = made.map.repeat.x;
-        farTex.offset.set(-(P * 40 - P) / 2, -(P * 40 - P) / 2);
+        farTex.offset.set(-(P * (2200 / 15) - P) / 2, -(P * (2200 / 15) - P) / 2);
         let farNormal = null;
         if (made.normalMap) {
           const PN = made.normalMap.repeat.x;
           farNormal = made.normalMap.clone();
           farNormal.needsUpdate = true;
-          farNormal.repeat.setScalar(PN * 40);
-          farNormal.offset.set(-(PN * 40 - PN) / 2, -(PN * 40 - PN) / 2);
+          farNormal.repeat.setScalar(PN * (2200 / 15));
+          farNormal.offset.set(-(PN * (2200 / 15) - PN) / 2, -(PN * (2200 / 15) - PN) / 2);
         }
         maps = { ...made, farTex, farNormal };
         terrainMaps.set(key, maps);
@@ -549,29 +595,12 @@ function buildWorld(renderer) {
   // 雾的基准密度：WashFX 的 brownout 在此之上叠加，避免逐帧累积漂移
   const fogBase = { c: 0, d: 0 };
 
+  const groundHeightAt = makeGroundHeightSampler(pad, duneFar, () => terrainKey);
   return {
     scene, camera, sky, skyMat, sun, fill, rim, hemi,
     pad, lake, padMat, far, farMat, duneFar, contact, csMat,
     envScene, envGround, panels, bakeEnv, updateWater,
-    setTerrain, envKeyRef, fogBase, padPlatform, sunDir,
-    // 接地阴影贴片透明度：随离地高度淡出，且只在机体位于原点停机位附近时出现
-    // （贴片固定在原点不跟随机体；离开停机位低飞时不再在原点留下"幽灵阴影"）
-    updateContact(alt, hx, hz) {
-      csMat.opacity = 0.75 * (1 - smoothstep(1.2, 4.5, alt)) *
-        (1 - smoothstep(0.6, 2.0, Math.hypot(hx || 0, hz || 0)));
-    },
-    // 太阳阴影相机跟随：正交阴影框（±8u）中心移到 (x,z)。先吸附到阴影贴图
-    // 像素网格（16/mapSize）减轻移动时阴影边缘闪烁；只平移水平分量，光线方向不变。
-    // 不调用时保持原点（与旧行为完全一致）。
-    followShadow(x, z) {
-      const step = 16 / (sun.shadow.mapSize.x || 4096);
-      const sx = Math.round((x || 0) / step) * step, sz = Math.round((z || 0) / step) * step;
-      shadowAt.x = sx; shadowAt.z = sz;
-      sun.target.position.set(sx, 0.6, sz);
-      sun.position.copy(sunDir).multiplyScalar(18);
-      sun.position.x += sx; sun.position.z += sz;
-    },
-    get shadowAt() { return shadowAt; },
+    setTerrain, envKeyRef, fogBase, padPlatform, groundHeightAt,
     // 阴影质量分级（闭包捕获 buildWorld 内部的 sun，确保能正确访问）
     setShadowQuality(mapSize, radius) {
       sun.shadow.mapSize.set(mapSize, mapSize);

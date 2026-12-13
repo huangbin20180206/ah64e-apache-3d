@@ -125,6 +125,40 @@ def run(pg):
     print('hellfire %d -> %d' % (hf0, hf1))
     pg.screenshot(path=H.output_path('shot_fpv_fire.jpg'), type='jpeg', quality=90)
 
+    # B1 高速发射初速继承（实际输入/状态证据；旧行为：flying.v0恒0、rocket.vel恒V0，
+    # 下列 v0/res 断言在HEAD源码下必失败——HEAD无_carrierBoost，见git show HEAD对照）
+    # 先把速度拉起来（保持按住W，发射动作在该高速状态下完成）
+    pg.keyboard.down('w')
+    try:
+        pg.wait_for_function("() => __dbg.fp.spd > 8", timeout=15000)
+        # 地狱火：F 发射 → 最新 flying 条目的 v0（发射快照，飞行中只增不改）应>0
+        hfA = pg.evaluate("__dbg.rig.hfAmmo")
+        pg.keyboard.press('f')
+        pg.wait_for_function("(h0) => __dbg.rig.hfAmmo === h0 - 1", arg=hfA, timeout=10000)
+        hf = pg.evaluate("() => { const L = __dbg.rig.flying; const f = L[L.length - 1]; return { v: f.v, v0: f.v0, spd: __dbg.fp.spd }; }")
+        assert hf['v0'] > 0, ('B1: 高速FPV发射地狱火 v0 应>0（旧行为恒0）', hf)
+        assert hf['v'] > 0, ('B1: 高速FPV发射地狱火 v 应>0', hf)
+        print('B1-HF PASS: spd=%.1f → v0=%.2f v=%.2f' % (hf['spd'], hf['v0'], hf['v']))
+        # 火箭：右键发射 → 用 life 反推发射残余 res = vel - ACC*(3.0-life) 应>V0（旧行为恒等于V0）
+        rkA = pg.evaluate("__dbg.rig.rocketAmmo")
+        pg.mouse.down(button='right')
+        pg.wait_for_function("(r0) => __dbg.rig.rocketAmmo < r0", arg=rkA, timeout=10000)
+        pg.mouse.up(button='right')
+        rk = pg.evaluate("""() => {
+            const V0 = (typeof ROCKET !== 'undefined' ? ROCKET.V0 : 20);
+            let best = null;
+            for (const r of __dbg.rig.rockets) {
+                if (!r.g.visible) continue;
+                const res = r.vel - 127 * (3.0 - r.life);
+                if (!best || res > best.res) best = { res: res, vel: r.vel, life: r.life };
+            }
+            return { best: best, V0: V0, spd: __dbg.fp.spd };
+        }""")
+        assert rk['best'] and rk['best']['res'] > rk['V0'] + 1, ('B1: 高速FPV发射火箭残余初速应>V0（旧行为恒=V0）', rk)
+        print('B1-RK PASS: spd=%.1f → res=%.2f (V0=%s)' % (rk['spd'], rk['best']['res'], rk['V0']))
+    finally:
+        pg.keyboard.up('w')
+
     # 8) C 退出：恢复环绕/座舱/HUD
     pg.keyboard.press('c')
     pg.wait_for_timeout(600)
@@ -134,6 +168,14 @@ def run(pg):
         hud: document.querySelector('#fp-hud').style.display })""")
     assert st2['active'] is False and st2['orbitOn'] and st2['cockpit'], ('fp exit', st2)
     assert st2['hud'] == 'none', ('fp hud hidden', st2)
+
+    # B1 非FPV对照（防回归锚点：fp未激活时 _carrierBoost 恒0；旧行为亦0，此处只锁语义）
+    zb = pg.evaluate("""() => ({
+        active: __dbg.fp.active,
+        boost: __dbg.rig._carrierBoost({ x: 0, y: 0, z: 1 }),
+    })""")
+    assert zb['active'] is False and zb['boost'] == 0, ('B1: 非FPV时初速继承应为0', zb)
+    print('B1-ZERO PASS: 非FPV boost=0')
 
 H.guarded_main(run, hard_timeout=300)
 print('PASS')

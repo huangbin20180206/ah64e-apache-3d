@@ -1,0 +1,128 @@
+{
+  "readiness": {
+    "gunJam": {
+      "weapon": "gun",
+      "state": "jammed",
+      "reason": "机炮卡壳",
+      "action": "执行机炮上膛"
+    },
+    "rocketWithJam": {
+      "weapon": "rk",
+      "state": "ready",
+      "reason": "武器就绪",
+      "action": "可立即发射"
+    },
+    "hfOffline": {
+      "weapon": "hf",
+      "state": "offline",
+      "reason": "地狱火系统离线",
+      "action": "返场检修武器系统"
+    },
+    "noMount": {
+      "weapon": "hf",
+      "state": "unmounted",
+      "reason": "未挂载地狱火",
+      "action": "检查任务挂载配置"
+    },
+    "spent": {
+      "weapon": "hf",
+      "state": "empty",
+      "reason": "地狱火弹药耗尽",
+      "action": "请返回 FARP 停机坪低空稳定悬停 3 秒补给"
+    },
+    "noLock": {
+      "weapon": "hf",
+      "state": "ready",
+      "reason": "武器就绪",
+      "action": "可立即发射"
+    }
+  },
+  "actualTermination": {
+    "events": [
+      {
+        "weapon": "rk",
+        "kind": "terrain-blocked",
+        "at": 0.9401999999992545
+      },
+      {
+        "weapon": "gun",
+        "kind": "terrain-blocked",
+        "at": 0.9401999999992545
+      },
+      {
+        "weapon": "hf",
+        "kind": "terrain-blocked",
+        "at": 0.9401999999992545
+      }
+    ],
+    "ammoBefore": [
+      1200,
+      38,
+      8
+    ],
+    "ammoAfter": [
+      1199,
+      37,
+      7
+    ],
+    "rocket": true,
+    "hf": true,
+    "pending": false,
+    "shots": {
+      "1": 1,
+      "2": 1,
+      "3": 1
+    },
+    "hits": 0,
+    "hpUnchanged": true,
+    "notice": "地狱火被地形拦截 · 调整射角"
+  },
+  "expiry": true,
+  "lifecycle": {
+    "retry": true,
+    "next": true,
+    "menu": true
+  },
+  "bounds": [
+    {
+      "width": 320,
+      "height": 568,
+      "box": {
+        "x": 80,
+        "y": 210,
+        "width": 160,
+        "height": 48
+      }
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "box": {
+        "x": 113.40625,
+        "y": 348,
+        "width": 163.1875,
+        "height": 32
+      }
+    },
+    {
+      "width": 667,
+      "height": 375,
+      "box": {
+        "x": 251.90625,
+        "y": 113.5,
+        "width": 163.1875,
+        "height": 32
+      }
+    },
+    {
+      "width": 844,
+      "height": 390,
+      "box": {
+        "x": 340.40625,
+        "y": 121,
+        "width": 163.1875,
+        "height": 32
+      }
+    }
+  ]
+}

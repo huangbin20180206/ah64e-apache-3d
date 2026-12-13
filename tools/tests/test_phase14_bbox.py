@@ -17,11 +17,13 @@ def run(pg):
     pg.wait_for_function("() => !!window.__dbg && __dbg.narrative && __dbg.apache", timeout=60000)
     pg.evaluate("document.querySelector('#hint-close') && document.querySelector('#hint-close').click()")
     pg.evaluate("__dbg.targets.enabled = true")
-    pg.wait_for_timeout(500)
+    # 覆盖真实巡逻GLB及程序化后备模型，不用固定延迟赌异步加载时机。
+    pg.wait_for_function("() => __dbg.narrative.patrol.every(p => p._hasGlb)", timeout=30000)
 
     meshes = pg.evaluate("""() => {
       function worldBox(o) {
-        o.updateMatrixWorld(true);
+        // 异步GLB刚插入时父级matrixWorld可能尚未经过渲染；连同祖先更新。
+        o.updateWorldMatrix(true, false);
         const b = (o.geometry.boundingBox) || (o.geometry.computeBoundingBox(), o.geometry.boundingBox);
         if (!b) return null;
         const e = o.matrixWorld.elements;
@@ -59,7 +61,7 @@ def run(pg):
     #    分别计算 world bbox——贴地/顶底间隙/不穿地，不止断言 position.y
     lamp = pg.evaluate("""() => {
       function worldBox(o) {
-        o.updateMatrixWorld(true);
+        o.updateWorldMatrix(true, false);
         const b = (o.geometry.boundingBox) || (o.geometry.computeBoundingBox(), o.geometry.boundingBox);
         if (!b) return null;
         const e = o.matrixWorld.elements;

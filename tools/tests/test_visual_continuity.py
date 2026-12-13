@@ -19,8 +19,8 @@ _wd = threading.Timer(360, _watchdog)
 _wd.start()
 
 TERRAIN_FOG = {'grass': [0x9db7a0, 0.0050], 'desert': [0xd8c4a0, 0.0034], 'water': [0x8fb2bc, 0.0060]}
-PRESET_FOG = {'day': 0xa9bfd2, 'dusk': 0xc07a4c, 'night': 0x0a141f}
-HEMI = {'day': 0.55, 'dusk': 0.32, 'night': 0.12, 'studio': 0.85}
+PRESET_FOG = {'day': 0xaec5cd, 'dusk': 0xc07a4c, 'night': 0x0a141f}
+HEMI = {'day': 0.62, 'dusk': 0.32, 'night': 0.12, 'studio': 0.85}
 def exp_envI(env):
     return max(0.15, min(1.0, 0.12 + HEMI[env] * 1.6))   # P5-B(C)：dusk 0.632 / night 0.312
 
@@ -67,7 +67,7 @@ def run(pg):
     # 触地收敛最终值 == GROUND_PITCH（等 2.5s 后 <0.005）+ comp 派生关系
     # B6+：等 pitch 真正收敛到 GROUND_PITCH（FLY.pitch 由 46-fpview.js:350 updater /
     # 70-app loop 每帧写），替代固定睡 2500ms（分类器真候选 L68→L70/L71）
-    pg.wait_for_function("() => Math.abs(__dbg.FLY.pitch - (-0.1107)) < 0.005", timeout=20000)
+    pg.wait_for_function("() => Math.abs(+__dbg.FLY.pitch.toFixed(4) - (-0.1107)) < 0.005 && Math.abs(+__dbg.FLY.comp.toFixed(4) - (-0.2444)) < 0.005", timeout=20000)
     fin = pg.evaluate("({p: +__dbg.FLY.pitch.toFixed(4), comp: +__dbg.FLY.comp.toFixed(4)})")
     assert abs(fin['p'] - (-0.1107)) < 0.005, ('A: ground pitch not converged', fin)
     assert abs(fin['comp'] - (-0.2444)) < 0.005, ('A: comp should reach GROUND_PITCH_COMP', fin)

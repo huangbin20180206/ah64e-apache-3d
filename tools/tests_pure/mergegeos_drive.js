@@ -19,12 +19,15 @@ const THREE = {
     setIndex(a) { this.index = a; return this; }
     computeBoundingSphere() {}
     computeBoundingBox() {}
+    dispose() { this._disposed = (this._disposed || 0) + 1; }
   },
+  Mesh: class { constructor(g, m) { this.geometry = g; this.material = m; this.userData = {}; } },
 };
 
 const SRC = fs.readFileSync(
   path.join(__dirname, '..', '..', 'src', 'app', '00-utils.js'), 'utf8');
-const mergeGeos = new Function('THREE', SRC + '\n;return mergeGeos;')(THREE);
+const { mergeGeos, disposeMergeInputs, mergeBucketMeshes } = new Function(
+  'THREE', SRC + '\n;return { mergeGeos, disposeMergeInputs, mergeBucketMeshes };')(THREE);
 
 // 造一个最小几何：n 顶点 position/normal + index
 function mkGeo(n, idx, off) {
@@ -80,6 +83,65 @@ const CASES = {
       attrMismatch: mergeGeos([noUv, withUv]) === null,
       indexMismatch: mergeGeos([noUv, noIdx]) === null,
       okPair: !!mergeGeos([noUv, mkGeo(3, [0, 1, 2], 5)]),
+    };
+  },
+
+  // 2026-11-07 P1-5：所有权契约。单输入原样返回时入参仍在场景里，
+  // 绝不能 dispose；合并成功 / 合并失败返回 null 时入参无人接手，必须释放。
+  dispose_ownership() {
+    const a = mkGeo(3, [0, 1, 2], 0), b = mkGeo(3, [0, 2, 1], 1);
+    const one = mkGeo(3, [0, 1, 2], 2);
+    const c = mkGeo(3, [0, 1, 2], 3);
+    const bad2 = new THREE.BufferGeometry();
+    const singleOut = mergeGeos([one]);
+    disposeMergeInputs([one], singleOut);
+    const pair = [a, b], ok = mergeGeos(pair);
+    disposeMergeInputs(pair, ok);
+    const bad = [c, bad2], fail = mergeGeos(bad);
+    disposeMergeInputs(bad, fail);
+    disposeMergeInputs(null, null);
+    disposeMergeInputs([], null);
+    return {
+      singleKept: one._disposed === undefined,
+      pairDisposed: a._disposed === 1 && b._disposed === 1,
+      failDisposed: c._disposed === 1 && bad2._disposed === 1,
+      okIsNew: ok !== a && ok !== b,
+      failIsNull: fail === null,
+      guardsNoThrow: true,
+    };
+  },
+
+  // 2026-11-08 P2-2：静态合批收口函数。成功桶建 mesh + 摘节点 + 释放临时几何；
+  // 单输入桶的几何仍在用、不得释放；失败桶整体跳过且原节点一个都不能摘。
+  merge_buckets() {
+    const added = [];
+    const parent = { add: m => added.push(m), remove: n => { n.removed = true; } };
+    const nd = () => ({ parent, removed: false });
+    const a = mkGeo(3, [0, 1, 2], 0), b = mkGeo(3, [0, 2, 1], 1);
+    const n1 = nd(), n2 = nd();
+    const one = mkGeo(3, [0, 1, 2], 2), n3 = nd();
+    const bad1 = mkGeo(3, [0, 1, 2], 3), bad2 = new THREE.BufferGeometry();
+    const n4 = nd(), n5 = nd();
+    const buckets = new Map([
+      ['ok', { geos: [a, b], nodes: [n1, n2] }],
+      ['single', { geos: [one], nodes: [n3] }],
+      ['bad', { geos: [bad1, bad2], nodes: [n4, n5] }],
+    ]);
+    const out = mergeBucketMeshes(buckets, {
+      material: k => 'MAT_' + k,
+      parent,
+      onMesh: m => { m.castShadow = true; },
+    });
+    return {
+      count: out.length,
+      badSkipped: !out.some(x => x.key === 'bad'),
+      badNodesKept: !n4.removed && !n5.removed,
+      okNodesRemoved: n1.removed && n2.removed,
+      singleNotDisposed: one._disposed === undefined,
+      pairDisposed: a._disposed === 1 && b._disposed === 1,
+      materialByKey: out[0] && out[0].mesh.material === 'MAT_ok',
+      onMeshApplied: out[0] && out[0].mesh.castShadow === true,
+      parentAdded: added.length === 2,
     };
   },
 
