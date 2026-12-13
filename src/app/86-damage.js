@@ -82,6 +82,8 @@ class DamageSystem {
     this._hudDead = false;       // 派生：重启全黑
     this._jamPrev = false;       // 播报锁：卡壳 false→true 翻转检测（一次性事件）
     this._ohLatch = false;        // 播报锁：超温 overheat>=1 穿越检测（一次性事件）
+    this._dmgMul = 1;
+    this._jamRiskMul = 1;
     this.recompute();
   }
 
@@ -105,9 +107,10 @@ class DamageSystem {
     const m = {};
     let sum = 0;
     for (const k of DMG_SYS_KEYS) { m[k] = w[k] * (0.9 + this.rng() * 0.2); sum += m[k]; }
+    const dmgMul = this._dmgMul > 0 ? this._dmgMul : 1;
     for (const k of DMG_SYS_KEYS) {
       const before = this.level(this.sys[k]);
-      this.sys[k] = Math.min(100, this.sys[k] + hit.dmg * m[k] / sum);
+      this.sys[k] = Math.min(100, this.sys[k] + hit.dmg * dmgMul * m[k] / sum);
       const after = this.level(this.sys[k]);
       if (after > before) this.events.push({ type: 'dmg', sys: k, level: after });
     }
@@ -144,7 +147,7 @@ class DamageSystem {
     // 可测）；卡壳中/处置中/免卡壳窗口内均不掷。置 jammed 后由下方翻转
     // 检测同帧发 jamStart（复用既有播报链，不加第二套）。
     if (ctx && ctx.firing && !this.jammed && !this.wcState && this.jamImmune <= 0) {
-      const risk = DMGCFG.JAM_RISK_LV[this._lvl('weapons')] || 0;
+      const risk = (DMGCFG.JAM_RISK_LV[this._lvl('weapons')] || 0) * (this._jamRiskMul > 0 ? this._jamRiskMul : 1);
       if (risk > 0 && this.rng() < risk * dt) this.jammed = true;
     }
 
@@ -258,6 +261,11 @@ class DamageSystem {
     let s = 0;
     for (const k of DMG_SYS_KEYS) s += this.sys[k];
     return Math.min(1.5, 1 + s / 400 * 0.5);
+  }
+
+  setCareerMods(mods) {
+    this._dmgMul = (mods && mods.dmgTakenMul > 0) ? mods.dmgTakenMul : 1;
+    this._jamRiskMul = (mods && mods.jamRiskMul > 0) ? mods.jamRiskMul : 1;
   }
 
   reset() {

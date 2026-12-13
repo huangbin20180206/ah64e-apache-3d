@@ -10,8 +10,8 @@
 // 同前缀 70-*：互引不算反向引用；appModeInit（70-appmode）调用 showLevelMap。
 // ============================================================
 
-// 存档工具展开状态只保留在本次会话，地图重建时不改变战役存档。
-const playState = { mapOpen: false, lastLevel: null, query: '', chapter: '', status: 'all', preview: '', saveToolsOpen: false, previewOrigin: null };
+// 存档工具和战备整备折叠状态只保留在本次会话，地图重建时不改变战役存档。
+const playState = { mapOpen: false, lastLevel: null, query: '', chapter: '', status: 'all', preview: '', saveToolsOpen: false, careerOpen: false, previewOrigin: null };
 const levelMapCompactQuery = '(max-width:720px), (max-width:1000px) and (max-height:560px)';
 let levelMapMedia = null;
 const levelMapVisible = node => !!(node && !node.closest('[hidden]') && node.getClientRects().length
@@ -185,6 +185,7 @@ function renderLevelMap() {
   const active = box.contains(document.activeElement) ? document.activeElement : null;
   const focusKey = active && { id: active.id, level: active.dataset.level, preview: active.dataset.preview,
     diff: active.dataset.diff, chapter: active.dataset.chapter, cls: active.className,
+    upgrade: active.dataset.upgrade, mutator: active.dataset.mutator,
     saveAction: ['manage', 'unlock', 'export', 'import', 'reset'].find(action => active.classList.contains('lm-sb-' + action)) };
   const scroll = box.scrollTop;
   const oldCols = box.querySelector('.lm-cols');
@@ -212,6 +213,61 @@ function renderLevelMap() {
     '<button class="lm-sb-btn lm-sb-danger lm-sb-reset" title="清空全部战役关卡进度与星级">🔄 重置进度</button>' +
     '<span class="lm-sb-tip">换浏览器/清除缓存可导出备份；支持一键开启演练特权自由选关</span>' +
     '</div></div>';
+  const careerObj = HOST.career;
+  const careerSnap = careerObj ? careerObj.state() : null;
+  const careerRank = careerObj ? careerObj.rankInfo(tot.stars) : null;
+  const careerMods = careerObj ? careerObj.activeModifiers(tot.stars, isAllUnlocked) : null;
+  const careerCat = careerObj ? careerObj.catalog() : null;
+  const achTotal = arcade && arcade.achList ? arcade.achList().length : 10;
+  let careerBarHtml = '';
+  if (careerObj && careerSnap && careerRank && careerMods && careerCat) {
+    const eqNames = careerMods.equipped.map(id => (careerCat.upgrades.find(u => u.id === id) || {}).name || id);
+    const mutCnt = careerMods.mutators.length;
+    const summaryTxt = careerRank.current.badge + ' · ' + careerRank.current.title
+      + '（' + careerRank.points + ' 积分） · 改装 ' + eqNames.length + '/' + careerCat.maxEquip
+      + (mutCnt ? ' · 协议 ×' + mutCnt + '（得分×' + careerMods.scoreMul + '）' : '')
+      + ' · 勋章 ' + careerSnap.medals.length + '/' + achTotal;
+    const upgHtml = careerCat.upgrades.map(u => {
+      const unlocked = careerObj.isUpgradeUnlocked(u.id, tot.stars, isAllUnlocked);
+      const eq = careerSnap.equipped.includes(u.id);
+      return '<button type="button" class="lm-cr-btn' + (eq ? ' on' : '') + (unlocked ? '' : ' locked') + '" data-upgrade="' + u.id + '"'
+        + (unlocked ? '' : ' aria-disabled="true"') + ' aria-pressed="' + String(eq) + '">'
+        + '<strong>' + (eq ? '✓ ' : unlocked ? '' : '🔒 ') + u.name + '</strong>'
+        + '<span>' + u.desc + '</span>'
+        + '<em>' + (unlocked ? (eq ? '已装备 · 点击卸下' : '已解锁 · 点击装备') : ('需战役 ' + u.reqStars + '★ 解锁')) + '</em>'
+        + '</button>';
+    }).join('');
+    const mutHtml = careerCat.mutators.map(mt => {
+      const on = careerSnap.mutators.includes(mt.id);
+      return '<button type="button" class="lm-cr-btn lm-cr-mut' + (on ? ' on' : '') + '" data-mutator="' + mt.id + '" aria-pressed="' + String(on) + '">'
+        + '<strong>' + (on ? '✓ ' : '') + mt.name + '</strong>'
+        + '<span>' + mt.desc + '</span>'
+        + '<em>' + (on ? '已启用' : '点击启用') + '</em>'
+        + '</button>';
+    }).join('');
+    const achs = arcade && arcade.achList ? arcade.achList() : [];
+    const medalHtml = achs.map(a => {
+      const has = careerSnap.medals.includes(a.id);
+      return '<span class="lm-cr-medal' + (has ? ' on' : '') + '" title="' + a.desc + '">'
+        + (has ? '🏅 ' : '○ ') + a.name + '</span>';
+    }).join('');
+    const st = careerSnap.stats;
+    careerBarHtml = '<section id="lm-career" class="lm-career' + (playState.careerOpen ? ' open' : '') + '" aria-label="飞行员档案与战备整备">'
+      + '<div class="lm-cr-bar">'
+      + '<div class="lm-cr-rank"><b>' + summaryTxt + '</b>'
+      + '<span class="lm-cr-sub">累计出击 ' + st.sorties + ' · 击毁 ' + st.kills + ' · 最高连击 ×' + st.bestCombo
+      + (st.bestEndlessWave > 0 ? ' · 无尽最高第 ' + st.bestEndlessWave + ' 波' : '') + '</span></div>'
+      + '<button type="button" id="lm-career-toggle" class="lm-sb-btn lm-cr-toggle" aria-controls="lm-career-drawer" aria-expanded="' + String(playState.careerOpen) + '">'
+      + (playState.careerOpen ? '收起战备与档案 ▲' : '飞行员战备 / 改装 / 协议 ▼') + '</button></div>'
+      + '<div id="lm-career-drawer" class="lm-cr-drawer"' + (playState.careerOpen ? '' : ' hidden') + '>'
+      + '<div class="lm-cr-sec"><h4>战区改装件（最多装备 ' + careerCat.maxEquip + ' 项 · 随战役星数解锁）</h4><div class="lm-cr-grid">' + upgHtml + '</div></div>'
+      + '<div class="lm-cr-sec"><h4>战术挑战协议（可自由叠加 · 当前得分加成 ×' + careerMods.scoreMul + '）</h4><div class="lm-cr-grid">' + mutHtml + '</div></div>'
+      + '<div class="lm-cr-sec"><h4>永久勋章墙（' + careerSnap.medals.length + ' / ' + achs.length + '）</h4><div class="lm-cr-medals">' + medalHtml + '</div></div>'
+      + '</div></section>';
+  }
+  const endlessBestHint = careerSnap && careerSnap.stats.bestEndlessWave > 0
+    ? ' · 个人最佳：第 ' + careerSnap.stats.bestEndlessWave + ' 波 / ' + careerSnap.stats.bestEndlessScore + ' 分'
+    : '';
   let html = '<div class="lm-head"><div><div class="lm-k">CAMPAIGN</div><div class="lm-t">战役地图</div></div>' +
     '<div class="lm-tot"><b>' + tot.stars + '</b> / ' + tot.maxStars + ' ★<span>已通关 ' + tot.cleared + ' / ' + tot.ready + '</span></div>' +
     '<div class="lm-diff" role="radiogroup" aria-label="难度">' +
@@ -219,6 +275,7 @@ function renderLevelMap() {
       (k === curDiff) + '">' + (arcade ? arcade.diffName(k) : k) + '</button>').join('') + '</div>' +
     '<button class="lm-close" aria-label="关闭战役地图">×</button></div>' +
     saveBarHtml +
+    careerBarHtml +
     '<div class="lm-tools"><label for="lm-search">搜索行动<input id="lm-search" type="search" placeholder="任务名、地点、目标或编号" autocomplete="off"></label>' +
     '<label for="lm-status">任务状态<select id="lm-status"><option value="all">全部任务</option><option value="available">可出击</option>' +
     '<option value="uncleared">未通关</option><option value="stars">三星挑战</option></select></label><button type="button" class="lm-clear">清空条件</button>' +
@@ -249,7 +306,7 @@ function renderLevelMap() {
     '<div class="lm-endless-wrap">' +
     '<button class="lm-endless-btn" >' +
     '<span class="leb-tag">SPECIAL OP</span>' +
-    '<div class="leb-main"><b>战区无尽生存 · ENDLESS DEFENSE</b><span>动态多波次攻防 · 海陆空协同进犯 · 支持前线 FARP 野战停机坪补给与抢修</span></div>' +
+    '<div class="leb-main"><b>战区无尽生存 · ENDLESS DEFENSE</b><span>动态多波次主题轮换 · 清波战术空投三选一 · 支持 FARP 野战补给' + endlessBestHint + '</span></div>' +
     '<span class="leb-act">出击 ➔</span></button></div>' +
     '<div class="lm-foot">上一关拿到 1 颗星即解锁下一关 · 评级达标 2 星 · 再完成附加目标 3 星</div>';
   box.innerHTML = html;
@@ -352,11 +409,38 @@ function renderLevelMap() {
       }
     };
   }
+  // 飞行员战备与改装协议事件绑定
+  const btnCareer = box.querySelector('#lm-career-toggle');
+  if (btnCareer) {
+    btnCareer.onclick = () => {
+      playState.careerOpen = !playState.careerOpen;
+      renderLevelMap();
+    };
+  }
+  if (careerObj) {
+    for (const ub of box.querySelectorAll('.lm-cr-btn[data-upgrade]')) {
+      ub.onclick = () => {
+        const res = careerObj.toggleUpgrade(ub.dataset.upgrade, tot.stars, isAllUnlocked);
+        if (!res.ok) toast(res.reason);
+        else toast(res.added ? '已装备改装件' : '已卸下改装件');
+        renderLevelMap();
+      };
+    }
+    for (const mb of box.querySelectorAll('.lm-cr-btn[data-mutator]')) {
+      mb.onclick = () => {
+        const res = careerObj.toggleMutator(mb.dataset.mutator);
+        if (res.ok) toast(res.active ? '已启用战术挑战协议' : '已关闭战术挑战协议');
+        renderLevelMap();
+      };
+    }
+  }
   const c = box.querySelector('.lm-close'); if (c) c.onclick = () => hideLevelMap();
   // 地图重建保留存档展开状态；用稳定动作标识恢复演练切换前的焦点和滚动位置。
   if (focusKey) {
     const candidates = [...box.querySelectorAll('button,input,select,textarea')];
     const target = candidates.find(node => focusKey.id ? node.id === focusKey.id
+      : focusKey.upgrade ? node.dataset.upgrade === focusKey.upgrade
+      : focusKey.mutator ? node.dataset.mutator === focusKey.mutator
       : focusKey.level ? node.classList.contains('lm-lv') && node.dataset.level === focusKey.level
       : focusKey.preview ? node.dataset.preview === focusKey.preview
       : focusKey.diff ? node.dataset.diff === focusKey.diff

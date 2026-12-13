@@ -609,8 +609,10 @@ function updateMissionPanel() {
   //（timeout=99999 占位值），且"剩余目标/已摧毁"不反映波次语义。
   if (S._mission.variant === 'endless') {
     const airLive = enemyAir && enemyAir.state ? enemyAir.state().live : 0;
+    const th = S._mission._waveTheme;
+    const thName = th ? th.name + '（赏金 ×' + th.bonusMul.toFixed(2) + '）' : '常规防线';
     UI('mission-body').innerHTML =
-      '<div class="mrow"><span>当前波次</span><b>第 ' + (S._mission.wave || 1) + ' 波</b></div>' +
+      '<div class="mrow"><span>当前波次</span><b>第 ' + (S._mission.wave || 1) + ' 波 · ' + thName + '</b></div>' +
       '<div class="mrow"><span>剩余地面目标</span><b>' + remain + '</b></div>' +
       '<div class="mrow"><span>敌直升机活动</span><b>' + airLive + '</b></div>' +
       '<div class="mrow"><span>用时</span><b>' + fmtMissionTime(el) + '</b></div>' + _levelProgressHtml();
@@ -651,6 +653,7 @@ function completeMission() {
   if (sortieAwaitReturn(m)) return;
   m.done = true; m.phase = 'done'; m.frozen = true;
   if (HOST.threatFeedback) HOST.threatFeedback.reset();
+  if (HOST.hideEndlessDrop) HOST.hideEndlessDrop();
   stopSortieCruise();
   radioSay('done');   // E2 无线电
   const el = S.time - m.t0;
@@ -841,14 +844,52 @@ function completeMission() {
     }, m.difficulty, missionContinuityResult(m));
     if (r) {
       const starTxt = '★'.repeat(r.stars) + '☆'.repeat(3 - r.stars);
+      const gaps = (r.stars < 3 && HOST.career && HOST.career.starGapAdvice)
+        ? HOST.career.starGapAdvice(LV, r, grade) : [];
+      const gapHtml = gaps.length
+        ? '<div class="mstar-gap"><b>距离 3★ 还差：</b>' + gaps.map(g => '<span>· ' + g + '</span>').join('') + '</div>'
+        : '';
       UI('mission-title').textContent = LV.id + ' · ' + LV.name + ' — 完成';
       UI('mission-body').insertAdjacentHTML('afterbegin',
         '<div class="mstars" data-stars="' + r.stars + '">' + starTxt + '</div>' +
+        gapHtml +
         (r.bonus.length ? '<div class="mobj"><em>附加</em>' + r.bonus.map(b =>
           '<i class="' + (b.ok ? 'ok' : '') + '">' + (b.ok ? '■ ' : '□ ') + b.label + '</i>').join('') + '</div>' : '') +
         (r.unlockedNext ? '<div class="mhint">已解锁 ' + r.next + ' ' + HOST.levels.byId(r.next).name + '</div>' : ''));
     }
     if (HOST.onLevelResult) HOST.onLevelResult(r);
+  }
+  if (HOST.career && HOST.career.recordSortieEnd) {
+    const arcS = arcade ? arcade.state() : { kills: _kills, comboMax: 1, unlocked: [] };
+    const cr = HOST.career.recordSortieEnd({
+      won: true,
+      variant: m.variant,
+      wave: m.wave || 0,
+      score: arcade ? arcade.score : 0,
+      kills: arcS.kills,
+      airKills: m._airKills || m._airDowns || 0,
+      radarKilled: !!(arcade && arcade._radarKilled),
+      comboMax: arcS.comboMax,
+      ach: arcS.unlocked,
+      stars: progress ? progress.totals().stars : 0,
+    });
+    const cat = HOST.career.catalog();
+    const cm = m._careerMods;
+    const modTags = [];
+    if (cm && cm.equipped && cm.equipped.length) {
+      modTags.push('改装：' + cm.equipped.map(id => (cat.upgrades.find(u => u.id === id) || {}).name || id).join(' + '));
+    }
+    if (cm && cm.mutators && cm.mutators.length) {
+      modTags.push('协议：' + cm.mutators.map(id => (cat.mutators.find(x => x.id === id) || {}).name || id).join(' + ') + '（×' + cm.scoreMul + '）');
+    }
+    const achList = arcade && arcade.achList ? arcade.achList() : [];
+    const medalNames = (cr.newMedals || []).map(id => (achList.find(a => a.id === id) || {}).name || id);
+    UI('mission-body').insertAdjacentHTML('beforeend',
+      '<div class="mcareer-summary"><div class="p5-deb-h">飞行员生涯</div>' +
+      '<div class="mrow"><span>当前军衔</span><b>' + cr.rank.current.badge + ' · ' + cr.rank.current.title + '（' + cr.rank.points + ' 积分）</b></div>' +
+      (modTags.length ? '<div class="mrow"><span>本局配置</span><b>' + modTags.join(' | ') + '</b></div>' : '') +
+      (medalNames.length ? '<div class="mrow"><span>新获永久勋章</span><b style="color:var(--accent2)">' + medalNames.join(' · ') + '</b></div>' : '') +
+      '</div>');
   }
   if (HOST.operationUI) HOST.operationUI.result(LV);
   _presentMissionResult(m, { grade, elapsed: el });
@@ -1064,6 +1105,7 @@ function failMission(reason) {
   if (!m || m.frozen) return;
   m.done = true; m.phase = 'failed'; m.frozen = true; m.failedReason = reason;
   if (HOST.threatFeedback) HOST.threatFeedback.reset();
+  if (HOST.hideEndlessDrop) HOST.hideEndlessDrop();
   stopSortieCruise();
   radioSay('fail');   // E2 无线电
   const el = S.time - m.t0;
@@ -1111,6 +1153,27 @@ function failMission(reason) {
   const rb = UI('btn-mission-retry'); if (rb) rb.style.display = '';   // 结算后显示重试
   // Phase 18：失败不得分（结算奖励 0），连击清零；本局已得击毁分保留在 HUD
   if (arcade) arcade.onMissionFailed();
+  if (HOST.career && HOST.career.recordSortieEnd) {
+    const arcS = arcade ? arcade.state() : { kills: _kills, comboMax: 1, unlocked: [] };
+    const cr = HOST.career.recordSortieEnd({
+      won: false,
+      variant: m.variant,
+      wave: m.wave || 0,
+      score: arcade ? arcade.score : 0,
+      kills: arcS.kills,
+      airKills: m._airKills || m._airDowns || 0,
+      radarKilled: !!(arcade && arcade._radarKilled),
+      comboMax: arcS.comboMax,
+      ach: arcS.unlocked,
+      stars: progress ? progress.totals().stars : 0,
+    });
+    if (m.variant === 'endless') {
+      UI('mission-body').insertAdjacentHTML('beforeend',
+        '<div class="mcareer-summary"><div class="p5-deb-h">无尽防守战报</div>' +
+        '<div class="mrow"><span>推进波次</span><b>第 ' + (m.wave || 1) + ' 波' + (cr.newEndlessBest ? '（新纪录！）' : '') + '</b></div>' +
+        '<div class="mrow"><span>本局总分</span><b>' + (arcade ? arcade.score : 0) + '</b></div></div>');
+    }
+  }
   // P2：关卡局失败——标题带关卡名，结算按钮区刷新（不记档）
   const LVf = _missionLevel();
   if (LVf) UI('mission-title').textContent = LVf.id + ' · ' + LVf.name + ' — 失败';
@@ -1200,6 +1263,7 @@ function startMission(variant, levelIdx, levelId, choice) {
   // P14-A（幂等）：round 递增需在重建前捕获上一任务轮次阶段——简报/进行中
   // 重复点击"开始/重试"属同一轮，不得 roll（否则 cutscene 重排、power 重复播放）。
   // 仅"全新任务 / 上一轮已结算（done/failed）"才递增轮次（retry=新轮合法）。
+  if (HOST.hideEndlessDrop) HOST.hideEndlessDrop();
   const prevM = S._mission;
   const prevPhase = prevM ? prevM.phase : null;
   const nextVariant = variant || 'standard';
@@ -1209,6 +1273,13 @@ function startMission(variant, levelIdx, levelId, choice) {
   if (targetChanged && HOST.cutsceneState && HOST.cutsceneState.cancel) {
     HOST.cutsceneState.cancel();
   }
+  const hasProg = typeof progress !== 'undefined' && progress;
+  const careerStars = hasProg ? hasProg.totals().stars : 0;
+  const careerAllUnl = !!(hasProg && hasProg.isAllUnlocked && hasProg.isAllUnlocked());
+  const careerMods = (HOST.career && HOST.career.activeModifiers)
+    ? HOST.career.activeModifiers(careerStars, careerAllUnl) : null;
+  const initTheme = nextVariant === 'endless' && HOST.career && HOST.career.endlessWaveTheme
+    ? HOST.career.endlessWaveTheme(1) : null;
   S._mission = { t0: null, gun0: null, rk0: null, hf0: null, shotsBy: { 1: 0, 2: 0, 3: 0 }, hits: 0, done: false,
     phase: 'briefing', failedReason: null, frozen: false, variant: nextVariant,
     // Phase 18：难度快照（本局冻结；结算/超时/AA 系数均读此值，任务中切面板不改）
@@ -1216,7 +1287,18 @@ function startMission(variant, levelIdx, levelId, choice) {
     // Phase 20-D：战役关卡序号（null=自由局不入档）
     levelIdx: nextIdx,
     // P2：游戏模式关卡 id（91-levels；null=非关卡局）。结算按它记星级（92-progress）
-    levelId: nextId, deployment, preparation };
+    levelId: nextId, deployment, preparation,
+    _careerMods: careerMods,
+    _endlessWaveMul: initTheme ? initTheme.bonusMul : 1,
+    _endlessComboWinAdd: 0,
+    _waveTheme: initTheme };
+  if (typeof samwar !== 'undefined' && samwar && samwar.setCareerMods) samwar.setCareerMods(careerMods);
+  if (typeof damageSys !== 'undefined' && damageSys && damageSys.setCareerMods) damageSys.setCareerMods(careerMods);
+  const nextVarSpec = MISSION_VARIANTS[nextVariant];
+  if (careerMods && careerMods.forceNight && !(nextVarSpec && nextVarSpec.train) && typeof document !== 'undefined') {
+    const nc = document.querySelector('#env-row [data-env="night"]');
+    if (nc && S.env !== 'night') nc.click();
+  }
   if (preparation && oldMission && oldMission._preparationWeaponPreference) {
     S._mission._preparationWeaponPreference = oldMission._preparationWeaponPreference;
   }

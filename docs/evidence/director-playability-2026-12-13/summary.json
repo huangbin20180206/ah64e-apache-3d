@@ -1,0 +1,55 @@
+{
+  "hangar": {
+    "open": true,
+    "equipped": [
+      "chaff_pack",
+      "salvo_rack"
+    ],
+    "mutators": [
+      "ace_aggro"
+    ],
+    "scoreMul": 1.3,
+    "flareBonus": 4,
+    "comboWindowAdd": 3
+  },
+  "combo": {
+    "hidden": false,
+    "keep": "1",
+    "text": "×5 连击 · 得分 ×1.60保档已激活",
+    "combo": 5,
+    "st": {
+      "combo": 5,
+      "mul": 1.6,
+      "remain": 8.693000000000001,
+      "dur": 9,
+      "active": true
+    }
+  },
+  "debrief_stars": "1",
+  "endless_wave2": {
+    "wave": 2,
+    "theme": {
+      "wave": 2,
+      "id": "armor",
+      "name": "装甲突击",
+      "env": "day",
+      "weather": "none",
+      "bonusMul": 1.15,
+      "desc": "重装目标压迫推进 · 击毁赏金 +15%",
+      "hpAdd": 1
+    },
+    "dropHidden": false,
+    "choices": [
+      "rearm_fuel",
+      "field_repair",
+      "overdrive"
+    ],
+    "bestWave": 2
+  },
+  "after_drop": {
+    "dropHidden": true,
+    "waveMul": 1.495,
+    "comboWinAdd": 4,
+    "flares": 10
+  }
+}

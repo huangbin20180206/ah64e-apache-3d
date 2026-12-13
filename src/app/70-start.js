@@ -220,6 +220,7 @@ function finish() {
   resources = HOST.makeResources();
   campaign = HOST.makeCampaign();
   progress = HOST.makeProgress();   // P2/P3：游戏模式存档 v3（星级/解锁/战役情报；兼容 v2 与 v1 迁移）
+  HOST.career = HOST.makeCareer ? HOST.makeCareer() : null;   // 飞行员生涯/战区改装/战术协议（2026-12-13）
   // 空中打击目标（P4）：无人机/热气球/靶机，机炮可对空射击
   air = new AirTargets(W.scene, W);
   air.fx = rig;
@@ -283,11 +284,26 @@ function finish() {
 
   // P8：机体受击反馈——损伤分级 toast + 受损后果（散布惩罚/武器卡壳）在此派生
   targets.onHeliHit = (dmg, hitPos, deltaDmg) => {
-    const hitDelta = deltaDmg !== undefined ? deltaDmg : dmg;
-    const isHeavy = hitDelta >= 2.0 || dmg >= 8.0;
-    toast(`机体受损（Lv.${Math.min(3, Math.ceil(dmg / 4))}）——注意规避反击`);
-    if (rig) rig._dmgPenalty = Math.min(0.5, dmg * 0.06)   // 散布惩罚：每伤 0.06，上限 +50%
-      + (damageSys ? damageSys.fx().spreadAdd : 0);   // Phase 19：武器系统散布追加（事件驱动，保 D2 断言语义）
+    const rawDelta = deltaDmg !== undefined ? deltaDmg : dmg;
+    const hitSrc = targets._hitSrc || 'other';
+    const cm = S._mission && S._mission._careerMods;
+    const dmgMul = (hitSrc !== 'collision' && deltaDmg !== undefined && deltaDmg !== null && cm && cm.dmgTakenMul > 0)
+      ? cm.dmgTakenMul : 1;
+    const hitDelta = dmgMul !== 1 ? Math.round(rawDelta * dmgMul * 100) / 100 : rawDelta;
+    if (dmgMul !== 1) {
+      targets._heliDmg = Math.max(0, Math.round(((targets._heliDmg || 0) - rawDelta + hitDelta) * 100) / 100);
+    }
+    const effDmg = dmgMul !== 1 ? targets._heliDmg : dmg;
+    const isHeavy = hitDelta >= 2.0 || effDmg >= 8.0;
+    toast(`机体受损（Lv.${Math.min(3, Math.ceil(effDmg / 4))}）——注意规避反击`);
+    const spreadMul = (cm && cm.spreadMul > 0) ? cm.spreadMul : 1;
+    if (rig) {
+      rig._dmgPenalty = Math.min(0.5, dmg * 0.06)   // 散布惩罚：每伤 0.06，上限 +50%
+        + (damageSys ? damageSys.fx().spreadAdd : 0);   // Phase 19：武器系统散布追加（事件驱动，保 D2 断言语义）
+      if (dmgMul !== 1 || spreadMul !== 1) {
+        rig._dmgPenalty = (Math.min(0.5, effDmg * 0.06) + (damageSys ? damageSys.fx().spreadAdd : 0)) * spreadMul;
+      }
+    }
     if (audio) {
       if (isHeavy) {
         audio.playSfx('explo', 0.55);
@@ -304,12 +320,11 @@ function finish() {
     _hitFeedback(targets._lastHitFrom || hitPos, isHeavy);
     if (S._mission && !S._mission.done) S._mission.hitsTaken = (S._mission.hitsTaken || 0) + 1;   // P5-G4 战报：中弹次数
     // 死因分析：记录来源/增量/时钟方位（来源标签由各伤害入口写入，消费即清）
-    const hitSrc = targets._hitSrc || 'other';
     _dmgLogPush(hitSrc, hitDelta, targets._lastHitFrom || hitPos);
     targets._hitSrc = null;
     targets._lastHitFrom = null;
-    // Phase 19：命中方位 → 四子系统确定性分配（真实战斗增量按 6.5x 映射入 0..100 损伤区，2 参直调保 D2 契约兼容）
-    const sysDelta = damageSystemDelta(hitDelta, deltaDmg, hitSrc);
+    // Phase 19：命中方位 → 四子系统确定性分配（传入原始增量，86-damage 内部统一乘 _dmgMul，防双重缩放）
+    const sysDelta = damageSystemDelta(rawDelta, deltaDmg, hitSrc);
     _dmgApply(sysDelta, hitPos ? hitPos.x : null, hitPos ? hitPos.y : null, hitPos ? hitPos.z : null);
   };
   // 敌方防空高炮近失弹呼啸与微震

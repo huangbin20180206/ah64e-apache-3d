@@ -57,12 +57,13 @@ class ResourcesModule {
     this.resupplyN = 0;
     this.fuelRefilled = 0;
     this.refilled = { gun: 0, rk: 0, hf: 0 };
+    this._rtbNeed = this.cfg.RTB_TIME;
   }
 
   // ---------- 任务生命周期 ----------
   start() {   // beginMission/接线层调用：满油开局（弹药恢复由 applyVariantAmmo 既有链负责）
     this.fuel = this.cfg.FUEL_MAX;
-    this.rtbT = 0; this.rtbOn = false;
+    this.rtbT = 0; this.rtbOn = false; this._rtbNeed = this.cfg.RTB_TIME;
     this._warn1 = this._warn2 = this._out = false;
     this._tick = 0; this._resupplied = false;
     this._rtbLatch = false;
@@ -89,15 +90,18 @@ class ResourcesModule {
   //         variant }             // 任务变体（limited_ammo 禁补给窗口）
   update(env) {
     const dt = env.dt || 0, C = this.cfg;
-    // 返场补给窗口（active 才可用；limited_ammo 禁用——挑战语义+frugal 成就保护）
-    const canRtb = !!(env.active && env.variant !== 'limited_ammo'
+    const fuelMul = (env.fuelRateMul != null && env.fuelRateMul > 0) ? env.fuelRateMul : 1;
+    const rtbNeed = C.RTB_TIME * ((env.rtbTimeMul != null && env.rtbTimeMul > 0) ? env.rtbTimeMul : 1);
+    this._rtbNeed = rtbNeed;
+    // 返场补给窗口（active 才可用；limited_ammo 或铁人协议禁补给窗口）
+    const canRtb = !!(env.active && env.variant !== 'limited_ammo' && !env.forbidRtb
       && env.homeDist < C.RTB_DIST && env.alt < C.RTB_ALT
       && (env.stability == null ? 1 : env.stability) >= C.RTB_STAB);
     if (!canRtb) this._rtbLatch = false;
     const refueling = canRtb && !this._rtbLatch;
     if (env.active && !refueling) {
       const s = Math.max(0, Math.min(1, env.strength == null ? 0 : env.strength));
-      const rate = C.FUEL_HOVER + (C.FUEL_MAXRATE - C.FUEL_HOVER) * s;
+      const rate = (C.FUEL_HOVER + (C.FUEL_MAXRATE - C.FUEL_HOVER) * s) * fuelMul;
       this.fuel = Math.max(0, this.fuel - rate * dt);
       // 低油两档告警（一次性 latch——事件只在跨越阈值那一次产生）
       if (!this._warn1 && this.fuel < C.WARN1) { this._warn1 = true; this.events.push({ type: 'warn1', p: Math.round(this.fuel) }); }
@@ -108,8 +112,8 @@ class ResourcesModule {
       this.rtbOn = true;
       this.rtbT += dt;
       this._tick += dt;
-      if (this._tick >= C.RTB_TICK) { this._tick = 0; this.events.push({ type: 'rtbTick', p: Math.min(1, this.rtbT / C.RTB_TIME) }); }
-      if (this.rtbT >= C.RTB_TIME - 1e-9) {   // 浮点累加钳制：60×0.05 名义 3s 实为 2.9999…（86-damage 冷却同款教训）
+      if (this._tick >= C.RTB_TICK) { this._tick = 0; this.events.push({ type: 'rtbTick', p: Math.min(1, this.rtbT / rtbNeed) }); }
+      if (this.rtbT >= rtbNeed - 1e-9) {   // 浮点累加钳制：60×0.05 名义 3s 实为 2.9999…（86-damage 冷却同款教训）
         this.rtbT = 0; this.rtbOn = false;
         this._resupplied = true;
         this._rtbLatch = true;
@@ -130,6 +134,11 @@ class ResourcesModule {
   // 弹药耗尽谓词（失败条件判定用；弹药真值在 rig——本模块只做纯判定）
   ammoDry(gun, rk, hf) { return (gun | 0) <= 0 && (rk | 0) <= 0 && (hf | 0) <= 0; }
 
+  refillFuel() {
+    this.fuel = this.cfg.FUEL_MAX;
+    this._warn1 = this._warn2 = this._out = false;
+  }
+
   // 本地优化 2026-10-30：HUD 燃油条每帧读数的零分配通道——state() 每次新建
   // 对象 + events.map 数组（~120 分配/s），fast() 复用同一持久缓存对象。
   // 测试断言/__dbg 仍走 state()（含 toFixed 归一与 events 快照），语义不变。
@@ -137,7 +146,7 @@ class ResourcesModule {
     const c = this._fast || (this._fast = { fuel: 0, warn1: false, warn2: false, out: false, rtbOn: false, rtbP: 0 });
     c.fuel = this.fuel;
     c.warn1 = this._warn1; c.warn2 = this._warn2; c.out = this._out;
-    c.rtbOn = this.rtbOn; c.rtbP = Math.min(1, this.rtbT / this.cfg.RTB_TIME);
+    c.rtbOn = this.rtbOn; c.rtbP = Math.min(1, this.rtbT / (this._rtbNeed || this.cfg.RTB_TIME));
     return c;
   }
 
@@ -146,7 +155,7 @@ class ResourcesModule {
     return {
       fuel: +this.fuel.toFixed(1),
       warn1: this._warn1, warn2: this._warn2, out: this._out,
-      rtbOn: this.rtbOn, rtbP: +Math.min(1, this.rtbT / this.cfg.RTB_TIME).toFixed(2),
+      rtbOn: this.rtbOn, rtbP: +Math.min(1, this.rtbT / (this._rtbNeed || this.cfg.RTB_TIME)).toFixed(2),
       resupplied: this._resupplied,
       resupplyN: this.resupplyN, fuelRefilled: this.fuelRefilled,
       refilled: { gun: this.refilled.gun, rk: this.refilled.rk, hf: this.refilled.hf },

@@ -1,3 +1,14 @@
+# AH-64E 单机可玩性总监升级 · 2026-12-13（已交付并验收）
+
+**状态：** 已落地「飞行员生涯与战区改装（`98-career.js`）、可选战术挑战协议、无尽波次主题轮换与战术空投三选一、实时连击动量条与三星差距战报」四大支柱，保持默认无配置零行为漂移，完成构建、纯测试与 14 项浏览器端到端回归。
+
+- **成长与改装（`98-career.js` + `70-play.js`）：** 6 阶军衔体系、6 件星数解锁战区改装（最多 2 槽，支持演练特权试装）、4 项可叠加战术挑战协议（得分加成封顶 `×2.60`）与 10 项永久勋章墙；独立持久化 `ah64_career_v1`。
+- **无尽纵深（`70-missiontick.js` + `70-hud.js`）：** 6 套波次主题昼夜/天气/赏金轮换与清波非阻塞 `#endless-drop-bar` 战术空投三选一，持久化个人最高波次/最高分。
+- **战斗爽感与战报（`83-arcade.js` + `70-hud.js` + `70-mission.js`）：** `#hud-combo-meter` 实时连击动量条（含 `×5` 保档激活状态）、1★/2★ 结算「距离 3★ 还差」指引与生涯配置总结。
+- **验证结果：** `npm test` 全绿（0 拓扑违规、DOM ID `300/258/0`、`546 passed`）；`dist/` 浏览器端到端 `test_career_playability.py` + 13 项核心专项共 **14/14 PASS**（`ERRORS: none`），截图存 [docs/evidence/director-playability-2026-12-13/](../docs/evidence/director-playability-2026-12-13/)，详细见 [CHANGES-2026-12-13-playability-upgrade.md](../CHANGES-2026-12-13-playability-upgrade.md)。
+
+---
+
 # AH-64E 全路线图推进与收尾验收 · 2026-12-12（待提交/合并）
 
 **状态：** 已完成与 `origin/main`（`bc74160`）安全同步、`bc74160` 缺失 P0/P1 修复定向移植、CI 超时加固、路线图 Phase 4（威胁状态与交战反馈可读性）、战役准备与连续性纵深扩展（Ch4/Ch5）、Phase 5 控制与设备验证矩阵及 Stage 4 完整自然任务 E2E 闭环与 21 项浏览器专项回归；工作树修改停留在 `feat-visuals-aerodynamics`，等待用户确认是否提交、推送与合并。

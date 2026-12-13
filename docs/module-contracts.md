@@ -1,5 +1,7 @@
 # 模块契约（module contracts）
 
+2026-12-13 单机可玩性总监升级（生涯军衔/战区改装/战术协议/无尽波次与空投）：`98-career.js` 注册 `HOST.makeCareer` 与 `HOST.career`，独立持久化键 `ah64_career_v1`（不修改 `ah64_progress` v3 或 `ah64_campaign` v1），所有未配置状态下默认倍率为 1（加法 0 / 布尔 false）保持零行为漂移；`83-arcade.js` 消费连击窗口/封顶与波次/协议倍率并提供零分配 `comboStatus()`；`84-samwar.js`、`86-damage.js`、`89-resources.js` 消费改装与协议参数并暴露无尽空投补满入口；`70-hud.js` 提供实时连击动量条与无尽战术空投条；`70-play.js` 提供战役飞行员战备整备栏；`70-mission.js`、`70-missiontick.js`、`70-combat.js`、`70-start.js` 完成生命周期快照、波次主题切换与三星差距战报。
+
 2026-12-12 威胁状态与交战反馈（Phase 4）：`97-threatfeedback.js` 注册 `HOST.makeThreatFeedback` 与 `HOST.threatFeedback`（提供 `update/state/peek/reset`，`peek()` 零分配热路径读取，换算统一复用 `05-config` `U2M`）；`84-samwar.js:state()` 新增只读 `activeMissiles`；`70-combat.js` 每帧驱动并经去重防抖接入 Betty/toast；`70-hud.js` 在 0.5s 节流外以脏检查实时同步 `#hud-rwr`（向后兼容旧文案并写入 `data-threat-id`/`data-threat-tier`）与 `#hud-threat-cue`；`46-fpview.js` 叠加 IHADSS 威胁告警框；`70-mission.js` 与 `70-sessionui.js` 在开局/重试/清场/结算/切模式时清零。
 
 2026-12-12 战役纵深扩展与 Stage 1 加固：`69-operations.js` 任务准备试点扩展至 `2-1`/`3-1`/`4-2`/`5-2`/`5-4`（`70-operationui.js` 通用化无地狱火补偿火箭规则）；`92-progress.js`/`70-mission.js`/`70-play.js`/`70-operationui.js` 战役连续性扩展至 `3-1→3-2` 与 `5-4→5-5`（`CAMPAIGN_INTEL_SOURCES`）；`70-mission.js` 向 `70-missiontick.js` 提供 `AIRSUP_KILLS` 契约以支持制空作战敌机撤离提前判负（`failedReason='escaped'`）。
@@ -1338,6 +1340,9 @@
    "45-flight.js": [
     "FLY"
    ],
+   "47-betty.js": [
+    "betty"
+   ],
    "70-app.js": [
     "S",
     "W",
@@ -1349,6 +1354,7 @@
     "damageSys",
     "enemyAir",
     "fp",
+    "music",
     "narrative",
     "nightVision",
     "rescue",
@@ -1368,7 +1374,8 @@
    ],
    "70-mission.js": [
     "TRAIN_NUM",
-    "TRAIN_STEPS"
+    "TRAIN_STEPS",
+    "applyVariantAmmo"
    ]
   }
  },
@@ -2680,6 +2687,25 @@
    ],
    "05-config.js": [
     "U2M"
+   ]
+  }
+ },
+ "98-career.js": {
+  "provides": [
+   "CAREER_KEY",
+   "CAREER_MAX_EQUIP",
+   "CAREER_MUTATORS",
+   "CAREER_RANKS",
+   "CAREER_SCHEMA",
+   "CAREER_SCORE_CAP",
+   "CAREER_UPGRADES",
+   "CareerModule",
+   "ENDLESS_DROPS",
+   "ENDLESS_THEMES"
+  ],
+  "depends": {
+   "01-host.js": [
+    "HOST"
    ]
   }
  }

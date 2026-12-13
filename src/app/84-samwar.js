@@ -97,6 +97,8 @@ class SamWarModule {
   constructor(opts = {}) {
     this.flares = SAMCFG.FLARES;
     this._flareCool = 0;
+    this._flareBonus = 0;
+    this._flareCoolMul = 1;
     this.phase = 'idle';          // idle | track | lock | launch
     this._phaseT = 0;
     this._scanT = 2.0;            // 首次交战前的缓冲（防起飞瞬间立刻被锁）
@@ -307,13 +309,25 @@ class SamWarModule {
     return Number.isFinite(h) ? h : 0;
   }
 
+  setCareerMods(mods) {
+    this._flareBonus = Math.max(0, (mods && mods.flareBonus) | 0);
+    this._flareCoolMul = (mods && mods.flareCoolMul > 0) ? mods.flareCoolMul : 1;
+    this.flares = SAMCFG.FLARES + this._flareBonus;
+    this._flareCool = 0;
+  }
+
+  refillFlares() {
+    this.flares = SAMCFG.FLARES + (this._flareBonus || 0);
+    this._flareCool = 0;
+  }
+
   // ---------- 玩家动作：投放干扰弹（J；一次性操作，无 repeat 需求） ----------
   // 返回 false = 无弹或冷却中（70-app 播 toast）。位置取上次 env 的机体位。
   dispenseFlare() {
     if (this.flares <= 0 || this._flareCool > 0 || !this._env) return false;
     const e = this._env;
     this.flares--;
-    this._flareCool = SAMCFG.FLARE_COOL;
+    this._flareCool = SAMCFG.FLARE_COOL * (this._flareCoolMul || 1);
     this._flare = {
       on: true, t: 0,
       x: e.heli.x, y: e.heli.y - 0.3, z: e.heli.z,
@@ -331,7 +345,7 @@ class SamWarModule {
 
   // 复位（startMission / resetRange 调用；launchN 单调保留——消费方按增量跟踪）
   reset() {
-    this.flares = SAMCFG.FLARES;
+    this.flares = SAMCFG.FLARES + (this._flareBonus || 0);
     this._flareCool = 0;
     this.phase = 'idle';
     this._phaseT = 0;

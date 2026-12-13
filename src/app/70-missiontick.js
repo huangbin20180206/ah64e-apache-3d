@@ -123,7 +123,24 @@ function _tickMission(dt) {
           // 那一帧抛 TypeError，_tickMission 后半段（波次提示 / 目标重置 / 补新敌机）全部
           // 被跳过，且 0.5s 节流每轮复抛——无尽模式清场后战场永不刷新。
           if (arcade && arcade.addBonus) arcade.addBonus(2000 * (m.wave - 1));
-          toast('【第 ' + (m.wave - 1) + ' 波肃清】第 ' + m.wave + ' 波敌军正在从战区外围集结！波次奖分 +' + (2000 * (m.wave - 1)));
+          const waveTheme = HOST.career && HOST.career.endlessWaveTheme ? HOST.career.endlessWaveTheme(m.wave) : null;
+          m._endlessComboWinAdd = 0;
+          m._endlessWaveMul = waveTheme ? waveTheme.bonusMul : 1;
+          m._waveTheme = waveTheme;
+          if (HOST.career && HOST.career.noteEndlessWave) {
+            HOST.career.noteEndlessWave(m.wave, arcade ? arcade.score : 0);
+          }
+          if (waveTheme && typeof document !== 'undefined') {
+            if (S.env !== waveTheme.env) {
+              const ec = document.querySelector('#env-row [data-env="' + waveTheme.env + '"]');
+              if (ec) ec.click();
+            }
+            const wc = document.querySelector('#weather-row [data-weather="' + waveTheme.weather + '"]');
+            if (wc && !wc.classList.contains('on')) wc.click();
+          }
+          toast(waveTheme
+            ? '【第 ' + (m.wave - 1) + ' 波肃清】第 ' + m.wave + ' 波 · ' + waveTheme.name + '（' + waveTheme.desc + '）！+' + (2000 * (m.wave - 1))
+            : '【第 ' + (m.wave - 1) + ' 波肃清】第 ' + m.wave + ' 波敌军正在从战区外围集结！波次奖分 +' + (2000 * (m.wave - 1)));
           radioSay('done');
           if (betty) betty.speak('WAVE CLEARED');
           if (rig) rig.retainImpacts = true;
@@ -145,6 +162,7 @@ function _tickMission(dt) {
               for (const u of enemyAir.units) u._withdrawNoticed = false;
             }
           }
+          if (HOST.showEndlessDrop) HOST.showEndlessDrop(m.wave, waveTheme);
         }
       }
       // P3：首飞/救援训练——完成条件与地面目标无关（全部下场 aliveCount 恒 0）

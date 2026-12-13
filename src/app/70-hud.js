@@ -366,6 +366,7 @@ function _syncThreatHud(hudUnavailable) {
 
 function _tickHud(dt, s, rpm) {
   _tickWeaponFeedback();
+  _tickComboMeter();
   const damageFxNow = damageSys ? damageSys.fx() : null;
   _syncThreatHud(!!(damageFxNow && (damageFxNow.hudFail || damageFxNow.hudDead)));
   // HUD：RPM 变化超过 1 才刷 DOM
@@ -826,5 +827,137 @@ function updateFarpHud() {
   } else {
     if (fEl.style.display !== 'none') fEl.style.display = 'none';
   }
+}
+
+// ---------- 实时连击动量条（战斗爽感支柱） ----------
+const _comboHud = { el: null, txt: null, fill: null, badge: null, key: '', pct: '' };
+function _tickComboMeter() {
+  if (typeof document === 'undefined' || !arcade || !arcade.comboStatus) return;
+  const st = arcade.comboStatus();
+  const m = S._mission;
+  const show = !!(st.active && m && m.phase === 'active' && !m.frozen && S.app !== 'menu'
+    && !(HOST.uiSession && HOST.uiSession.paused));
+  if (!show && !_comboHud.el) return;
+  if (!_comboHud.el) {
+    const el = document.createElement('div');
+    el.id = 'hud-combo-meter';
+    el.hidden = true;
+    el.setAttribute('aria-live', 'off');
+    el.innerHTML = '<div class="cm-row"><b class="cm-cnt"></b><span class="cm-badge"></span></div>'
+      + '<div class="cm-bar"><i class="cm-fill"></i></div>';
+    document.body.appendChild(el);
+    _comboHud.el = el;
+    _comboHud.txt = el.querySelector('.cm-cnt');
+    _comboHud.badge = el.querySelector('.cm-badge');
+    _comboHud.fill = el.querySelector('.cm-fill');
+  }
+  const el = _comboHud.el;
+  if (!show) {
+    if (_comboHud.key !== '0') { el.hidden = true; _comboHud.key = '0'; _comboHud.pct = ''; }
+    return;
+  }
+  const keep = st.combo >= 5 ? '1' : '0';
+  const k = st.combo + '|' + st.mul.toFixed(2) + '|' + keep;
+  if (_comboHud.key !== k) {
+    _comboHud.key = k;
+    el.hidden = false;
+    el.dataset.keep = keep;
+    _comboHud.txt.textContent = '×' + st.combo + ' 连击 · 得分 ×' + st.mul.toFixed(2);
+    _comboHud.badge.textContent = st.combo >= 5 ? '保档已激活' : (st.remain.toFixed(1) + 's');
+  } else if (st.combo < 5) {
+    const tTxt = st.remain.toFixed(1) + 's';
+    if (_comboHud.badge.textContent !== tTxt) _comboHud.badge.textContent = tTxt;
+  }
+  const frac = Math.max(0, Math.min(1, st.remain / Math.max(0.1, st.dur)));
+  const pct = frac.toFixed(3);
+  if (_comboHud.pct !== pct) {
+    _comboHud.pct = pct;
+    _comboHud.fill.style.transform = 'scaleX(' + pct + ')';
+  }
+}
+
+// ---------- 无尽生存波次战术空投三选一（非阻塞 HUD 决策条） ----------
+const _dropHud = { el: null, activeWave: 0 };
+function hideEndlessDrop() {
+  _dropHud.activeWave = 0;
+  if (_dropHud.el) _dropHud.el.hidden = true;
+}
+function pickEndlessDrop(dropId) {
+  const m = S._mission;
+  if (!m || m.variant !== 'endless' || m.phase !== 'active' || m.frozen) return false;
+  const cm = m._careerMods;
+  if (dropId === 'rearm_fuel') {
+    if (typeof applyVariantAmmo === 'function') applyVariantAmmo();
+    if (resources && resources.refillFuel) resources.refillFuel();
+    if (samwar && samwar.refillFlares) samwar.refillFlares();
+    toast('【战术空投】弹药满载 · 燃油 100% · 干扰弹补满！');
+  } else if (dropId === 'field_repair') {
+    if (targets) targets._heliDmg = Math.max(0, (targets._heliDmg || 0) - 6);
+    if (damageSys) {
+      damageSys.reset();
+      if (damageSys.setCareerMods && cm) damageSys.setCareerMods(cm);
+    }
+    const spreadMul = (cm && cm.spreadMul > 0) ? cm.spreadMul : 1;
+    if (rig) rig._dmgPenalty = (Math.min(0.5, (targets ? (targets._heliDmg || 0) : 0) * 0.06)
+      + (damageSys ? damageSys.fx().spreadAdd : 0)) * spreadMul;
+    toast('【野战抢修】子系统故障全清 · 结构耐久恢复！');
+  } else if (dropId === 'overdrive') {
+    m._endlessWaveMul = Math.round(((m._endlessWaveMul || 1) * 1.30) * 1000) / 1000;
+    m._endlessComboWinAdd = 4;
+    if (samwar && samwar.refillFlares) samwar.refillFlares();
+    toast('【火控超频】本波得分 +30% · 连击窗口 +4s · 干扰弹补满！');
+  } else {
+    return false;
+  }
+  if (music && music.brass) music.brass();
+  if (betty && betty.speak) betty.speak('REARM COMPLETE');
+  hideEndlessDrop();
+  return true;
+}
+function showEndlessDrop(wave, theme) {
+  if (typeof document === 'undefined' || !HOST.career) return;
+  const cat = HOST.career.catalog();
+  if (!cat || !Array.isArray(cat.drops)) return;
+  if (!_dropHud.el) {
+    const el = document.createElement('section');
+    el.id = 'endless-drop-bar';
+    el.hidden = true;
+    el.setAttribute('aria-label', '战区战术空投');
+    for (const ev of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'click']) {
+      el.addEventListener(ev, e => e.stopPropagation());
+    }
+    document.body.appendChild(el);
+    _dropHud.el = el;
+  }
+  _dropHud.activeWave = wave;
+  const box = _dropHud.el;
+  box.replaceChildren();
+  const head = document.createElement('div');
+  head.className = 'ed-head';
+  const title = document.createElement('b');
+  title.textContent = '第 ' + wave + ' 波战术空投 · ' + (theme ? theme.name : '战区支援') + '（三选一）';
+  const skip = document.createElement('button');
+  skip.type = 'button'; skip.className = 'ed-close'; skip.setAttribute('aria-label', '稍后决定'); skip.textContent = '×';
+  skip.onclick = () => hideEndlessDrop();
+  head.append(title, skip);
+  box.appendChild(head);
+  const grid = document.createElement('div');
+  grid.className = 'ed-grid';
+  for (const d of cat.drops) {
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'ed-btn'; btn.dataset.drop = d.id;
+    const n = document.createElement('strong'); n.textContent = d.name;
+    const desc = document.createElement('span'); desc.textContent = d.desc;
+    btn.append(n, desc);
+    btn.onclick = () => pickEndlessDrop(d.id);
+    grid.appendChild(btn);
+  }
+  box.appendChild(grid);
+  box.hidden = false;
+}
+if (typeof HOST !== 'undefined') {
+  HOST.showEndlessDrop = showEndlessDrop;
+  HOST.hideEndlessDrop = hideEndlessDrop;
+  HOST.pickEndlessDrop = pickEndlessDrop;
 }
 

@@ -93,6 +93,9 @@ class ArcadeModule {
     this._combo = 1;               // 连击计数（1=无连击；窗口超时归 1）
     this._comboMax = 1;            // 本局最高连击（combo5 判定源）
     this._comboExpire = -1;        // 连击窗口到期（_time 基准）
+    this._comboDur = COMBO_WINDOW;
+    this._comboMul = 1;
+    this._comboSnap = { combo: 1, mul: 1, remain: 0, dur: COMBO_WINDOW, active: false };
     this._kills = 0;               // 本局击毁数（first_blood/wipeout 判定源）
     this._enemyKills = 0;          // 本局 A2A 击落数（ace 判定源；Phase 20-A）
     this._radarKilled = false;     // 本局雷达是否已摧毁（sead 判定源；Phase 21）
@@ -129,10 +132,17 @@ class ArcadeModule {
     // 用来把 13 关难度曲线拉平（脚本实测：受伤速度随关卡逐步上升，不再忽高忽低）
     const L = mm && mm.levelId && HOST.levels ? HOST.levels.byId(mm.levelId) : null;
     const th = (L && L.threat) || 1;
-    if (th === 1) return base;
-    const k = d + '@' + th;
+    const cm = mm && mm._careerMods;
+    const aaExtra = (cm && cm.aaRateMul > 0) ? cm.aaRateMul : 1;
+    const ew = (mm && mm._endlessWaveMul > 0) ? mm._endlessWaveMul : 1;
+    const scExtra = ((cm && cm.scoreMul > 0) ? cm.scoreMul : 1) * ew;
+    if (th === 1 && aaExtra === 1 && scExtra === 1) return base;
+    const k = d + '@' + th + '@' + aaExtra + '@' + scExtra;
     if (!this._thc) this._thc = {};
-    return this._thc[k] || (this._thc[k] = Object.assign({}, base, { aaRate: base.aaRate * th }));
+    return this._thc[k] || (this._thc[k] = Object.assign({}, base, {
+      aaRate: base.aaRate * th * aaExtra,
+      scoreMul: Math.round(base.scoreMul * scExtra * 1000) / 1000,
+    }));
   }
   // —— 16-targets 系数读取口（每帧/结算时经 HOST.arcade 调，非逐帧扫描）——
   aaIntervalMul(m) { return this.coeffs(m).aaRate; }      // AA 开火间隔除以此值
@@ -154,6 +164,8 @@ class ArcadeModule {
     this._radarKilled = false;   // Phase 21：sead 判定源清零
     this._lastSeadBonus = 0;     // Phase 23：SEAD 结算奖励展示值清零
     this._comboExpire = -1;
+    this._comboDur = COMBO_WINDOW;
+    this._comboMul = 1;
     this._doneDiff = null;
     this._killsBy = {}; this._killScore = 0;   // P5-G4 战报：按类型击毁数 / 击毁得分（不进 state()，见 stats()）
   }
@@ -176,9 +188,16 @@ class ArcadeModule {
     } else {
       this._combo++;
     }
-    this._comboExpire = this._time + COMBO_WINDOW;
+    const mm = m || (HOST.S && HOST.S._mission);
+    const cm = mm && mm._careerMods;
+    const winAdd = (cm && cm.comboWindowAdd ? cm.comboWindowAdd : 0) + (mm && mm._endlessComboWinAdd ? mm._endlessComboWinAdd : 0);
+    const capAdd = cm && cm.comboCapAdd ? cm.comboCapAdd : 0;
+    const dur = COMBO_WINDOW + winAdd;
+    this._comboDur = dur;
+    this._comboExpire = this._time + dur;
     const base = TARGET_SCORES[typeKey] || 100;
-    const comboMul = Math.min(1 + COMBO_STEP * Math.min(this._combo - 1, 5), COMBO_CAP);
+    const comboMul = Math.min(1 + COMBO_STEP * Math.min(this._combo - 1, 7), COMBO_CAP + capAdd);
+    this._comboMul = comboMul;
     // 使用传入的任务难度 m (可能为 null) 来读取系数；若 m 为 null，则回退到当前选定难度
     const gain = Math.round(base * this.coeffs(m).scoreMul * comboMul);
     this._score += gain;
@@ -213,10 +232,27 @@ class ArcadeModule {
   }
   // 失败：不得分、连击清零（本局已得击毁分保留）
   onMissionFailed() {
-    this._combo = 1; this._comboExpire = -1;
+    this._combo = 1; this._comboExpire = -1; this._comboMul = 1;
   }
   // 70-app loop 每帧喂时间（连击窗口衰减；update 在 arcade 存在时调用）
-  update(t) { this._time = t; }
+  update(t) {
+    this._time = t;
+    if (this._combo > 1 && this._time >= this._comboExpire) {
+      this._combo = 1; this._comboMul = 1;
+    }
+  }
+  // 零分配连击动量快照（70-hud 连击条每帧只读消费）
+  comboStatus() {
+    const s = this._comboSnap;
+    const remain = this._combo > 1 ? Math.max(0, this._comboExpire - this._time) : 0;
+    const active = this._combo > 1 && remain > 0;
+    s.combo = active ? this._combo : 1;
+    s.mul = active ? this._comboMul : 1;
+    s.remain = remain;
+    s.dur = this._comboDur || COMBO_WINDOW;
+    s.active = active;
+    return s;
+  }
 
   // ---------- G3 成就 ----------
   // 统一授予：cond 满足且本局未解锁则置位 + toast。单局制语义——成就可跨局重复解锁，

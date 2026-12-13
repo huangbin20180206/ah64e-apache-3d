@@ -649,3 +649,62 @@ body.app-play.sortie-visible #fp-tip{top:auto;bottom:44px}
 #hud-threat-cue[data-sev="info"]{border-color:rgba(95,208,168,.5);background:rgba(12,26,22,.84);color:#b7eedb}
 #hud-threat-cue[hidden],.app-menu #hud-threat-cue,.app-show #hud-threat-cue{display:none}
 @media(max-width:600px){#hud-threat-cue{top:auto;bottom:68px;font-size:11px;padding:4px 10px}}
+
+/* 飞行员战备整备栏（战役地图内，紧凑可折叠） */
+.lm-career{max-width:1240px;margin:0 auto 14px;border:1px solid var(--ui-line);border-radius:4px;background:#11212be8;padding:10px 14px}
+.lm-cr-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.lm-cr-rank{display:flex;flex-direction:column;gap:2px;min-width:0}
+.lm-cr-rank b{font-size:13px;color:var(--ui-ready);letter-spacing:.03em}
+.lm-cr-sub{font-size:11px;color:var(--ui-muted)}
+.lm-cr-toggle{flex-shrink:0;border-color:#456974;color:#dcebe8}
+.lm-cr-drawer{margin-top:12px;padding-top:12px;border-top:1px solid var(--ui-line);display:flex;flex-direction:column;gap:12px}
+.lm-cr-sec h4{margin:0 0 8px;font-size:12px;color:#b9ccd4;letter-spacing:.04em}
+.lm-cr-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px}
+.lm-cr-btn{display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:9px 11px;min-height:44px;border:1px solid var(--ui-line);border-radius:4px;background:#0c1821;color:var(--ui-text);text-align:left;cursor:pointer;transition:border-color .16s,background .16s}
+.lm-cr-btn:hover:not(.locked){border-color:var(--ui-ready);background:#152834}
+.lm-cr-btn.on{border-color:var(--ui-action);background:#253028}
+.lm-cr-btn.on strong{color:var(--ui-action)}
+.lm-cr-btn.locked{opacity:.58;cursor:not-allowed}
+.lm-cr-btn strong{font-size:12px;font-weight:700}
+.lm-cr-btn span{font-size:11px;color:#b8c8cf;line-height:1.4}
+.lm-cr-btn em{font-style:normal;font-size:10px;color:#89a3ae;margin-top:2px}
+.lm-cr-medals{display:flex;flex-wrap:wrap;gap:6px}
+.lm-cr-medal{padding:4px 9px;border-radius:3px;border:1px solid var(--ui-line);background:#0d1922;font-size:11px;color:#8397a0}
+.lm-cr-medal.on{border-color:#74a895;background:#17312c;color:#c9efe0}
+
+/* 实时连击动量条（不阻塞操作，GPU 缩放平滑衰减） */
+#hud-combo-meter{position:fixed;right:18px;top:calc(var(--hud-top,56px) + 54px);width:190px;padding:7px 10px;
+  border:1px solid rgba(142,212,189,.45);border-radius:4px;background:rgba(12,24,32,.86);color:#e8f2ef;
+  pointer-events:none;z-index:33;box-shadow:0 6px 18px rgba(0,0,0,.38)}
+#hud-combo-meter[data-keep="1"]{border-color:#edc38b;background:rgba(28,24,14,.90)}
+#hud-combo-meter .cm-row{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;margin-bottom:5px}
+#hud-combo-meter .cm-cnt{color:#9fd4b8;font-weight:700}
+#hud-combo-meter[data-keep="1"] .cm-cnt{color:#edc38b}
+#hud-combo-meter .cm-badge{font:10px/1.2 var(--mono);color:#c2d4cc}
+#hud-combo-meter[data-keep="1"] .cm-badge{color:#ffd994;font-weight:700}
+#hud-combo-meter .cm-bar{height:4px;border-radius:2px;background:rgba(255,255,255,.14);overflow:hidden}
+#hud-combo-meter .cm-fill{display:block;width:100%;height:100%;background:#8ed4bd;transform-origin:left center;transform:scaleX(1)}
+#hud-combo-meter[data-keep="1"] .cm-fill{background:#edc38b}
+#hud-combo-meter[hidden],.app-menu #hud-combo-meter,.app-show #hud-combo-meter{display:none}
+@media(max-width:600px){#hud-combo-meter{right:10px;width:160px;padding:5px 8px}}
+
+/* 无尽波次战术空投三选一（非阻塞顶部轻交互条） */
+#endless-drop-bar{position:fixed;left:50%;top:calc(var(--hud-top,56px) + 46px);transform:translateX(-50%);
+  width:min(620px,calc(100vw - 24px));padding:10px 12px;border:1px solid #edc38b;border-radius:6px;
+  background:rgba(13,25,34,.94);color:#eef4f5;z-index:38;box-shadow:0 12px 32px rgba(0,0,0,.55)}
+#endless-drop-bar[hidden],.app-menu #endless-drop-bar{display:none}
+.ed-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;font-size:12px;color:#edc38b}
+.ed-close{min-width:30px;min-height:30px;border:1px solid var(--ui-line);border-radius:3px;background:transparent;color:#cfe0e5;cursor:pointer}
+.ed-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.ed-btn{display:flex;flex-direction:column;gap:3px;min-height:44px;padding:8px 10px;border:1px solid #496773;border-radius:4px;
+  background:#142834;color:#eef4f5;text-align:left;cursor:pointer}
+.ed-btn:hover{border-color:#edc38b;background:#1d3645}
+.ed-btn strong{font-size:12px;color:#8ed4bd}
+.ed-btn span{font-size:11px;line-height:1.35;color:#c2d2d8}
+@media(max-width:640px){.ed-grid{grid-template-columns:1fr}}
+
+/* 结算三星差距指引与生涯摘要 */
+.mstar-gap{margin:6px 0 10px;padding:8px 10px;border:1px solid rgba(237,195,139,.45);border-radius:4px;
+  background:rgba(237,195,139,.08);font-size:12px;line-height:1.55;color:#f4dfc0;display:flex;flex-direction:column;gap:2px}
+.mstar-gap b{color:var(--ui-action)}
+.mcareer-summary{margin-top:8px;padding-top:6px;border-top:1px solid rgba(255,255,255,.15)}

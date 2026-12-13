@@ -888,6 +888,8 @@ function bindUI() {
     get enemyVis() { return enemyVis; },       // Phase 20：敌机视觉层遥测（state() 只读）
     get resources() { return resources; },     // Phase 20：燃油/补给遥测（state() 只读）
     get campaign() { return campaign; },       // Phase 20：战役存档/评级遥测（state() 只读）
+    get career() { return HOST.career; },      // 飞行员生涯/战区改装/战术协议
+    pickEndlessDrop: id => HOST.pickEndlessDrop && HOST.pickEndlessDrop(id),
     get arcSlot() { return !!HOST.arcade; },  // P18 M3：HOST.arcade 槽位真正装配断言（拓扑检查器
                                               // 查不出"只被引用、从未赋值"，此处运行时值级兜底）
     get dp() { return dp; },                     // P10：重点部件细节件诊断（stats() 只读）

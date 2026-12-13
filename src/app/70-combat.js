@@ -482,6 +482,10 @@ function _tickResources(dt) {
     }
     R.stability = S._stability;
     R.variant = S._mission ? S._mission.variant : 'standard';
+    const cm = S._mission && S._mission._careerMods;
+    R.fuelRateMul = (cm && cm.fuelRateMul > 0) ? cm.fuelRateMul : 1;
+    R.rtbTimeMul = (cm && cm.rtbTimeMul > 0) ? cm.rtbTimeMul : 1;
+    R.forbidRtb = !!(cm && cm.forbidRtb);
     resources.update(R);
     // 事件消费：低油告警（Betty+toast）/ 耗尽→迫降失败 / 补给完成→恢复满弹
     for (const ev of resources.events) {
@@ -492,10 +496,13 @@ function _tickResources(dt) {
         const g0 = rig ? rig.gunAmmo : 0, r0 = rig ? rig.rocketAmmo : 0, h0 = rig ? rig.hfAmmo : 0;
         applyVariantAmmo();
         if (rig && resources.noteRefill) resources.noteRefill(g0, r0, h0, rig.gunAmmo, rig.rocketAmmo, rig.hfAmmo);
-        if (targets) targets._heliDmg = Math.max(0, (targets._heliDmg || 0) - 6);
+        const healAmt = 6 + ((cm && cm.farpHealBonus) || 0);
+        if (targets) targets._heliDmg = Math.max(0, (targets._heliDmg || 0) - healAmt);
         if (damageSys) damageSys.reset();
-        if (rig) rig._dmgPenalty = Math.min(0.5, (targets ? (targets._heliDmg || 0) : 0) * 0.06)
-          + (damageSys ? damageSys.fx().spreadAdd : 0);   // B3：补给后重算散布惩罚（同 70-start onHeliHit 公式，上限 0.5；不动 SAM 链）
+        if (damageSys && damageSys.setCareerMods && cm) damageSys.setCareerMods(cm);
+        const spreadMul = (cm && cm.spreadMul > 0) ? cm.spreadMul : 1;
+        if (rig) rig._dmgPenalty = (Math.min(0.5, (targets ? (targets._heliDmg || 0) : 0) * 0.06)
+          + (damageSys ? damageSys.fx().spreadAdd : 0)) * spreadMul;   // B3：补给后重算散布惩罚（同 70-start onHeliHit 公式，上限 0.5；不动 SAM 链）
         toast('【FARP 野战补给站】弹药满载 · 燃油注满 · 关键机务抢修完成！');
         if (betty) betty.speak('REARM COMPLETE');
       }

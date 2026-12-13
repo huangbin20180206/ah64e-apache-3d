@@ -28,6 +28,7 @@ function stopSortieCruise(reason) {
   if (reason) toast(reason);
 }
 function resetSortie() {
+  if (HOST.hideEndlessDrop) HOST.hideEndlessDrop();
   stopSortieCruise();
   sortie.returning = false; sortie.points.length = 0; sortie.index = 0;
   sortie.motion = 0; sortie.homeStable = 0; sortie.last = null; sortie._uiT = 0;
