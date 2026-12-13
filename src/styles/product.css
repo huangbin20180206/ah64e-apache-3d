@@ -599,6 +599,10 @@ body.app-play #service-panel{margin-top:0;margin-bottom:6px}
   body.app-play #service-actions{left:auto;right:12px;top:calc(var(--hud-guide-bottom,270px) + 8px);bottom:auto;flex-direction:column;align-items:flex-end}
   body.app-play #service-panel{margin-top:6px;margin-bottom:0}
 }
+@media(pointer:coarse) and (orientation:portrait) and (max-width:600px) and (max-height:650px){
+  body.app-play #service-actions{left:auto;right:12px;top:auto;bottom:8px;flex-direction:column-reverse;align-items:flex-end}
+  body.app-play #service-panel{margin-top:0;margin-bottom:6px}
+}
 @media(pointer:coarse) and (max-height:420px){
   body.app-show #toast{top:auto;bottom:68px}
 }
@@ -631,3 +635,17 @@ body.app-play.sortie-visible #fp-tip{top:auto;bottom:44px}
 @media(max-width:360px){#service-panel{width:calc(100vw - 24px)}#service-panel .service-grid button{font-size:10px;padding:4px}}
 /* 展示模式没有任务 HUD 布局，窄屏提示条保持整句可读。 */
 @media(pointer:coarse) and (max-width:600px){.app-show #guide{width:calc(100vw - 24px);max-width:calc(100vw - 24px);box-sizing:border-box;overflow-wrap:anywhere}}
+
+/* 阶段四：威胁状态与交战反馈可读条（无阻塞顶中提示，非战斗或无威胁自动隐藏）。 */
+#hud-threat-cue{position:fixed;left:50%;top:calc(var(--hud-top,56px) + 6px);transform:translateX(-50%);
+  max-width:min(460px,calc(100vw - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px)));
+  box-sizing:border-box;padding:5px 12px;border-radius:4px;border:1px solid rgba(255,208,96,.55);
+  background:rgba(12,18,22,.88);color:#ffe4a8;font-size:12px;font-weight:600;line-height:1.35;
+  text-align:center;letter-spacing:.03em;pointer-events:none;z-index:34;box-shadow:0 6px 18px rgba(0,0,0,.45)}
+#hud-threat-cue[data-sev="critical"]{border-color:#ff5a4a;background:rgba(48,10,12,.92);color:#ffd7d2}
+#hud-threat-cue[data-sev="danger"]{border-color:#ff9838;background:rgba(36,18,8,.90);color:#ffe1bd}
+#hud-threat-cue[data-sev="warn"]{border-color:#f0c050;background:rgba(28,24,10,.88);color:#fff0bf}
+#hud-threat-cue[data-sev="caution"]{border-color:#5fd0a8;background:rgba(12,32,26,.90);color:#c8fff0}
+#hud-threat-cue[data-sev="info"]{border-color:rgba(95,208,168,.5);background:rgba(12,26,22,.84);color:#b7eedb}
+#hud-threat-cue[hidden],.app-menu #hud-threat-cue,.app-show #hud-threat-cue{display:none}
+@media(max-width:600px){#hud-threat-cue{top:auto;bottom:68px;font-size:11px;padding:4px 10px}}

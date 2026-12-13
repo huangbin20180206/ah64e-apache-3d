@@ -113,6 +113,7 @@ const sessionUI = (() => {
     if (paused !== next) {
       paused = next;
       body.classList.toggle('session-paused', paused);
+      if (paused && HOST.threatFeedback) HOST.threatFeedback.reset();
       if (HOST.releaseGameplayInput) HOST.releaseGameplayInput();
       if (paused && document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
     }

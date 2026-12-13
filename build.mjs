@@ -8,11 +8,12 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { execSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { assertDomIds } from './tools/check_dom_ids.mjs';
 import { assertTopology } from './tools/check_topology.mjs';
 import { stripAppComments } from './tools/strip_comments.mjs';
 
-const ROOT = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.join(ROOT, 'src');
 const VENDOR = path.join(ROOT, 'vendor');
 const DIST = path.join(ROOT, 'dist');
@@ -20,10 +21,6 @@ const DIST = path.join(ROOT, 'dist');
 // Phase 1-B：模块依赖拓扑检查（无反向引用 / 依赖≤契约 / 引用符号入契约）
 // —— 与 DOM id 契约同性质：违规直接构建失败（契约见 docs/module-contracts.md）
 assertTopology();
-
-// Phase 0-0.7：构建前清空 dist——从可预测的干净输出目录开始，
-// 不保留上一次构建的遗留资产（raw GLB/FBX/测试文件等）
-fs.rmSync(DIST, { recursive: true, force: true });
 
 // 读入即归一化 CRLF→LF：构建输入可能因仓库 checkout 配置（core.autocrlf）残留
 // 陈旧 CRLF 工作区副本（实测 vendor/GLTFLoader.js 曾有 4663 个 CR），而 blob/新
@@ -236,7 +233,7 @@ for (const [mark, js] of [['/*__THREE__*/', three.js], ['/*__LOADER__*/', loader
 // 独立重算哈希并与页面读数比对，双端一致才可信。HEAD 解析失败记 'unknown'。
 let gitSha;
 try {
-  gitSha = execSync('git rev-parse HEAD', { encoding: 'utf8' }).trim();
+  gitSha = execSync('git rev-parse HEAD', { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
 } catch {
   gitSha = 'unknown';
 }
@@ -246,6 +243,7 @@ const buildIdJs = `\n<script>\n;(function(){ try { var __b = window.__BUILD_ID =
   `__b.git_sha = ${JSON.stringify(gitSha)}; ` +
   `__b.bundle_sha256 = '${bundleSha}'; } catch(e){} })();\n</script>\n`;
 html = html.replace(/<\/body>\s*<\/html>\s*$/, `${buildIdJs}</body>\n</html>`);
+fs.rmSync(DIST, { recursive: true, force: true });
 fs.mkdirSync(DIST, { recursive: true });
 fs.writeFileSync(path.join(DIST, 'index.html'), html);
 console.log('buildId git_sha=%s bundle_sha256=%s', gitSha, bundleSha);

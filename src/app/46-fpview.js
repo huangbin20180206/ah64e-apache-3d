@@ -1022,6 +1022,19 @@ class FPView {
         ctx.beginPath(); ctx.arc(lpx, lpy, 7, 0, PI * 2); ctx.stroke();
       }
     }
+
+    // 7. 威胁与交战状态平显指示（与 97-threatfeedback 单一事实源同源）
+    const tf = HOST.threatFeedback ? (HOST.threatFeedback.peek ? HOST.threatFeedback.peek() : HOST.threatFeedback.state()) : null;
+    if (tf && !tf.hudUnavailable && tf.top && tf.top.tier >= 2 && tf.displayIhadss) {
+      const tCol = tf.top.tier >= 4 ? '#ff5a4a' : tf.top.severity === 'caution' ? '#5fd0a8' : tf.top.tier === 3 ? '#ffb347' : '#ffe066';
+      const ty = h - Math.max(82, h * 0.14);
+      ctx.save();
+      ctx.strokeStyle = tCol; ctx.fillStyle = tCol;
+      ctx.textAlign = 'center';
+      ctx.strokeRect(cx - 72, ty - 14, 144, 20);
+      ctx.fillText(tf.displayIhadss, cx, ty);
+      ctx.restore();
+    }
   }
 
   // 鼠标（指针锁定期间由 70-app 转发）。水平 yaw 只累加一次——

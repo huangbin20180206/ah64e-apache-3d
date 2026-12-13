@@ -1,3 +1,15 @@
+# AH-64E 全路线图推进与收尾验收 · 2026-12-12（待提交/合并）
+
+**状态：** 已完成与 `origin/main`（`bc74160`）安全同步、`bc74160` 缺失 P0/P1 修复定向移植、CI 超时加固、路线图 Phase 4（威胁状态与交战反馈可读性）、战役准备与连续性纵深扩展（Ch4/Ch5）、Phase 5 控制与设备验证矩阵及 Stage 4 完整自然任务 E2E 闭环与 21 项浏览器专项回归；工作树修改停留在 `feat-visuals-aerodynamics`，等待用户确认是否提交、推送与合并。
+
+- **分支与上游移植：** 本地 `main` 快进至 `bc74160`；将 `origin/main` 审核修复按文件移植入 `feat-visuals-aerodynamics`（`build.mjs` 安全清理与中文路径、`84/87/88/89/90/83/72/65/70-mission/70-missiontick/70-play` P0/P1 修复 + CI 25 分钟上限保护），零冲突保留五大支柱改造；新增 `test_stage1_hark_port.py`。
+- **Phase 4 威胁反馈：** 新增 `97-threatfeedback.js` 6 级威胁裁决引擎，接线 `#hud-threat-cue` 与实帧刷新 `#hud-rwr`、FPV IHADSS 告警框、去重防抖音频/Betty/toast 以及完整生命周期复位；`test_threat_feedback.py`（纯测试与浏览器端到端）均 PASS，证据存 [docs/evidence/stage2-threat-feedback/](../docs/evidence/stage2-threat-feedback/)。
+- **战役纵深扩展与 Phase 5 矩阵：** 任务准备试点扩展至 `4-2`/`5-2`/`5-4`，`5-4 → 5-5` 战役连续性情报落地，同步发布控制/设备验证矩阵规格、计划与 600 帧多输入源持续驱动 + 3 轮断连重连纯测试（`test_campaign_expansion.py`、`test_phase5_control_matrix.py`）。
+- **Stage 4 自然任务与浏览器门禁：** 新增 `tools/tests/test_natural_mission_e2e.py`，完整跑通 `2-1` 真实选关→准备→`T` 自动起旋起飞→`sortie` 出航→FPV 机炮/火箭/地狱火三武器实弹清空 8 目标→返航归队原子写档→解锁并按 `N` 进 `2-2`，同时验证 `4-2` 准备与 `5-5` 连续性；最终 `npm test` 全部通过（`buildId bundle_sha256=d3f10b4c...`，`544 passed`），受影响 20 项浏览器回归 + `test_natural_mission_e2e` 共 **21/21 PASS**（修复 `test_air_superiority` 逃逸契约、`product.css` 320×568 `#service-actions` 避让、以及 `test_keybindings`/`test_product_upgrade` 既有漂移后全绿）。截图证据见 [docs/evidence/stage4-natural-e2e/](../docs/evidence/stage4-natural-e2e/)，详细变更见 [CHANGES-2026-12-12-full-roadmap.md](../CHANGES-2026-12-12-full-roadmap.md)。
+- **验收边界：** 实体 Android/iPhone 与实体 USB/Bluetooth 手柄在本机均**未采实机证据**；所有截图均已落盘供 Windows 侧人工双击目视复核。
+
+---
+
 # AH-64E 体验升级 · 2026-12-11（已交付）
 
 **状态：** Task 1–5 的实现、定向验收和交付复核已完成。测试构建与浏览器证据绑定代码 HEAD `f6f36d5`；证据、报告和测试已提交为 `46ab696011250900a45aed03340501f1b3d80106`，该提交推送时与 `feat-visuals-aerodynamics` 远端 SHA 一致。未修改 `main`。

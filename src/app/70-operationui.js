@@ -22,15 +22,21 @@ const operationUI = (() => {
     return wrap;
   }
   function campaignIntelBlock(level, intel) {
-    if (!level || level.id !== '3-2' || intel === undefined) return null;
+    if (!level || (level.id !== '3-2' && level.id !== '5-5') || intel === undefined) return null;
     const confirmed = !!(intel && intel.version === 1 && intel.radarSuppressed === true);
     const panel = node('section', 'campaign-intel');
     panel.dataset.status = confirmed ? 'confirmed' : 'unknown';
     panel.setAttribute('aria-label', '战役接续情报');
     panel.appendChild(node('div', 'campaign-intel-title', confirmed ? '已确认情报' : '未知情报'));
-    panel.appendChild(node('p', 'campaign-intel-copy', confirmed
-      ? '已确认：3-1 雷达站与防空发射车均已摧毁；这不代表河谷威胁已全部解除。'
-      : '情报未知：战役档没有 3-1 的已确认压制结果；规划时按雷达与防空车仍可能活动处理。'));
+    if (level.id === '5-5') {
+      panel.appendChild(node('p', 'campaign-intel-copy', confirmed
+        ? '已确认：5-4 高原雷达站与防空发射车均已摧毁；山口低空入口已打开，但雷暴纵队威胁仍在。'
+        : '情报未知：战役档没有 5-4 的已确认压制结果；进入山口时按高原防空网仍活动处理。'));
+    } else {
+      panel.appendChild(node('p', 'campaign-intel-copy', confirmed
+        ? '已确认：3-1 雷达站与防空发射车均已摧毁；这不代表河谷威胁已全部解除。'
+        : '情报未知：战役档没有 3-1 的已确认压制结果；规划时按雷达与防空车仍可能活动处理。'));
+    }
     return panel;
   }
   function bindNavigation() {
@@ -125,8 +131,10 @@ const operationUI = (() => {
     if (ammo) box.appendChild(node('p', 'preparation-ammo', '实际载荷 · 机炮 ' + ammo.gun + ' · 火箭 ' + ammo.rocket + ' · 地狱火 ' + ammo.hellfire));
     box.appendChild(node('p', 'preparation-tradeoff', '侧向经由：航程更长，不保证规避防空；直达沿原航线出击。'));
     if (preparation.loadoutId === 'unguided') {
-      // 试点方案的规则说明；实际库存始终只显示上面的有效量。
-      const rule = level && level.id === '3-1' ? '3 辆坦克 × 2 枚 = +6' : '2 辆坦克 × 2 枚 = +4';
+      const tanks = level && level.id === '3-1' ? 3
+        : (level && level.layout && Array.isArray(level.layout.units)
+          ? level.layout.units.filter(unit => unit && unit.type === 'tank').length : 2);
+      const rule = tanks + ' 辆坦克 × 2 枚 = +' + (tanks * 2);
       box.appendChild(node('p', 'preparation-tradeoff', '无地狱火：' + rule
         + ' 枚补偿火箭（基础方案），不代表等价战力。'));
     }

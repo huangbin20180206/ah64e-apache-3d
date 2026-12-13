@@ -80,11 +80,11 @@ const CASES = {
     return { hit: !!hit, dmg: hit ? hit.dmg : 0, near: +near.toFixed(2), fires, fireHits };
   },
 
-  // 稳定度开关（机动规避收益）：rng=0.12 恰落在 stab=1（p≈0.16）与
-  // stab=0.25（p≈0.10）的命中概率之间——悬停必中、机动必不中（确定性）
+  // 稳定度开关（机动规避收益）：在 24~32u 保持带下（P_DIST0=30），rng=0.12 恰落在
+  // stab=1（24u 处机炮 0.132 / 火箭 0.180）与 stab=0.25（≤0.112）之间——悬停 44 发全中、机动 0 命中
   stability() {
     const run = (stab) => {
-      const mod = makeEnemyAir({ rng: () => 0.185, seed: 1 });
+      const mod = makeEnemyAir({ rng: () => 0.12, seed: 1 });
       const env = mkEnv({ stability: stab });
       mod.spawn({ x: 0, z: 42 });
       driveTo(mod, env, 'attack', 200);

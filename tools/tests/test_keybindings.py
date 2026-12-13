@@ -133,8 +133,9 @@ def run(pg):
       __dbg.HOST.showKeycard('1-1', true);
     }""")
     card = pg.locator('#keycard')
-    assert '按 1 就能起飞' in card.locator('.kc-sub').text_content()
-    assert 'L/D 转向' in card.locator('.kc-sub').text_content()
+    flow_text = card.locator('.kc-flow').text_content()
+    assert '按 1 起飞' in flow_text, flow_text
+    assert 'L/D 转向' in flow_text, flow_text
     assert '起飞/降落：1' in card.locator('.kc-extra').text_content()
     assert '机炮：小键盘 1' in card.locator('.kc-extra').text_content()
     assert card.locator('.kc-cap.on').filter(has_text='第一人称').inner_text().startswith('H')

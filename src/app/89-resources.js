@@ -52,7 +52,11 @@ class ResourcesModule {
     this._warn2 = false;
     this._out = false;
     this._tick = 0;
-    this._resupplied = false;  // 本局已补给次数（遥测；多周目策略可见）
+    this._resupplied = false;  // 本局是否已补给（布尔遥测；次数见 resupplyN）
+    this._rtbLatch = false;    // 补给完成锁存——离开窗口才解锁，防停坪无限循环补给
+    this.resupplyN = 0;
+    this.fuelRefilled = 0;
+    this.refilled = { gun: 0, rk: 0, hf: 0 };
   }
 
   // ---------- 任务生命周期 ----------
@@ -61,7 +65,19 @@ class ResourcesModule {
     this.rtbT = 0; this.rtbOn = false;
     this._warn1 = this._warn2 = this._out = false;
     this._tick = 0; this._resupplied = false;
+    this._rtbLatch = false;
+    this.resupplyN = 0; this.fuelRefilled = 0;
+    this.refilled.gun = this.refilled.rk = this.refilled.hf = 0;
     this.events.length = 0;
+  }
+
+  noteRefill(g0, r0, h0, g1, r1, h1) {
+    const d = this._refillD || (this._refillD = { gun: 0, rk: 0, hf: 0 });
+    d.gun = Math.max(0, (g1 | 0) - (g0 | 0));
+    d.rk = Math.max(0, (r1 | 0) - (r0 | 0));
+    d.hf = Math.max(0, (h1 | 0) - (h0 | 0));
+    this.refilled.gun += d.gun; this.refilled.rk += d.rk; this.refilled.hf += d.hf;
+    return d;
   }
   reset() { this.start(); }
 
@@ -73,7 +89,13 @@ class ResourcesModule {
   //         variant }             // 任务变体（limited_ammo 禁补给窗口）
   update(env) {
     const dt = env.dt || 0, C = this.cfg;
-    if (env.active) {
+    // 返场补给窗口（active 才可用；limited_ammo 禁用——挑战语义+frugal 成就保护）
+    const canRtb = !!(env.active && env.variant !== 'limited_ammo'
+      && env.homeDist < C.RTB_DIST && env.alt < C.RTB_ALT
+      && (env.stability == null ? 1 : env.stability) >= C.RTB_STAB);
+    if (!canRtb) this._rtbLatch = false;
+    const refueling = canRtb && !this._rtbLatch;
+    if (env.active && !refueling) {
       const s = Math.max(0, Math.min(1, env.strength == null ? 0 : env.strength));
       const rate = C.FUEL_HOVER + (C.FUEL_MAXRATE - C.FUEL_HOVER) * s;
       this.fuel = Math.max(0, this.fuel - rate * dt);
@@ -82,11 +104,7 @@ class ResourcesModule {
       if (!this._warn2 && this.fuel < C.WARN2) { this._warn2 = true; this.events.push({ type: 'warn2', p: Math.round(this.fuel) }); }
       if (!this._out && this.fuel <= 0) { this._out = true; this.events.push({ type: 'fuelOut' }); }
     }
-    // 返场补给窗口（active 才可用；limited_ammo 禁用——挑战语义+frugal 成就保护）
-    const canRtb = !!(env.active && env.variant !== 'limited_ammo'
-      && env.homeDist < C.RTB_DIST && env.alt < C.RTB_ALT
-      && (env.stability == null ? 1 : env.stability) >= C.RTB_STAB);
-    if (canRtb) {
+    if (refueling) {
       this.rtbOn = true;
       this.rtbT += dt;
       this._tick += dt;
@@ -94,6 +112,9 @@ class ResourcesModule {
       if (this.rtbT >= C.RTB_TIME - 1e-9) {   // 浮点累加钳制：60×0.05 名义 3s 实为 2.9999…（86-damage 冷却同款教训）
         this.rtbT = 0; this.rtbOn = false;
         this._resupplied = true;
+        this._rtbLatch = true;
+        this.resupplyN++;
+        this.fuelRefilled = Math.round((this.fuelRefilled + (C.FUEL_MAX - this.fuel)) * 100) / 100;
         this.fuel = C.FUEL_MAX;                     // 油补给（弹药恢复由接线层走 applyVariantAmmo）
         this._warn1 = this._warn2 = this._out = false;   // 油已满，告警 latch 复位
         this.events.push({ type: 'resupplied' });
@@ -127,6 +148,9 @@ class ResourcesModule {
       warn1: this._warn1, warn2: this._warn2, out: this._out,
       rtbOn: this.rtbOn, rtbP: +Math.min(1, this.rtbT / this.cfg.RTB_TIME).toFixed(2),
       resupplied: this._resupplied,
+      resupplyN: this.resupplyN, fuelRefilled: this.fuelRefilled,
+      refilled: { gun: this.refilled.gun, rk: this.refilled.rk, hf: this.refilled.hf },
+      rtbLatch: this._rtbLatch,
       events: this.events.map(e => e.type),
     };
   }

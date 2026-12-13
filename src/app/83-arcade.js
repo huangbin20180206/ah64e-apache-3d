@@ -101,6 +101,7 @@ class ArcadeModule {
     this._achUnlockedAll = {};     // 跨局累计（变体完成记录，持久化）
     this._achPersist = {};         // 跨局持久成就解锁（ACH_PERSIST 表；重启不重弹）
     this._hi = {};                 // 内存最高分（localStorage 不可用时降级）
+    this._doneDiff = null;         // 本局结算难度（onMissionDone 置位、addBonus 补落最高分）
     this._loadPersisted();
   }
 
@@ -153,12 +154,17 @@ class ArcadeModule {
     this._radarKilled = false;   // Phase 21：sead 判定源清零
     this._lastSeadBonus = 0;     // Phase 23：SEAD 结算奖励展示值清零
     this._comboExpire = -1;
+    this._doneDiff = null;
     this._killsBy = {}; this._killScore = 0;   // P5-G4 战报：按类型击毁数 / 击毁得分（不进 state()，见 stats()）
   }
   // P5-G4 战报只读快照（结算面板用）
   stats() { return { killsBy: Object.assign({}, this._killsBy || {}), killScore: this._killScore || 0 }; }
   // P5-G4 额外奖励（步兵全歼等；不改 onMissionDone 既有公式）
-  addBonus(n) { n = Math.round(n || 0); this._score += n; return n; }
+  addBonus(n) {
+    n = Math.round(n || 0); this._score += n;
+    if (this._doneDiff) this._maybePersistHi(this._doneDiff);
+    return n;
+  }
   // 击毁计分：typeKey = 目标 type 键（TARGET_SCORES 键表）；返回本次得分
   onKill(typeKey, m = null) {
     this._kills++;
@@ -200,6 +206,7 @@ class ArcadeModule {
     this._lastSeadBonus = Math.round(seadBase * c.scoreMul * (opts.damageMul || 1));   // 结算面板单列展示（0=未压制）
     this._score += bonus;
     this.noteVariant(opts.variant);
+    this._doneDiff = opts.difficulty || this.difficulty;
     this._maybePersistHi(opts.difficulty);
     this._checkAchievements(opts);
     return bonus;
@@ -216,6 +223,7 @@ class ArcadeModule {
   // 故只查本局 _achUnlocked（不查 _achUnlockedAll；后者仅存跨局变体记录，非成就表，见 M2 修正）。
   _grant(id, cond) {
     if (!cond || this._achUnlocked[id]) return;
+    if (ACH_PERSIST.includes(id) && this._achPersist[id]) { this._achUnlocked[id] = true; return; }
     this._achUnlocked[id] = true;
     if (ACH_PERSIST.includes(id)) this._persistAchUnlock(id);   // 跨局持久成就落盘
     const a = ACHIEVEMENTS.find(x => x.id === id);
@@ -258,14 +266,19 @@ class ArcadeModule {
   _loadPersisted() {
     try {
       const raw = localStorage.getItem('ah64_arcade_achv');
-      if (raw) for (const k of JSON.parse(raw)) if (MISSION_VARIANT_KEYS.includes(k)) this._achUnlockedAll[k] = true;
+      const arr = raw ? JSON.parse(raw) : null;
+      if (Array.isArray(arr)) for (const k of arr) if (MISSION_VARIANT_KEYS.includes(k)) this._achUnlockedAll[k] = true;
+    } catch (e) { /* 隐私模式/损坏：变体记录内存降级 */ }
+    try {
       const p = JSON.parse(localStorage.getItem('ah64_arcade_achv_persist') || '[]');
-      for (const id of p) if (ACH_PERSIST.includes(id)) { this._achPersist[id] = true; this._achUnlocked[id] = true; }
-      for (const k of Object.keys(DIFFICULTIES)) {
+      if (Array.isArray(p)) for (const id of p) if (ACH_PERSIST.includes(id)) { this._achPersist[id] = true; this._achUnlocked[id] = true; }
+    } catch (e) { /* 隐私模式/损坏：持久成就内存降级 */ }
+    for (const k of Object.keys(DIFFICULTIES)) {
+      try {
         const v = parseInt(localStorage.getItem('ah64_arcade_hi_' + k) || '0', 10) || 0;
         if (v > 0) this._hi[k] = v;
-      }
-    } catch (e) { /* 隐私模式：内存降级（_hi 起步为 0） */ }
+      } catch (e) { /* 隐私模式：内存降级（_hi 起步为 0） */ }
+    }
   }
   _persistAllVariants() {
     try {

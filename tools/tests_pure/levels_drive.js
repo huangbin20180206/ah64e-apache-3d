@@ -34,7 +34,7 @@ out.frozenCompletion = ['done', 'failed'].map(phase => {
 out.continuityCollector = [
   ['confirmed', continuityMission, { state: () => confirmedState }],
   ['missing-mission', null, { state: () => confirmedState }],
-  ['wrong-level', { ...continuityMission, levelId: '5-4' }, { state: () => confirmedState }],
+  ['wrong-level', { ...continuityMission, levelId: '3-3' }, { state: () => confirmedState }],
   ['wrong-variant', { ...continuityMission, variant: 'standard' }, { state: () => confirmedState }],
   ['missing-observer', continuityMission, null],
   ['missing-method', continuityMission, {}],

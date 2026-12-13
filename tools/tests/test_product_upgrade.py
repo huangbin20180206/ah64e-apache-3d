@@ -205,6 +205,11 @@ def frozen_snapshot(pg):
 
 
 def test_pause_and_settings(pg):
+    if not pg.locator('#levelmap').evaluate("el => el.classList.contains('show')"):
+        pg.locator('#btn-home').click()
+        pg.wait_for_function("() => __dbg.HOST.appMode.mode === 'menu'")
+        pg.locator('#ln-play').click()
+        pg.wait_for_function("() => __dbg.HOST.appMode.mode === 'play' && document.querySelector('#levelmap').classList.contains('show')")
     # 明确从地图原生任务按钮进入简报，再用真实起飞键建立运行状态。
     pg.locator('#levelmap .lm-lv[data-level="1-1"]').click()
     pg.wait_for_function("() => !__dbg.HOST.uiSession.paused && __dbg.S._mission.phase === 'briefing'")
@@ -368,10 +373,10 @@ def test_mobile_controls():
 
 
 def campaign_save(ids, stars):
-    return {'schema_version': 2, 'levels': {level: {
+    return {'schema_version': 3, 'levels': {level: {
         'stars': stars[level], 'bestGrade': 'S', 'bestScore': 4321, 'clears': 1, 'diff': 'standard'
     } for level in ids if stars.get(level, 0) > 0},
-        'extraUnlocked': [], 'migratedFrom': None, 'allUnlocked': False}
+        'extraUnlocked': [], 'migratedFrom': None, 'allUnlocked': False, 'campaignIntel': {}}
 
 
 def test_progress_recommendation(pg):

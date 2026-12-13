@@ -316,8 +316,58 @@ function _tickRenderFps(renderDt) {
   }
 }
 
+function _syncThreatHud(hudUnavailable) {
+  const tf = (typeof HOST !== 'undefined' && HOST.threatFeedback)
+    ? (HOST.threatFeedback.peek ? HOST.threatFeedback.peek() : HOST.threatFeedback.state()) : null;
+  if (samwar) {
+    const rEl = UI('hud-rwr');
+    const suppressed = samwar.phase === 'idle' && narrative && !narrative.radarAlive();
+    const rTxt = hudUnavailable ? '---' : samwar.phase === 'launch' ? '来袭' : samwar.phase === 'lock' ? '锁定'
+      : samwar.phase === 'track' ? '扫描' : suppressed ? '压制' : '安全';
+    if (rEl) {
+      if (rEl.dataset.v !== rTxt) {
+        rEl.dataset.v = rTxt;
+        rEl.textContent = rTxt;
+        rEl.style.color = samwar.phase === 'launch' ? 'var(--warn)'
+          : (samwar.phase !== 'idle' || suppressed) ? 'var(--accent2)' : '';
+      }
+      const tid = tf && tf.top ? tf.top.id : 'clear';
+      const ttier = tf && tf.top ? String(tf.top.tier) : '0';
+      if (rEl.dataset.threatId !== tid) rEl.dataset.threatId = tid;
+      if (rEl.dataset.threatTier !== ttier) rEl.dataset.threatTier = ttier;
+    }
+    const fEl = UI('hud-flare');
+    if (fEl && fEl.dataset.v !== String(samwar.flares)) {
+      fEl.dataset.v = String(samwar.flares);
+      fEl.textContent = String(samwar.flares);
+    }
+  }
+  const cueEl = UI('hud-threat-cue');
+  if (cueEl) {
+    const inCombat = !!(S.mode === 'mission' || (targets && targets.enabled && !targets.passive));
+    const showCue = !!(inCombat && tf && tf.top && tf.top.tier >= 2 && !(S._mission && S._mission.frozen));
+    const sev = showCue ? (tf.hudUnavailable ? 'warn' : tf.top.severity) : '';
+    const txt = showCue ? (tf.hudUnavailable ? 'RWR / 威胁指示失效 ---' : (tf.displayLabel + (tf.displayAction ? ' · ' + tf.displayAction : ''))) : '';
+    const key = (showCue ? '1:' : '0:') + sev + ':' + txt;
+    if (cueEl.dataset.k !== key) {
+      cueEl.dataset.k = key;
+      cueEl.hidden = !showCue;
+      if (showCue) {
+        cueEl.dataset.sev = sev;
+        cueEl.textContent = txt;
+      } else {
+        if (cueEl.removeAttribute) cueEl.removeAttribute('data-sev');
+        else cueEl.dataset.sev = '';
+        cueEl.textContent = '';
+      }
+    }
+  }
+}
+
 function _tickHud(dt, s, rpm) {
   _tickWeaponFeedback();
+  const damageFxNow = damageSys ? damageSys.fx() : null;
+  _syncThreatHud(!!(damageFxNow && (damageFxNow.hudFail || damageFxNow.hudDead)));
   // HUD：RPM 变化超过 1 才刷 DOM
   const ri = Math.round(rpm);
   if (ri !== S._rpmShown) {
@@ -368,26 +418,7 @@ function _tickHud(dt, s, rpm) {
         }
       }
     }
-    // Phase 19：RWR / 干扰弹 HUD（同 0.5s 节流块；dataset 缓存只写变化）
-    if (samwar) {
-      const rEl = UI('hud-rwr');
-      // Phase 22：SEAD 可读性——雷达已毁（防空致盲）时 idle 态显"压制"而非"安全"，
-      // 让玩家看到 SEAD 成果（读 narrative.radarAlive，不改 81）
-      const suppressed = samwar.phase === 'idle' && narrative && !narrative.radarAlive();
-      const rTxt = hudUnavailable ? '---' : samwar.phase === 'launch' ? '来袭' : samwar.phase === 'lock' ? '锁定'
-        : samwar.phase === 'track' ? '扫描' : suppressed ? '压制' : '安全';
-      if (rEl && rEl.dataset.v !== rTxt) {
-        rEl.dataset.v = rTxt;
-        rEl.textContent = rTxt;
-        rEl.style.color = samwar.phase === 'launch' ? 'var(--warn)'
-          : (samwar.phase !== 'idle' || suppressed) ? 'var(--accent2)' : '';
-      }
-      const fEl = UI('hud-flare');
-      if (fEl && fEl.dataset.v !== String(samwar.flares)) {
-        fEl.dataset.v = String(samwar.flares);
-        fEl.textContent = String(samwar.flares);
-      }
-    }
+    // Phase 19：RWR / 干扰弹 HUD 已随 _syncThreatHud 零分配脏检查实时同步（无 0.5s 滞后）
     // Phase 19：机务告警 HUD（四系统最高级缩写）+ 航电失效窗口守卫
     if (damageSys) {
       // 本地优化 2026-10-30：原每帧调 damageSys.state()——每次新建 sys/levels/

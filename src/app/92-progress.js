@@ -17,6 +17,7 @@
 const PROGRESS_KEY = 'ah64_progress';
 const PROGRESS_SCHEMA = 3;
 const PROGRESS_V1_MAP = ['2-1', '2-2', '2-3', '2-1', '2-2', '3-1'];
+const CAMPAIGN_INTEL_SOURCES = ['3-1', '5-4'];
 const _PG_RANK = { S: 0, A: 1, B: 2, C: 3 };
 
 class ProgressModule {
@@ -48,10 +49,12 @@ class ProgressModule {
   _sanitizeCampaignIntel(raw) {
     const out = {};
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
-    const sead = raw['3-1'];
-    if (sead && typeof sead === 'object' && !Array.isArray(sead)
-      && sead.version === 1 && sead.radarSuppressed === true) {
-      out['3-1'] = { version: 1, radarSuppressed: true };
+    for (const srcId of CAMPAIGN_INTEL_SOURCES) {
+      const sead = raw[srcId];
+      if (sead && typeof sead === 'object' && !Array.isArray(sead)
+        && sead.version === 1 && sead.radarSuppressed === true) {
+        out[srcId] = { version: 1, radarSuppressed: true };
+      }
     }
     return out;
   }
@@ -240,8 +243,9 @@ class ProgressModule {
     r.clears += 1;
     if (diff) r.diff = diff;
     this._mem.levels[id] = r;
-    const intel = id === '3-1' ? this._sanitizeCampaignIntel({ '3-1': continuityResult })['3-1'] : null;
-    if (intel) this._mem.campaignIntel['3-1'] = intel;
+    const intel = CAMPAIGN_INTEL_SOURCES.includes(id)
+      ? this._sanitizeCampaignIntel({ [id]: continuityResult })[id] : null;
+    if (intel) this._mem.campaignIntel[id] = intel;
     this._persist();
     const unlockedNext = !!(nxt && wasLocked && this.isUnlocked(nxt.id));
     this.last = { id, stars, bestStars: r.stars, newBest: r.stars > prevStars, bonus, unlockedNext,

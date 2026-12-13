@@ -140,15 +140,15 @@ def run(pg):
       u.phase = 'withdraw'; u.on = false;
       return true;
     }""")
-    # ② 击落二号机 → 本波"一死一逃"，不得续波
+    # ② 击落二号机 → 本波"一死一逃"，不得续波；且剩余上限不足 6 架即提前以 escaped 判负
     _kill_one(pg, 1)
-    pg.wait_for_timeout(1600)          # 越过 ≥3 个 0.5s 续波判定窗
+    pg.wait_for_function("() => __dbg.mission && __dbg.mission.phase === 'failed'", timeout=10000)
     s6 = pg.evaluate("({live:__dbg.enemyAir.state().live, k:__dbg.mission._airKills||0, "
-                     "phase:__dbg.mission.phase, done:__dbg.mission.done})")
+                     "phase:__dbg.mission.phase, failedReason:__dbg.mission.failedReason, done:__dbg.mission.done})")
     assert s6['live'] == 0, ('A6: 撤离退场不得触发续波（逃掉的敌机不许回来）', s6)
-    assert s6['k'] == 1 and s6['phase'] == 'active' and not s6['done'], \
-        ('A6: 未满 6 不得结算（逃机未补波）', s6)
-    print('A6 PASS: 撤离退场不续波（逃机永久退场，本局不再补波）')
+    assert s6['k'] == 1 and s6['phase'] == 'failed' and s6['failedReason'] == 'escaped' and s6['done'], \
+        ('A6: 敌机逃逸后剩余可击落不足 6 架，应提前以 escaped 判负（不得虚耗剩余时限）', s6)
+    print('A6 PASS: 撤离退场不续波且剩余不足 6 架时提前以 escaped 判负')
 
     print('air-superiority OK: 续波(3 波 × 2 架) + 计数 + 满 6 结算 + 地面解耦 + 退场不续波')
 

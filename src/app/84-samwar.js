@@ -106,7 +106,8 @@ class SamWarModule {
     this.hitPending = null;       // 命中事件（70-app 消费后置 null）：{x,y,z,dmg}
     this.flareFx = null;          // 干扰弹投放事件（渲染层消费后置 null）
     this.launchN = 0;              // 发射计数（单调递增；70-app 跟踪增量播报）
-    this._evade = 0;               // 全局机动累计（最近一枚导弹的弹目线角速度）
+    this.lockBrokenN = 0;          // 被锁发射位被毁导致的锁定中断计数（单调递增）
+    this._evade = 0;               // 全局机动累计（本帧任一在飞导弹满足角速度阈值即累计）
     this._env = null;              // 上次 update 的 env 引用（dispenseFlare 用）
     this._rng = opts.rng || _swMulberry32(opts.seed || 20260917);
   }
@@ -139,7 +140,9 @@ class SamWarModule {
       for (let i = 0; i < env.siteN; i++) if (env.sites[i].id === this.site.id) { current = env.sites[i]; break; }
       if (!current) {
         this.site = null;
-        if (this.phase === 'track' || this.phase === 'lock') { this.phase = 'idle'; this._scanT = 1.5; }
+        if (this.phase === 'track' || this.phase === 'lock') {
+          this.phase = 'idle'; this._scanT = 1.5; this.lockBrokenN++;
+        }
       } else Object.assign(this.site, current);
     }
     const rate = env.aaRate || 1;
@@ -184,8 +187,8 @@ class SamWarModule {
       }
     }
 
-    // 机动脱锁检测（最近一枚在飞导弹的弹目线角速度）
-    this._evade = Math.max(0, this._evade - dt * 1.5);
+    // 机动脱锁检测（循环内标记任一导弹达阈，循环后统一结算，避免单弹被 1.5·dt 吃光）
+    let evHit = false;
     // 导弹飞行（分段推进防穿隧：单帧步长 > 0.6u 时切片，同 65-weapons 曳光纪律）
     for (const m of this.missiles) {
       if (!m.on) continue;
@@ -211,7 +214,7 @@ class SamWarModule {
           if (m.hasLos) {
             const dot = Math.max(-1, Math.min(1, (lx2 * m.lx + ly2 * m.ly + lz2 * m.lz) / ll));
             const dAng = Math.acos(dot);
-            if (dAng / Math.max(dt, 1e-4) > SAMCFG.EVADE_RATE) this._evade = Math.min(1.2, this._evade + dt);
+            if (dAng / Math.max(dt, 1e-4) > SAMCFG.EVADE_RATE) evHit = true;
           }
           m.lx = lx2 / ll; m.ly = ly2 / ll; m.lz = lz2 / ll; m.hasLos = true;
         }
@@ -268,7 +271,7 @@ class SamWarModule {
           const hr = Math.hypot(m.x - hx, m.y - hy, m.z - hz);
           if (hr < SAMCFG.HIT_R) {
             m.on = false;
-            this.hitPending = { x: m.x, y: m.y, z: m.z, dmg: Math.round(SAMCFG.DMG * (env.aaDmg || 1)),
+            this.hitPending = { x: m.x, y: m.y, z: m.z, dmg: Math.round(SAMCFG.DMG * (env.aaDmg || 1) * 100) / 100,
               sx: m.sx, sz: m.sz };
             done = true;
           }
@@ -278,6 +281,7 @@ class SamWarModule {
       }
       if (!m.on) continue;
     }
+    this._evade = evHit ? Math.min(1.2, this._evade + dt) : Math.max(0, this._evade - dt * 1.5);
   }
 
   // 发射一枚（从发射位快照；初速段朝机体当前前置点）
@@ -342,11 +346,12 @@ class SamWarModule {
 
   // 只读遥测（__dbg.samwar.state()；测试断言一律读此状态源）
   state() {
-    let live = 0, nearest = -1;
+    let live = 0, activeMissiles = 0, nearest = -1;
     const e = this._env;
     for (const m of this.missiles) {
       if (!m.on) continue;
       live++;
+      if (!m.decoyed && !m.lost) activeMissiles++;
       if (e) {
         const d = Math.hypot(m.x - e.heli.x, m.y - (e.heli.y + 0.6), m.z - e.heli.z);
         if (nearest < 0 || d < nearest) nearest = d;
@@ -356,6 +361,7 @@ class SamWarModule {
       phase: this.phase,
       flares: this.flares,
       missiles: live,
+      activeMissiles,
       nearest: +(nearest >= 0 ? nearest.toFixed(1) : -1),
       decoyed: this.missiles.some(m => m.on && m.decoyed),
       lost: this.missiles.some(m => m.on && m.lost),
@@ -363,6 +369,7 @@ class SamWarModule {
       site: this.site ? { x: +this.site.x.toFixed(1), z: +this.site.z.toFixed(1) } : null,
       flareOn: !!(this._flare && this._flare.on),
       launchN: this.launchN,
+      lockBrokenN: this.lockBrokenN,
     };
   }
 }

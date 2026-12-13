@@ -10,6 +10,32 @@
 // ---------- 帧逻辑（70-loop.js loop() 在 if (apache) 段内调用） ----------
 // 任务过场重试 / 接近基地触发 / 面板刷新与胜负判定 / 训练步骤推进
 function _isTrainVariant() { return !!(S._mission && /^train_/.test(S._mission.variant || '')); }
+function _airSupReachable(m) {
+  const killed = (m && m._airKills) || 0;
+  if (!enemyAir || !enemyAir.units || !enemyAir.units.length) return { escaped: false, max: Infinity, killed };
+  let live = 0, escaped = false;
+  for (const u of enemyAir.units) {
+    if (u.on && u.phase !== 'down') live++;
+    else if (!u.on && u.phase === 'withdraw') escaped = true;
+  }
+  return { escaped, max: escaped ? killed + live : Infinity, killed };
+}
+function _tickAirEgress(m) {
+  if (!m || m.phase !== 'active' || !enemyAir || !enemyAir.units) return;
+  const seen = m._wdSeen || (m._wdSeen = {});
+  for (const u of enemyAir.units) {
+    if (u.on && u.phase === 'withdraw' && !seen[u.i]) {
+      seen[u.i] = true;
+      toast('敌机正在脱离战区——出界前击落它，逃掉就凑不满 ' + AIRSUP_KILLS + ' 架');
+      if (betty) betty.speak('BANDIT EGRESSING');
+    }
+  }
+  const r = _airSupReachable(m);
+  if (r.escaped && r.max < AIRSUP_KILLS) {
+    toast('敌机已脱离战区——剩余敌机不足 ' + AIRSUP_KILLS + ' 架，制空任务失败');
+    failMission('escaped');
+  }
+}
 
 function _tickMission(dt) {
   // 最终闭环修复（mission cutscene owner 冲突闭环）：startMission 时若
@@ -82,9 +108,9 @@ function _tickMission(dt) {
       // 退场不再补波）且未满 AIRSUP_KILLS → 复用既有 2 单元再 spawn 一波
       // （借本 0.5s 节流，不会每帧狂 spawn；且只在未满 6 时续）。
       if (S._mission.variant === 'air_superiority' && S._mission.phase === 'active') {
-        const killed = S._mission._airKills || 0;
         if (variantGoalMet(S._mission)) { completeMission(); }
-        else if (_airWaveCleared()) { if (enemyAir) enemyAir.spawn(_airSupAnchor()); }
+        else if (_airWaveCleared()) { S._mission._wdSeen = null; if (enemyAir) enemyAir.spawn(_airSupAnchor()); }
+        else _tickAirEgress(S._mission);
       }
       else if (S._mission.variant === 'endless' && S._mission.phase === 'active') {
         const m = S._mission;
@@ -247,11 +273,19 @@ function _tickMissionMaps(dt) {
     }
     const ch = UI('canyon-hud');
     if (ch) {
-      ch.classList.toggle('show', cy.active);
-      if (cy.active) {
-        ch.querySelector('b').style.width = Math.round(cy.exposure * 100) + '%';
-        ch.classList.toggle('lock', cy.exposure >= 1);
-        ch.querySelector('em').textContent = cy.radarsAlive > 0 ? '雷达 ' + cy.radarsAlive + '/' + cy.radars.length : '雷达已致盲';
+      const on = !!cy.active;
+      if (cy._qShow !== on) { cy._qShow = on; ch.classList.toggle('show', on); }
+      if (on) {
+        if (!cy._hudB) { cy._hudB = ch.querySelector('b'); cy._hudE = ch.querySelector('em'); }
+        const pct = Math.round(cy.exposure * 100);
+        if (cy._qPct !== pct) { cy._qPct = pct; if (cy._hudB) cy._hudB.style.width = pct + '%'; }
+        const lock = cy.exposure >= 1;
+        if (cy._qLock !== lock) { cy._qLock = lock; ch.classList.toggle('lock', lock); }
+        const ra = cy.radarsAlive, rn = cy.radars.length;
+        if (cy._qRa !== ra || cy._qRn !== rn) {
+          cy._qRa = ra; cy._qRn = rn;
+          if (cy._hudE) cy._hudE.textContent = ra > 0 ? '雷达 ' + ra + '/' + rn : '雷达已致盲';
+        }
       }
     }
   }

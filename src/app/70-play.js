@@ -422,8 +422,9 @@ function renderLevelPreview() {
   preview.replaceChildren();
   preview.appendChild(_playNode('div', 'operation-kicker', '行动预览 / ' + level.id));
   preview.appendChild(_playNode('h2', 'lm-preview-title', level.name));
-  const campaignIntel = level.id === '3-2' && unlocked && progress.campaignIntel
-    ? progress.campaignIntel('3-1') : undefined;
+  const intelSrc = ({ '3-2': '3-1', '5-5': '5-4' })[level.id];
+  const campaignIntel = intelSrc && unlocked && progress.campaignIntel
+    ? progress.campaignIntel(intelSrc) : undefined;
   if (HOST.operationUI && HOST.operationUI.preview) HOST.operationUI.preview(preview, level, record, campaignIntel);
   preview.appendChild(_playNode('p', 'lm-preview-mech', level.mech + ' · ' + difficulty + (timeout ? ' · 时限 ' + fmtMissionTime(timeout) : '')));
   const objectives = _playNode('ul', 'lm-preview-objectives');
@@ -550,6 +551,7 @@ function bindPlayUI() {
     if (editing) return;
     // N：结算后直接进入下一关（仅当下一关已解锁且结算卡显示了按钮）
     if (!playState.mapOpen && (e.key === 'n' || e.key === 'N') && playState.next && !_missionBusy()
+      && HOST.appMode && HOST.appMode.mode === 'play' && S._mission && S._mission.phase === 'done'
       && !HOST.isKeyboardInputBlocked(e) && !(HOST.dialogs && HOST.dialogs.top())) {
       const t = e.target;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return;

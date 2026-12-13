@@ -54,7 +54,7 @@ const ENEMYCFG = {
   RK_RATE: 4.0,         // 火箭开火间隔 s
   RK_N: 4,              // 火箭弹数
   RK_HIT_P: 0.30,       // 火箭命中概率
-  P_DIST0: 40,          // 命中概率的距离衰减基准（p_dist = 0.5+0.5×min(1,d/P_DIST0)）
+  P_DIST0: 30,          // 命中概率的距离衰减基准（p_dist = 1-0.5×min(1,d/P_DIST0)：贴脸 1.0 → ≥30u 0.5）
   P_STAB0: 0.5,         // 玩家稳定度因子底（=P_STAB0+(1-P_STAB0)×stability；机动规避收益）
   EVADE_T: 3.5,         // 规避持续时长 s
   EVADE_DMG: 3,         // 受损规避阈值（累计）
@@ -113,11 +113,16 @@ class EnemyAirModule {
     this._res = 1;               // 难度抗打击系数缓存（env 喂入）
     this._env = null;            // 上次 env 引用
     this._rng = opts.rng || _swMulberry32(opts.seed || 20260918);
+    this.withdrawN = 0;          // 撤离进入计数（单调递增）
     this._time = 0;              // 模块时钟 s（env.dt 累加；记忆时间戳系）
     this._sharedX = 0; this._sharedY = 0; this._sharedZ = 0;  // 双机共享接触区
     this._sharedT = -99; this._sharedOk = false;              // 共享时间戳/有效位
     this._mt = { x: 0, y: 0, z: 0 };   // 记忆目标草稿（复用，零每帧分配）
   }
+
+  get escapedN()   { let n = 0; for (const u of this.units) if (!u.on && u.phase === 'withdraw') n++; return n; }
+  get egressingN() { let n = 0; for (const u of this.units) if (u.on && u.phase === 'withdraw') n++; return n; }
+  get killableN()  { let n = 0; for (const u of this.units) if (u.on && u.phase !== 'down') n++; return n; }
 
   // ---------- 任务生命周期：spawn（startMission 调）/ reset（清场调） ----------
   // anchor：巡逻锚点（任务锚=敌方基地方位；由接线层传 baseCenter 侧翼）
@@ -334,8 +339,9 @@ class EnemyAirModule {
       const l = Math.max(1e-4, Math.hypot(dx, dy, dz));
       const sgn = dist > C.ATK_FAR ? 1 : dist < C.ATK_NEAR ? -1 : 0;
       const flank = this._flankFor(u, env);
-      const tx = hx + dx / l * sgn * 8 - dz / l * flank;
-      const tz = hz + dz / l * sgn * 8 + dx / l * flank;
+      const hold = (C.ATK_NEAR + C.ATK_FAR) * 0.5;
+      const tx = hx - dx / l * hold - dz / l * flank;
+      const tz = hz - dz / l * hold + dx / l * flank;
       const ty = hy + (u.i === 0 ? 2 : 4.5);
       this._faceTo(u, hx, hy, hz);
       if (sgn !== 0) this._advanceToward(u, tx, ty, tz, dt);
@@ -356,7 +362,7 @@ class EnemyAirModule {
       this._fire(u, env, dist, 1);
       // 转移：受损超阈/被持续锁定 → 规避；弹药耗尽或重损 → 撤出
       if (u.dmg >= C.WITHDRAW_DMG || (u.gunN <= 0 && u.rkN <= 0)) {
-        u.phase = 'withdraw'; u.pt = 0;
+        u.phase = 'withdraw'; u.pt = 0; this.withdrawN++;
         this.withdrawEvent = { i: u.i, label: u.label || '敌武装直升机' };
         return;
       }
@@ -384,7 +390,10 @@ class EnemyAirModule {
       this._fire(u, env, dist, 0.5);          // 规避中仍以半概率还击（威胁性）
       if (dist <= C.VISION_LOSE) this._remember(u, hx, hy, hz, env);
       if (u.pt >= C.EVADE_T) {
-        if (u.dmg >= C.WITHDRAW_DMG || (u.gunN <= 0 && u.rkN <= 0)) { u.phase = 'withdraw'; }
+        if (u.dmg >= C.WITHDRAW_DMG || (u.gunN <= 0 && u.rkN <= 0)) {
+          u.phase = 'withdraw'; this.withdrawN++;
+          this.withdrawEvent = { i: u.i, label: u.label || '敌武装直升机' };
+        }
         else if (dist > C.VISION_LOSE) { u.phase = 'search'; u.memSearch = true; u.memPt = 0; }
         else { u.phase = 'attack'; }
         u.pt = 0;
@@ -453,6 +462,7 @@ class EnemyAirModule {
     if (env.safe) return;   // 若玩家在地面或处于安全期，敌机不得开火或消耗弹药
     if (env.occluded && env.occluded(u.x, u.y, u.z, env.heli.x, env.heli.y, env.heli.z)) return;
     const C = ENEMYCFG;
+    if (dist > C.VISION_LOSE) return;
     const aaRate = env.aaRate || 1;
     // 本地修补 2026-10-30：距离衰减方向调正：贴脸 1.0 → P_DIST0 外 0.5
     const pDist = 1 - 0.5 * Math.min(1, dist / C.P_DIST0);
@@ -483,7 +493,7 @@ class EnemyAirModule {
       x: env.heli.x + (this._rng() - 0.5) * 2,
       y: env.heli.y + (this._rng() - 0.5),
       z: env.heli.z + (this._rng() - 0.5) * 2,
-      dmg: Math.round(dmg),
+      dmg: Math.round(dmg * 100) / 100,
       sx: u ? u.x : undefined, sy: u ? u.y : undefined, sz: u ? u.z : undefined,
     };
   }
@@ -526,7 +536,9 @@ class EnemyAirModule {
     }
     return { active: this.active, live, attacking, units: arr,
       hitPending: !!this.hitPending, killEvent: !!this.killEvent,
-      sharedOk: !!this._sharedOk };
+      sharedOk: !!this._sharedOk,
+      escaped: this.escapedN, egressing: this.egressingN, killable: this.killableN,
+      withdrawN: this.withdrawN };
   }
 }
 

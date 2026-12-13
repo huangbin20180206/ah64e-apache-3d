@@ -1,0 +1,12 @@
+{
+  "seen": [
+    "sam_track",
+    "sam_lock",
+    "sam_incoming"
+  ],
+  "concurrent_ids": [
+    "air_attack",
+    "sam_decoyed"
+  ],
+  "after_retry": "clear"
+}

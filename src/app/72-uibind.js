@@ -318,20 +318,24 @@ function bindUI() {
   ck('chk-hellfire', wp); ck('chk-rocket', wp); ck('chk-gun', wp); ck('chk-radar', wp);
 
   // 武备：机炮按住连发 / 火箭按住连发 / 地狱火单发 / 装填
+  // 按钮自身指针捕获与释放，避免 window 级 pointerup 误停多指触控中的 77-mobilefire 扳机
+  const holdBtn = (btn, prop) => {
+    btn.addEventListener('pointerdown', e => {
+      e.preventDefault(); if (!rig) return;
+      try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+      rig.setTrigger('panel', prop, true); btn.classList.add('on');
+    });
+    const rel = () => {
+      if (!btn.classList.contains('on')) return;
+      if (rig) rig.setTrigger('panel', prop, false);
+      btn.classList.remove('on');
+    };
+    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) btn.addEventListener(ev, rel);
+  };
   const gunBtn = UI('btn-gun');
-  const gunPress = e => { e.preventDefault(); if (rig) { rig.setTrigger('panel', 'gun', true); gunBtn.classList.add('on'); } };
-  const gunRelease = () => { if (rig) rig.setTrigger('panel', 'gun', false); gunBtn.classList.remove('on'); };
-  gunBtn.addEventListener('pointerdown', gunPress);
-  addEventListener('pointerup', gunRelease);
-  gunBtn.addEventListener('pointerleave', gunRelease);
-  gunBtn.addEventListener('pointercancel', gunRelease);   // P5-D(C3)：移动端触点被系统取消（来电/滑屏/手势接管）时释放扳机
+  holdBtn(gunBtn, 'gun');
   const rkBtn = UI('btn-rk');
-  const rkPress = e => { e.preventDefault(); if (rig) { rig.setTrigger('panel', 'rocket', true); rkBtn.classList.add('on'); } };
-  const rkRelease = () => { if (rig) rig.setTrigger('panel', 'rocket', false); rkBtn.classList.remove('on'); };
-  rkBtn.addEventListener('pointerdown', rkPress);
-  addEventListener('pointerup', rkRelease);
-  rkBtn.addEventListener('pointerleave', rkRelease);
-  rkBtn.addEventListener('pointercancel', rkRelease);   // P5-D(C3)：同上
+  holdBtn(rkBtn, 'rocket');
   const notifyHfUnavailable = () => {
     const r = rig && rig.weaponReadiness ? rig.weaponReadiness('hf') : null;
     if (r && r.state === 'offline') toast(r.reason + '，' + r.action);
@@ -782,7 +786,10 @@ function bindUI() {
     if (!releaseTriggers._keepSortie && HOST.sortie) HOST.sortie.stop();
     clearKeyboardInput();
     if (orbit && orbit.releaseInput) orbit.releaseInput();
-    if (rig) { rig.gunOn = false; rig.rocketOn = false; }
+    if (rig) {
+      if (rig.setTrigger) { rig.setTrigger('panel', 'gun', false); rig.setTrigger('panel', 'rocket', false); }
+      rig.gunOn = false; rig.rocketOn = false;
+    }
     gunBtn.classList.remove('on');
     rkBtn.classList.remove('on');
   };
@@ -906,6 +913,7 @@ function bindUI() {
     // Phase 18：难度 chips 调试出口（test_arcade A1/A2 与 UI 同入口）
     setMissionDifficulty, renderDiffChips,
     get mission() { return S._mission; },
+    get threatFeedback() { return HOST.threatFeedback; },
     missionTimeout, missionVariant,          // P18：A5 时限系数真源读口（变体时限 × 难度系数）
     updateMissionPanel };
   // Phase 11 X4：变体 chip 方向键切换——radiogroup 内 ArrowLeft/Right 在

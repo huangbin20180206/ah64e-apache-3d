@@ -85,8 +85,8 @@ jobs:
           # 实时断言预期失败——本作业仅归档完整输出供比对，不计入门禁结果。
           # 真正的全量权威门禁在本地：powershell -File tools/run_tests.ps1。
           echo "::warning::BLOCKED: GitHub-hosted runner has no GPU — realtime WebGL assertions are expected to fail under SwiftShader (~1/50 game speed). This run is archived for reference only; the authoritative full gate is tools/run_tests.ps1 on a GPU machine."
-          xvfb-run -a -s "-screen 0 1280x800x24" \
-            uv run --with playwright --with pillow python tools/tests/run_all.py
+          timeout 25m xvfb-run -a -s "-screen 0 1280x800x24" \
+            uv run --with playwright --with pillow python tools/tests/run_all.py || true
       - name: Stop static server
         if: always()
         env:

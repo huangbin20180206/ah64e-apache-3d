@@ -299,10 +299,16 @@ class WeaponRig {
     }
   }
 
-  // 取一个可用烟尘对象
+  // 取一个可用烟尘对象（opt.prio=true 时池满可回收剩余寿命最短的非优先烟团，保障爆炸闪光/黑烟不被尾烟挤掉）
   _puff(x, y, z, opt) {
-    for (const p of this.puffs) {
-      if (p.m.visible) continue;
+    let p = null;
+    for (const q of this.puffs) { if (!q.m.visible) { p = q; break; } }
+    if (!p && opt.prio) {
+      let best = Infinity;
+      for (const q of this.puffs) { if (!q.prio && q.life < best) { best = q.life; p = q; } }
+    }
+    if (p) {
+      p.prio = !!opt.prio;
       p.m.visible = true;
       p.m.position.set(x, y, z);
       p.base = opt.base ?? 0.5;
@@ -551,14 +557,14 @@ class WeaponRig {
     if (this.onBattlefieldRumble) this.onBattlefieldRumble(Math.min(1, tier * 0.3), 130 + tier * 50);
     const T = tier >= 3 ? 1.45 : tier <= 1 ? 0.55 : 1.0;
     // 三层爆闪（HDR 超亮辉光核）
-    this._puff(x, y, z, { color: 0xffffff, s0: 0.6 * T, s1: 2.6 * T, life: 0.18, base: 0.95, add: true, hdr: 2.6 });
-    this._puff(x, y, z, { color: 0xffb054, s0: 0.8 * T, s1: 3.4 * T, life: 0.4, base: 0.85, add: true, hdr: 1.8 });
-    this._puff(x, y + 0.3 * T, z, { color: 0xd8651e, s0: 1.0 * T, s1: 4.2 * T, life: 0.65, base: 0.55, rise: 0.8 });
+    this._puff(x, y, z, { color: 0xffffff, s0: 0.6 * T, s1: 2.6 * T, life: 0.18, base: 0.95, add: true, hdr: 2.6, prio: true });
+    this._puff(x, y, z, { color: 0xffb054, s0: 0.8 * T, s1: 3.4 * T, life: 0.4, base: 0.85, add: true, hdr: 1.8, prio: true });
+    this._puff(x, y + 0.3 * T, z, { color: 0xd8651e, s0: 1.0 * T, s1: 4.2 * T, life: 0.65, base: 0.55, rise: 0.8, prio: true });
     // 黑烟柱（威力越大越厚越长）
     const col = tier >= 3 ? 8 : tier <= 1 ? 2 : 5;
     for (let i = 0; i < col; i++) {
       this._puff(x + (rnd() - 0.5) * 1.2 * T, y + 0.4 + i * 0.5 * T, z + (rnd() - 0.5) * 1.2 * T,
-        { color: 0x2b2620, s0: 0.7 * T, s1: (2.6 + i * 0.5) * T, life: 1.4 + i * 0.25, base: 0.5, rise: 1.1 });
+        { color: 0x2b2620, s0: 0.7 * T, s1: (2.6 + i * 0.5) * T, life: 1.4 + i * 0.25, base: 0.5, rise: 1.1, prio: true });
     }
     // 飞溅碎片烟
     const spl = tier >= 3 ? 10 : tier <= 1 ? 4 : 8;
@@ -956,7 +962,7 @@ class WeaponRig {
     for (const f of this.flashes) f.m.visible = false;
     for (const p of this.puffs) p.m.visible = false;
     for (const r of this.rockets) r.g.visible = false;
-    for (const f of this.frags) f.m.visible = false;
+    for (const f of this.frags) { f.m.visible = false; f.m.scale.setScalar(1); }
     for (const s of this.shocks) s.m.visible = false;
     if (this._shells) for (const sh of this._shells) sh.m.visible = false;
     if (this._mzlLight) this._mzlLight.intensity = 0;
@@ -1086,9 +1092,12 @@ class WeaponRig {
 
     // ---- 炮管后坐恢复 ----
     if (this.barrel) {
-      this.barrel.position.z = -this._kick;
+      const o = a.origin && a.origin.get(this.barrel), d = a.explodeDir && a.explodeDir.get(this.barrel);
+      const z0 = (o ? o.z : 0) + (d ? d.z * (a._explodeT || 0) * 2.4 : 0);
       if (this._kick > 1e-4) this._kick *= Math.exp(-17 * dt);
-      else if (this.barrel.position.z !== 0) this.barrel.position.z = 0;
+      else this._kick = 0;
+      const z = z0 - this._kick;
+      if (this.barrel.position.z !== z) this.barrel.position.z = z;
     }
 
     // ---- 曳光运动/衰减 + 靶标命中 ----

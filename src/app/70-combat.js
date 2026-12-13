@@ -424,6 +424,33 @@ function _tickEnemyAir(dt) {
       updateTargetHUD(null);
     }
   }
+  _tickThreatFeedback();
+}
+
+function _tickThreatFeedback() {
+  if (!HOST.threatFeedback) return;
+  const tf = HOST.threatFeedback.evaluate({
+    time: S.time,
+    sam: samwar ? samwar.state() : null,
+    air: enemyAir ? enemyAir.state() : null,
+    radarSuppressed: !!(narrative && !narrative.radarAlive()),
+    hudUnavailable: !!(S._dmgFx && (S._dmgFx.hudFail || S._dmgFx.hudDead)),
+    paused: !!(HOST.uiSession && HOST.uiSession.paused),
+    frozen: !!(S._mission && S._mission.frozen),
+  });
+  const cue = HOST.threatFeedback.consumeCue();
+  if (cue) {
+    if (cue.cue === 'sam_lock') {
+      if (betty) betty.warn('SAM LOCK', 5);
+    } else if (cue.cue === 'sam_decoyed') {
+      toast('干扰弹诱骗成功——导弹偏航');
+    } else if (cue.cue === 'sam_lost') {
+      toast('机动摆脱成功——导弹失锁');
+    } else if (cue.cue === 'air_attack') {
+      if (betty) betty.warn('BANDIT ENGAGING', 6);
+    }
+  }
+  return tf;
 }
 
 function _tickResources(dt) {
@@ -462,7 +489,9 @@ function _tickResources(dt) {
       else if (ev.type === 'warn2') { if (betty) betty.warn('FUEL CRITICAL', 6); toast('燃油严重不足——立即返场！'); }
       else if (ev.type === 'fuelOut') { toast('燃油耗尽——迫降'); if (S._mission && !S._mission.frozen && S._mission.phase === 'active') failMission('fuel'); }
       else if (ev.type === 'resupplied') {
+        const g0 = rig ? rig.gunAmmo : 0, r0 = rig ? rig.rocketAmmo : 0, h0 = rig ? rig.hfAmmo : 0;
         applyVariantAmmo();
+        if (rig && resources.noteRefill) resources.noteRefill(g0, r0, h0, rig.gunAmmo, rig.rocketAmmo, rig.hfAmmo);
         if (targets) targets._heliDmg = Math.max(0, (targets._heliDmg || 0) - 6);
         if (damageSys) damageSys.reset();
         if (rig) rig._dmgPenalty = Math.min(0.5, (targets ? (targets._heliDmg || 0) : 0) * 0.06)

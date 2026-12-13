@@ -2,6 +2,9 @@
 const MISSION_PREPARATION_CONFIG_69 = {
   '2-1': { flank: { x: -180.141, z: 604.544 } },
   '3-1': { flank: { x: -35.613, z: 744.791 } },
+  '4-2': { flank: { x: 240, z: 540 } },
+  '5-2': { flank: { x: -290, z: 600 } },
+  '5-4': { flank: { x: -380, z: 610 } },
 };
 
 function missionPreparationAmmo_69(level, loadoutId) {

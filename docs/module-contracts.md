@@ -1,5 +1,9 @@
 # 模块契约（module contracts）
 
+2026-12-12 威胁状态与交战反馈（Phase 4）：`97-threatfeedback.js` 注册 `HOST.makeThreatFeedback` 与 `HOST.threatFeedback`（提供 `update/state/peek/reset`，`peek()` 零分配热路径读取，换算统一复用 `05-config` `U2M`）；`84-samwar.js:state()` 新增只读 `activeMissiles`；`70-combat.js` 每帧驱动并经去重防抖接入 Betty/toast；`70-hud.js` 在 0.5s 节流外以脏检查实时同步 `#hud-rwr`（向后兼容旧文案并写入 `data-threat-id`/`data-threat-tier`）与 `#hud-threat-cue`；`46-fpview.js` 叠加 IHADSS 威胁告警框；`70-mission.js` 与 `70-sessionui.js` 在开局/重试/清场/结算/切模式时清零。
+
+2026-12-12 战役纵深扩展与 Stage 1 加固：`69-operations.js` 任务准备试点扩展至 `2-1`/`3-1`/`4-2`/`5-2`/`5-4`（`70-operationui.js` 通用化无地狱火补偿火箭规则）；`92-progress.js`/`70-mission.js`/`70-play.js`/`70-operationui.js` 战役连续性扩展至 `3-1→3-2` 与 `5-4→5-5`（`CAMPAIGN_INTEL_SOURCES`）；`70-mission.js` 向 `70-missiontick.js` 提供 `AIRSUP_KILLS` 契约以支持制空作战敌机撤离提前判负（`failedReason='escaped'`）。
+
 2026-12-10 武器反馈：WeaponRig.weaponReadiness(weapon,out?) 只读返回 weapon/state/reason/action，weapon 为 gun/rk/hf；state 为 ready/unmounted/empty/jammed/offline，中文 reason/action 可展示。HF 的 visible 或 launched 记录区分耗尽与未挂载，无锁允许发射。onShotOutcome({weapon,kind:'terrain-blocked',at}) 只在原有真实地形终止分支发出，at 为模拟秒；机炮每秒最多两条且间隔至少0.5秒。70-hud 注册 HOST.weaponFeedback.clear()/outcome(event)，70-start 连接事件；clearTransient、任务清场和菜单退出清掉短提示及节流状态。HUD 缓存节点及派生对象，变化才写入，提示0.8模拟秒，不读布局，不改统计/伤害/随机序列。
 
 2026-12-10 统一机务处置（Task 4）：72-uibind 注册 `HOST.serviceActions`；`action('cycle'|'reboot'|'power'|'reload')` 分别复用原 `damageSys.weaponsCycle()`、`avionicsReboot()`、`mitigate` 与 `HOST.requestWeaponReload()`，不另建计时器或冷却。`state()` 返回冻结只读快照（卡壳/航电/超温、进行中与冷却、装填可用性及中文提示）；N/I/U/V 键仍转入同一动作。机务入口默认收起，按钮均至少44px；Enter 与原生 click 共用一次 click 路由。暂停、菜单、失焦、隐藏页及过场会收起面板；HUD 仅同步建议与状态，不改变任务、伤害或飞行规则。
@@ -1552,6 +1556,7 @@
  },
  "70-mission.js": {
   "provides": [
+   "AIRSUP_KILLS",
    "MISSION_VARIANTS",
    "TRAIN_NUM",
    "TRAIN_STEPS",
@@ -1667,6 +1672,7 @@
   ],
   "depends": {
    "70-mission.js": [
+    "AIRSUP_KILLS",
     "MISSION_VARIANTS",
     "_airSupAnchor",
     "_airWaveCleared",
@@ -2663,6 +2669,17 @@
   "depends": {
    "01-host.js": [
     "HOST"
+   ]
+  }
+ },
+ "97-threatfeedback.js": {
+  "provides": [],
+  "depends": {
+   "01-host.js": [
+    "HOST"
+   ],
+   "05-config.js": [
+    "U2M"
    ]
   }
  }
