@@ -49,7 +49,7 @@ const CAREER_UPGRADES = [
 const CAREER_MUTATORS = [
   { id: 'iron_hull',    name: '铁人协议', desc: '禁中途 FARP 补给 · 得分 ×1.25', scoreMul: 1.25,
     fx: { forbidRtb: true } },
-  { id: 'night_ops',    name: '夜间突防', desc: '强制夜间光照作战 · 得分 ×1.20', scoreMul: 1.20,
+  { id: 'night_ops',    name: '夜间突防', desc: '强制夜间作战 · 得分 ×1.20（训练关除外）', scoreMul: 1.20,
     fx: { forceNight: true } },
   { id: 'ace_aggro',    name: '高压防空', desc: '敌军开火频率 ×1.25 · 得分 ×1.30', scoreMul: 1.30,
     fx: { aaRateMul: 1.25 } },
@@ -160,22 +160,35 @@ class CareerModule {
   }
 
   _load() {
-    let parsed = null;
+    // 各标签页独立持有内存副本。改动前读取最新档案，避免旧页面覆盖其他页的战果。
+    if (!this.storage || typeof this.storage.getItem !== 'function') return;
+    let raw;
     try {
-      const raw = this.storage && this.storage.getItem ? this.storage.getItem(CAREER_KEY) : null;
-      if (raw) parsed = JSON.parse(raw);
+      raw = this.storage.getItem(CAREER_KEY);
     } catch (e) {
-      parsed = null;
+      this.storage = null;
+      return;
     }
-    this._mem = this._sanitize(parsed);
+    if (raw === this._lastRaw) return;
+    this._lastRaw = raw;
+    try {
+      this._mem = this._sanitize(raw ? JSON.parse(raw) : null);
+    } catch (e) { /* 损坏的存档不覆盖已有的内存数据 */ }
   }
 
   _persist() {
+    if (this.storage && typeof this.storage.setItem !== 'function') {
+      // 只读存储允许首次载入；首次修改后切到内存模式，避免后续 _load 用旧值覆盖。
+      this.storage = null;
+      return;
+    }
     try {
-      if (this.storage && typeof this.storage.setItem === 'function') {
-        this.storage.setItem(CAREER_KEY, JSON.stringify(this._mem));
+      if (this.storage) {
+        const raw = JSON.stringify(this._mem);
+        this.storage.setItem(CAREER_KEY, raw);
+        this._lastRaw = raw;
       }
-    } catch (e) { /* 隐私模式/受限环境：静默保留内存真值 */ }
+    } catch (e) { this.storage = null; } // 写入失败后仅使用内存，避免下次读回旧档。
   }
 
   catalog() {
@@ -189,6 +202,7 @@ class CareerModule {
   }
 
   rankInfo(campaignStars = 0) {
+    this._load();
     const stars = Math.max(0, Number(campaignStars) || 0);
     const wave = this._mem.stats.bestEndlessWave || 0;
     const points = Math.round(stars + wave * 2);
@@ -211,6 +225,7 @@ class CareerModule {
   }
 
   toggleUpgrade(id, campaignStars = 0, allUnlocked = false) {
+    this._load();
     const u = CAREER_UPGRADES.find(item => item.id === id);
     if (!u) return { ok: false, reason: '未知改装件', equipped: this._mem.equipped.slice() };
     const idx = this._mem.equipped.indexOf(id);
@@ -222,6 +237,7 @@ class CareerModule {
     if (!this.isUpgradeUnlocked(id, campaignStars, allUnlocked)) {
       return { ok: false, reason: '需要战役累计 ' + u.reqStars + '★ 解锁（或开启演练特权）', equipped: this._mem.equipped.slice() };
     }
+    this._mem.equipped = this._mem.equipped.filter(item => this.isUpgradeUnlocked(item, campaignStars, allUnlocked));
     if (this._mem.equipped.length >= CAREER_MAX_EQUIP) {
       return { ok: false, reason: '最多装备 ' + CAREER_MAX_EQUIP + ' 项战区改装，请先卸下一项', equipped: this._mem.equipped.slice() };
     }
@@ -231,6 +247,7 @@ class CareerModule {
   }
 
   toggleMutator(id) {
+    this._load();
     if (!_CR_MUT_IDS.has(id)) return { ok: false, reason: '未知挑战协议', mutators: this._mem.mutators.slice() };
     const idx = this._mem.mutators.indexOf(id);
     if (idx >= 0) this._mem.mutators.splice(idx, 1);
@@ -239,10 +256,11 @@ class CareerModule {
     return { ok: true, mutators: this._mem.mutators.slice(), active: idx < 0 };
   }
 
-  activeModifiers(campaignStars = 0, allUnlocked = false) {
+  activeModifiers(campaignStars = 0, allUnlocked = false, training = false) {
+    this._load();
     const out = {
       equipped: [],
-      mutators: this._mem.mutators.slice(),
+      mutators: this._mem.mutators.filter(id => !training || id !== 'night_ops'),
       fuelRateMul: 1,
       flareBonus: 0,
       flareCoolMul: 1,
@@ -291,17 +309,17 @@ class CareerModule {
     return out;
   }
 
-  endlessWaveTheme(wave) {
+  endlessWaveTheme(wave, forceNight = false) {
     const w = Math.max(1, parseInt(wave, 10) || 1);
     const t = ENDLESS_THEMES[(w - 1) % ENDLESS_THEMES.length];
     return {
       wave: w,
       id: t.id,
       name: t.name,
-      env: t.env,
+      env: forceNight ? 'night' : t.env,
       weather: t.weather,
       bonusMul: t.bonusMul,
-      desc: t.desc,
+      desc: forceNight && t.id === 'recon' ? '夜间推进 · 熟悉防线节奏' : t.desc,
       hpAdd: Math.floor(w / 2),
     };
   }
@@ -325,24 +343,20 @@ class CareerModule {
   }
 
   noteEndlessWave(wave, score = 0) {
+    this._load();
     const w = Math.max(0, parseInt(wave, 10) || 0);
     const sc = Math.max(0, Math.round(Number(score) || 0));
-    let changed = false;
-    let newBestWave = false;
-    if (w > this._mem.stats.bestEndlessWave) {
-      this._mem.stats.bestEndlessWave = w;
-      changed = true;
-      newBestWave = true;
-    }
-    if (sc > this._mem.stats.bestEndlessScore) {
-      this._mem.stats.bestEndlessScore = sc;
-      changed = true;
-    }
-    if (changed) this._persist();
-    return { newBestWave, bestWave: this._mem.stats.bestEndlessWave, bestScore: this._mem.stats.bestEndlessScore };
+    const st = this._mem.stats;
+    const newBestWave = w > st.bestEndlessWave;
+    const newBestScore = sc > st.bestEndlessScore;
+    if (newBestWave) st.bestEndlessWave = w;
+    if (newBestScore) st.bestEndlessScore = sc;
+    if (newBestWave || newBestScore) this._persist();
+    return { newBestWave, newBestScore, bestWave: st.bestEndlessWave, bestScore: st.bestEndlessScore };
   }
 
   recordSortieEnd(rec = {}) {
+    this._load();
     const st = this._mem.stats;
     st.sorties += 1;
     if (rec.won) st.clears += 1;
@@ -353,11 +367,13 @@ class CareerModule {
     const score = Math.max(0, Math.round(Number(rec.score) || 0));
     st.totalScore += score;
 
-    let newEndlessBest = false;
+    let newBestWave = false, newBestScore = false;
     if (rec.variant === 'endless') {
       const wave = Math.max(1, parseInt(rec.wave, 10) || 1);
-      if (wave > st.bestEndlessWave) { st.bestEndlessWave = wave; newEndlessBest = true; }
-      if (score > st.bestEndlessScore) { st.bestEndlessScore = score; newEndlessBest = true; }
+      newBestWave = rec.newBestWave === true || wave > st.bestEndlessWave;
+      newBestScore = rec.newBestScore === true || score > st.bestEndlessScore;
+      st.bestEndlessWave = Math.max(wave, st.bestEndlessWave);
+      st.bestEndlessScore = Math.max(score, st.bestEndlessScore);
     }
 
     const newMedals = [];
@@ -374,7 +390,8 @@ class CareerModule {
     this._persist();
     return {
       newMedals,
-      newEndlessBest,
+      newBestWave, newBestScore,
+      newEndlessBest: newBestWave || newBestScore,
       rank: this.rankInfo(rec.stars || 0),
     };
   }
@@ -386,6 +403,7 @@ class CareerModule {
   }
 
   state() {
+    this._load();
     return JSON.parse(JSON.stringify(this._mem));
   }
 }

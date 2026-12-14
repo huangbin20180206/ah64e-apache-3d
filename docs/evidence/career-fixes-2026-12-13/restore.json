@@ -1,0 +1,83 @@
+{
+  "index_sha256": "e8c224c1a64ed2b6c865dd0b6c8779733fa7efa0ecda5095bb9986069c1b45ef",
+  "cycles": [
+    {
+      "quality": 1,
+      "generation": 1,
+      "targets": 11,
+      "complete": true,
+      "scene": true,
+      "bloom": true,
+      "dof": true,
+      "depth": true,
+      "dofBound": true,
+      "drawCalls": 110,
+      "error": 0
+    },
+    {
+      "quality": 0.75,
+      "generation": 2,
+      "targets": 10,
+      "complete": true,
+      "scene": true,
+      "bloom": true,
+      "dof": false,
+      "depth": false,
+      "dofBound": true,
+      "drawCalls": 110,
+      "error": 0
+    },
+    {
+      "quality": 1,
+      "generation": 3,
+      "targets": 11,
+      "complete": true,
+      "scene": true,
+      "bloom": true,
+      "dof": true,
+      "depth": true,
+      "dofBound": true,
+      "drawCalls": 110,
+      "error": 0
+    },
+    {
+      "quality": 0.75,
+      "generation": 5,
+      "targets": 10,
+      "complete": true,
+      "scene": true,
+      "bloom": true,
+      "dof": false,
+      "depth": false,
+      "dofBound": true,
+      "drawCalls": 110,
+      "error": 0
+    },
+    {
+      "quality": 1,
+      "generation": 6,
+      "targets": 11,
+      "complete": true,
+      "scene": true,
+      "bloom": true,
+      "dof": true,
+      "depth": true,
+      "dofBound": true,
+      "drawCalls": 110,
+      "error": 0
+    },
+    {
+      "quality": 0.75,
+      "generation": 7,
+      "targets": 10,
+      "complete": true,
+      "scene": true,
+      "bloom": true,
+      "dof": false,
+      "depth": false,
+      "dofBound": true,
+      "drawCalls": 110,
+      "error": 0
+    }
+  ]
+}

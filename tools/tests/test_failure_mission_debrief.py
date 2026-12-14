@@ -130,12 +130,27 @@ def run(pg):
 
     def assert_no_settlement_side_effects(reason):
         # 冻结后重复真实入口，所有钩子保持首次失败数量。
-        pg.evaluate('reason => __dbg.failMission(reason)', reason)
-        state = pg.evaluate("() => ({calls:__failureProbe.calls,before:__failureProbe.before,after:__failureProbe.snapshot(),combo:__dbg.arcade.state().combo})")
-        assert state['calls'] == {'failed': 1, 'done': 0, 'bonus': 0, 'grade': 0, 'campaignComplete': 0,
-                                  'record': 0, 'levelResult': 1, 'operationResult': 1,
-                                  'storageSet': 0, 'storageRemove': 0, 'storageClear': 0}, state
-        assert state['before'] == state['after'] and state['combo'] == 1, state
+        state = pg.evaluate("""reason => {
+          const callsBefore = {...__failureProbe.calls};
+          const snapshotBefore = __failureProbe.snapshot();
+          __dbg.failMission(reason);
+          return {initial:__failureProbe.before, callsBefore, callsAfter:{...__failureProbe.calls}, snapshotBefore,
+            snapshotAfter:__failureProbe.snapshot(), combo:__dbg.arcade.state().combo};
+        }""", reason)
+        assert state['callsBefore'] == {'failed': 1, 'done': 0, 'bonus': 0, 'grade': 0, 'campaignComplete': 0,
+                                        'record': 0, 'levelResult': 1, 'operationResult': 1,
+                                        'storageSet': 1, 'storageRemove': 0, 'storageClear': 0}, state
+        # 首次失败只写一次生涯出击，不得改分数、关卡进度、战役或其他存档。
+        before, after = state['initial'], state['snapshotBefore']
+        for key in ('score', 'progress', 'campaign'):
+            assert before[key] == after[key], state
+        old, new = (dict(json.loads(s['storage'])) for s in (before, after))
+        old_stats = json.loads(old.pop('ah64_career_v1', '{}')).get('stats', {})
+        new_stats = json.loads(new.pop('ah64_career_v1'))['stats']
+        assert old == new and new_stats['sorties'] == old_stats.get('sorties', 0) + 1, state
+        assert new_stats['clears'] == old_stats.get('clears', 0), state
+        assert state['callsBefore'] == state['callsAfter'], state
+        assert state['snapshotBefore'] == state['snapshotAfter'] and state['combo'] == 1, state
         return state
 
     for reason in LABELS:

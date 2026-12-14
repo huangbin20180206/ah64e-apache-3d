@@ -431,15 +431,20 @@ class Composer {
     }
   }
 
-  dispose() {
+  // 在旧上下文仍拥有释放监听器时清理附件；保留尺寸和画质，恢复时重新分配。
+  releaseContextTargets() {
     for (const m of this.mips) { m.a.dispose(); m.b.dispose(); }
     this.sceneRT.dispose();
     this.godRT.dispose();
     if (this.dofRT) this.dofRT.dispose();
+  }
+
+  dispose() {
+    this.releaseContextTargets();
     this.bright.dispose(); this.blur.dispose(); this.copy.dispose(); this.godRays.dispose(); this.dofPass.dispose(); this.final.dispose();
   }
 
-  // WebGL 上下文恢复时强制重建所有离屏 FBO 与深度纹理引用。
+  // 场景和景深换代，已解绑的辉光与体积光目标由渲染器首次绑定时重新分配。
   rebuildOnContextRestore() {
     const wantDof = !!(this.dofOn && qualityPreset(this.quality || 1).levels >= 4);
     this._rebuildSceneRT(wantDof);

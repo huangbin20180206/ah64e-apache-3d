@@ -895,9 +895,18 @@ class FPView {
     const navVis = !!(navEl && !navEl.hidden && document.body.classList.contains('sortie-visible'));
     const navRect = navVis && navEl.getBoundingClientRect ? navEl.getBoundingClientRect() : null;
     const tapeLayout = fpHeadingTapeLayout(w, h, navRect);
-    const tapeW = tapeLayout.tapeW;
-    const tapeHalf = tapeW * 0.5;
-    const tapeY = tapeLayout.tapeY;
+    // 短横屏触控布局把标题格让给航向带，避免顶部遥测覆盖刻度。
+    const brand = h <= 480 && w > 600 && w <= 900 && document.body.classList.contains('app-play') ? UI('brand') : null;
+    const slot = brand && getComputedStyle(brand).visibility === 'hidden' ? brand.getBoundingClientRect() : null;
+    const tapeW = slot ? Math.min(tapeLayout.tapeW, slot.width) : tapeLayout.tapeW;
+    const tapeY = slot ? slot.top + 31 : tapeLayout.tapeY;
+    ctx.save();
+    if (slot) {
+      ctx.translate(slot.left + slot.width / 2 - cx, 0);
+      ctx.fillStyle = 'rgba(3,12,15,0.88)';
+      ctx.fillRect(cx - tapeW / 2 - 5, tapeY - 39, tapeW + 10, 52);
+      ctx.fillStyle = col;
+    }
     const pxPerDeg = tapeW / 90;
     ctx.save();
     ctx.beginPath();
@@ -947,6 +956,7 @@ class FPView {
     ctx.strokeRect(cx - 20, tapeY - 36, 40, 15);
     ctx.textAlign = 'center';
     ctx.fillText(String(Math.round(hdgDeg) % 360).padStart(3, '0'), cx, tapeY - 25);
+    ctx.restore();
 
     // 3. 中央人工地平线与俯仰梯（Pitch Ladder）
     const pitchDeg = -(FLY.pitch || 0) * (180 / PI);

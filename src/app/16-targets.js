@@ -420,7 +420,7 @@ class TargetRange {
   }
 
   // 全部重生
-  reset() {
+  reset({ keepDamage = false } = {}) {
     this._fuelBooms.length = 0;
     if (!this.retainWrecks && this._retiredWrecks) {
       for (const w of this._retiredWrecks) { this.scene.remove(w); disposeObject3D(w); }
@@ -439,10 +439,12 @@ class TargetRange {
     }
     // 敌方反击状态复位（P2-1 + P8 威胁）
     this.passive = false; this._layout = false; this.aaRateMul = 1;
-    this._heliDmg = 0; this._prevHeliDmg = 0; this._lastHitFrom = null;
+    // 无尽换波只重建目标，机体损伤留给补给或抢修处理。
+    if (!keepDamage) { this._heliDmg = 0; this._prevHeliDmg = 0; }
+    this._lastHitFrom = null;
     this._aaCool = 3; this._aaDmgMul = 1;
     this._threat = 0; this._threatSrc = null; this._threatHitFlash = 0;
-    if (this._dmgSmoke) this._dmgSmoke.visible = false;
+    if (!keepDamage && this._dmgSmoke) this._dmgSmoke.visible = false;
     for (const tr of this._aaTracers) tr.m.visible = false;
     for (const r of this._rpgs) r.group.visible = false;
     this._burstN = 0; this._burstShooter = null; this._rpgCool = 6.0;

@@ -21,13 +21,15 @@ renderer.setClearColor(0x07090c, 1);
 
 // WebGL 上下文丢失（切换显卡/驱动重置/长时间后台）默认表现是画面永久冻结、
 // 控制台一句警告——用户只看到"卡死"。这里显式接住：阻止默认行为让浏览器
-// 有机会恢复，并把状态说清楚；恢复后 three 会重建资源，只需重新 resize。
+// 有机会恢复。旧目标在丢失事件中释放，避免恢复后用新上下文删除旧句柄。
 let _ctxLost = false;
 const _ctxError = '显卡上下文丢失，正在尝试恢复（若长时间无响应请刷新页面）';
 let _ctxTitle = '';
 canvas.addEventListener('webglcontextlost', e => {
   e.preventDefault();
   _ctxLost = true;
+  if (typeof W !== 'undefined') W?.releaseContextTargets?.();
+  if (typeof composer !== 'undefined') composer?.releaseContextTargets?.();
   // 撤销旧淡出并废弃旧帧回调，每次恢复都只接受本次恢复后的两帧。
   invalidateStartupPaint();
   // 保留先前独立故障；只有自己写出的恢复提示才能在恢复事件中清除。

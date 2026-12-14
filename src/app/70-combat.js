@@ -453,7 +453,7 @@ function _tickThreatFeedback() {
   return tf;
 }
 
-function _tickResources(dt) {
+function _tickResources(dt, preview = false) {
   // Phase 20：资源压力（89 燃油/补给窗）。strength 由飞行状态派生——
   // FPV 用速度合成（前向+侧飞/10+垂直/4，0~1 封顶），环绕模式方向键
   // 平移=满机动、悬停=0；任务 active 局才消耗（show/train 不耗油）。
@@ -486,13 +486,16 @@ function _tickResources(dt) {
     R.fuelRateMul = (cm && cm.fuelRateMul > 0) ? cm.fuelRateMul : 1;
     R.rtbTimeMul = (cm && cm.rtbTimeMul > 0) ? cm.rtbTimeMul : 1;
     R.forbidRtb = !!(cm && cm.forbidRtb);
+    // 只有无尽清波需在结算前预判耗尽，不触发资源事件或修改燃油。
+    if (preview) return resources.willFuelOut(R);
     resources.update(R);
     // 事件消费：低油告警（Betty+toast）/ 耗尽→迫降失败 / 补给完成→恢复满弹
     for (const ev of resources.events) {
-      if (ev.type === 'warn1') { if (betty) betty.warn('LOW FUEL', 6); toast('燃油告急——规划返场补给'); }
-      else if (ev.type === 'warn2') { if (betty) betty.warn('FUEL CRITICAL', 6); toast('燃油严重不足——立即返场！'); }
+      if (ev.type === 'warn1') { if (betty) betty.warn('LOW FUEL', 6); toast(R.forbidRtb || R.variant === 'limited_ammo' ? '燃油告急，本局禁止返场补给' : '燃油告急——规划返场补给'); }
+      else if (ev.type === 'warn2') { if (betty) betty.warn('FUEL CRITICAL', 6); toast(R.forbidRtb || R.variant === 'limited_ammo' ? '燃油严重不足，尽快结束行动' : '燃油严重不足——立即返场！'); }
       else if (ev.type === 'fuelOut') { toast('燃油耗尽——迫降'); if (S._mission && !S._mission.frozen && S._mission.phase === 'active') failMission('fuel'); }
       else if (ev.type === 'resupplied') {
+        if (S._mission) S._mission._ammoHint = false;
         const g0 = rig ? rig.gunAmmo : 0, r0 = rig ? rig.rocketAmmo : 0, h0 = rig ? rig.hfAmmo : 0;
         applyVariantAmmo();
         if (rig && resources.noteRefill) resources.noteRefill(g0, r0, h0, rig.gunAmmo, rig.rocketAmmo, rig.hfAmmo);

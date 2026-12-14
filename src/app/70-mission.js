@@ -293,6 +293,14 @@ function setMissionVariant(k) {
   if (!m || !MISSION_VARIANTS[k] || m.phase !== 'briefing' || m.frozen) return;
   m.variant = k;
   const VT = MISSION_VARIANTS[k];
+  const hasProg = typeof progress !== 'undefined' && progress;
+  const careerStars = hasProg ? hasProg.totals().stars : 0;
+  const careerAllUnl = !!(hasProg && hasProg.isAllUnlocked && hasProg.isAllUnlocked());
+  m._careerMods = HOST.career && HOST.career.activeModifiers
+    ? HOST.career.activeModifiers(careerStars, careerAllUnl, !!VT.train) : null;
+  if (samwar && samwar.setCareerMods) samwar.setCareerMods(m._careerMods);
+  if (damageSys && damageSys.setCareerMods) damageSys.setCareerMods(m._careerMods);
+  _applyMissionTheme(m);
   if (VT && VT.train && targets) targets.applyTraining(VT.bench);
   else if (targets && !m.levelId) targets.reset();
   if (enemyAir && targets && targets.baseCenter) {
@@ -371,9 +379,10 @@ function setMissionDifficulty(k) {
 // chk-hellfire（与 V 键/装填按钮/武备面板四路同源），见函数内注释。
 function weaponReloadHint() {
   const m = S._mission;
+  if (m?._careerMods?.forbidRtb) return '铁人协议禁止返场补给';
   if (m) return m.variant === 'limited_ammo'
     ? '受限弹药任务禁止补弹，请谨慎分配现有弹药'
-    : '请返回 FARP 停机坪低空稳定悬停 3 秒补给';
+    : `请返回 FARP 停机坪低空稳定悬停 ${Math.round(30 * (m._careerMods?.rtbTimeMul || 1)) / 10} 秒补给`;
   return '按 ' + (HOST.keyBindings ? HOST.keyBindings.display('reload') : 'V') + ' 装填';
 }
 function requestWeaponReload() {
@@ -547,7 +556,8 @@ function renderBriefing() {
       : v === 'endless' ? '动态波次防御：全歼当波地面与空中敌军即推进下一波'
       : '载具 ×10（接近基地后锁定攻击）') + '</b></div>' +
     extra +
-    '<div class="mrow"><span>完成条件</span><b>' + (LO && LO.goal ? LO.goal : V.goal) + '</b></div>' +
+    '<div class="mrow"><span>完成条件</span><b>' + (V.endless && S._mission._careerMods?.forbidRtb
+      ? '尽量推进波次 · 铁人协议仅可通过空投补给' : LO && LO.goal ? LO.goal : V.goal) + '</b></div>' +
     // 本地修补：endless 的 timeout=99999，通用文案会渲染成"1667 分钟内未完成"
     '<div class="mrow"><span>失败条件</span><b>' + (V.endless
       ? '尽可能存活——机体损伤过重即强制返航'
@@ -729,6 +739,7 @@ function completeMission() {
     const ammoLeftPct = Math.round(ammoLeft / base * 100);
     const bonus = arcade.onMissionDone({
       difficulty: m.difficulty, damage: dmgLv, elapsed: scoredTime, totalElapsed: el, variant: m.variant,
+      _careerMods: m._careerMods,
       grade: grade, ammoLeft: ammoLeft, ammoLeftPct: ammoLeftPct,
       missionTimeout: missionTimeout(),
       damageMul: damageSys ? damageSys.bonusMul() : 1,   // Phase 19：战损风险回报系数
@@ -907,6 +918,9 @@ function _missionTelemetryNumber(value) {
   return Number.isFinite(number) && number >= 0 ? number : null;
 }
 function _failureMissionAdvice(reason, telemetry = {}) {
+  if (telemetry.forbidRtb && (reason === 'ammo' || reason === 'fuel')) {
+    return '铁人协议禁止返场补给。下次请提前规划' + (reason === 'ammo' ? '弹药用量。' : '燃油用量。');
+  }
   const limitedAmmo = telemetry.variant === 'limited_ammo';
   if (reason === 'fuel') {
     return limitedAmmo
@@ -1006,7 +1020,8 @@ function _appendFailureDebrief(m, reason) {
   const hasDamageRecord = Array.isArray(m._dmgLog) && m._dmgLog.some(entry => entry
     && typeof entry.src === 'string' && entry.src.trim()
     && _missionTelemetryNumber(entry.dmg) != null && Number(entry.dmg) > 0);
-  const advice = _failureMissionAdvice(reason, { shots: totalShots, hits: totalHits, remainingTargets: remaining, variant: m.variant, hasDamageRecord });
+  const advice = _failureMissionAdvice(reason, { shots: totalShots, hits: totalHits, remainingTargets: remaining,
+    variant: m.variant, forbidRtb: m._careerMods?.forbidRtb, hasDamageRecord });
   if (advice) review.appendChild(node('p', 'mission-failure-review-advice', advice));
   body.appendChild(review);
 }
@@ -1026,7 +1041,7 @@ function _presentMissionResult(m, options) {
   summary.appendChild(node('strong', 'mission-result-status', m.phase === 'failed' ? '行动未完成' : '行动完成 · 战果已结算'));
   const metrics = node('dl', 'mission-result-metrics');
   const values = options.grade ? [['评级', options.grade], ['总分', arcade ? arcade.score : 0], ['用时', fmtMissionTime(options.elapsed)]]
-    : [['结果', '失败'], ['已摧毁', targets ? (targets.totalCount - targets.aliveCount) + '/' + targets.totalCount : '—'], ['用时', fmtMissionTime(options.elapsed)]];
+    : [['结果', '失败'], [m.variant === 'endless' ? '本波已摧毁' : '已摧毁', targets ? (targets.totalCount - targets.aliveCount) + '/' + targets.totalCount : '—'], ['用时', fmtMissionTime(options.elapsed)]];
   for (const [label, value] of values) {
     const metric = node('div', 'mission-metric');
     metric.appendChild(node('dt', '', label)); metric.appendChild(node('dd', '', value)); metrics.appendChild(metric);
@@ -1042,6 +1057,7 @@ function _presentMissionResult(m, options) {
     if (child === actions || child === share) continue;
     if ((m.phase === 'failed' && child.classList.contains('mission-failure-review'))
       || child.classList.contains('mstars') || child.classList.contains('mobj')
+      || child.classList.contains('mstar-gap') || child.classList.contains('mcareer-summary')
       || (child.classList.contains('mhint') && child.textContent.startsWith('已解锁'))) summary.appendChild(child);
     else report.appendChild(child);
   }
@@ -1115,6 +1131,8 @@ function failMission(reason) {
   // Phase 20-B：fuel=燃油耗尽迫降；ammo=弹药耗尽未完成（返场补给是唯一补弹途径）
   const reasonTxt = reason === 'timeout' ? '超过 ' + fmtMissionTime(missionTimeout()) + ' 未达成目标'
     : reason === 'damage' ? '机体损伤过重（Lv.3）——被迫返航，任务失败'
+    : m._careerMods?.forbidRtb && (reason === 'ammo' || reason === 'fuel')
+      ? (reason === 'ammo' ? '弹药耗尽且目标未清' : '燃油耗尽') + '——铁人协议禁止返场补给'
     : reason === 'fuel' ? (m.variant === 'limited_ammo'
       ? '燃油耗尽——迫降失败（受限弹药任务禁止返场补给）'
       : '燃油耗尽——迫降失败（下次规划返场补给）')
@@ -1159,6 +1177,7 @@ function failMission(reason) {
       won: false,
       variant: m.variant,
       wave: m.wave || 0,
+      newBestWave: m._newBestWave, newBestScore: m._newBestScore,
       score: arcade ? arcade.score : 0,
       kills: arcS.kills,
       airKills: m._airKills || m._airDowns || 0,
@@ -1170,8 +1189,8 @@ function failMission(reason) {
     if (m.variant === 'endless') {
       UI('mission-body').insertAdjacentHTML('beforeend',
         '<div class="mcareer-summary"><div class="p5-deb-h">无尽防守战报</div>' +
-        '<div class="mrow"><span>推进波次</span><b>第 ' + (m.wave || 1) + ' 波' + (cr.newEndlessBest ? '（新纪录！）' : '') + '</b></div>' +
-        '<div class="mrow"><span>本局总分</span><b>' + (arcade ? arcade.score : 0) + '</b></div></div>');
+        '<div class="mrow"><span>推进波次</span><b>第 ' + (m.wave || 1) + ' 波' + (cr.newBestWave ? '（新纪录！）' : '') + '</b></div>' +
+        '<div class="mrow"><span>本局总分</span><b>' + (arcade ? arcade.score : 0) + (cr.newBestScore ? '（新纪录！）' : '') + '</b></div></div>');
     }
   }
   // P2：关卡局失败——标题带关卡名，结算按钮区刷新（不记档）
@@ -1228,6 +1247,21 @@ function resetScenarioState() {
 }
 HOST.resetScenario = resetScenarioState;
 
+// 选关、简报切换与续波共用同一主题入口。夜间协议只改变时段，保留波次天气。
+function _applyMissionTheme(m) {
+  const night = !!m._careerMods?.forceNight;
+  const theme = m.variant === 'endless' ? HOST.career?.endlessWaveTheme?.(m.wave || 1, night) : null;
+  m._waveTheme = theme || null;
+  m._endlessWaveMul = theme ? theme.bonusMul : 1;
+  m._endlessComboWinAdd = 0;
+  if (typeof document === 'undefined' || !document.querySelector) return;
+  const scene = m.levelId && HOST.levels ? HOST.levels.byId(m.levelId)?.scene : null;
+  const env = night ? 'night' : (theme || scene)?.env;
+  const weatherKey = theme ? theme.weather : scene ? scene.weather || 'none' : null;
+  if (env && S.env !== env) document.querySelector('#env-row [data-env="' + env + '"]')?.click();
+  if (weatherKey && S.weather !== weatherKey) document.querySelector('#weather-row [data-weather="' + weatherKey + '"]')?.click();
+}
+
 function startMission(variant, levelIdx, levelId, choice) {
   // 最终闭环修复（唯一相机所有权）：FPV 激活时经 exitNormalized 显式退出并
   // 完整规范化（camera.up/速度/输入累积/userAlt/S._alt/pitch/roll 全清）——
@@ -1277,9 +1311,7 @@ function startMission(variant, levelIdx, levelId, choice) {
   const careerStars = hasProg ? hasProg.totals().stars : 0;
   const careerAllUnl = !!(hasProg && hasProg.isAllUnlocked && hasProg.isAllUnlocked());
   const careerMods = (HOST.career && HOST.career.activeModifiers)
-    ? HOST.career.activeModifiers(careerStars, careerAllUnl) : null;
-  const initTheme = nextVariant === 'endless' && HOST.career && HOST.career.endlessWaveTheme
-    ? HOST.career.endlessWaveTheme(1) : null;
+    ? HOST.career.activeModifiers(careerStars, careerAllUnl, !!MISSION_VARIANTS[nextVariant]?.train) : null;
   S._mission = { t0: null, gun0: null, rk0: null, hf0: null, shotsBy: { 1: 0, 2: 0, 3: 0 }, hits: 0, done: false,
     phase: 'briefing', failedReason: null, frozen: false, variant: nextVariant,
     // Phase 18：难度快照（本局冻结；结算/超时/AA 系数均读此值，任务中切面板不改）
@@ -1288,17 +1320,10 @@ function startMission(variant, levelIdx, levelId, choice) {
     levelIdx: nextIdx,
     // P2：游戏模式关卡 id（91-levels；null=非关卡局）。结算按它记星级（92-progress）
     levelId: nextId, deployment, preparation,
-    _careerMods: careerMods,
-    _endlessWaveMul: initTheme ? initTheme.bonusMul : 1,
-    _endlessComboWinAdd: 0,
-    _waveTheme: initTheme };
+    _careerMods: careerMods };
+  _applyMissionTheme(S._mission);
   if (typeof samwar !== 'undefined' && samwar && samwar.setCareerMods) samwar.setCareerMods(careerMods);
   if (typeof damageSys !== 'undefined' && damageSys && damageSys.setCareerMods) damageSys.setCareerMods(careerMods);
-  const nextVarSpec = MISSION_VARIANTS[nextVariant];
-  if (careerMods && careerMods.forceNight && !(nextVarSpec && nextVarSpec.train) && typeof document !== 'undefined') {
-    const nc = document.querySelector('#env-row [data-env="night"]');
-    if (nc && S.env !== 'night') nc.click();
-  }
   if (preparation && oldMission && oldMission._preparationWeaponPreference) {
     S._mission._preparationWeaponPreference = oldMission._preparationWeaponPreference;
   }

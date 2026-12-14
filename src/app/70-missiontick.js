@@ -117,26 +117,21 @@ function _tickMission(dt) {
         if (!m.wave) m.wave = 1;
         const groundCleared = targets && targets.aliveCount === 0;
         const airCleared = _airWaveCleared(true);
-        if (groundCleared && airCleared) {
+        // 同一帧达到失败条件时不发下一波奖励，交给下方统一判负。
+        if (groundCleared && airCleared && targets._heliDmg < 12 && S.time - m.t0 <= missionTimeout()
+          && !_tickResources(dt, true)) {
           m.wave++;
           // 本地修补 2026-10-29：83-arcade 只暴露 addBonus（无 addScore）。原写法在清波
           // 那一帧抛 TypeError，_tickMission 后半段（波次提示 / 目标重置 / 补新敌机）全部
           // 被跳过，且 0.5s 节流每轮复抛——无尽模式清场后战场永不刷新。
           if (arcade && arcade.addBonus) arcade.addBonus(2000 * (m.wave - 1));
-          const waveTheme = HOST.career && HOST.career.endlessWaveTheme ? HOST.career.endlessWaveTheme(m.wave) : null;
-          m._endlessComboWinAdd = 0;
-          m._endlessWaveMul = waveTheme ? waveTheme.bonusMul : 1;
-          m._waveTheme = waveTheme;
+          if (HOST.career) _applyMissionTheme(m);
+          const waveTheme = m._waveTheme;
           if (HOST.career && HOST.career.noteEndlessWave) {
-            HOST.career.noteEndlessWave(m.wave, arcade ? arcade.score : 0);
-          }
-          if (waveTheme && typeof document !== 'undefined') {
-            if (S.env !== waveTheme.env) {
-              const ec = document.querySelector('#env-row [data-env="' + waveTheme.env + '"]');
-              if (ec) ec.click();
-            }
-            const wc = document.querySelector('#weather-row [data-weather="' + waveTheme.weather + '"]');
-            if (wc && !wc.classList.contains('on')) wc.click();
+            // 已经即时落盘的纪录，结算时仍需分别提示。
+            const best = HOST.career.noteEndlessWave(m.wave, arcade ? arcade.score : 0);
+            m._newBestWave ||= best.newBestWave;
+            m._newBestScore ||= best.newBestScore;
           }
           toast(waveTheme
             ? '【第 ' + (m.wave - 1) + ' 波肃清】第 ' + m.wave + ' 波 · ' + waveTheme.name + '（' + waveTheme.desc + '）！+' + (2000 * (m.wave - 1))
@@ -146,7 +141,7 @@ function _tickMission(dt) {
           if (rig) rig.retainImpacts = true;
           if (targets) targets.retainWrecks = true;
           if (targets && targets.reset) {
-            targets.reset();
+            targets.reset({ keepDamage: true });
             for (const t of targets.targets) {
               // 本地修补 2026-10-30：上游写 t.hpMax，但 16-targets 的血量字段是 hp0
               //（reset() 恢复 hp=hp0），hpMax 全库无定义 → 恒 undefined，"随波次
@@ -162,7 +157,9 @@ function _tickMission(dt) {
               for (const u of enemyAir.units) u._withdrawNoticed = false;
             }
           }
+          m._pendingDropWave = m.wave;
           if (HOST.showEndlessDrop) HOST.showEndlessDrop(m.wave, waveTheme);
+          updateMissionPanel();
         }
       }
       // P3：首飞/救援训练——完成条件与地面目标无关（全部下场 aliveCount 恒 0）
@@ -203,10 +200,11 @@ function _tickMission(dt) {
           && resources.ammoDry(rig ? rig.gunAmmo : 0, rig ? rig.rocketAmmo : 0, rig ? rig.hfAmmo : 0)
           && !(rig && rig.hasPendingDamage()) && !targets.hasPendingDamage()
           && targets.aliveCount > 0) {
-          if (vv === 'endless') {
+          const canDrop = !!S._mission._pendingDropWave && S._mission._pendingDropWave === S._mission.wave;
+          if (vv === 'endless' && (!S._mission._careerMods?.forbidRtb || canDrop)) {
             if (!S._mission._ammoHint) {
               S._mission._ammoHint = true;
-              toast('⚠ 弹药已耗尽——请立即飞回 FARP 停机坪 (0,0) 低空悬停补给弹药！');
+              toast(canDrop ? '弹药已耗尽，可领取本波紧急弹油空投' : '弹药已耗尽，请返回 FARP 停机坪补给');
             }
           } else {
             failMission('ammo');

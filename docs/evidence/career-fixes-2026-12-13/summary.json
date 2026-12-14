@@ -1,0 +1,129 @@
+{
+  "index_sha256": "e8c224c1a64ed2b6c865dd0b6c8779733fa7efa0ecda5095bb9986069c1b45ef",
+  "fuel_clear": {
+    "phase": "failed",
+    "reason": "fuel",
+    "wave": 4,
+    "best": 4,
+    "drop": false,
+    "bonus": 0
+  },
+  "hangar": {
+    "open": true,
+    "equipped": [
+      "chaff_pack",
+      "salvo_rack"
+    ],
+    "mutators": [
+      "ace_aggro"
+    ],
+    "scoreMul": 1.3,
+    "flareBonus": 4,
+    "comboWindowAdd": 3
+  },
+  "combo": {
+    "hidden": false,
+    "keep": "1",
+    "text": "×5 连击 · 得分 ×1.60保档已激活",
+    "combo": 5,
+    "st": {
+      "combo": 5,
+      "mul": 1.6,
+      "remain": 8.68609999999986,
+      "dur": 9,
+      "active": true,
+      "comboMax": 5
+    }
+  },
+  "debrief": {
+    "stars": "1",
+    "gap": "距离 3★ 还差：· 评级需达到 A 级（当前 C 级）· 未完成附加目标：机体损伤不超过 3",
+    "career": "飞行员生涯当前军衔I · 见习飞行员（1 积分）本局配置改装：扩容干扰弹舱 + 连击增幅火控 | 协议：高压防空（×1.3）新获永久勋章首杀 · 火力压制 · 闪电战",
+    "medals": [
+      "first_blood",
+      "combo5",
+      "speedrun"
+    ],
+    "doneScoreMul": 1.3,
+    "doneCareerScoreMul": 1.3
+  },
+  "records": "无尽防守战报\n推进波次\n第 2 波（新纪录！）\n本局总分\n4620（新纪录！）",
+  "endless_wave2": {
+    "wave": 2,
+    "theme": {
+      "wave": 2,
+      "id": "armor",
+      "name": "装甲突击",
+      "env": "night",
+      "weather": "none",
+      "bonusMul": 1.15,
+      "desc": "重装目标压迫推进 · 击毁赏金 +15%",
+      "hpAdd": 1
+    },
+    "dropHidden": false,
+    "choices": [
+      "rearm_fuel",
+      "field_repair",
+      "overdrive"
+    ],
+    "bestWave": 2,
+    "env": "night",
+    "themeEnv": "night",
+    "damage": 5
+  },
+  "after_drop": {
+    "dropHidden": true,
+    "waveMul": 1.495,
+    "comboWinAdd": 4,
+    "flares": 10
+  },
+  "training_variant_switch": {
+    "training": {
+      "equipped": [
+        "chaff_pack",
+        "salvo_rack"
+      ],
+      "mutators": [
+        "ace_aggro"
+      ],
+      "fuelRateMul": 1,
+      "flareBonus": 4,
+      "flareCoolMul": 0.8,
+      "dmgTakenMul": 1,
+      "spreadMul": 1,
+      "jamRiskMul": 1,
+      "rtbTimeMul": 1,
+      "farpHealBonus": 0,
+      "comboWindowAdd": 3,
+      "comboCapAdd": 0.3,
+      "forbidRtb": false,
+      "forceNight": false,
+      "aaRateMul": 1.25,
+      "scoreMul": 1.3
+    },
+    "standard": {
+      "equipped": [
+        "chaff_pack",
+        "salvo_rack"
+      ],
+      "mutators": [
+        "ace_aggro",
+        "night_ops"
+      ],
+      "fuelRateMul": 1,
+      "flareBonus": 4,
+      "flareCoolMul": 0.8,
+      "dmgTakenMul": 1,
+      "spreadMul": 1,
+      "jamRiskMul": 1,
+      "rtbTimeMul": 1,
+      "farpHealBonus": 0,
+      "comboWindowAdd": 3,
+      "comboCapAdd": 0.3,
+      "forbidRtb": false,
+      "forceNight": true,
+      "aaRateMul": 1.25,
+      "scoreMul": 1.56
+    }
+  }
+}

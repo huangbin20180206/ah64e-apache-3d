@@ -82,6 +82,25 @@ class ResourcesModule {
   }
   reset() { this.start(); }
 
+  _canRtb(env) {
+    const C = this.cfg;
+    return !!(env.active && env.variant !== 'limited_ammo' && !env.forbidRtb
+      && env.homeDist < C.RTB_DIST && env.alt < C.RTB_ALT
+      && (env.stability == null ? 1 : env.stability) >= C.RTB_STAB);
+  }
+
+  _fuelAfterBurn(env) {
+    const C = this.cfg;
+    const strength = Math.max(0, Math.min(1, env.strength == null ? 0 : Number(env.strength) || 0));
+    const fuelMul = (env.fuelRateMul != null && env.fuelRateMul > 0) ? env.fuelRateMul : 1;
+    const rate = (C.FUEL_HOVER + (C.FUEL_MAXRATE - C.FUEL_HOVER) * strength) * fuelMul;
+    return Math.max(0, this.fuel - rate * (env.dt || 0));
+  }
+
+  willFuelOut(env = {}) {
+    return !!env.active && (!this._canRtb(env) || this._rtbLatch) && this._fuelAfterBurn(env) === 0;
+  }
+
   // ---------- 主更新（每帧；env 全部只读） ----------
   // env = { dt, active,           // active=任务进行中（S._mission.phase==='active'）
   //         strength,             // 机动强度 0..1（接线层派生，见文件头注释）
@@ -90,19 +109,14 @@ class ResourcesModule {
   //         variant }             // 任务变体（limited_ammo 禁补给窗口）
   update(env) {
     const dt = env.dt || 0, C = this.cfg;
-    const fuelMul = (env.fuelRateMul != null && env.fuelRateMul > 0) ? env.fuelRateMul : 1;
     const rtbNeed = C.RTB_TIME * ((env.rtbTimeMul != null && env.rtbTimeMul > 0) ? env.rtbTimeMul : 1);
     this._rtbNeed = rtbNeed;
     // 返场补给窗口（active 才可用；limited_ammo 或铁人协议禁补给窗口）
-    const canRtb = !!(env.active && env.variant !== 'limited_ammo' && !env.forbidRtb
-      && env.homeDist < C.RTB_DIST && env.alt < C.RTB_ALT
-      && (env.stability == null ? 1 : env.stability) >= C.RTB_STAB);
+    const canRtb = this._canRtb(env);
     if (!canRtb) this._rtbLatch = false;
     const refueling = canRtb && !this._rtbLatch;
     if (env.active && !refueling) {
-      const s = Math.max(0, Math.min(1, env.strength == null ? 0 : env.strength));
-      const rate = (C.FUEL_HOVER + (C.FUEL_MAXRATE - C.FUEL_HOVER) * s) * fuelMul;
-      this.fuel = Math.max(0, this.fuel - rate * dt);
+      this.fuel = this._fuelAfterBurn(env);
       // 低油两档告警（一次性 latch——事件只在跨越阈值那一次产生）
       if (!this._warn1 && this.fuel < C.WARN1) { this._warn1 = true; this.events.push({ type: 'warn1', p: Math.round(this.fuel) }); }
       if (!this._warn2 && this.fuel < C.WARN2) { this._warn2 = true; this.events.push({ type: 'warn2', p: Math.round(this.fuel) }); }

@@ -1569,6 +1569,7 @@
    "TRAIN_STEPS",
    "_airSupAnchor",
    "_airWaveCleared",
+   "_applyMissionTheme",
    "_tickFinale",
    "_tickLevelThreat",
    "applyVariantAmmo",
@@ -1678,11 +1679,15 @@
    "_tickMissionMaps"
   ],
   "depends": {
+   "70-combat.js": [
+    "_tickResources"
+   ],
    "70-mission.js": [
     "AIRSUP_KILLS",
     "MISSION_VARIANTS",
     "_airSupAnchor",
     "_airWaveCleared",
+    "_applyMissionTheme",
     "_tickFinale",
     "_tickLevelThreat",
     "beginMission",

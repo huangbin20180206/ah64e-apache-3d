@@ -247,6 +247,7 @@ class ArcadeModule {
     const remain = this._combo > 1 ? Math.max(0, this._comboExpire - this._time) : 0;
     const active = this._combo > 1 && remain > 0;
     s.combo = active ? this._combo : 1;
+    s.comboMax = this._comboMax;
     s.mul = active ? this._comboMul : 1;
     s.remain = remain;
     s.dur = this._comboDur || COMBO_WINDOW;

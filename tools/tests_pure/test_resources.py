@@ -52,6 +52,12 @@ def test_fuel_out_event_chain():
     assert out["outFlag"] is True
 
 
+def test_predicts_fuel_out_before_current_frame_consumption():
+    out = drive("fuel_frame_prediction")
+    assert [row['predicted'] for row in out] == [True, False, True, False, False]
+    assert all(row['unchanged'] and row['fuelOut'] == row['predicted'] for row in out)
+
+
 def test_inactive_no_burn():
     """非任务局不耗油（show/train 展示模式保护）。"""
     out = drive("inactive")

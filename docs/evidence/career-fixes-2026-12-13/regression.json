@@ -1,0 +1,164 @@
+{
+  "base_commit": "0cde605f6679c6815789558448b7981f8322c1d3",
+  "index_sha256": "e8c224c1a64ed2b6c865dd0b6c8779733fa7efa0ecda5095bb9986069c1b45ef",
+  "bundle_sha256": "c06d7315d9cbb50962864363f1f23f3b2863ad5fe3557c024701f3d4bc82ca40",
+  "tests": {
+    "fpv_touch_layout": {
+      "exit": 0,
+      "status": "PASS",
+      "seconds": 9.9
+    },
+    "service_actions": {
+      "exit": 0,
+      "status": "PASS",
+      "seconds": 23.8
+    },
+    "appmode": {
+      "exit": 0,
+      "status": "PASS",
+      "seconds": 17.6
+    },
+    "fpv": {
+      "exit": 0,
+      "status": "PASS",
+      "seconds": 12.0
+    },
+    "career_playability": {
+      "exit": 0,
+      "status": "PASS",
+      "seconds": 14.2
+    },
+    "context_restore_quality": {
+      "exit": 0,
+      "status": "PASS",
+      "seconds": 8.9
+    },
+    "failure_mission_debrief": {
+      "exit": 0,
+      "status": "PASS",
+      "seconds": 18.9
+    },
+    "director_upgrade": {
+      "exit": 0,
+      "status": "PASS",
+      "seconds": 15.3
+    },
+    "input_sources": {
+      "exit": 0,
+      "status": "PASS",
+      "seconds": 6.7
+    },
+    "hit_feedback": {
+      "exit": 0,
+      "status": "PASS",
+      "seconds": 5.1
+    },
+    "visual_identity": {
+      "exit": 0,
+      "status": "PASS",
+      "seconds": 13.4
+    },
+    "resources": {
+      "exit": 0,
+      "status": "PASS",
+      "seconds": 5.9
+    },
+    "natural_mission_e2e": {
+      "exit": 0,
+      "status": "PASS",
+      "seconds": 20.7
+    },
+    "challenge_variants": {
+      "exit": 0,
+      "status": "PASS",
+      "seconds": 6.1
+    },
+    "arcade_settle": {
+      "exit": 0,
+      "status": "PASS",
+      "seconds": 4.1
+    },
+    "arcade": {
+      "exit": 0,
+      "status": "PASS",
+      "seconds": 6.5
+    },
+    "damage": {
+      "exit": 0,
+      "status": "PASS",
+      "seconds": 5.3
+    },
+    "audio": {
+      "exit": 0,
+      "status": "PASS",
+      "seconds": 8.8
+    },
+    "dof_resources": {
+      "exit": 0,
+      "status": "PASS",
+      "seconds": 12.0
+    },
+    "dof_fb": {
+      "exit": 0,
+      "status": "PASS",
+      "seconds": 5.9
+    },
+    "mission_preparation": {
+      "exit": 0,
+      "status": "PASS",
+      "seconds": 62.5
+    }
+  },
+  "mission_preparation": {
+    "identityUnchanged": true,
+    "stages": [
+      {
+        "name": "八组合快照/部署/实际武备/HUD/无重启",
+        "status": "PASS"
+      },
+      {
+        "name": "四视口真实鼠标/触摸/键盘及44px命中",
+        "status": "PASS"
+      },
+      {
+        "name": "低转速预约起飞立即锁定",
+        "status": "PASS"
+      },
+      {
+        "name": "两关两路线真实逐帧出返航/实际射击/FARP补给",
+        "status": "PASS"
+      },
+      {
+        "name": "独立原home等号拒绝/稳定1.5秒/唯一结算",
+        "status": "PASS"
+      },
+      {
+        "name": "旧偏好/重试切关默认/退出恢复/非试点无控件",
+        "status": "PASS"
+      },
+      {
+        "name": "不带nocut的正常过场锁与解锁",
+        "status": "PASS"
+      }
+    ]
+  },
+  "evidence_sha256": {
+    "01-campaign-hangar.jpg": "6c2370fb906c5aef74642448fc1c8616109e5d562b876f9ad1a949d2d742d10e",
+    "02-combat-combo-hud.jpg": "0128a41ce88fb597f342b05168524c66af3f1ed6c22ffc8ed904d7d1bb87674f",
+    "03-debrief-star-gap.jpg": "227cf947008d4995599d3753fb62774e63f001fa71ebc42faf5292c9ea58284e",
+    "04-drop-320x568.jpg": "56035a2f823c11e523f0569e525891516d7a3490851e97f98b57f849fc4d8f1b",
+    "04-drop-667x375.jpg": "452b99a5c3cedf07064c47d0fe4d8b0dcc9072c618e85933953b4599e90f42b8",
+    "04-drop-900x800.jpg": "633c59236bd3ebb74211700d7d8e9b79959091a9486ad8f1e1c76e197cc15111",
+    "04-endless-wave-drop.jpg": "6963dab4ebff62f920c1b225e7465c4b8372b3b95e7efcfc4618c25101021ab5",
+    "05-endless-records.jpg": "6316f1a53e0827bfb211ba9f83724964460538daaddbc63a4a9c6c2c51aff3ad",
+    "summary.json": "2a506ea476d8c333b989c550c0375d652177d10d0da22bcc9bbeb03b90a464c7",
+    "restore.json": "4927ae049c1d8f1f8f6de0715bf51207693a2ec662233fb4059d144fc5c1b49d",
+    "restored.jpg": "7cea822d6fead5c214c9a0e8dee1d6ce0958d8c1c36fe11d5debaee0532ebddd",
+    "takeoff.jpg": "a3091d1e595d642f1b29623b4a60b6d520eeb4d1611f42c905281ef5fd8e498a",
+    "fpv-667x375.png": "ce915c553aad75825213e9a59646837f9a3e100b2fbc770b514911d97e95dc00",
+    "fpv-844x390.png": "eacd4e9cf06dde4c552607b8465c8e35fe3e6634c5c3ea33f88078c7a32fdd76",
+    "layout.json": "42940fbb2fe3c217383a6fff71984c1a320d884f88fc7fc9f4e41cfd27f1a0a1",
+    "shot_fpv_fire.jpg": "903d89d0636270da52a7f7734096c679317cdd7cf731f90e520dbd5492b57343",
+    "timeout-667x375-overview.png": "03a91554ea4e58b84e0695249c1870cf689ad5f55e59c6d2130ed95cd15dbfab"
+  }
+}

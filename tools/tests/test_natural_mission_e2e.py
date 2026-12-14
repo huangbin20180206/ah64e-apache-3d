@@ -12,7 +12,7 @@ import pw_harness as H
 
 ROOT = Path(__file__).resolve().parents[2]
 READY = "() => !!(window.__dbg && __dbg.apache && __dbg.step && __dbg.targets && __dbg.progress && __dbg.HOST && __dbg.HOST.sortie)"
-OUT_DIR = ROOT / 'docs' / 'evidence' / 'stage4-natural-e2e'
+OUT_DIR = Path(H.output_path('stage4-natural-e2e'))
 
 
 def fresh_save(**extra):
@@ -272,6 +272,7 @@ def run(pg):
     pg.evaluate("if (document.activeElement) document.activeElement.blur();")
     pg.keyboard.press('n')
     pg.wait_for_function("() => __dbg.mission && __dbg.mission.levelId === '2-2' && __dbg.mission.phase === 'briefing'", timeout=10000)
+    next_level = pg.evaluate("__dbg.mission.levelId")
 
     # ---- Phase B: 阶段 3 扩展验证（4-2 准备界面 + 5-4 -> 5-5 战役连续性）----
     reload_with_save(pg, fresh_save(allUnlocked=True, campaignIntel={'5-4': {'version': 1, 'radarSuppressed': True}}))
@@ -314,13 +315,11 @@ def run(pg):
             'init_ammo': init_ammo,
             'after_combat': mid_state,
             'done_state': done_state,
-            'next_level': pg.evaluate("__dbg.mission.levelId"),
+            'next_level': next_level,
         },
         'phaseB_4_2_prep': prep_42,
         'phaseB_5_5_intel': {'status': preview_status, 'copy': briefing_copy},
     }
-    # 读出刚覆盖的 next_level 已变成 5-5，显式记录 Phase A 为 '2-2'
-    summary['phaseA_2_1']['next_level'] = '2-2'
     (OUT_DIR / 'summary.json').write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding='utf-8')
     print('NATURAL_MISSION_E2E_PASS', json.dumps(done_state, ensure_ascii=False), flush=True)
 

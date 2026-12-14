@@ -397,6 +397,11 @@ function bindUI() {
   // 环境
   const envRow = UI('env-row');
   const setEnv = key => {
+    const m = S._mission;
+    if (key !== 'night' && m && !m.frozen && m._careerMods?.forceNight && S.mode === 'mission') {
+      toast('夜间突防已启用，本局固定为夜间');
+      return;
+    }
     const P = applyPreset(W, renderer, key);
     if (!P) return;
     S._qCool = 10;                          // Phase 2-A1：切环境短暂豁免自动降档

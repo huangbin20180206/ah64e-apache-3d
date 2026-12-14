@@ -60,6 +60,18 @@ const CASES = {
       fuel: mod.fuel, outFlag: mod.state().out,
     };
   },
+  fuel_frame_prediction() {
+    const pad = { homeDist: 1, alt: 1 };
+    return [{}, pad, { ...pad, forbidRtb: true }, { fuelRateMul: 0.8 }, { active: false }].map(over => {
+      const mod = makeResources();
+      mod.fuel = 0.045;
+      const env = mkEnv({ dt: 0.05, strength: 1, ...over });
+      const predicted = mod.willFuelOut(env);
+      const unchanged = mod.fuel === 0.045 && !mod.events.length;
+      mod.update(env);
+      return { predicted, unchanged, fuelOut: mod.events.some(e => e.type === 'fuelOut') };
+    });
+  },
   // 非任务局不耗油（show/train 保护）
   inactive() {
     const mod = makeResources();

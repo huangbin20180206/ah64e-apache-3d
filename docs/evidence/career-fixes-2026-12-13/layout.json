@@ -1,0 +1,102 @@
+[
+  {
+    "info": {
+      "x": 12,
+      "y": 343,
+      "width": 507,
+      "height": 26,
+      "top": 343,
+      "right": 519,
+      "bottom": 369,
+      "left": 12
+    },
+    "guide": {
+      "x": 0,
+      "y": 0,
+      "width": 0,
+      "height": 0,
+      "top": 0,
+      "right": 0,
+      "bottom": 0,
+      "left": 0
+    },
+    "feedback": {
+      "x": 166,
+      "y": 223,
+      "width": 189,
+      "height": 44,
+      "top": 223,
+      "right": 355,
+      "bottom": 267,
+      "left": 166
+    },
+    "overlaps": [],
+    "clipped": false,
+    "width": 667,
+    "height": 375,
+    "classes": "app-play sortie-visible fp-mode",
+    "nav": {
+      "x": 395,
+      "y": 90,
+      "width": 260,
+      "height": 66,
+      "top": 90,
+      "right": 655,
+      "bottom": 156,
+      "left": 395
+    },
+    "hudTop": 58,
+    "green": 525,
+    "blocked": []
+  },
+  {
+    "info": {
+      "x": 12,
+      "y": 358,
+      "width": 684,
+      "height": 26,
+      "top": 358,
+      "right": 696,
+      "bottom": 384,
+      "left": 12
+    },
+    "guide": {
+      "x": 0,
+      "y": 0,
+      "width": 0,
+      "height": 0,
+      "top": 0,
+      "right": 0,
+      "bottom": 0,
+      "left": 0
+    },
+    "feedback": {
+      "x": 166,
+      "y": 238,
+      "width": 366,
+      "height": 44,
+      "top": 238,
+      "right": 532,
+      "bottom": 282,
+      "left": 166
+    },
+    "overlaps": [],
+    "clipped": false,
+    "width": 844,
+    "height": 390,
+    "classes": "app-play sortie-visible fp-mode",
+    "nav": {
+      "x": 572,
+      "y": 90,
+      "width": 260,
+      "height": 66,
+      "top": 90,
+      "right": 832,
+      "bottom": 156,
+      "left": 572
+    },
+    "hudTop": 58,
+    "green": 577,
+    "blocked": []
+  }
+]

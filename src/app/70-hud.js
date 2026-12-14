@@ -782,7 +782,7 @@ function updateFarpHud() {
   if (!fEl) return;
   const inMission = !!(S._mission && !S._mission.frozen && S.mode === 'mission');
   const cutOn = !!(HOST.cutsceneState && HOST.cutsceneState.isOn && HOST.cutsceneState.isOn());
-  if (!inMission || cutOn || !resources) {
+  if (!inMission || cutOn || !resources || S._mission._careerMods?.forbidRtb || S._mission.variant === 'limited_ammo') {
     if (fEl.style.display !== 'none') fEl.style.display = 'none';
     return;
   }
@@ -813,7 +813,8 @@ function updateFarpHud() {
     const distM = Math.round(distToPad * U2M);
     let txt;
     if (distToPad < 6) {
-      txt = FLY.state === 'hover' ? '已抵达 FARP · 降落或悬停 3 秒开始再装填' : 'FARP 准备补给中';
+      const duration = Math.round(30 * (S._mission._careerMods?.rtbTimeMul || 1)) / 10;
+      txt = FLY.state === 'hover' ? `已抵达 FARP · 降落或悬停 ${duration} 秒完成补给` : 'FARP 准备补给中';
     } else {
       const yaw = FLY.yaw || 0;
       const rx = dx * Math.cos(yaw) - dz * Math.sin(yaw);
@@ -856,15 +857,15 @@ function _tickComboMeter() {
     if (_comboHud.key !== '0') { el.hidden = true; _comboHud.key = '0'; _comboHud.pct = ''; }
     return;
   }
-  const keep = st.combo >= 5 ? '1' : '0';
+  const keep = st.comboMax >= 5 ? '1' : '0';
   const k = st.combo + '|' + st.mul.toFixed(2) + '|' + keep;
   if (_comboHud.key !== k) {
     _comboHud.key = k;
     el.hidden = false;
     el.dataset.keep = keep;
     _comboHud.txt.textContent = '×' + st.combo + ' 连击 · 得分 ×' + st.mul.toFixed(2);
-    _comboHud.badge.textContent = st.combo >= 5 ? '保档已激活' : (st.remain.toFixed(1) + 's');
-  } else if (st.combo < 5) {
+    _comboHud.badge.textContent = keep === '1' ? '保档已激活' : (st.remain.toFixed(1) + 's');
+  } else if (keep === '0') {
     const tTxt = st.remain.toFixed(1) + 's';
     if (_comboHud.badge.textContent !== tTxt) _comboHud.badge.textContent = tTxt;
   }
@@ -882,11 +883,15 @@ function hideEndlessDrop() {
   _dropHud.activeWave = 0;
   if (_dropHud.el) _dropHud.el.hidden = true;
 }
-function pickEndlessDrop(dropId) {
+function pickEndlessDrop(dropId, wave = _dropHud.activeWave) {
   const m = S._mission;
   if (!m || m.variant !== 'endless' || m.phase !== 'active' || m.frozen) return false;
+  if (!wave || m.wave !== wave || m._pendingDropWave !== wave || _dropHud.activeWave !== wave) return false;
+  if (!['rearm_fuel', 'field_repair', 'overdrive'].includes(dropId)) return false;
+  m._pendingDropWave = 0;
   const cm = m._careerMods;
   if (dropId === 'rearm_fuel') {
+    m._ammoHint = false;
     if (typeof applyVariantAmmo === 'function') applyVariantAmmo();
     if (resources && resources.refillFuel) resources.refillFuel();
     if (samwar && samwar.refillFlares) samwar.refillFlares();
@@ -906,8 +911,6 @@ function pickEndlessDrop(dropId) {
     m._endlessComboWinAdd = 4;
     if (samwar && samwar.refillFlares) samwar.refillFlares();
     toast('【火控超频】本波得分 +30% · 连击窗口 +4s · 干扰弹补满！');
-  } else {
-    return false;
   }
   if (music && music.brass) music.brass();
   if (betty && betty.speak) betty.speak('REARM COMPLETE');
@@ -916,6 +919,8 @@ function pickEndlessDrop(dropId) {
 }
 function showEndlessDrop(wave, theme) {
   if (typeof document === 'undefined' || !HOST.career) return;
+  const m = S._mission;
+  if (!m || m.frozen || m.variant !== 'endless' || m.wave !== wave || m._pendingDropWave !== wave) return;
   const cat = HOST.career.catalog();
   if (!cat || !Array.isArray(cat.drops)) return;
   if (!_dropHud.el) {
@@ -937,19 +942,26 @@ function showEndlessDrop(wave, theme) {
   const title = document.createElement('b');
   title.textContent = '第 ' + wave + ' 波战术空投 · ' + (theme ? theme.name : '战区支援') + '（三选一）';
   const skip = document.createElement('button');
-  skip.type = 'button'; skip.className = 'ed-close'; skip.setAttribute('aria-label', '稍后决定'); skip.textContent = '×';
-  skip.onclick = () => hideEndlessDrop();
+  skip.type = 'button'; skip.className = 'ed-close';
   head.append(title, skip);
   box.appendChild(head);
   const grid = document.createElement('div');
   grid.className = 'ed-grid';
+  const expand = open => {
+    grid.hidden = !open;
+    box.classList.toggle('collapsed', !open);
+    skip.setAttribute('aria-expanded', String(open));
+    skip.textContent = open ? '稍后决定' : '展开空投';
+  };
+  skip.onclick = () => expand(grid.hidden);
+  expand(true);
   for (const d of cat.drops) {
     const btn = document.createElement('button');
     btn.type = 'button'; btn.className = 'ed-btn'; btn.dataset.drop = d.id;
     const n = document.createElement('strong'); n.textContent = d.name;
     const desc = document.createElement('span'); desc.textContent = d.desc;
     btn.append(n, desc);
-    btn.onclick = () => pickEndlessDrop(d.id);
+    btn.onclick = () => { if (S._mission === m) pickEndlessDrop(d.id, wave); };
     grid.appendChild(btn);
   }
   box.appendChild(grid);

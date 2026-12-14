@@ -584,6 +584,11 @@ function buildWorld(renderer) {
   envScene.add(envGround);
 
   let envRT = null;
+  // 旧上下文的释放监听器必须在恢复前解绑。恢复后再烘焙环境和生成阴影。
+  function releaseContextTargets() {
+    if (envRT) { envRT.dispose(); envRT = null; scene.environment = null; }
+    if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+  }
   function bakeEnv() {
     if (envRT) envRT.dispose();
     envRT = pmrem.fromScene(envScene, 0.02, 0.5, 200);
@@ -599,7 +604,7 @@ function buildWorld(renderer) {
   return {
     scene, camera, sky, skyMat, sun, fill, rim, hemi,
     pad, lake, padMat, far, farMat, duneFar, contact, csMat,
-    envScene, envGround, panels, bakeEnv, updateWater,
+    envScene, envGround, panels, bakeEnv, releaseContextTargets, updateWater,
     setTerrain, envKeyRef, fogBase, padPlatform, groundHeightAt,
     // 阴影质量分级（闭包捕获 buildWorld 内部的 sun，确保能正确访问）
     setShadowQuality(mapSize, radius) {

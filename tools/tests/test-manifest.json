@@ -6,6 +6,11 @@
       "mobile": false
     },
     {
+      "name": "test_fpv_touch_layout",
+      "pillow": false,
+      "mobile": false
+    },
+    {
       "name": "test_fpv",
       "pillow": false,
       "mobile": false
@@ -271,6 +276,11 @@
       "mobile": false
     },
     {
+      "name": "test_context_restore_quality",
+      "pillow": false,
+      "mobile": false
+    },
+    {
       "name": "test_dof_resources",
       "pillow": false,
       "mobile": false
@@ -337,6 +347,11 @@
     },
     {
       "name": "test_arcade",
+      "pillow": false,
+      "mobile": false
+    },
+    {
+      "name": "test_career_playability",
       "pillow": false,
       "mobile": false
     },

@@ -18,6 +18,7 @@ function harness(variant = 'standard', deployment = true) {
     failMission(reason) { calls.failures.push(reason); env.S._mission.phase = 'failed'; env.S._mission.frozen = true; },
     variantGoalMet: () => env.goalMet !== false, missionTimeout: () => 300,
     updateMissionPanel() {}, showMissionBriefing() {}, _tickLevelThreat() {},
+    _tickResources() { return env.resources.state().fuel <= 0; },
     _tickFinale() { calls.finale++; }, _airWaveCleared: () => true, _airSupAnchor: () => ({ x: 0, z: 1000 }),
     enemyAir: { units: [], spawn() { calls.spawn++; } },
     toast(s) { calls.hints.push(s); }, radioSay() {}, updateTargetHUD() {}, UI: () => null,

@@ -49,3 +49,14 @@ def test_pending_round_does_not_defer_other_failures(case, reason):
 
 def test_endless_retains_resupply_recovery():
     assert drive('endless')['phase'] == 'active'
+
+
+def test_endless_iron_hull_requires_unclaimed_drop_to_recover():
+    assert drive('endless_iron')['reason'] == 'ammo'
+    assert drive('endless_drop')['phase'] == 'active'
+
+
+def test_endless_clear_does_not_advance_on_fuel_out_frame():
+    out = drive('endless_fuel_clear')
+    assert out['wave'] == 4
+    assert out['recordedWave'] is None

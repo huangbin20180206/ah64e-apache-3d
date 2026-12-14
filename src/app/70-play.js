@@ -229,9 +229,9 @@ function renderLevelMap() {
       + ' · 勋章 ' + careerSnap.medals.length + '/' + achTotal;
     const upgHtml = careerCat.upgrades.map(u => {
       const unlocked = careerObj.isUpgradeUnlocked(u.id, tot.stars, isAllUnlocked);
-      const eq = careerSnap.equipped.includes(u.id);
+      const eq = careerMods.equipped.includes(u.id);
       return '<button type="button" class="lm-cr-btn' + (eq ? ' on' : '') + (unlocked ? '' : ' locked') + '" data-upgrade="' + u.id + '"'
-        + (unlocked ? '' : ' aria-disabled="true"') + ' aria-pressed="' + String(eq) + '">'
+        + (unlocked ? '' : ' disabled aria-disabled="true"') + ' aria-pressed="' + String(eq) + '">'
         + '<strong>' + (eq ? '✓ ' : unlocked ? '' : '🔒 ') + u.name + '</strong>'
         + '<span>' + u.desc + '</span>'
         + '<em>' + (unlocked ? (eq ? '已装备 · 点击卸下' : '已解锁 · 点击装备') : ('需战役 ' + u.reqStars + '★ 解锁')) + '</em>'
@@ -306,7 +306,8 @@ function renderLevelMap() {
     '<div class="lm-endless-wrap">' +
     '<button class="lm-endless-btn" >' +
     '<span class="leb-tag">SPECIAL OP</span>' +
-    '<div class="leb-main"><b>战区无尽生存 · ENDLESS DEFENSE</b><span>动态多波次主题轮换 · 清波战术空投三选一 · 支持 FARP 野战补给' + endlessBestHint + '</span></div>' +
+    '<div class="leb-main"><b>战区无尽生存 · ENDLESS DEFENSE</b><span>动态多波次主题轮换 · 清波战术空投三选一 · ' +
+    (careerMods?.forbidRtb ? '铁人协议禁止返场补给' : '支持 FARP 野战补给') + endlessBestHint + '</span></div>' +
     '<span class="leb-act">出击 ➔</span></button></div>' +
     '<div class="lm-foot">上一关拿到 1 颗星即解锁下一关 · 评级达标 2 星 · 再完成附加目标 3 星</div>';
   box.innerHTML = html;
@@ -566,12 +567,6 @@ function startLevel(id) {
   hideLevelMap();
   playState.lastLevel = id;
   if (HOST.setPlayMode && S.mode !== 'mission') HOST.setPlayMode('mission');
-  const sc = L.scene || {};
-  // 场景经面板 chip 同一入口切换（setter 在 72-uibind 闭包内，DOM 点击即同路径）
-  if (sc.env && S.env !== sc.env) { const c = document.querySelector('#env-row [data-env="' + sc.env + '"]'); if (c) c.click(); }
-  const wk = sc.weather || 'none';
-  const wc = document.querySelector('#weather-row [data-weather="' + wk + '"]');
-  if (wc && !wc.classList.contains('on')) wc.click();
   startMission(L.variant, null, id);
   // 简报由startMission中的renderBriefing统一呈现，避免重复重建故事节点。
   syncPlayActions();
