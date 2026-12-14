@@ -181,6 +181,8 @@ try {
   # 此处验证检查器本身能抓已知违规样本，防其退化成永远绿灯）
   node tools/check_topology_selftest.mjs
   if ($LASTEXITCODE -ne 0) { throw 'TOPOLOGY CHECKER SELFTEST FAILED' }
+  node tools/check_manifest.mjs
+  if ($LASTEXITCODE -ne 0) { throw 'MANIFEST PARITY CHECK FAILED' }
   # opt1（2026-10-20）：纯逻辑 pytest 进本地门禁（此前只在 CI 跑，本地门禁零引用——孤儿测试）
   # 2026-11-08：本机无系统 `python`（只有 py -3 / uv），裸 python 会让整轮门禁
   # 在 [1/4] BUILD 段直接 FATAL（0 条浏览器测试都没跑到）。改用 NEXT-STEPS.md

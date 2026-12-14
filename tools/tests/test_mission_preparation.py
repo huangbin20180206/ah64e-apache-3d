@@ -756,9 +756,11 @@ def run(pg):
 def reserve_output():
     given = os.environ.get('APACHE_TEST_OUT')
     if given:
-        path = Path(given).resolve()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.mkdir(exist_ok=True)
+        base = Path(given).resolve()
+        # 门禁总控会在同一 APACHE_TEST_OUT 下串行写入各测试的 last_result.json / evidence.json；
+        # 仅在门禁批次（GATE_RUN_ID）下隔离进专属子目录，独立调用仍严格禁止覆盖已有专项结果。
+        path = (base / 'mission-preparation') if os.environ.get('GATE_RUN_ID') else base
+        path.mkdir(parents=True, exist_ok=True)
         for name in ['evidence.json', 'evidence.tmp.json', 'last_result.json']:
             if (path / name).exists():
                 raise FileExistsError(f'禁止覆盖已有专项结果 {path / name}')

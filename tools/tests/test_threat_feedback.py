@@ -100,7 +100,8 @@ def run(pg):
     assert after_retry['tf']['top']['id'] == 'clear', ('重试后威胁反馈必须归零', after_retry)
     assert after_retry['cueHidden'] is True, ('重试后 HUD 威胁条必须隐藏', after_retry)
 
-    out_dir = Path('docs/evidence/stage2-threat-feedback')
+    # 门禁/隔离运行指定 APACHE_TEST_OUT 时输出到临时目录，避免覆写仓库内已归档的证据文件
+    out_dir = Path(H.output_path('stage2-threat-feedback')) if os.environ.get('APACHE_TEST_OUT') else Path('docs/evidence/stage2-threat-feedback')
     out_dir.mkdir(parents=True, exist_ok=True)
     pg.screenshot(path=str(out_dir / 'shot_after_retry_clear.png'))
     Path(out_dir / 'summary.json').write_text(

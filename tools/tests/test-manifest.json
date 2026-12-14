@@ -544,6 +544,51 @@
       "name": "test_product_upgrade",
       "pillow": false,
       "mobile": false
+    },
+    {
+      "name": "test_campaign_continuity",
+      "pillow": false,
+      "mobile": false
+    },
+    {
+      "name": "test_director_upgrade",
+      "pillow": true,
+      "mobile": false
+    },
+    {
+      "name": "test_failure_mission_debrief",
+      "pillow": false,
+      "mobile": false
+    },
+    {
+      "name": "test_mission_preparation",
+      "pillow": false,
+      "mobile": false
+    },
+    {
+      "name": "test_natural_mission_e2e",
+      "pillow": false,
+      "mobile": false
+    },
+    {
+      "name": "test_threat_feedback",
+      "pillow": false,
+      "mobile": false
+    },
+    {
+      "name": "test_visual_identity",
+      "pillow": false,
+      "mobile": false
+    },
+    {
+      "name": "test_weapon_feedback",
+      "pillow": false,
+      "mobile": false
+    },
+    {
+      "name": "test_weather_quality_budget",
+      "pillow": false,
+      "mobile": false
     }
   ]
 }
