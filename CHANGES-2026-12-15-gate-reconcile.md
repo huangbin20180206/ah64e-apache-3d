@@ -12,3 +12,5 @@
 - **合并前验证（子集专项 + 全量纯逻辑）**：
   - 10 项专项（含手调/修复前 `test_mobile_mission`）：`run_id: 20261215-192648-9920`，`9/10 PASS`（`test_edge_cases`、`test_orbit_yaw`、`test_dive`、`test_betty`、`test_mobile`、`test_mobile_drive`、`test_audio`、`test_gameplay_integrity`、`test_operations` 均 PASS）。
   - 移动/任务 5 项回归（含 `72-uibind.js` + `test_mobile_mission.py` 修复后）：`run_id: 20261215-193204-8635`，`549/549` 纯逻辑测试 PASS，浏览器 `5/5 PASS`（`test_mission`、`test_mobile`、`test_mobile_drive`、`test_mobile_mission`、`test_mission_loop`）。
+- **分级门禁收口（新增一键核心冒烟）**：
+  - 新增 [`tools/run_smoke.ps1`](tools/run_smoke.ps1) 与 [`package.json`](package.json) 中的 `npm run test:smoke` 入口：自动读取 `HEAD` SHA，运行构建与静态检查、全部纯逻辑单测以及 10 项核心浏览器链路（支持 `-ExtraTests` 追加专项），用于日常快速迭代；全量 `npm run test:browser` 保留给里程碑或跨分支合流封板。

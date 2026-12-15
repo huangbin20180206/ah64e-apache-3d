@@ -15,7 +15,7 @@
 ## Merge gate（完工三件套，全绿才算完）1. `node build.mjs` 通过（含 UI id 契约检查）。
 2. `node --check dist/app-check.mjs` 语法体检通过。
 3. 页面截图验证（起飞/开火/改动点），截图留档。
-4. 动了 `src/app/` 必须跑 `tools/tests` 浏览器回归。
+4. 动了 `src/app/` 必须跑浏览器回归：日常改动跑 `npm run test:smoke`（核心冒烟 + 改动相关项 `tools/run_smoke.ps1 -ExtraTests ...`）；大版本/跨分支合流或改门禁基建时跑全量 `npm run test:browser`。
 5. 每个功能在 `CHANGES-*.md` 记一笔；注释/UI文案/文档一律中文。
 
 ## Browser automation (logged-in sites: xiaohongshu/bilibili/zhihu/...)

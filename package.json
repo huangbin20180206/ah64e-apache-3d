@@ -11,6 +11,7 @@
     "check": "node build.mjs && node --check dist/app-check.mjs && node tools/check_topology_selftest.mjs && node tools/check_undefined_selftest.mjs && node tools/check_manifest.mjs",
     "test:pure": "uv run --with pytest pytest -q tools/tests_pure",
     "test": "npm run check && npm run test:pure",
+    "test:smoke": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/run_smoke.ps1",
     "test:browser": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/run_tests.ps1",
     "serve": "uv run python tools/serve_dist.py --port 8642 --root dist"
   },
