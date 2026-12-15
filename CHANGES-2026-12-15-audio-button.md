@@ -20,5 +20,5 @@
 - 最新合并后专项回归 `test_audio,test_mobile,test_operations`：3/3 PASS，run `20261215-144430-8411`；`post_consistency_ok=true`，子集，非正式认证。
 - 旧仓库迁移时目标仓库的首轮正式109项门禁 run `20261215-134616-8802` 为 **103/109 PASS**；在其后发现并修复 `down` 状态仍可累计归队稳定时间的问题。
 - 归队修复后的正式109项门禁 run `20261215-145841-5935`：**103/109 PASS**，`certification_valid=true`（正式模式），`post_consistency_ok=true`，但 `gate_exit_code=1`，因此门禁未全绿。六项失败：`test_edge_cases`（11个chip缺tabindex断言）、`test_orbit_yaw`（目标锁定断言）、`test_dive` 与 `test_betty`（ALTITUDE无线电断言）、`test_mobile_drive`、`test_mobile_mission`（触控流程等待）。证据保存在本机临时目录 `ah64_full_109_final_0d07452/evidence-20261215-145841-5935.json`。本次声音、窄屏和归队相关专项均通过；六项全量失败尚未修复，故不声称目标仓库完整门禁全绿。
-- 当前本地提交：声音按钮 `70c660b`、375px 顶栏修复 `629303d`、下降中归队门禁修复 `a30d83a`；尚未推送。
-- 目标仓库正式全量门禁已有6项失败且下降归队修复尚未包含在该轮；不据此声称发布认证完成。
+- 当前本地提交：声音按钮 `70c660b`、375px 顶栏修复 `629303d`、下降中归队门禁修复 `a30d83a`，已推送到 `origin/main`；最终记录提交 `9796a01`。
+- 109 项正式门禁确实包含归队修复（HEAD `0d074527`），但仍有上述6项失败；功能专项通过后将这些已验证改动推送，未宣称完整发布门禁全绿。
