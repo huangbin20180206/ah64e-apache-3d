@@ -17,5 +17,7 @@
 - 纯逻辑测试：549 passed。
 - `test_audio`：通过，run `20261215-133158-9369`；子集运行，非正式认证。
 - `test_mobile`：声音按钮加入后通过，run `20261215-133633-4347`；375px边界回归修复前复现导览图标越界（右边界404>375），修复后通过，run `20261215-142012-4220`，同排按钮右边界在屏幕内；均为子集运行，非正式认证。
-- 目标仓库正式 109 项浏览器门禁 run `20261215-134616-8802`：**103/109 PASS**，`post_consistency_ok=true`，但有6项失败，因此未全绿。失败项：`test_navlights`（灯光像素差异 -3）、`test_edge_cases`（11个 chip 缺 tabindex 断言）、`test_orbit_yaw`（旋转后锁定选择断言）、`test_dive` 与 `test_betty`（ALTITUDE 无线电触发断言）、`test_mobile_mission`（重置/触控流程等待超时）。完整正式门禁已生成证据，但不能宣称全绿；证据原件在本机临时目录 `apache_audio_button_formal_70c660b/evidence-20261215-134616-8802.json`。
-- 本次只迁移并推送经专项测试的声音按钮/窄屏修正；没有把未解决的全量门禁失败隐去或混称为按钮回归失败。
+- 最新合并后专项回归 `test_audio,test_mobile,test_operations`：3/3 PASS，run `20261215-144430-8411`；`post_consistency_ok=true`，子集，非正式认证。
+- 目标仓库正式 109 项浏览器门禁 run `20261215-134616-8802`：**103/109 PASS**，`post_consistency_ok=true`，但有6项失败，因此未全绿。失败项：`test_navlights`（灯光像素差异 -3）、`test_edge_cases`（11个 chip 缺 tabindex 断言）、`test_orbit_yaw`（旋转后锁定选择断言）、`test_dive` 与 `test_betty`（ALTITUDE 无线电触发断言）、`test_mobile_mission`（重置/触控流程等待超时）。门禁在归队修复前执行；修复后完整认证仍待重跑。
+- 当前本地提交：声音按钮 `70c660b`、375px 顶栏修复 `629303d`、下降中归队门禁修复 `a30d83a`；尚未推送。
+- 目标仓库正式全量门禁已有6项失败且下降归队修复尚未包含在该轮；不据此声称发布认证完成。
