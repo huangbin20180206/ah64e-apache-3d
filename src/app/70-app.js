@@ -237,8 +237,8 @@ function applyQuality(q) {
   composer.setQuality(q);
   if (washfx) washfx.setQualityEffects(P.effects);
   if (weather) weather.setQuality(q);
-  // P0-② 阴影/倒影/各向异性按质量档统一下发
-  if (W.setShadowQuality) W.setShadowQuality(P.shadow, P.shadowRadius);
+  // P0-② 阴影/2-Split CSM/倒影/各向异性按质量档统一下发
+  if (W.setShadowQuality) W.setShadowQuality(P.shadow, P.shadowRadius, P.csm, P.shadowFar);
   if (refl) refl.setUpdateRate(P.reflect);
   // 审核 2026-10-25 修复 P1-3：aniso 此前是死配置（定义了但全库无消费，各贴图硬编码 8）。
   // 现在真正下发到场景各贴图；W.scene 未就绪时静默跳过（finish 阶段会再走一次 applyQuality）。

@@ -54,29 +54,171 @@ const TOWN_BDMG = { 1: 0.15, 2: 1.5, 3: 4 };
 const TOWN_PEEK_R = 50;        // 直升机进入此半径（距城镇中心）伏兵开始轮番探头
 const TOWN_COLLAPSE_T = 1.6;   // 塌方时长 s
 
-// 墙面贴图：灰泥底 + 一扇窗（UV 按楼层平铺；材质 color 负责色调）
+// 墙面/道路/广场 PBR 贴图套装 + 建筑底部接触 AO（2026-12-15 Sprint 2，零外部拓扑依赖）：
+// townWallTex() 保留原签名兼容，内部缓存 256px 灰泥砖缝反照率 + 凹凸法线 + 窗口高光粗糙度，
+// 同时为广场夯土与街道柏油提供法线/粗糙度细节，消除城建"积木/塑料感"。
 let _townWallTex = null;
-function townWallTex() {
-  if (_townWallTex) return _townWallTex;
+let _townSurfaceMaps = null;
+function _townCanvas(w, h) {
   const cv = document.createElement('canvas');
-  cv.width = cv.height = 64;
-  const c = cv.getContext('2d');
-  c.fillStyle = '#ffffff'; c.fillRect(0, 0, 64, 64);
-  // 灰泥斑驳（固定种子 rnd，可复现）
-  for (let i = 0; i < 70; i++) {
-    const g = 225 + ((rnd() * 30) | 0);
-    c.fillStyle = `rgb(${g},${g},${g - 6})`;
-    c.fillRect((rnd() * 64) | 0, (rnd() * 64) | 0, 2 + ((rnd() * 4) | 0), 2 + ((rnd() * 3) | 0));
+  cv.width = w; cv.height = h;
+  return { cv, c: cv.getContext('2d') };
+}
+function _townHeightToNormal(hCanvas, strength = 1.6) {
+  const w = hCanvas.width, h = hCanvas.height;
+  const hc = hCanvas.getContext('2d');
+  const src = hc.getImageData(0, 0, w, h).data;
+  const { cv, c } = _townCanvas(w, h);
+  const out = c.createImageData(w, h), dst = out.data;
+  const lum = (x, y) => src[(((y + h) % h) * w + ((x + w) % w)) * 4] / 255;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const gx = (lum(x + 1, y) - lum(x - 1, y)) * strength;
+      const gy = (lum(x, y + 1) - lum(x, y - 1)) * strength;
+      const nx = -gx, ny = -gy, nz = 1.0;
+      const inv = 1 / Math.hypot(nx, ny, nz);
+      const i = (y * w + x) * 4;
+      dst[i] = Math.round((nx * inv * 0.5 + 0.5) * 255);
+      dst[i + 1] = Math.round((ny * inv * 0.5 + 0.5) * 255);
+      dst[i + 2] = Math.round((nz * inv * 0.5 + 0.5) * 255);
+      dst[i + 3] = 255;
+    }
   }
-  c.fillStyle = '#6d6252'; c.fillRect(20, 16, 24, 28);   // 窗框
-  c.fillStyle = '#1d2228'; c.fillRect(23, 19, 18, 22);   // 玻璃（暗）
-  c.fillStyle = '#8b7f6c'; c.fillRect(18, 44, 28, 3);    // 窗台
-  c.fillStyle = '#d9d2c4'; c.fillRect(0, 61, 64, 3);     // 楼层线
+  c.putImageData(out, 0, 0);
+  return cv;
+}
+function _townTex(cv, rx, ry, srgb) {
   const t = new THREE.CanvasTexture(cv);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.colorSpace = THREE.SRGBColorSpace;
-  _townWallTex = t;
+  if (rx != null && ry != null) t.repeat.set(rx, ry);
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   return t;
+}
+function townSurfaceMaps() {
+  if (_townSurfaceMaps) return _townSurfaceMaps;
+  let sd = 1337;
+  const fr = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
+
+  // 1. 建筑外墙（256×256）：灰泥斑驳 + 砖石水平灰缝 + 窗框/玻璃/窗台 + 雨水脏痕 + 法线 + 粗糙度
+  const N = 256;
+  const { cv: wc, c: wctx } = _townCanvas(N, N);
+  const { cv: whc, c: wh } = _townCanvas(N, N);
+  const { cv: wrc, c: wr } = _townCanvas(N, N);
+  wctx.fillStyle = '#f5f1e8'; wctx.fillRect(0, 0, N, N);
+  wh.fillStyle = '#868686'; wh.fillRect(0, 0, N, N);
+  wr.fillStyle = '#e8e8e8'; wr.fillRect(0, 0, N, N);   // 灰泥默认高粗糙度(~0.91)
+  // 水平灰缝与砖块微落差
+  for (let y = 0; y < N; y += 16) {
+    wctx.fillStyle = 'rgba(198,190,174,0.34)'; wctx.fillRect(0, y, N, 2);
+    wh.fillStyle = 'rgb(112,112,112)'; wh.fillRect(0, y, N, 2);
+  }
+  // 灰泥风化斑驳与凹凸粒子
+  for (let i = 0; i < 420; i++) {
+    const x = (fr() * N) | 0, y = (fr() * N) | 0, bw = 4 + ((fr() * 14) | 0), bh = 3 + ((fr() * 10) | 0);
+    const g = 212 + ((fr() * 38) | 0);
+    wctx.fillStyle = `rgba(${g},${g - 2},${g - 8},0.48)`; wctx.fillRect(x, y, bw, bh);
+    const hv = 118 + ((fr() * 36) | 0);
+    wh.fillStyle = `rgba(${hv},${hv},${hv},0.45)`; wh.fillRect(x, y, bw, bh);
+    const rv = 216 + ((fr() * 32) | 0);
+    wr.fillStyle = `rgba(${rv},${rv},${rv},0.4)`; wr.fillRect(x, y, bw, bh);
+  }
+  // 窗框 + 深色反光玻璃（斜向天空反光）+ 窗台 + 窗下雨水侵蚀流痕
+  wctx.fillStyle = '#6c6050'; wctx.fillRect(76, 62, 104, 114);
+  wctx.fillStyle = '#22313f'; wctx.fillRect(88, 74, 80, 90);
+  const gls = wctx.createLinearGradient(88, 74, 168, 164);
+  gls.addColorStop(0, 'rgba(135,172,202,0.34)');
+  gls.addColorStop(0.45, 'rgba(84,118,148,0.14)');
+  gls.addColorStop(1, 'rgba(20,28,36,0.10)');
+  wctx.fillStyle = gls; wctx.fillRect(88, 74, 80, 90);
+  wctx.fillStyle = '#8b7f6c'; wctx.fillRect(70, 174, 116, 12);
+  wctx.fillStyle = '#cfc7b8'; wctx.fillRect(0, 244, N, 12);
+  // 窗下雨水脏痕（破塑料平面感）
+  const streak = wctx.createLinearGradient(0, 186, 0, 242);
+  streak.addColorStop(0, 'rgba(92,82,66,0.34)');
+  streak.addColorStop(1, 'rgba(92,82,66,0)');
+  wctx.fillStyle = streak; wctx.fillRect(74, 186, 108, 56);
+  // 法线高度：窗框凸起，玻璃凹陷，窗台明显台阶
+  wh.fillStyle = 'rgb(176,176,176)'; wh.fillRect(76, 62, 104, 114);
+  wh.fillStyle = 'rgb(64,64,64)'; wh.fillRect(88, 74, 80, 90);
+  wh.fillStyle = 'rgb(205,205,205)'; wh.fillRect(70, 174, 116, 12);
+  // 粗糙度：窗框 ~0.68，玻璃光滑 ~0.18，楼层线偏粗糙 ~0.88
+  wr.fillStyle = 'rgb(174,174,174)'; wr.fillRect(76, 62, 104, 114);
+  wr.fillStyle = 'rgb(46,46,46)'; wr.fillRect(88, 74, 80, 90);
+  const wallMap = _townTex(wc, null, null, true);
+  const wallNorm = _townTex(_townHeightToNormal(whc, 2.6), null, null, false);
+  const wallRough = _townTex(wrc, null, null, false);
+  _townWallTex = wallMap;
+
+  // 2. 夯土广场贴图（砾石颗粒 + 车辙压痕）
+  const { cv: yc, c: yctx } = _townCanvas(256, 256);
+  const { cv: yhc, c: yh } = _townCanvas(256, 256);
+  const { cv: yrc, c: yr } = _townCanvas(256, 256);
+  yctx.fillStyle = '#928369'; yctx.fillRect(0, 0, 256, 256);
+  yh.fillStyle = '#808080'; yh.fillRect(0, 0, 256, 256);
+  yr.fillStyle = '#ebebeb'; yr.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 1600; i++) {
+    const x = (fr() * 256) | 0, y = (fr() * 256) | 0, sz = 1 + ((fr() * 4) | 0);
+    const d = fr() < 0.52 ? -18 : 16;
+    yctx.fillStyle = `rgba(${146 + d},${131 + d},${105 + d},0.42)`; yctx.fillRect(x, y, sz, sz);
+    const hv = 128 + d * 2;
+    yh.fillStyle = `rgb(${hv},${hv},${hv})`; yh.fillRect(x, y, sz, sz);
+    const rv = 225 + ((fr() * 28) | 0);
+    yr.fillStyle = `rgb(${rv},${rv},${rv})`; yr.fillRect(x, y, sz, sz);
+  }
+  const yardMap = _townTex(yc, 9, 5, true);
+  const yardNorm = _townTex(_townHeightToNormal(yhc, 1.4), 9, 5, false);
+  const yardRough = _townTex(yrc, 9, 5, false);
+
+  // 3. 柏油街道贴图（粗骨料沥青 + 双侧车辙压痕 + 修补沥青线 + 路缘尘土）
+  const { cv: rc, c: rctx } = _townCanvas(256, 256);
+  const { cv: rhc, c: rh } = _townCanvas(256, 256);
+  const { cv: rrc, c: rr } = _townCanvas(256, 256);
+  rctx.fillStyle = '#534e47'; rctx.fillRect(0, 0, 256, 256);
+  rh.fillStyle = '#808080'; rh.fillRect(0, 0, 256, 256);
+  rr.fillStyle = '#dedede'; rr.fillRect(0, 0, 256, 256);
+  // 路缘浮土渐亮
+  for (const [x0, x1] of [[0, 26], [256, 230]]) {
+    const eg = rctx.createLinearGradient(x0, 0, x1, 0);
+    eg.addColorStop(0, 'rgba(148,132,106,0.55)'); eg.addColorStop(1, 'rgba(148,132,106,0)');
+    rctx.fillStyle = eg; rctx.fillRect(Math.min(x0, x1), 0, 26, 256);
+  }
+  // 纵向胎痕偏暗且更光滑
+  for (const tx of [74, 152]) {
+    rctx.fillStyle = 'rgba(38,35,32,0.34)'; rctx.fillRect(tx, 0, 30, 256);
+    rr.fillStyle = 'rgb(168,168,168)'; rr.fillRect(tx, 0, 30, 256);
+    rh.fillStyle = 'rgb(118,118,118)'; rh.fillRect(tx, 0, 30, 256);
+  }
+  // 碎石骨料颗粒
+  for (let i = 0; i < 2200; i++) {
+    const x = (fr() * 256) | 0, y = (fr() * 256) | 0, s = 1 + ((fr() * 2) | 0);
+    const v = 64 + ((fr() * 44) | 0);
+    rctx.fillStyle = `rgba(${v},${v - 2},${v - 6},0.48)`; rctx.fillRect(x, y, s, s);
+    const hv = 104 + ((fr() * 48) | 0);
+    rh.fillStyle = `rgb(${hv},${hv},${hv})`; rh.fillRect(x, y, s, s);
+  }
+  const roadMap = _townTex(rc, 1, 1, true);
+  const roadNorm = _townTex(_townHeightToNormal(rhc, 1.7), 1, 1, false);
+  const roadRough = _townTex(rrc, 1, 1, false);
+
+  // 4. 建筑底部接触 AO 柔和贴图（128×128，强化墙脚压实阴影）
+  const { cv: ac, c: actx } = _townCanvas(128, 128);
+  const rg = actx.createRadialGradient(64, 64, 18, 64, 64, 62);
+  rg.addColorStop(0, 'rgba(10,8,6,0.78)');
+  rg.addColorStop(0.66, 'rgba(14,12,10,0.50)');
+  rg.addColorStop(1, 'rgba(16,14,12,0)');
+  actx.fillStyle = rg; actx.fillRect(0, 0, 128, 128);
+  const aoTex = new THREE.CanvasTexture(ac);
+
+  _townSurfaceMaps = {
+    wallMap, wallNorm, wallRough,
+    yardMap, yardNorm, yardRough,
+    roadMap, roadNorm, roadRough,
+    aoTex,
+  };
+  return _townSurfaceMaps;
+}
+function townWallTex() {
+  return townSurfaceMaps().wallMap;
 }
 
 // 盒体 UV 改写：四个侧面按真实尺寸平铺（2.2u 一开间、1.5u 一层），
@@ -135,10 +277,14 @@ class TownDistrict {
     const C = { x: TOWN_CENTER.x + this._operationOffset.x, z: TOWN_CENTER.z + this._operationOffset.z };
     const g = new THREE.Group();
     g.name = 'town';
-    // —— 地面：夯土广场 + 柏油街道（各 1 mesh）——
+    // —— 地面：夯土广场 + 柏油街道（各 1 mesh，含法线与粗糙度细节）——
+    const maps = townSurfaceMaps();
     const yard = new THREE.Mesh(new THREE.PlaneGeometry(36, 21),
-      new THREE.MeshStandardMaterial({ color: 0x8c7d63, roughness: 1, metalness: 0,
-        polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }));
+      new THREE.MeshStandardMaterial({
+        color: 0xbcb39f, map: maps.yardMap, normalMap: maps.yardNorm, roughnessMap: maps.yardRough,
+        roughness: 1.0, metalness: 0.0, normalScale: new THREE.Vector2(0.75, 0.75),
+        polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+      }));
     yard.rotation.x = -PI / 2;
     yard.position.set(C.x, 0.006, C.z + 2);    // BC+15.5~BC+36.5：南缘停在基地北墙(BC+15)外
     yard.receiveShadow = true;
@@ -146,6 +292,19 @@ class TownDistrict {
     const roadGeos = [];
     const road = (x, z, w, l) => {
       const p = new THREE.PlaneGeometry(w, l);
+      const uv = p.attributes.uv;
+      // 窄长街段与横街按真实走向平铺路面，保持胎痕与骨料密度一致
+      if (w > l * 1.4) {
+        const rep = Math.max(1, w / 3.2);
+        for (let i = 0; i < uv.count; i++) {
+          const u0 = uv.getX(i), v0 = uv.getY(i);
+          uv.setXY(i, v0, u0 * rep);
+        }
+      } else {
+        const rep = Math.max(1, l / 3.2);
+        for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * rep);
+      }
+      uv.needsUpdate = true;
       p.rotateX(-PI / 2);
       p.translate(C.x + x, 0.012, C.z + z);
       roadGeos.push(p);
@@ -157,19 +316,38 @@ class TownDistrict {
     const roadGeo = mergeGeos(roadGeos);
     disposeMergeInputs(roadGeos, roadGeo);   // road() 里逐块 new 的临时平面
     const roads = new THREE.Mesh(roadGeo,
-      new THREE.MeshStandardMaterial({ color: 0x57524a, roughness: 0.95, metalness: 0,
-        polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+      new THREE.MeshStandardMaterial({
+        color: 0xa49e94, map: maps.roadMap, normalMap: maps.roadNorm, roughnessMap: maps.roadRough,
+        roughness: 1.0, metalness: 0.0, normalScale: new THREE.Vector2(0.85, 0.85),
+        polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+      }));
     roads.receiveShadow = true;
     g.add(roads);
-    // —— 建筑 ——
-    const wall = townWallTex();
+    // —— 建筑 + 底部接触 AO 实例批（单 Draw Call） ——
+    const wall = maps.wallMap;
     const roofMat = targetMat(0x8a7b66, 0.95, 0.02);
     const tints = [0xc4b496, 0xb8a37f, 0xb09b76, 0xc9bfa9, 0xbba07a];
+    const aoMat = new THREE.MeshBasicMaterial({
+      map: maps.aoTex, transparent: true, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+    });
+    const aoGeo = new THREE.PlaneGeometry(1, 1);
+    const aoInst = new THREE.InstancedMesh(aoGeo, aoMat, TOWN_BUILDINGS.length);
+    aoInst.name = 'town-contact-ao';
+    aoInst.renderOrder = 1;
+    aoInst.castShadow = false; aoInst.receiveShadow = false;
+    aoInst.frustumCulled = false;
+    this._aoInst = aoInst;
+    this._aoMatrices = [];
+    const aoM = new THREE.Matrix4(), aoQ = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -PI / 2);
+    const aoPos = new THREE.Vector3(), aoSc = new THREE.Vector3();
     TOWN_BUILDINGS.forEach(([x, z, w, d, h, hp, label], i) => {
       const bg = new THREE.Group();
       bg.position.set(C.x + x, 0, C.z + z);
-      const mat = new THREE.MeshStandardMaterial({ color: tints[i % tints.length], map: wall,
-        roughness: 0.92, metalness: 0 });
+      const mat = new THREE.MeshStandardMaterial({
+        color: tints[i % tints.length], map: wall, normalMap: maps.wallNorm, roughnessMap: maps.wallRough,
+        roughness: 1.0, metalness: 0, normalScale: new THREE.Vector2(1.45, 1.45),
+      });
       const body = new THREE.Mesh(townBodyGeo(w, h, d), mat);
       body.castShadow = true; body.receiveShadow = true;
       bg.add(body);
@@ -200,7 +378,14 @@ class TownDistrict {
         x: C.x + x, z: C.z + z, w, d, h, hp, hp0: hp,
         alive: true, collapsing: 0, rubble: null, _smk: rnd(0.5), _dmgLook: false, _lod: 0,
       });
+      aoPos.set(C.x + x, 0.022, C.z + z);
+      aoSc.set(w + 1.7, d + 1.7, 1);
+      aoM.compose(aoPos, aoQ, aoSc);
+      this._aoMatrices.push(aoM.clone());
+      aoInst.setMatrixAt(i, aoM);
     });
+    aoInst.instanceMatrix.needsUpdate = true;
+    g.add(aoInst);
     g.visible = false;
     this.group = g;
     this.scene.add(g);
@@ -313,7 +498,11 @@ class TownDistrict {
       }
       if (b.skinMats) for (const m of b.skinMats) if (m.userData.c0) m.color.copy(m.userData.c0); else m.color.setScalar(1);
       if (b.rubble) { this.scene.remove(b.rubble); disposeObject3D(b.rubble); b.rubble = null; }
+      if (this._aoInst && this._aoMatrices && this._aoMatrices[b.idx]) {
+        this._aoInst.setMatrixAt(b.idx, this._aoMatrices[b.idx]);
+      }
     }
+    if (this._aoInst) this._aoInst.instanceMatrix.needsUpdate = true;
     this._resetAmbush();
     for (const t of this.ambush) t.group.visible = this.active && this.range.enabled;
   }
@@ -423,6 +612,11 @@ class TownDistrict {
       if (t.cover === b.idx && t.alive && t.mov && t.mov.st !== 'exposed') t.mov.st = 'exposed';
     }
     if (this.onCollapse) this.onCollapse(b);
+    if (this._aoInst && this._aoMatrices && this._aoMatrices[b.idx]) {
+      if (!this._aoHideM) this._aoHideM = new THREE.Matrix4().makeScale(0, 0, 0);
+      this._aoInst.setMatrixAt(b.idx, this._aoHideM);
+      this._aoInst.instanceMatrix.needsUpdate = true;
+    }
   }
 
   // 视线遮挡：a→b 线段是否穿过任一未塌建筑

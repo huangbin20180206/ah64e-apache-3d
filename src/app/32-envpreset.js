@@ -26,6 +26,11 @@ function applyPreset(W, renderer, key) {
   u.uSunDir.value.copy(dir);
   W.sun.position.copy(dir).multiplyScalar(18);
   W.sun.target.position.set(0, 0.6, 0);
+  if (W.sunFar) {
+    W.sunFar.position.copy(dir).multiplyScalar(115);
+    W.sunFar.target.position.set(0, 0.6, 0);
+    W.sunFar.intensity = 0;
+  }
   // 切预设时记录新的展示光位；下一帧战区跟随仍沿此方向平移。
   if (W._lightingFollow) {
     const L = W._lightingFollow;
@@ -49,6 +54,15 @@ function applyPreset(W, renderer, key) {
     const scatterMap = { dusk: 0.42, dawn: 0.36, day: 0.16, overcast: 0.05, night: 0.0, studio: 0.0 };
     W.groundAtmo.uScatter.value = scatterMap[key] != null ? scatterMap[key] : 0.14;
     W.groundAtmo.uMacroAmt.value = key === 'studio' ? 0.0 : 0.085;
+    if (W.groundAtmo.uSlopeStrength) W.groundAtmo.uSlopeStrength.value = key === 'studio' ? 0.0 : 0.72;
+    if (W.groundAtmo.uValleyFogDensity) {
+      const vMap = { dawn: 0.44, dusk: 0.38, afternoon: 0.28, day: 0.24, night: 0.16, studio: 0.0 };
+      W.groundAtmo.uValleyFogDensity.value = vMap[key] != null ? vMap[key] : 0.24;
+    }
+    if (W.groundAtmo.uValleyFogHeight) {
+      const hMap = { dawn: 16.0, dusk: 15.0, afternoon: 14.0, day: 14.0, night: 12.0, studio: 14.0 };
+      W.groundAtmo.uValleyFogHeight.value = hMap[key] != null ? hMap[key] : 14.0;
+    }
   }
 
   // 环境预设的地面色调只在"停机坪"场景直接生效；其它场地保留各自地面色调
@@ -89,6 +103,7 @@ function scene_fog(W, P) {
   // 记下基准密度：WashFX 的 brownout 在此之上叠加，避免逐帧累积漂移
   W.fogBase.c = c;
   W.fogBase.d = d;
+  if (W.groundAtmo && W.groundAtmo.uValleyFogCol) W.groundAtmo.uValleyFogCol.value.setHex(c);
 }
 
 // 战区只平移定向光，不改变光向。缓存每个世界的展示状态，稳态不创建临时对象。
@@ -110,6 +125,17 @@ function syncWorldLighting(W, F, deployment) {
       W.contact.position.set(L.cx, L.cy, L.cz); W.contact.rotation.y = L.yaw;
       sc.left = L.left; sc.right = L.right; sc.top = L.top; sc.bottom = L.bottom;
       sc.near = L.near; sc.far = L.far; sc.updateProjectionMatrix();
+      if (W.sunFar) {
+        const dx0 = L.sx - L.tx, dy0 = L.sy - L.ty, dz0 = L.sz - L.tz;
+        const l0 = Math.max(0.001, Math.hypot(dx0, dy0, dz0));
+        W.sunFar.target.position.set(L.tx, L.ty, L.tz);
+        W.sunFar.position.set(L.tx + dx0 / l0 * 115, L.ty + dy0 / l0 * 115, L.tz + dz0 / l0 * 115);
+        const scFar = W.sunFar.shadow.camera;
+        if (scFar.right !== 95 || scFar.far !== 280) {
+          scFar.left = -95; scFar.right = 95; scFar.top = 95; scFar.bottom = -95;
+          scFar.near = 1; scFar.far = 280; scFar.updateProjectionMatrix();
+        }
+      }
       L.following = false;
     }
     W.csMat.opacity = 0.75 * (1 - smoothstep(1.2, 4.5, F.alt));
@@ -133,6 +159,23 @@ function syncWorldLighting(W, F, deployment) {
   if (sc.right !== span || sc.far !== far) {
     sc.left = -span; sc.right = span; sc.top = span; sc.bottom = -span;
     sc.near = .5; sc.far = far; sc.updateProjectionMatrix();
+  }
+  if (W.sunFar && W.sunFar.visible && W.sunFar.castShadow) {
+    const farSpan = Math.max(96, span * 3.0);
+    const farDist = Math.max(130, distance + 75);
+    const farClip = farDist * 2 + 120;
+    const farMapW = (W.sunFar.shadow && W.sunFar.shadow.mapSize && W.sunFar.shadow.mapSize.x) || 1024;
+    const farTexel = (farSpan * 2) / farMapW;
+    const fsx = farTexel > 1e-6 ? Math.round(F.x / farTexel) * farTexel : F.x;
+    const fsy = farTexel > 1e-6 ? Math.round(F.alt / farTexel) * farTexel : F.alt;
+    const fsz = farTexel > 1e-6 ? Math.round(F.z / farTexel) * farTexel : F.z;
+    W.sunFar.target.position.set(fsx, fsy, fsz);
+    W.sunFar.position.set(fsx + dx / length * farDist, fsy + dy / length * farDist, fsz + dz / length * farDist);
+    const scFar = W.sunFar.shadow.camera;
+    if (scFar.right !== farSpan || scFar.far !== farClip) {
+      scFar.left = -farSpan; scFar.right = farSpan; scFar.top = farSpan; scFar.bottom = -farSpan;
+      scFar.near = 1; scFar.far = farClip; scFar.updateProjectionMatrix();
+    }
   }
   W.contact.position.set(F.x, ground, F.z); W.contact.rotation.y = F.yaw;
   W.csMat.opacity = 0.75 * (1 - smoothstep(1.2, 4.5, agl));

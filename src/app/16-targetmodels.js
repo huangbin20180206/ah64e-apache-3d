@@ -475,21 +475,34 @@ function mergeTargetStatics(t) {
 let _scorchTex = null;
 function scorchTexture() {
   if (_scorchTex) return _scorchTex;
-  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const N = 256, H = N * 0.5;
+  const c = document.createElement('canvas'); c.width = c.height = N;
   const g = c.getContext('2d');
-  const gr = g.createRadialGradient(64, 64, 4, 64, 64, 64);
-  gr.addColorStop(0, 'rgba(8,7,6,0.95)'); gr.addColorStop(0.45, 'rgba(14,12,10,0.75)');
-  gr.addColorStop(0.8, 'rgba(30,26,20,0.25)'); gr.addColorStop(1, 'rgba(30,26,20,0)');
-  g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
-  // 放射状溅痕（固定种子，不用 Math.random）
+  // 多环焦黑弹坑底：深黑碳化核心 + 翻土焦褐环 + 边缘烟尘晕
+  const gr = g.createRadialGradient(H, H, 6, H, H, H - 2);
+  gr.addColorStop(0, 'rgba(6,5,4,0.98)');
+  gr.addColorStop(0.24, 'rgba(12,10,8,0.92)');
+  gr.addColorStop(0.46, 'rgba(28,22,16,0.74)');
+  gr.addColorStop(0.66, 'rgba(42,33,24,0.42)');
+  gr.addColorStop(0.84, 'rgba(32,26,20,0.16)');
+  gr.addColorStop(1, 'rgba(30,24,18,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, N, N);
+  // 确定性放射状冲击溅痕与外翻焦土碎块（不用 Math.random）
   let s = 7;
   const r1 = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
-  g.strokeStyle = 'rgba(10,9,8,0.5)';
-  for (let i = 0; i < 26; i++) {
-    const a = r1() * TAU, l0 = 18 + r1() * 14, l1 = l0 + 12 + r1() * 30;
-    g.lineWidth = 1 + r1() * 3;
-    g.beginPath(); g.moveTo(64 + Math.cos(a) * l0, 64 + Math.sin(a) * l0);
-    g.lineTo(64 + Math.cos(a) * l1, 64 + Math.sin(a) * l1); g.stroke();
+  for (let i = 0; i < 44; i++) {
+    const a = r1() * TAU, l0 = 26 + r1() * 24, l1 = l0 + 20 + r1() * 64;
+    g.strokeStyle = i % 3 === 0 ? 'rgba(26,20,15,0.42)' : 'rgba(8,7,6,0.56)';
+    g.lineWidth = 1.4 + r1() * 4.5;
+    g.beginPath();
+    g.moveTo(H + Math.cos(a) * l0, H + Math.sin(a) * l0);
+    g.lineTo(H + Math.cos(a) * l1, H + Math.sin(a) * l1);
+    g.stroke();
+  }
+  for (let i = 0; i < 60; i++) {
+    const a = r1() * TAU, rad = 34 + r1() * 44, rr = 2 + r1() * 5;
+    g.fillStyle = r1() < 0.5 ? 'rgba(16,12,9,0.52)' : 'rgba(48,38,28,0.38)';
+    g.beginPath(); g.arc(H + Math.cos(a) * rad, H + Math.sin(a) * rad, rr, 0, TAU); g.fill();
   }
   _scorchTex = new THREE.CanvasTexture(c);
   _scorchTex.colorSpace = THREE.SRGBColorSpace;

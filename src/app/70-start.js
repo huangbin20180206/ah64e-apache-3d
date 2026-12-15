@@ -100,6 +100,8 @@ function _warmupHiddenShaders(renderer, scene, camera, comp) {
       if (rig.hellfires && rig.hellfires[0]) pushHidden(rig.hellfires[0].g);
       if (rig.rockets && rig.rockets[0]) pushHidden(rig.rockets[0].g);
       if (rig.tracers && rig.tracers[0]) pushHidden(rig.tracers[0].m);
+      if (rig._craters && rig._craters[0]) pushHidden(rig._craters[0]);
+      if (rig._craterEmbers && rig._craterEmbers[0]) pushHidden(rig._craterEmbers[0]);
     }
     if (typeof weather !== 'undefined' && weather) {
       pushHidden(weather.dust);

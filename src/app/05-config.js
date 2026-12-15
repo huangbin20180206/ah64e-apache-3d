@@ -84,10 +84,10 @@ const TAIL_RATIO = -4.9;
 //   · aniso 于 2026-10-25 起**真正下发**：applyQuality 调 applySceneAniso() 遍历场景
 //     统一设置各贴图各向异性。此前该字段无消费（各贴图硬编码 8），是死配置。
 const QUALITY_PRESETS = {
-  '0.75': { scale: 0.75, levels: 2, effects: 0.55, shadow: 1024, shadowRadius: 1.0, reflect: 0, aniso: 4 },
-  '1':    { scale: 1.00, levels: 4, effects: 1.00, shadow: 2048, shadowRadius: 1.4, reflect: 1, aniso: 6 },
-  '1.5':  { scale: 1.25, levels: 4, effects: 1.00, shadow: 4096, shadowRadius: 1.6, reflect: 2, aniso: 8 },
-  '2':    { scale: 1.50, levels: 4, effects: 1.00, shadow: 4096, shadowRadius: 1.6, reflect: 2, aniso: 16 },
+  '0.75': { scale: 0.75, levels: 2, effects: 0.55, shadow: 1024, shadowRadius: 1.0, shadowFar: 0,    csm: false, reflect: 0, aniso: 4 },
+  '1':    { scale: 1.00, levels: 4, effects: 1.00, shadow: 2048, shadowRadius: 1.4, shadowFar: 1024, csm: true,  reflect: 1, aniso: 6 },
+  '1.5':  { scale: 1.25, levels: 4, effects: 1.00, shadow: 4096, shadowRadius: 1.6, shadowFar: 2048, csm: true,  reflect: 2, aniso: 8 },
+  '2':    { scale: 1.50, levels: 4, effects: 1.00, shadow: 4096, shadowRadius: 1.6, shadowFar: 2048, csm: true,  reflect: 2, aniso: 16 },
 };
 function qualityPreset(q) {
   return QUALITY_PRESETS[String(q)] || QUALITY_PRESETS['1'];

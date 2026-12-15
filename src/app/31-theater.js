@@ -165,6 +165,7 @@ HOST.makeTheater = function (W) {
     }
     geo.setAttribute('color', new THREE.BufferAttribute(cols, 3)); geo.computeVertexNormals();
     const terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.98 });
+    if (W && W.attachGroundEnhancement) W.attachGroundEnhancement(terrainMat, { theater: true });
     const mesh = new THREE.Mesh(geo, terrainMat); mesh.receiveShadow = true; root.add(mesh);
     A.geometries.add(geo); A.materials.add(terrainMat); A.batches++;
     A.grid = { x0, z0, nx, nz, cell, heights }; A.terrainTriangles = geo.index.count / 3;
@@ -323,6 +324,34 @@ HOST.makeTheater = function (W) {
           }
           proxyIm.instanceMatrix.needsUpdate = true;
           A.geometries.add(proxyGeo); A.materials.add(proxyMat);
+          // 为重复战区地标建筑群补挂 1 次 Draw Call 底部接触 AO，消除浮空感
+          if (typeof document !== 'undefined') {
+            const aoCv = document.createElement('canvas'); aoCv.width = aoCv.height = 64;
+            const ax = aoCv.getContext('2d');
+            if (ax) {
+              const ag = ax.createRadialGradient(32, 32, 8, 32, 32, 31);
+              ag.addColorStop(0, 'rgba(12,10,8,0.48)'); ag.addColorStop(0.7, 'rgba(16,14,12,0.28)'); ag.addColorStop(1, 'rgba(16,14,12,0)');
+              ax.fillStyle = ag; ax.fillRect(0, 0, 64, 64);
+            }
+            const aoTex = new THREE.CanvasTexture(aoCv);
+            const aoGeo = new THREE.PlaneGeometry(Math.max(1.4, ps.x * k0 * 1.15), Math.max(1.4, ps.z * k0 * 1.15));
+            const aoMat = new THREE.MeshBasicMaterial({ map: aoTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+            const aoIm = new THREE.InstancedMesh(aoGeo, aoMat, entries.length);
+            aoIm.renderOrder = 1;
+            const aq = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -PI / 2), yq = new THREE.Quaternion(), ya = new THREE.Vector3(0, 1, 0);
+            const ap = new THREE.Vector3(), asc = new THREE.Vector3();
+            for (let i = 0; i < entries.length; i++) {
+              const e = entries[i], sRatio = e.length / Math.max(refLen, 0.001);
+              yq.setFromAxisAngle(ya, e.yaw).multiply(aq);
+              ap.set(e.x, e.y + 0.03, e.z);
+              asc.set(sRatio, sRatio, 1);
+              rm.compose(ap, yq, asc);
+              aoIm.setMatrixAt(i, rm);
+            }
+            aoIm.instanceMatrix.needsUpdate = true;
+            A.geometries.add(aoGeo); A.materials.add(aoMat); A.textures.add(aoTex);
+            instGroup.add(aoIm);
+          }
           root.add(instGroup); root.add(proxyIm);
           A.lodGroups.push({ hi: instGroup, lo: proxyIm, cx, cz, lod: 0 });
           A.assets += entries.length;
@@ -392,13 +421,16 @@ HOST.makeTheater = function (W) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
       g.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
       g.setAttribute('materialRole', new THREE.Float32BufferAttribute(roles, 2));
-      // 同一个标准材质按顶点读取粗糙度/金属度，不拆分 draw call；道路维持原来的 0.92/0。
+      // 同一个标准材质按顶点读取粗糙度/金属度，并注入世界空间骨料颗粒纹理 + 底部 1.2u 地面接触 AO（零新增 Draw Call）。
       const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 });
       m.onBeforeCompile = shader => {
-        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 materialRole; varying vec2 vMaterialRole;')
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMaterialRole = materialRole;');
-        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vMaterialRole;')
-          .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor *= vMaterialRole.x;')
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nattribute vec2 materialRole; varying vec2 vMaterialRole; varying vec3 vThWorld; varying vec3 vThNormal;')
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMaterialRole = materialRole; vThWorld = (modelMatrix * vec4(transformed, 1.0)).xyz; vThNormal = normalize(mat3(modelMatrix) * objectNormal);');
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nvarying vec2 vMaterialRole; varying vec3 vThWorld; varying vec3 vThNormal;')
+          .replace('#include <color_fragment>', '#include <color_fragment>\nfloat thGrain = sin(vThWorld.x * 3.7 + sin(vThWorld.z * 2.9)) * cos(vThWorld.z * 4.1 - vThWorld.x * 1.7);\ndiffuseColor.rgb *= 1.0 + thGrain * 0.055;\nif (vThNormal.y > 0.85) {\n  float thWear = sin(vThWorld.x * 0.85 + vThWorld.z * 0.85) * 0.035;\n  diffuseColor.rgb *= 1.0 + thWear;\n} else if (abs(vThNormal.y) < 0.6) {\n  diffuseColor.rgb *= mix(0.68, 1.0, smoothstep(0.0, 1.2, max(vThWorld.y, 0.0)));\n}')
+          .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor * vMaterialRole.x + thGrain * 0.08, 0.05, 1.0);')
           .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= vMaterialRole.y;')
           .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (vMaterialRole.y > 0.2) totalEmissiveRadiance += diffuseColor.rgb * 0.32;');
       };

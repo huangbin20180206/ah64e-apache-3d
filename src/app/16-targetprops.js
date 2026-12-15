@@ -397,16 +397,36 @@ function skinTownBuilding(b, key, ry) {
     holder.add(pivot);
     pivot.position.set(-c.x, -box.min.y, -c.z);
     holder.scale.set(b.w / Math.max(sz.x, 1e-4), b.h / Math.max(sz.y, 1e-4), b.d / Math.max(sz.z, 1e-4));
-    // 先按共享材质合并整栋建筑内部碎网格，降低单栋建筑 Draw Calls，再独立克隆用于受损着色。
+    // 先按共享材质合并整栋建筑内部碎网格，降低单栋建筑 Draw Calls，再按源材质去重克隆、压实粗糙度并注入底部接触 AO。
     holder.updateMatrixWorld(true);
     mergeTargetStatics({ group: holder });
     b.skinMats = [];
+    const clonedBySrc = new Map();
     holder.traverse(o => {
       if (!o.isMesh) return;
       o.castShadow = true; o.receiveShadow = true;
-      o.material = o.material.clone();
-      if (!o.material.userData.c0) o.material.userData.c0 = o.material.color.clone();
-      b.skinMats.push(o.material);
+      const srcMat = o.material;
+      let m = clonedBySrc.get(srcMat);
+      if (!m) {
+        m = srcMat.clone();
+        if (!m.userData.c0) m.userData.c0 = m.color.clone();
+        if ((m.metalness || 0) < 0.25 && (m.roughness == null || m.roughness < 0.84)) m.roughness = 0.86;
+        m.customProgramCacheKey = () => 'town_contact_ao_v1';
+        m.onBeforeCompile = sh => {
+          if (!sh.vertexShader.includes('#include <worldpos_vertex>') || !sh.fragmentShader.includes('#include <map_fragment>')) return;
+          sh.vertexShader = 'varying float vBldWorldY;\n' + sh.vertexShader.replace(
+            '#include <worldpos_vertex>',
+            '#include <worldpos_vertex>\nvBldWorldY = (modelMatrix * vec4(transformed, 1.0)).y;'
+          );
+          sh.fragmentShader = 'varying float vBldWorldY;\n' + sh.fragmentShader.replace(
+            '#include <map_fragment>',
+            '#include <map_fragment>\ndiffuseColor.rgb *= mix(0.46, 1.0, smoothstep(0.0, 1.35, max(vBldWorldY, 0.0)));'
+          );
+        };
+        clonedBySrc.set(srcMat, m);
+        b.skinMats.push(m);
+      }
+      o.material = m;
     });
     for (const ch of b.group.children) ch.visible = false;   // 程序化墙体 + 屋顶
     b.group.add(holder);

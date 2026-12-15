@@ -392,16 +392,118 @@ class WeaponRig {
     this._craters = [];
     this._craterI = 0;
     this._craterTerr = null;
-    const mat = new THREE.MeshBasicMaterial({ map: scorchTexture(), transparent: true, depthWrite: false,
-      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-    const geo = new THREE.PlaneGeometry(1, 1);
-    for (let i = 0; i < 48; i++) {
+    this._craterEmbers = [];
+    this._craterEmberI = 0;
+    this._craterUp = new THREE.Vector3(0, 1, 0);
+    this._craterN = new THREE.Vector3();
+    this._craterQ = new THREE.Quaternion();
+    this._craterYawQ = new THREE.Quaternion();
+    // 2026-12-15 Sprint 2：生成弹坑凹凸法线图（中心深坑下凹 + 外圈翻土隆起 + 碎土颗粒），PBR 受光立显立体弹坑
+    const CN = 256, CH = CN * 0.5;
+    const hCv = document.createElement('canvas'); hCv.width = hCv.height = CN;
+    const hx = hCv.getContext('2d');
+    const id = hx.createImageData(CN, CN), pd = id.data;
+    let cSeed = 31337;
+    const cr = () => { cSeed = (cSeed * 16807) % 2147483647; return cSeed / 2147483647; };
+    const hBuf = new Float32Array(CN * CN);
+    for (let y = 0; y < CN; y++) {
+      for (let x = 0; x < CN; x++) {
+        const dx = (x - CH) / CH, dy = (y - CH) / CH;
+        const r = Math.hypot(dx, dy);
+        // 中心凹陷 + 外缘翻土隆起脊 + 微噪砾石
+        const bowl = -Math.max(0, 1 - (r / 0.42) * (r / 0.42)) * 0.72;
+        const rim = Math.exp(-Math.pow((r - 0.46) / 0.12, 2)) * 0.42;
+        const grain = (cr() - 0.5) * 0.14 * Math.max(0, 1 - r);
+        hBuf[y * CN + x] = 0.5 + bowl + rim + grain;
+      }
+    }
+    for (let y = 0; y < CN; y++) {
+      for (let x = 0; x < CN; x++) {
+        const gx = (hBuf[y * CN + Math.min(CN - 1, x + 1)] - hBuf[y * CN + Math.max(0, x - 1)]) * 2.8;
+        const gy = (hBuf[Math.min(CN - 1, y + 1) * CN + x] - hBuf[Math.max(0, y - 1) * CN + x]) * 2.8;
+        const nx = -gx, ny = -gy, nz = 1.0;
+        const inv = 1 / Math.hypot(nx, ny, nz);
+        const i = (y * CN + x) * 4;
+        pd[i] = Math.round((nx * inv * 0.5 + 0.5) * 255);
+        pd[i + 1] = Math.round((ny * inv * 0.5 + 0.5) * 255);
+        pd[i + 2] = Math.round((nz * inv * 0.5 + 0.5) * 255);
+        pd[i + 3] = 255;
+      }
+    }
+    hx.putImageData(id, 0, 0);
+    const craterNorm = new THREE.CanvasTexture(hCv);
+    const mat = new THREE.MeshStandardMaterial({
+      map: scorchTexture(), normalMap: craterNorm, normalScale: new THREE.Vector2(2.2, 2.2),
+      roughness: 0.96, metalness: 0.0, transparent: true, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
+    });
+    // 2026-12-15 Sprint 2：真实 3D 碗形隆起弹坑（16×16 细分平面压出中心深坑+不规则翻土埂，外缘严密贴地不穿模）
+    const geo = new THREE.PlaneGeometry(1, 1, 16, 16);
+    geo.rotateX(-PI / 2);
+    const gPos = geo.attributes.position;
+    for (let i = 0; i < gPos.count; i++) {
+      const x = gPos.getX(i), z = gPos.getZ(i);
+      const r = Math.hypot(x, z);
+      let py = 0.012;
+      if (r < 0.49) {
+        const ang = Math.atan2(z, x);
+        const ragged = 0.78 + 0.24 * Math.sin(ang * 5 + 0.4) + 0.14 * Math.cos(ang * 9 - 1.2);
+        const rim = Math.exp(-Math.pow((r - 0.30) / 0.085, 2)) * ragged;
+        const innerFade = r < 0.20 ? (r / 0.20) : 1.0;
+        const outerFade = r > 0.40 ? Math.max(0, 1 - (r - 0.40) / 0.09) : 1.0;
+        py = 0.015 + 0.26 * rim * innerFade * outerFade;
+      }
+      gPos.setY(i, py);
+    }
+    gPos.needsUpdate = true;
+    geo.computeVertexNormals();
+    for (let i = 0; i < 64; i++) {
       const m = new THREE.Mesh(geo, mat);
-      m.rotation.x = -PI / 2;
-      m.visible = false; m.renderOrder = 2;
+      m.visible = false; m.renderOrder = 2; m.receiveShadow = true; m.castShadow = false;
       m.matrixAutoUpdate = false;
       this.scene.add(m);
       this._craters.push(m);
+    }
+    // 8 槽新鲜弹坑余烬渐冷贴花（像素级焦炭掩膜 + 炽热裂纹火丝纹理，6~10s 平滑熄灭）
+    const emCv = document.createElement('canvas'); emCv.width = emCv.height = 128;
+    const ex = emCv.getContext('2d');
+    const emId = ex.createImageData(128, 128), emD = emId.data;
+    let eSeed = 9187;
+    const er = () => { eSeed = (eSeed * 16807) % 2147483647; return eSeed / 2147483647; };
+    for (let y = 0; y < 128; y++) {
+      for (let x = 0; x < 128; x++) {
+        const dx = (x - 64) / 64, dy = (y - 64) / 64;
+        const r = Math.hypot(dx, dy);
+        const fall = Math.max(0, 1 - r / 0.86);
+        const u = x * 0.19 + y * 0.07, v = y * 0.21 - x * 0.09;
+        const f1 = Math.sin(u + Math.sin(v * 0.8) * 1.4) * Math.cos(v + Math.sin(u * 0.7) * 1.3);
+        const f2 = Math.sin(x * 0.37 - y * 0.31) * Math.cos(x * 0.29 + y * 0.41);
+        const crack = Math.pow(Math.max(0, 0.52 + 0.48 * (f1 * 0.65 + f2 * 0.35)), 2.2);
+        const chunk = er() < 0.22 ? 0.28 : 1.0;
+        const charMask = (0.28 + 0.72 * crack) * chunk;
+        const heat = Math.min(1, fall * fall * charMask * 1.55);
+        const i = (y * 128 + x) * 4;
+        emD[i] = Math.round(Math.min(255, 255 * heat * 1.25));
+        emD[i + 1] = Math.round(Math.min(255, 165 * Math.pow(heat, 1.5)));
+        emD[i + 2] = Math.round(Math.min(255, 45 * Math.pow(heat, 2.2)));
+        emD[i + 3] = Math.round(Math.min(255, 255 * fall * (0.20 + 0.80 * charMask)));
+      }
+    }
+    ex.putImageData(emId, 0, 0);
+    const emTex = new THREE.CanvasTexture(emCv);
+    emTex.colorSpace = THREE.SRGBColorSpace;
+    const emberGeo = new THREE.PlaneGeometry(1, 1);
+    emberGeo.rotateX(-PI / 2);
+    for (let i = 0; i < 8; i++) {
+      const emMat = new THREE.MeshBasicMaterial({
+        map: emTex, transparent: true, opacity: 0.85, depthWrite: false,
+        blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+      });
+      const em = new THREE.Mesh(emberGeo, emMat);
+      em.visible = false; em.renderOrder = 3;
+      em.matrixAutoUpdate = false;
+      this.scene.add(em);
+      this._craterEmbers.push({ m: em, t: 0, life: 8, baseOp: 0.8 });
     }
     // 30mm 链炮枪口动态火光（常驻点光源）
     this._mzlLight = new THREE.PointLight(0xffbe44, 0, 16, 2);
@@ -448,19 +550,40 @@ class WeaponRig {
     return position.y <= this._groundH(position.x, position.z) + 0.03
       || !!(HOST.theater && HOST.theater.occluded(x, y, z, position.x, position.y, position.z));
   }
-  _crater(x, z, size) {
+  _crater(x, z, size, tier = 2) {
     if (this.terrainKey === 'water') return;
     const m = this._craters[this._craterI];
     this._craterI = (this._craterI + 1) % this._craters.length;
-    m.position.set(x, this._groundH(x, z) + 0.025, z);
-    m.rotation.z = rnd(TAU);
-    m.scale.set(size, size, 1);
+    const d = 0.5;
+    const hc = this._groundH(x, z);
+    const hx = (this._groundH(x + d, z) - this._groundH(x - d, z)) / (2 * d);
+    const hz = (this._groundH(x, z + d) - this._groundH(x, z - d)) / (2 * d);
+    this._craterN.set(-hx, 1, -hz).normalize();
+    this._craterQ.setFromUnitVectors(this._craterUp, this._craterN);
+    this._craterYawQ.setFromAxisAngle(this._craterUp, rnd(TAU));
+    m.quaternion.copy(this._craterQ).multiply(this._craterYawQ);
+    m.position.set(x + this._craterN.x * 0.025, hc + this._craterN.y * 0.025, z + this._craterN.z * 0.025);
+    m.scale.set(size, Math.max(0.28, Math.min(0.95, size * 0.28)), size);
     m.updateMatrix();
     m.visible = true;
+    if (tier >= 2 && this._craterEmbers && this._craterEmbers.length) {
+      const slot = this._craterEmbers[this._craterEmberI];
+      this._craterEmberI = (this._craterEmberI + 1) % this._craterEmbers.length;
+      slot.t = 0;
+      slot.life = tier >= 3 ? 9.5 : 6.5;
+      slot.baseOp = tier >= 3 ? 0.9 : 0.7;
+      slot.m.material.opacity = slot.baseOp;
+      slot.m.quaternion.copy(m.quaternion);
+      slot.m.position.set(x + this._craterN.x * 0.04, hc + this._craterN.y * 0.04, z + this._craterN.z * 0.04);
+      slot.m.scale.set(size * 0.48, 1, size * 0.48);
+      slot.m.updateMatrix();
+      slot.m.visible = true;
+    }
   }
   clearImpacts() {
     if (!this.retainImpacts) {
       for (const m of this._craters) m.visible = false;
+      if (this._craterEmbers) for (const s of this._craterEmbers) s.m.visible = false;
       if (this.persistent) this.persistent.reset();
     }
     this._xl.t = this._xl.life; this._xLight.intensity = 0;
@@ -519,7 +642,20 @@ class WeaponRig {
       }
     }
     const tk = this.terrainKey || null;   // 70-loop 每帧写入（避免反向引用 W）
-    if (tk !== this._craterTerr) { this._craterTerr = tk; for (const m of this._craters) m.visible = false; }
+    if (tk !== this._craterTerr) {
+      this._craterTerr = tk;
+      for (const m of this._craters) m.visible = false;
+      if (this._craterEmbers) for (const s of this._craterEmbers) s.m.visible = false;
+    }
+    if (this._craterEmbers) {
+      for (const s of this._craterEmbers) {
+        if (!s.m.visible) continue;
+        s.t += dt;
+        if (s.t >= s.life) { s.m.visible = false; continue; }
+        const k = 1 - s.t / s.life;
+        s.m.material.opacity = s.baseOp * k * k;
+      }
+    }
     const L = this._xl;
     if (L.t < L.life) {
       L.t += dt;
@@ -552,7 +688,7 @@ class WeaponRig {
         L.peak = peak; L.t = 0; L.life = tier >= 3 ? 0.55 : tier <= 1 ? 0.25 : 0.4;
         this._xLight.position.set(x, y + 1.4, z);
       }
-      if (y - this._groundH(x, z) < 1.6) { this._crater(x, z, tier >= 3 ? 3.4 : tier <= 1 ? 1.1 : 2.3); this._persistBlast(x, y, z, tier); }
+      if (y - this._groundH(x, z) < 1.6) { this._crater(x, z, tier >= 3 ? 3.6 : tier <= 1 ? 1.2 : 2.4, tier); this._persistBlast(x, y, z, tier); }
     }
     if (this.onBlast) this.onBlast(x, y, z, tier);   // 31-scenery：附近树木摇晃/折倒/起火
     if (this.onBattlefieldRumble) this.onBattlefieldRumble(Math.min(1, tier * 0.3), 130 + tier * 50);

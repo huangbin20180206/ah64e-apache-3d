@@ -51,8 +51,48 @@ function makeGroundHeightSampler(pad, duneFar, getTerrain) {
   };
 }
 
+// 2026-12-15 Sprint 2：2-Split CSM 级联阴影着色器补丁（幂等）：
+// 灯光序列前两位固定为 [0]=近景高精主光 sun（带全额光照+阴影），[1]=远景广域副光 sunFar（intensity=0 只投射广域级联阴影），
+// 在近景视锥边缘（|uv-0.5| > 0.42）平滑过渡至远景阴影图，消除高空大跨度发虚与边界硬切。
+function _installTwoSplitCsmShader() {
+  if (!THREE.ShaderChunk || !THREE.ShaderChunk.lights_fragment_begin) return false;
+  const src = THREE.ShaderChunk.lights_fragment_begin;
+  if (src.includes('csmBlend')) return true;
+  const anchor = 'directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;';
+  if (!src.includes(anchor)) {
+    console.warn('[world] 2-Split CSM 阴影锚点未命中，回退单级阴影');
+    return false;
+  }
+  const csmSnippet = [
+    '#if NUM_DIR_LIGHT_SHADOWS >= 2',
+    'if ( UNROLLED_LOOP_INDEX == 0 ) {',
+    '  if ( directLight.visible && receiveShadow ) {',
+    '    vec3 csmCoord0 = vDirectionalShadowCoord[ 0 ].xyz / max( vDirectionalShadowCoord[ 0 ].w, 1e-6 );',
+    '    float csmEdge = max( max( abs( csmCoord0.x - 0.5 ), abs( csmCoord0.y - 0.5 ) ), abs( csmCoord0.z - 0.5 ) );',
+    '    float csmBlend = smoothstep( 0.42, 0.495, csmEdge );',
+    '    float csmNear = csmBlend < 0.999 ? getShadow( directionalShadowMap[ 0 ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ 0 ] ) : 1.0;',
+    '    DirectionalLightShadow csmFarShadow = directionalLightShadows[ 1 ];',
+    '    float csmFar = csmBlend > 0.001 ? getShadow( directionalShadowMap[ 1 ], csmFarShadow.shadowMapSize, csmFarShadow.shadowBias, csmFarShadow.shadowRadius, vDirectionalShadowCoord[ 1 ] ) : 1.0;',
+    '    directLight.color *= mix( csmNear, csmFar, csmBlend );',
+    '  }',
+    '} else if ( UNROLLED_LOOP_INDEX == 1 ) {',
+    '  if ( dot( directLight.color, directLight.color ) > 1e-7 ) {',
+    '    directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;',
+    '  }',
+    '} else {',
+    '  ' + anchor,
+    '}',
+    '#else',
+    anchor,
+    '#endif',
+  ].join('\n\t\t');
+  THREE.ShaderChunk.lights_fragment_begin = src.replace(anchor, csmSnippet);
+  return true;
+}
+
 function buildWorld(renderer) {
   const scene = new THREE.Scene();
+  _installTwoSplitCsmShader();
 
   const camera = new THREE.PerspectiveCamera(34, 1, 0.05, 6000);
   camera.position.set(7.5, 3.4, 9.5);
@@ -76,6 +116,22 @@ function buildWorld(renderer) {
   sun.shadow.radius = 1.6;
   scene.add(sun);
   scene.add(sun.target);
+
+  // 2026-12-15 Sprint 2：第二级联广域太阳阴影光（intensity=0 仅提供远景阴影图，须紧接 sun 加入以占槽位 [1]）
+  const sunFar = new THREE.DirectionalLight(0xffffff, 0);
+  sunFar.name = 'sun-csm-far';
+  sunFar.castShadow = true;
+  sunFar.visible = true;
+  sunFar.shadow.mapSize.set(1024, 1024);
+  const scFar = sunFar.shadow.camera;
+  scFar.left = -95; scFar.right = 95; scFar.top = 95; scFar.bottom = -95;
+  scFar.near = 1; scFar.far = 280;
+  sunFar.shadow.bias = -0.00075;
+  sunFar.shadow.normalBias = 0.055;
+  sunFar.shadow.radius = 2.0;
+  sunFar.position.set(18, 28, 12);
+  scene.add(sunFar);
+  scene.add(sunFar.target);
 
   const fill = new THREE.DirectionalLight(0xbcd0e8, 0.3);
   fill.position.set(-6, 4.5, -7);
@@ -295,52 +351,99 @@ function buildWorld(renderer) {
   lake.visible = false;
   scene.add(lake);
 
-  // ---- 远景地面（2026-12-15 画质升级：世界空间防平铺 + 太阳前向散射空气透视） ----
+  // ---- 近/远景地形着色增强（防平铺 + 按坡度露岩壁 + 按高度聚谷雾 + 太阳前向散射） ----
   const groundAtmo = {
     uSunDir: { value: new THREE.Vector3(0.4, 0.8, 0.3) },
     uSunCol: { value: new THREE.Color(0xfff1d6) },
     uScatter: { value: 0.18 },
     uMacroScale: { value: 0.015 },
     uMacroAmt: { value: 0.085 },
+    uNearMacroAmt: { value: 0.0 },
+    uRockCol: { value: new THREE.Color(0x4e5256) },
+    uSlopeStrength: { value: 0.72 },
+    uValleyFogCol: { value: new THREE.Color(0xb8c8d4) },
+    uValleyFogDensity: { value: 0.24 },
+    uValleyFogHeight: { value: 14.0 },
   };
-  function _attachGroundEnhancement(mat) {
-    mat.customProgramCacheKey = () => 'ground_atmo_v1';
+  function _attachGroundEnhancement(mat, opts = {}) {
+    const isNear = !!opts.isNear;
+    const isTheater = !!opts.theater;
+    mat.customProgramCacheKey = () => isNear ? 'ground_atmo_v1_near' : isTheater ? 'ground_atmo_v1_theater' : 'ground_atmo_v1';
     mat.onBeforeCompile = (sh) => {
       if (!sh.vertexShader.includes('#include <worldpos_vertex>')
           || !sh.fragmentShader.includes('#include <map_fragment>')
           || !sh.fragmentShader.includes('#include <fog_fragment>')) {
-        console.warn('[world] 远景地面着色器锚点未命中，保留默认材质');
+        console.warn('[world] 地形着色器锚点未命中，保留默认材质');
         return;
       }
       sh.uniforms.uGroundSunDir = groundAtmo.uSunDir;
       sh.uniforms.uGroundSunCol = groundAtmo.uSunCol;
       sh.uniforms.uGroundScatter = groundAtmo.uScatter;
       sh.uniforms.uGroundMacroScale = groundAtmo.uMacroScale;
-      sh.uniforms.uGroundMacroAmt = groundAtmo.uMacroAmt;
-      sh.vertexShader = 'varying vec3 vAtmoWorld;\n' + sh.vertexShader.replace(
+      sh.uniforms.uGroundMacroAmt = isNear ? groundAtmo.uNearMacroAmt : groundAtmo.uMacroAmt;
+      sh.uniforms.uGroundRockCol = groundAtmo.uRockCol;
+      sh.uniforms.uGroundSlopeStrength = isTheater
+        ? groundAtmo.uSlopeStrength
+        : { get value() { return groundAtmo.uSlopeStrength.value * 0.25; } };
+      sh.uniforms.uValleyFogCol = groundAtmo.uValleyFogCol;
+      sh.uniforms.uValleyFogDensity = groundAtmo.uValleyFogDensity;
+      sh.uniforms.uValleyFogHeight = groundAtmo.uValleyFogHeight;
+      sh.vertexShader = 'varying vec3 vAtmoWorld;\nvarying vec3 vAtmoNormal;\n' + sh.vertexShader.replace(
         '#include <worldpos_vertex>',
-        '#include <worldpos_vertex>\nvAtmoWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;'
+        '#include <worldpos_vertex>\nvAtmoWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvAtmoNormal = normalize(mat3(modelMatrix) * objectNormal);'
       );
+      const slopeFragment = isTheater
+        ? 'float gSlope = length(normalize(vAtmoNormal).xz);\n' +
+          'float gRockK = smoothstep(0.22, 0.56, gSlope) * uGroundSlopeStrength;\n' +
+          'if (gRockK > 0.005) {\n' +
+          '  float gStrata = 0.72 + 0.28 * sin(vAtmoWorld.y * 1.45 + sin(vAtmoWorld.x * 0.14 + vAtmoWorld.z * 0.11) * 2.2);\n' +
+          '  float gGrain = 0.88 + 0.12 * sin(vAtmoWorld.x * 1.7 + vAtmoWorld.z * 1.3) * cos(vAtmoWorld.y * 3.1 - vAtmoWorld.x * 0.9);\n' +
+          '  diffuseColor.rgb = mix(diffuseColor.rgb, uGroundRockCol * gStrata * gGrain, gRockK);\n' +
+          '}\n'
+        : 'float gSlope = length(normalize(vAtmoNormal).xz);\n' +
+          'float gRockK = smoothstep(0.45, 0.78, gSlope) * uGroundSlopeStrength;\n' +
+          'if (gRockK > 0.005) {\n' +
+          '  float gStrata = 0.90 + 0.10 * sin(vAtmoWorld.y * 1.6 + sin(vAtmoWorld.x * 0.17 + vAtmoWorld.z * 0.13));\n' +
+          '  diffuseColor.rgb = mix(diffuseColor.rgb, uGroundRockCol * gStrata, gRockK);\n' +
+          '}\n';
+      const colorAnchor = sh.fragmentShader.includes('#include <color_fragment>') ? '#include <color_fragment>' : '#include <map_fragment>';
       sh.fragmentShader =
-        'varying vec3 vAtmoWorld;\n' +
-        'uniform vec3 uGroundSunDir, uGroundSunCol;\n' +
-        'uniform float uGroundScatter, uGroundMacroScale, uGroundMacroAmt;\n' +
+        'varying vec3 vAtmoWorld;\nvarying vec3 vAtmoNormal;\n' +
+        'uniform vec3 uGroundSunDir, uGroundSunCol, uGroundRockCol, uValleyFogCol;\n' +
+        'uniform float uGroundScatter, uGroundMacroScale, uGroundMacroAmt, uGroundSlopeStrength, uValleyFogDensity, uValleyFogHeight;\n' +
         sh.fragmentShader
           .replace(
             '#include <map_fragment>',
             '#include <map_fragment>\n' +
             'if (uGroundMacroAmt > 0.001) {\n' +
-            '  float gMacro = sin(vAtmoWorld.x * uGroundMacroScale + sin(vAtmoWorld.z * uGroundMacroScale * 0.73))' +
+            '  float gMacroA = sin(vAtmoWorld.x * uGroundMacroScale + sin(vAtmoWorld.z * uGroundMacroScale * 0.73))' +
             ' * cos(vAtmoWorld.z * uGroundMacroScale * 0.91 - vAtmoWorld.x * uGroundMacroScale * 0.41);\n' +
-            '  diffuseColor.rgb *= 1.0 + gMacro * uGroundMacroAmt;\n' +
+            '  float gMacroB = sin(vAtmoWorld.x * uGroundMacroScale * 2.73 - vAtmoWorld.z * uGroundMacroScale * 1.61)' +
+            ' * cos(vAtmoWorld.z * uGroundMacroScale * 2.37 + 0.8);\n' +
+            '  diffuseColor.rgb *= 1.0 + (gMacroA * 0.7 + gMacroB * 0.3) * uGroundMacroAmt;\n' +
             '}'
+          )
+          .replace(
+            colorAnchor,
+            colorAnchor + '\n' + slopeFragment
+          )
+          .replace(
+            '#include <roughnessmap_fragment>',
+            '#include <roughnessmap_fragment>\n' +
+            'roughnessFactor = clamp(roughnessFactor + gRockK * 0.08, 0.04, 1.0);'
           )
           .replace(
             '#include <fog_fragment>',
             '#include <fog_fragment>\n' +
+            'vec3 gRel = vAtmoWorld - cameraPosition;\n' +
+            'float gDist = length(gRel);\n' +
+            'if (uValleyFogDensity > 0.001) {\n' +
+            '  float gHeightK = exp(-max(vAtmoWorld.y, 0.0) / max(uValleyFogHeight, 1.0));\n' +
+            '  float gDistK = smoothstep(24.0, 260.0, gDist);\n' +
+            '  float gValley = clamp(gHeightK * gDistK * uValleyFogDensity, 0.0, 0.62);\n' +
+            '  gl_FragColor.rgb = mix(gl_FragColor.rgb, uValleyFogCol, gValley);\n' +
+            '}\n' +
             'if (uGroundScatter > 0.001) {\n' +
-            '  vec3 gRel = vAtmoWorld - cameraPosition;\n' +
-            '  float gDist = length(gRel);\n' +
             '  float gK = smoothstep(55.0, 420.0, gDist);\n' +
             '  float gMie = pow(max(dot(gRel / max(gDist, 1e-4), normalize(uGroundSunDir)), 0.0), 5.0);\n' +
             '  gl_FragColor.rgb += uGroundSunCol * (gMie * gK * uGroundScatter);\n' +
@@ -348,9 +451,11 @@ function buildWorld(renderer) {
           );
     };
   }
+  _attachGroundEnhancement(padMat, { isNear: true });
   const farBase = makeFarGround(512);
   const farMat = new THREE.MeshStandardMaterial({
     map: farBase, roughness: 0.96, metalness: 0.0,
+    polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4,
   });
   _attachGroundEnhancement(farMat);
   const far = new THREE.Mesh(new THREE.CircleGeometry(2200, 64), farMat);
@@ -367,13 +472,20 @@ function buildWorld(renderer) {
   {
     const pos = duneFarGeo.attributes.position;
     for (let i = 0; i < pos.count; i++) {
-      pos.setY(i, duneFarH(pos.getX(i), pos.getZ(i)) - 0.004);
+      const px = pos.getX(i), pz = pos.getZ(i);
+      const pr = Math.hypot(px, pz);
+      // 停机坪正下方压沉至 -0.18，彻底隔绝高空俯视时的深度穿模（Z-fighting）锯齿
+      const sink = pr < 16 ? -0.18 : (pr < 20 ? -0.18 + ((pr - 16) / 4) * 0.176 : -0.004);
+      pos.setY(i, duneFarH(px, pz) + sink);
     }
     duneFarGeo.computeVertexNormals();
   }
   // 独立材质（farMat 的深一档副本）：与沙原的反照率差是起伏可读性的根
   const duneFarMat = farMat.clone();
   _attachGroundEnhancement(duneFarMat);
+  duneFarMat.polygonOffset = true;
+  duneFarMat.polygonOffsetFactor = 2;
+  duneFarMat.polygonOffsetUnits = 2;
   duneFarMat.color.multiplyScalar(0.78);
   const duneFar = new THREE.Mesh(duneFarGeo, duneFarMat);
   duneFar.position.y = GROUND_Y;
@@ -490,6 +602,7 @@ function buildWorld(renderer) {
       padMat.metalness = T.water ? 0.3 : 0.0;
       padMat.normalScale.set(T.water ? 0.45 : 1.0, T.water ? 0.45 : 1.0);
       padMat.envMapIntensity = T.water ? 1.6 : 1.0;
+      padMat.color.setHex(0xffffff);
       // 远景铺同一张贴图（克隆一份改 repeat）：否则近景圆盘与远景色调不同，
       // 会在 pad 边缘拍出一道硬边圆环，像贴了块地毯。
       // P30：normalMap 同步铺到 far（解析延拓）——只统一 repeat 时两侧
@@ -522,6 +635,9 @@ function buildWorld(renderer) {
     // 夜间切进沙漠不再是日间白沙丘、也不再是停机坪色调蓝紫断层（P5-B 实测
     // night duneFar 曾 (150,168,193) vs 环外沙地 → 色相断层）；envDim 只压明度。
     duneFar.material.copy(farMat);
+    duneFar.material.polygonOffset = true;
+    duneFar.material.polygonOffsetFactor = 2;
+    duneFar.material.polygonOffsetUnits = 2;
     const DIM = desertEnvDim(ENV_PRESETS[envKeyRef.v] || ENV_PRESETS.day);
     duneFar.material.color.setHex(DUNE_BASE).multiplyScalar(DIM * 0.78);
     pad.material = T.water ? waterMat : padMat;
@@ -557,6 +673,9 @@ function buildWorld(renderer) {
     scene.fog = new THREE.FogExp2(fg[0], fg[1]);
     fogBase.c = fg[0];
     fogBase.d = fg[1];
+    groundAtmo.uNearMacroAmt.value = key === 'grass' ? 0.06 : key === 'desert' ? 0.055 : 0.0;
+    groundAtmo.uRockCol.value.setHex(key === 'desert' ? 0x7d654d : key === 'grass' ? 0x52504c : 0x4e5256);
+    groundAtmo.uValleyFogCol.value.setHex(fg[0]);
 
     // 水面时接地阴影贴片改半透明"水中暗影"效果
     csMat.opacity = T.water ? 0.45 : 0.75;
@@ -642,6 +761,7 @@ function buildWorld(renderer) {
   function releaseContextTargets() {
     if (envRT) { envRT.dispose(); envRT = null; scene.environment = null; }
     if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+    if (sunFar.shadow.map) { sunFar.shadow.map.dispose(); sunFar.shadow.map = null; }
   }
   function bakeEnv() {
     if (envRT) envRT.dispose();
@@ -656,15 +776,24 @@ function buildWorld(renderer) {
 
   const groundHeightAt = makeGroundHeightSampler(pad, duneFar, () => terrainKey);
   return {
-    scene, camera, sky, skyMat, sun, fill, rim, hemi,
-    pad, lake, padMat, far, farMat, duneFar, contact, csMat, groundAtmo,
+    scene, camera, sky, skyMat, sun, sunFar, fill, rim, hemi,
+    pad, lake, padMat, far, farMat, duneFar, contact, csMat, groundAtmo, attachGroundEnhancement: _attachGroundEnhancement,
     envScene, envGround, panels, bakeEnv, releaseContextTargets, updateWater,
     setTerrain, envKeyRef, fogBase, padPlatform, groundHeightAt,
-    // 阴影质量分级（闭包捕获 buildWorld 内部的 sun，确保能正确访问）
-    setShadowQuality(mapSize, radius) {
+    csm: { get enabled() { return !!(sunFar.visible && sunFar.castShadow); }, near: sun.shadow, far: sunFar.shadow },
+    // 阴影质量分级（同步控制近景与 2-Split CSM 远景阴影图，确保上下文与内存安全）
+    setShadowQuality(mapSize, radius, csmEnabled, farMapSize) {
       sun.shadow.mapSize.set(mapSize, mapSize);
       sun.shadow.radius = radius;
       if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+      if (csmEnabled !== undefined) {
+        const on = !!csmEnabled && (!farMapSize || farMapSize > 0);
+        sunFar.visible = on;
+        sunFar.castShadow = on;
+        if (on && farMapSize) sunFar.shadow.mapSize.set(farMapSize, farMapSize);
+      }
+      sunFar.shadow.radius = Math.max(1.4, radius + 0.4);
+      if (sunFar.shadow.map) { sunFar.shadow.map.dispose(); sunFar.shadow.map = null; }
     },
     get terrainKey() { return terrainKey; },
     get envRT() { return envRT; },
