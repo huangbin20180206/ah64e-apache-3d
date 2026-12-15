@@ -54,7 +54,11 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
 #btn-audio svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 #btn-audio .audio-muted{display:none}
 #btn-audio:not(.on) .audio-waves{display:none}
-#btn-audio:not(.on) .audio-muted{display:block}
+@media(max-width:390px){
+  #top{gap:6px;padding-left:8px;padding-right:8px}
+  #top-right{gap:2px}
+  #top-right .iconbtn{width:26px;height:26px;flex:0 0 26px}
+}
 
 /* ---------- 右侧控制面板（军工航电 HUD 风格） ---------- */
 #panel{position:fixed;top:52px;right:12px;bottom:12px;width:246px;z-index:25;
