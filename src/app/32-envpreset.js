@@ -43,6 +43,13 @@ function applyPreset(W, renderer, key) {
   W.hemi.intensity = P.hemi;
   W.hemi.color.setHex(P.horizon);
   W.hemi.groundColor.setHex(P.ground);
+  if (W.groundAtmo) {
+    W.groundAtmo.uSunDir.value.copy(dir).normalize();
+    W.groundAtmo.uSunCol.value.setHex(P.sunCol);
+    const scatterMap = { dusk: 0.42, dawn: 0.36, day: 0.16, overcast: 0.05, night: 0.0, studio: 0.0 };
+    W.groundAtmo.uScatter.value = scatterMap[key] != null ? scatterMap[key] : 0.14;
+    W.groundAtmo.uMacroAmt.value = key === 'studio' ? 0.0 : 0.085;
+  }
 
   // 环境预设的地面色调只在"停机坪"场景直接生效；其它场地保留各自地面色调
   if (W.terrainKey === 'pad') {

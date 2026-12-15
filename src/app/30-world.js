@@ -295,11 +295,64 @@ function buildWorld(renderer) {
   lake.visible = false;
   scene.add(lake);
 
-  // ---- 远景地面 ----
+  // ---- 远景地面（2026-12-15 画质升级：世界空间防平铺 + 太阳前向散射空气透视） ----
+  const groundAtmo = {
+    uSunDir: { value: new THREE.Vector3(0.4, 0.8, 0.3) },
+    uSunCol: { value: new THREE.Color(0xfff1d6) },
+    uScatter: { value: 0.18 },
+    uMacroScale: { value: 0.015 },
+    uMacroAmt: { value: 0.085 },
+  };
+  function _attachGroundEnhancement(mat) {
+    mat.customProgramCacheKey = () => 'ground_atmo_v1';
+    mat.onBeforeCompile = (sh) => {
+      if (!sh.vertexShader.includes('#include <worldpos_vertex>')
+          || !sh.fragmentShader.includes('#include <map_fragment>')
+          || !sh.fragmentShader.includes('#include <fog_fragment>')) {
+        console.warn('[world] 远景地面着色器锚点未命中，保留默认材质');
+        return;
+      }
+      sh.uniforms.uGroundSunDir = groundAtmo.uSunDir;
+      sh.uniforms.uGroundSunCol = groundAtmo.uSunCol;
+      sh.uniforms.uGroundScatter = groundAtmo.uScatter;
+      sh.uniforms.uGroundMacroScale = groundAtmo.uMacroScale;
+      sh.uniforms.uGroundMacroAmt = groundAtmo.uMacroAmt;
+      sh.vertexShader = 'varying vec3 vAtmoWorld;\n' + sh.vertexShader.replace(
+        '#include <worldpos_vertex>',
+        '#include <worldpos_vertex>\nvAtmoWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;'
+      );
+      sh.fragmentShader =
+        'varying vec3 vAtmoWorld;\n' +
+        'uniform vec3 uGroundSunDir, uGroundSunCol;\n' +
+        'uniform float uGroundScatter, uGroundMacroScale, uGroundMacroAmt;\n' +
+        sh.fragmentShader
+          .replace(
+            '#include <map_fragment>',
+            '#include <map_fragment>\n' +
+            'if (uGroundMacroAmt > 0.001) {\n' +
+            '  float gMacro = sin(vAtmoWorld.x * uGroundMacroScale + sin(vAtmoWorld.z * uGroundMacroScale * 0.73))' +
+            ' * cos(vAtmoWorld.z * uGroundMacroScale * 0.91 - vAtmoWorld.x * uGroundMacroScale * 0.41);\n' +
+            '  diffuseColor.rgb *= 1.0 + gMacro * uGroundMacroAmt;\n' +
+            '}'
+          )
+          .replace(
+            '#include <fog_fragment>',
+            '#include <fog_fragment>\n' +
+            'if (uGroundScatter > 0.001) {\n' +
+            '  vec3 gRel = vAtmoWorld - cameraPosition;\n' +
+            '  float gDist = length(gRel);\n' +
+            '  float gK = smoothstep(55.0, 420.0, gDist);\n' +
+            '  float gMie = pow(max(dot(gRel / max(gDist, 1e-4), normalize(uGroundSunDir)), 0.0), 5.0);\n' +
+            '  gl_FragColor.rgb += uGroundSunCol * (gMie * gK * uGroundScatter);\n' +
+            '}'
+          );
+    };
+  }
   const farBase = makeFarGround(512);
   const farMat = new THREE.MeshStandardMaterial({
     map: farBase, roughness: 0.96, metalness: 0.0,
   });
+  _attachGroundEnhancement(farMat);
   const far = new THREE.Mesh(new THREE.CircleGeometry(2200, 64), farMat);
   far.rotation.x = -PI / 2;
   far.position.y = GROUND_Y - 0.012;
@@ -320,6 +373,7 @@ function buildWorld(renderer) {
   }
   // 独立材质（farMat 的深一档副本）：与沙原的反照率差是起伏可读性的根
   const duneFarMat = farMat.clone();
+  _attachGroundEnhancement(duneFarMat);
   duneFarMat.color.multiplyScalar(0.78);
   const duneFar = new THREE.Mesh(duneFarGeo, duneFarMat);
   duneFar.position.y = GROUND_Y;
@@ -603,7 +657,7 @@ function buildWorld(renderer) {
   const groundHeightAt = makeGroundHeightSampler(pad, duneFar, () => terrainKey);
   return {
     scene, camera, sky, skyMat, sun, fill, rim, hemi,
-    pad, lake, padMat, far, farMat, duneFar, contact, csMat,
+    pad, lake, padMat, far, farMat, duneFar, contact, csMat, groundAtmo,
     envScene, envGround, panels, bakeEnv, releaseContextTargets, updateWater,
     setTerrain, envKeyRef, fogBase, padPlatform, groundHeightAt,
     // 阴影质量分级（闭包捕获 buildWorld 内部的 sun，确保能正确访问）

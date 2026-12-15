@@ -256,6 +256,23 @@ function finish() {
     return h;
   };
   rig.onBlast = (x, y, z, t) => { scenery.blast(x, y, z, t); infantry.blast(x, y, z, t); life.blast(x, y, z, t); };   // 爆炸波及远景树（31-scenery）+ 步兵
+  HOST.nvSources = { infantry, air, enemyVis, narrative };
+  // 2026-12-15：分级爆炸打击震屏 / 近爆气浪 / 极短受控顿帧（自动化与降低动态偏好自动让位）
+  rig.onExplosionImpact = (x, y, z, tier) => {
+    if (S.mode !== 'play' && S.mode !== 'mission' && S.mode !== 'train') return;
+    if (!apache) return;
+    const hp = apache.root.position;
+    const d = Math.hypot(x - hp.x, y - hp.y, z - hp.z);
+    const motionScale = S._reducedMotion ? 0.25 : 1;
+    let shake = tier >= 3 ? 0.55 : tier >= 2 ? 0.24 : 0.08;
+    if (d < 45) shake += 0.35 * (1 - d / 45) * Math.min(1.2, tier * 0.45);
+    S._shake = Math.max(S._shake || 0, shake * motionScale);
+    if (!S._reducedMotion && tier >= 3) {
+      S._flash = Math.max(S._flash || 0, 0.22);
+      const kc = HOST.killcam;
+      if (kc && kc.allow && !kc.on) S._hitstop = Math.max(S._hitstop || 0, 0.045);
+    }
+  };
   rig.onBattlefieldRumble = (strength, ms) => { if (gamepad) gamepad.rumble(strength, ms); };
   rig.onTreeHit = (p, d) => scenery.bulletHit(p, d);         // 机炮打树：飞叶/打断
   rig.onShot = weapon => { recordMissionShot(weapon); stopSortieCruise(); };

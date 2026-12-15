@@ -894,6 +894,17 @@ body.cut-mode #tac-radar, body.kc-on #tac-radar { opacity: 0; }
   font-style: normal;
   color: #f0b45a;
 }
+#tac-radar-range {
+  pointer-events: auto;
+  background: rgba(95, 208, 168, 0.12);
+  border: 1px solid rgba(95, 208, 168, 0.38);
+  border-radius: 3px;
+  color: #8fe8c7;
+  font: 700 8.5px/1.2 var(--mono);
+  padding: 1px 4px;
+  cursor: pointer;
+}
+#tac-radar-range:hover { background: rgba(95, 208, 168, 0.24); }
 #tac-radar-cv {
   display: block;
   width: 136px;
@@ -1355,6 +1366,7 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
     <label class="ck"><input type="checkbox" id="chk-disc" checked>桨盘残影</label>
     <label class="ck"><input type="checkbox" id="chk-vib" checked>机体振动</label>
     <label class="ck"><input type="checkbox" id="chk-scan" checked>长弓雷达扫描</label>
+    <label class="ck"><input type="checkbox" id="chk-assist">稳飞辅助（自动悬停/防失速）</label>
   </div>
 
   <div class="sec" data-tab="fly">
@@ -1591,7 +1603,7 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
 
 <!-- 长弓 AN/APG-78 360° 全向战术雷达显示器 (HSD) -->
 <div id="tac-radar" class="g-only" aria-label="长弓战术雷达">
-  <div class="tr-head"><span>AN/APG-78 LONGBOW</span><em id="tac-radar-cnt"></em></div>
+  <div class="tr-head"><span>APG-78</span><button type="button" id="tac-radar-range" title="切换雷达量程（快捷键 M）">270m</button><em id="tac-radar-cnt"></em></div>
   <canvas id="tac-radar-cv" width="136" height="136"></canvas>
   <div id="tac-radar-info">雷达扫描就绪</div>
 </div>

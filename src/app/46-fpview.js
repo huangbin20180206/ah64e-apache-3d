@@ -490,9 +490,11 @@ class FPView {
     // Phase 19：战损操控惩罚（S._pen 由 70-app 从 SAM_PENALTY_TABLE 写入；
     // 无损伤是全 1 表条目，行为与旧版逐位一致。fallback 字面量只在 samwar
     // 未建时的前几帧可能触发，稳态零分配）
+    const assist = !!(HOST.S && HOST.S.flightAssist);
     const _pen = (HOST.S && HOST.S._pen) || { speedMul: 1, yawMul: 1 };
     const _wind = HOST.S && HOST.S._airflow;
-    const _windControl = _wind ? 1 / (1 + Math.hypot(_wind.x, _wind.z) * 0.055 + (_wind.gust || 0) * 0.12) : 1;
+    const _windRaw = _wind ? (Math.hypot(_wind.x, _wind.z) * 0.055 + (_wind.gust || 0) * 0.12) : 0;
+    const _windControl = 1 / (1 + _windRaw * (assist ? 0.25 : 1));
     this.vYaw += yawRate * 1.1 * _pen.yawMul * _windControl * dt;
     // 拟真微气动：地面效应（IGE）与涡环状态（VRS）
     // 1. 地面效应：距地 < 4.5u 时形成气垫，阻挡旋翼下洗外泄，提供额外缓冲，悬停更平稳
@@ -507,11 +509,12 @@ class FPView {
     const vyT = (k['r'] ? 1 : 0) - (k['q'] ? 1 : 0);
     const dmfx = HOST.S && HOST.S._dmgFx;
     const lift = vyT > 0 && dmfx ? dmfx.liftMul * dmfx.powerCap : 1;
-    this.vy += (vyT * 6 * lift - this.vy) * Math.min(1, dt * 3.2);
+    this.vy += (vyT * 6 * lift - this.vy) * Math.min(1, dt * (assist ? 4.8 : 3.2));
+    if (assist && this.vy < -2.3) this.vy = -2.3;   // 稳飞辅助：限制下沉率，防止误入涡环失速
 
     // 2. 涡环状态（VRS）：低水平空速 + 大下沉率（直升机坠入自身下洗乱流导致升力骤降与振颤）
     const hSpd = Math.hypot(this.spd, this.vSide);
-    const isVRS = agl > 3.5 && this.vy < -2.6 && hSpd < 4.5;
+    const isVRS = !assist && agl > 3.5 && this.vy < -2.6 && hSpd < 4.5;
     FLY.vrs = isVRS;
     if (isVRS) {
       this.vy -= dt * 2.2;   // 升力恶化
@@ -523,15 +526,16 @@ class FPView {
     // 前向速度：W/S；俯冲加速：机头显著下俯 + W 推杆 → 重力势能转化（温和瞄准角保持平飞）
     const spdT = (k['w'] ? this.SPD_MAX : k['s'] ? -this.SPD_REV : 0) * _pen.speedMul;
     const diveK = k['w'] ? clamp(FLY.pitch - 0.12, 0, 0.9) : 0;
-    // phys2 惯性：加速时间常数 0.6→1.0 秒，松杆减速更慢（1.4 秒，机体有冲劲往前滑），不再"一松就停"
+    // phys2 惯性：加速时间常数 0.6→1.0 秒，松杆减速更慢（1.4 秒，机体有冲劲往前滑），不再"一松就停"；稳飞辅助提供快刹停悬停
     const _spd0 = this.spd, _vs0 = this.vSide;
     const _spdTT = spdT * (1 + diveK * 0.9);
     const _slow = Math.abs(_spdTT) < Math.abs(this.spd);
-    this.spd += (_spdTT - this.spd) * Math.min(1, dt * (_slow ? 0.7 : 1.0));
+    const _spdDamp = assist ? (_slow ? 2.8 : 1.6) : (_slow ? 0.7 : 1.0);
+    this.spd += (_spdTT - this.spd) * Math.min(1, dt * _spdDamp);
     // 侧飞速度：Z 左 / X 右（悬停侧飞，速度为前向的 60%——侧飞比前飞慢）
     // 本地修补 2026-10-30：右串原本是 X，与 X=火箭冲突，改用 E（E 换涂装已让位 FPV）
     const sT = (k['e'] ? 1 : 0) - (k['z'] ? 1 : 0);
-    this.vSide += (sT * this.SPD_MAX * 0.6 * _pen.speedMul - this.vSide) * Math.min(1, dt * 1.5);
+    this.vSide += (sT * this.SPD_MAX * 0.6 * _pen.speedMul - this.vSide) * Math.min(1, dt * (assist ? 3.2 : 1.5));
     // phys2 姿态跟加速度：真直升机靠倾斜旋翼盘加速——向前加速低头、刹车抬头（"拉头减速"），
     // 侧向加速往那边压坡度。最多约 7°，写进与环绕模式同一组"倾斜"槽（70-loop 叠加到机体姿态）。
     // 审核 2026-10-25（BUG-1）：本槽位的归属判据是 fp.active，本文件只在活跃时写入；
@@ -560,13 +564,15 @@ class FPView {
     // 渲染约定 rotation.x 正=机头下俯，故取负号：下俯时高度掉、拉起爬升）
     const fx = Math.sin(FLY.yaw), fz = Math.cos(FLY.yaw);
     const bounds = HOST.S && HOST.S._mission && HOST.S._mission.deployment && HOST.S._mission.deployment.bounds;
+    const windDrift = assist ? 0.09 : 0.35;
     FLY.x = clamp(FLY.x + (fx * this.spd - Math.cos(FLY.yaw) * this.vSide) * dt
-      + (_wind ? _wind.x * dt * 0.35 : 0), bounds ? bounds.minX : -FLY_BOUND, bounds ? bounds.maxX : FLY_BOUND);
+      + (_wind ? _wind.x * dt * windDrift : 0), bounds ? bounds.minX : -FLY_BOUND, bounds ? bounds.maxX : FLY_BOUND);
     FLY.z = clamp(FLY.z + (fz * this.spd + Math.sin(FLY.yaw) * this.vSide) * dt
-      + (_wind ? _wind.z * dt * 0.35 : 0), bounds ? bounds.minZ : -FLY_BOUND, bounds ? bounds.maxZ : FLY_BOUND);
+      + (_wind ? _wind.z * dt * windDrift : 0), bounds ? bounds.minZ : -FLY_BOUND, bounds ? bounds.maxZ : FLY_BOUND);
     const vyEff = this.vy < 0 ? this.vy / ige : this.vy * ige;
-    // 位移后的脚下高度决定净空，避免穿过沙丘/台地；轻微低头瞄准（≤0.15rad）保持悬停高度平飞不误砸地。
-    const divePitch = Math.abs(FLY.pitch) <= 0.15 ? 0 : (FLY.pitch - Math.sign(FLY.pitch) * 0.15);
+    // 位移后的脚下高度决定净空，避免穿过沙丘/台地；轻微低头瞄准（≤0.15rad，稳飞辅助放宽至 0.26rad）保持悬停高度平飞不误砸地。
+    const pitchDead = assist ? 0.26 : 0.15;
+    const divePitch = Math.abs(FLY.pitch) <= pitchDead ? 0 : (FLY.pitch - Math.sign(FLY.pitch) * pitchDead);
     const nextGround = terrainOn && HOST.groundHeightAt ? HOST.groundHeightAt(FLY.x, FLY.z) : 0;
     FLY.alt = clamp(FLY.alt + (vyEff - Math.sin(divePitch) * this.spd) * dt, nextGround + 1.2, Math.max(40, nextGround + 40));
   }

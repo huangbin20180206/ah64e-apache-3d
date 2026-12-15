@@ -290,6 +290,20 @@ function bindUI() {
   ck('chk-disc', v => S.disc = v);
   ck('chk-vib', v => S.vib = v);
   ck('chk-scan', v => S.scan = v);
+  {
+    const ca = UI('chk-assist');
+    let savedAssist = false;
+    try { savedAssist = localStorage.getItem('ah64_assist') === '1'; } catch (_) {}
+    S.flightAssist = savedAssist;
+    if (ca) ca.checked = savedAssist;
+    ck('chk-assist', v => {
+      S.flightAssist = v;
+      try { localStorage.setItem('ah64_assist', v ? '1' : '0'); } catch (_) {}
+      toast(v ? '飞控模式：稳飞辅助（自动刹停悬停 · 抑制涡环失速）' : '飞控模式：标准拟真（完整惯性 · 涡环/侧风）');
+    });
+  }
+  const rBtn = UI('tac-radar-range');
+  if (rBtn) rBtn.onclick = () => { if (HOST.cycleRadarRange) HOST.cycleRadarRange(); };
   ck('chk-shadow', v => { apache.setShadows(v); W.pad.receiveShadow = v; });
   ck('chk-wire', v => apache.setWireframe(v));
   ck('chk-auto', v => orbit.auto = v);
@@ -784,6 +798,7 @@ function bindUI() {
     }
     else if (key === 'o') cycleNightVision();          // P5-G3：夜视四档循环
     else if (key === 'y') launchFlare();                // P5-G3 照明弹
+    else if (key === 'm') { if (HOST.cycleRadarRange) HOST.cycleRadarRange(); }
     else if (key === 'g') { if (rig) rig.setTrigger('keyboard', 'gun', true); }
     else if (key === 'x') { if (rig) rig.setTrigger('keyboard', 'rocket', true); }
   });

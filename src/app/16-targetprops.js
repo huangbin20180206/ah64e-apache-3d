@@ -181,12 +181,22 @@ function _crashSite(parent, x, z, ry, def) {
 }
 
 // list: [[key, x, z, ry], ...]（世界坐标）
+// 2026-12-15 效率优化：将静态背景道具挂入同一个 props-static-batch 容器，并在该批次加载
+// 落定后按材质跨件合批（大幅削减城镇与基地场景 Draw Calls）；动态道具（抽油机/牵引高炮）保持独立。
 function placeProps(parent, list) {
   const cache = _loadPropModels();
+  let staticBatch = null;
+  const staticPromises = [];
   for (const [key, x, z, ry = 0] of list) {
     const def = PROP_DEFS[key];
     if (!def) continue;
-    cache[key].then((src) => {
+    const isAnim = !!def.anim;
+    if (!isAnim && !staticBatch && parent) {
+      staticBatch = new THREE.Group();
+      staticBatch.name = 'props-static-batch';
+      parent.add(staticBatch);
+    }
+    const p = cache[key].then((src) => {
       if (!src || !parent) return;
       let inst;
       if (def.pick) {
@@ -211,17 +221,37 @@ function placeProps(parent, list) {
       g.traverse(o => {
         if (!o.isMesh) return;
         o.castShadow = true; o.receiveShadow = true;
-        if (def.opaque) { o.material = o.material.clone(); o.material.transparent = false; o.material.alphaTest = 0; o.material.opacity = 1; }
-        if (def.cutout && o.material.transparent) {
+        if (def.opaque && o.material) {
+          const om = o.material.userData.opaqueMat || (o.material.userData.opaqueMat = (() => {
+            const m = o.material.clone();
+            m.transparent = false; m.alphaTest = 0; m.opacity = 1;
+            return m;
+          })());
+          o.material = om;
+        }
+        if (def.cutout && o.material && o.material.transparent) {
           const m = o.material.userData.cut || (o.material.userData.cut = o.material.clone());
           m.transparent = false; m.alphaTest = 0.5; m.depthWrite = true; m.color.setRGB(...def.cutout); m.side = THREE.DoubleSide;
           o.material = m;
         }
       });
-      parent.add(g);
-      g.updateMatrixWorld(true);
-      mergeTargetStatics({ group: g });
+      if (isAnim) {
+        parent.add(g);
+        g.updateMatrixWorld(true);
+        mergeTargetStatics({ group: g });
+      } else if (staticBatch) {
+        staticBatch.add(g);
+        g.updateMatrixWorld(true);
+      }
       if (def.scorch) _crashSite(parent, x, z, ry, def);
+    });
+    if (!isAnim && staticBatch) staticPromises.push(p);
+  }
+  if (staticBatch && staticPromises.length) {
+    Promise.allSettled(staticPromises).then(() => {
+      if (!staticBatch.parent || !staticBatch.children.length) return;
+      staticBatch.updateMatrixWorld(true);
+      mergeTargetStatics({ group: staticBatch });
     });
   }
 }
@@ -244,6 +274,9 @@ function skinTownBuilding(b, key, ry) {
     holder.add(pivot);
     pivot.position.set(-c.x, -box.min.y, -c.z);
     holder.scale.set(b.w / Math.max(sz.x, 1e-4), b.h / Math.max(sz.y, 1e-4), b.d / Math.max(sz.z, 1e-4));
+    // 先按共享材质合并整栋建筑内部碎网格，降低单栋建筑 Draw Calls，再独立克隆用于受损着色。
+    holder.updateMatrixWorld(true);
+    mergeTargetStatics({ group: holder });
     b.skinMats = [];
     holder.traverse(o => {
       if (!o.isMesh) return;

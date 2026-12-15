@@ -119,6 +119,7 @@ function _tickNightVision(dt) {
   const mode = nightVision.getMode ? nightVision.getMode() : nightVision.state().mode;
   composer.thermal = mode === 'off' ? 0 : 1;
   composer.thermalPolarity = mode === 'blackhot' ? 1 : 0;
+  composer.thermalMode = mode === 'flir' ? 2 : mode === 'blackhot' ? 1 : 0;
   if (mode === 'off') {
     _nvEnv.targets.length = 0;
     nightVision.updateFast(dt, _nvEnv);
@@ -134,13 +135,40 @@ function _tickNightVision(dt) {
     E.targets.push(_nightTargetDesc(t, hp, desc, E));
   }
   const hot = nightVision.updateFast(dt, E);
-  if (hot.length) {
-    const seen = _nvSeen; seen.clear();
-    for (const h of hot) if (h.ref && h.ref.group) _flirHeat(h.ref.group, 0.5 + h.heat * 1.7, seen);
-    _flirRestore(seen);
-  } else {
-    _flirRestore();
+  const seen = _nvSeen; seen.clear();
+  for (const h of hot) if (h.ref && h.ref.group) _flirHeat(h.ref.group, 0.5 + h.heat * 1.7, seen);
+  // 2026-12-15 修复：94-nightvision 接管后补齐非靶标阵营真实热源（步兵/空中靶机/敌机/SEAD设施/燃烧残骸）
+  const nvSrc = HOST.nvSources || null;
+  if (nvSrc && nvSrc.infantry && nvSrc.infantry.meshes) {
+    for (const k in nvSrc.infantry.meshes) {
+      const im = nvSrc.infantry.meshes[k];
+      if (im && im.visible) _flirHeat(im, k === 'dead' ? 0.9 : 2.1, seen);
+    }
   }
+  if (nvSrc && nvSrc.air && nvSrc.air.list) {
+    for (const a of nvSrc.air.list) if (a.alive && a.g && a.g.visible) _flirHeat(a.g, 1.85, seen);
+  }
+  if (nvSrc && nvSrc.enemyVis && nvSrc.enemyVis.units) {
+    for (const u of nvSrc.enemyVis.units) if (u.g && u.g.visible) _flirHeat(u.g, 2.05, seen);
+  }
+  if (nvSrc && nvSrc.narrative && nvSrc.narrative.group && nvSrc.narrative.group.visible) {
+    _flirHeat(nvSrc.narrative.group, 0.55, seen);
+  }
+  if (targets && targets.targets) {
+    for (const t of targets.targets) {
+      if (!t.alive && t.burn > 0.5 && t.wreck && t.wreck.visible) {
+        const ratio = clamp(t.burn / Math.max(1, t.burn0 || 24), 0, 1);
+        _flirHeat(t.wreck, 0.45 + 1.35 * ratio, seen);
+      }
+    }
+    const retired = targets._retiredWrecks;
+    if (retired) for (const w of retired) {
+      const et = w && w.userData ? w.userData.emberT : 99;
+      if (w && w.visible && et < 25) _flirHeat(w, 0.45 + 1.35 * Math.max(0, 1 - et / 25), seen);
+    }
+  }
+  if (seen.size) _flirRestore(seen);
+  else _flirRestore();
 }
 
 function _gamepadIntent(name) {

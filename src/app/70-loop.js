@@ -59,13 +59,46 @@ function stepFrames(sec, h = 1 / 30, until = null) {
 // polish3c：展示模式右侧面板展开时，画面中心落在面板下面——小窗口（1024 宽）直升机尾桨被面板盖住。
 // 面板打开时把镜头画面整体左移半个面板宽（相机视口偏移，不动相机本身；拾取/标签投影用同一投影矩阵，自动一致）。
 // 只在展示模式 + 环绕镜头生效：游戏模式准星在屏幕正中、第一人称/航线/导览都不动。
-// 2026-10-25：面板/知识卡位置每秒只量 10 次（getBoundingClientRect 会逼浏览器立即排版，
-// 原先每帧量两次）；窗口尺寸变了立刻重量。镜头平移本身仍每帧平滑插值。
-const _PS = { x: 0, w: 0, h: 0, want: 0, acc: 1, mw: 0, mh: 0 };
+// 2026-12-15 效率优化：通过 ResizeObserver / MutationObserver / resize 事件驱动脏标，
+// 稳态帧下不再每 0.1s 调 getBoundingClientRect() 触发强制同步重排（无 Observer 环境保留 0.1s 节流兜底）。
+const _PS = { x: 0, w: 0, h: 0, want: 0, acc: 1, mw: 0, mh: 0, dirty: true, obs: false, init: false, app: '', fp: false, route: false };
+function _panelBindObservers() {
+  if (_PS.init) return;
+  _PS.init = true;
+  const markDirty = () => { _PS.dirty = true; };
+  if (typeof addEventListener === 'function') addEventListener('resize', markDirty);
+  if (typeof document === 'undefined') return;
+  const pn = document.getElementById('panel');
+  const kc = document.getElementById('label-info');
+  let bound = false;
+  if (typeof ResizeObserver === 'function') {
+    const ro = new ResizeObserver(markDirty);
+    if (pn) { ro.observe(pn); bound = true; }
+    if (kc) { ro.observe(kc); bound = true; }
+  }
+  if (typeof MutationObserver === 'function') {
+    const mo = new MutationObserver(markDirty);
+    const opt = { attributes: true, attributeFilter: ['class', 'style'] };
+    if (pn) { mo.observe(pn, opt); bound = true; }
+    if (kc) { mo.observe(kc, opt); bound = true; }
+    if (document.body) { mo.observe(document.body, { attributes: true, attributeFilter: ['class'] }); bound = true; }
+  }
+  _PS.obs = bound;
+}
 function _panelShift(dt) {
+  _panelBindObservers();
   const w = innerWidth, h = innerHeight;
+  const fpOn = !!(fp && fp.active);
+  const routeOn = typeof document !== 'undefined' && !!document.body && document.body.classList.contains('route-mode');
+  if (S.app !== _PS.app || fpOn !== _PS.fp || routeOn !== _PS.route) {
+    _PS.app = S.app; _PS.fp = fpOn; _PS.route = routeOn;
+    _PS.dirty = true;
+  }
   _PS.acc += dt;
-  if (_PS.acc >= 0.1 || w !== _PS.mw || h !== _PS.mh) { _PS.acc = 0; _PS.mw = w; _PS.mh = h; _PS.want = _panelWant(w); }
+  const fallbackDue = !_PS.obs && _PS.acc >= 0.1;
+  if (_PS.dirty || w !== _PS.mw || h !== _PS.mh || fallbackDue) {
+    _PS.acc = 0; _PS.dirty = false; _PS.mw = w; _PS.mh = h; _PS.want = _panelWant(w);
+  }
   const want = _PS.want;
   const nx = Math.abs(want - _PS.x) < 0.5 ? want : _PS.x + (want - _PS.x) * Math.min(1, dt * 6);
   if (Math.abs(nx - _PS.x) < 0.01 && w === _PS.w && h === _PS.h) return;
@@ -96,6 +129,11 @@ function _panelWant(w) {
 function _frame(dt, doRender, renderDt = null) {
   if (HOST.uiSession && HOST.uiSession.paused) return;
   const rawDt = dt;                 // 慢动作会缩放 dt，白闪/震屏衰减用原始值
+  // 受控微顿帧（2026-12-15）：地狱火等高能命中短瞬顿帧；webdriver/降低动态下禁用
+  if (S._hitstop > 0) {
+    S._hitstop = Math.max(0, S._hitstop - rawDt);
+    if (KC.allow && !S._reducedMotion) dt *= 0.08;
+  }
   // E1（2026-10-19）：慢动作真正作用于整帧模拟。此前 timeScale 在帧末才乘到 dt，
   // 只影响 HUD，世界并没有变慢。webdriver 下不缩放（保旧测试时间推进不变）。
   if (S._slowmo > 0 && KC.allow && !S._reducedMotion) dt *= 0.25;
@@ -214,8 +252,9 @@ function _frame(dt, doRender, renderDt = null) {
     if ((!fp || !fp.active) && S.running && FLY.state !== 'ground' && !sortie.on) {
       if (Math.hypot(_afWind.x, _afWind.z) > 0.001) {
         const bounds = S._mission && S._mission.deployment && S._mission.deployment.bounds;
-        FLY.x = clamp(FLY.x + _afWind.x * dt * 0.35, bounds ? bounds.minX : -FLY_BOUND, bounds ? bounds.maxX : FLY_BOUND);
-        FLY.z = clamp(FLY.z + _afWind.z * dt * 0.35, bounds ? bounds.minZ : -FLY_BOUND, bounds ? bounds.maxZ : FLY_BOUND);
+        const wMul = S.flightAssist ? 0.09 : 0.35;
+        FLY.x = clamp(FLY.x + _afWind.x * dt * wMul, bounds ? bounds.minX : -FLY_BOUND, bounds ? bounds.maxX : FLY_BOUND);
+        FLY.z = clamp(FLY.z + _afWind.z * dt * wMul, bounds ? bounds.minZ : -FLY_BOUND, bounds ? bounds.maxZ : FLY_BOUND);
       }
       if (keys['a']) FLY.yaw += 0.9 * (S._pen ? S._pen.yawMul : 1) * _windControl * dt;    // 左转（战损降航向响应）
       if (keys['d']) FLY.yaw -= 0.9 * (S._pen ? S._pen.yawMul : 1) * _windControl * dt;    // 右转

@@ -488,6 +488,19 @@ function _tickHud(dt, s, rpm) {
 // ============================================================
 let _radarCv = null, _radarCtx = null;
 let _radarTimer = 0;
+// 2026-12-15：TSD 战术雷达三档量程（180m / 270m 默认 / 500m），M 键或点击量程标签切换
+const RADAR_RANGES = [80, 120, 220];
+let _radarRangeIdx = 1;
+if (typeof HOST !== 'undefined') HOST.cycleRadarRange = () => {
+  _radarRangeIdx = (_radarRangeIdx + 1) % RADAR_RANGES.length;
+  const r = RADAR_RANGES[_radarRangeIdx];
+  const m = Math.round(r * U2M);
+  const btn = UI('tac-radar-range');
+  if (btn) btn.textContent = m + 'm';
+  _radarTimer = 1;
+  toast(`战术雷达量程：${m}m`);
+  return r;
+};
 // 2026-11-07：雷达每 0.08s 刷新一次。标绘点全是"用完即弃"，复用同一 scratch
 // 对象（每目标不再新建对象）；文本/颜色读数只在值变化时写 DOM，与 _tickHud
 // 的 dataset 缓存同纪律，零视觉变化。
@@ -522,7 +535,7 @@ function updateTacticalRadar(dt) {
   const ctx = _radarCtx;
   const W = 136, H = 136;
   const cx = W / 2, cy = H / 2, cr = 58;
-  const maxR = 120; // 探测半径 120u (~270m)
+  const maxR = RADAR_RANGES[_radarRangeIdx] || 120; // 动态量程 80u / 120u / 220u
   const hp = apache.root.position;
   const yaw = FLY.yaw || 0;
   const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
@@ -630,7 +643,18 @@ function updateTacticalRadar(dt) {
         ctx.arc(ex, ey, 2, 0, Math.PI * 2);
         ctx.fill();
       } else {
-        ctx.fillStyle = (t.type === 'sam' || t.type === 'radar') ? '#ff4d4f' : '#ff9800';
+        const isSam = t.type === 'sam' || t.type === 'radar';
+        if (isSam) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(255, 77, 79, 0.34)';
+          ctx.lineWidth = 1;
+          ctx.setLineDash([3, 3]);
+          ctx.beginPath();
+          ctx.arc(r.px, r.py, Math.min(cr * 0.9, (48 / maxR) * cr), 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.fillStyle = isSam ? '#ff4d4f' : '#ff9800';
         ctx.fillRect(r.px - 2, r.py - 2, 4, 4);
       }
     }
@@ -719,8 +743,69 @@ function updateTacticalRadar(dt) {
       }
       const cpx = clamp(r.px, cx - cr + 3, cx + cr - 3);
       const cpy = clamp(r.py, cy - cr + 3, cy + cr - 3);
+      if (r.d <= maxR) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 77, 79, 0.34)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.arc(r.px, r.py, Math.min(cr * 0.9, (48 / maxR) * cr), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
       ctx.fillStyle = '#ff4d4f';
       ctx.fillRect(cpx - 2.5, cpy - 2.5, 5, 5);
+    }
+  }
+
+  // 3.8 标绘在空来袭防空导弹（SAM）实时预警与轨迹线
+  if (samwar && samwar.state) {
+    const sw = samwar.state();
+    if (sw && sw.activeMissiles && sw.activeMissiles.length) {
+      for (const ms of sw.activeMissiles) {
+        if (!ms) continue;
+        const mr = toRadar(ms.x || 0, ms.z || 0);
+        threatCount++;
+        if (mr.d < nearestDist) {
+          nearestDist = mr.d;
+          let deg = Math.atan2(mr.rx, mr.rz) * 180 / Math.PI;
+          if (deg < 0) deg += 360;
+          nearestClock = Math.round(deg / 30) || 12;
+        }
+        const mpx = clamp(mr.px, cx - cr + 3, cx + cr - 3);
+        const mpy = clamp(mr.py, cy - cr + 3, cy + cr - 3);
+        ctx.strokeStyle = 'rgba(255, 64, 129, 0.72)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(mpx, mpy);
+        ctx.lineTo(cx, cy);
+        ctx.stroke();
+        ctx.fillStyle = '#ff2a6d';
+        ctx.beginPath();
+        ctx.arc(mpx, mpy, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  // 3.9 标绘当前火控锁定 / 手动指定目标高亮菱形外框
+  const lockedT = fp && (fp.lockedTarget || fp._manualLock);
+  if (lockedT) {
+    const lp = lockedT.pos || (lockedT.group && lockedT.group.position) || (lockedT.g && lockedT.g.position)
+      || (Number.isFinite(lockedT.x) ? lockedT : null);
+    if (lp && Number.isFinite(lp.x) && Number.isFinite(lp.z)) {
+      const lr = toRadar(lp.x, lp.z);
+      const lpx = clamp(lr.px, cx - cr + 4, cx + cr - 4);
+      const lpy = clamp(lr.py, cy - cr + 4, cy + cr - 4);
+      ctx.strokeStyle = '#7dffb3';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(lpx, lpy - 5.5);
+      ctx.lineTo(lpx + 5.5, lpy);
+      ctx.lineTo(lpx, lpy + 5.5);
+      ctx.lineTo(lpx - 5.5, lpy);
+      ctx.closePath();
+      ctx.stroke();
     }
   }
 

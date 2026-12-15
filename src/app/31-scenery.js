@@ -361,8 +361,13 @@ function buildWorldScenery(W) {
       const mat = new THREE.MeshLambertMaterial({ map: tex, vertexColors: true, alphaTest: 0.4, side: THREE.DoubleSide });
       // 双面材质默认把背面法线翻到朝下 → 一半面片发黑；这里去掉翻转，正反面同样受光
       mat.onBeforeCompile = (sh) => {
+        const chunk = THREE.ShaderChunk.normal_fragment_begin || '';
+        if (!sh.fragmentShader.includes('#include <normal_fragment_begin>') || !chunk.includes('normal *= faceDirection;')) {
+          console.warn('[scenery] 树面片法线着色器锚点未命中，保留默认双面着色');
+          return;
+        }
         sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>',
-          THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''));
+          chunk.replace('normal *= faceDirection;', ''));
       };
       const bb = new THREE.Mesh(geo, mat);
       bb.name = 'scn-trees';

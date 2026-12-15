@@ -55,6 +55,7 @@ class WeatherFX {
     this._flashT = 0;          // 当前闪脉冲剩余（>0 = 亮起）
     this._flash2 = 0;          // 二次小闪计时
     this._thunderD = 0;        // 雷声延迟倒计时
+    this._lBoost = 0;          // 闪电对场景 hemi/fill 瞬时增亮量（退场/灭闪时精准减回）
     this.flashCount = 0;       // 遥测：闪电触发次数
     this.setQuality(quality);
   }
@@ -105,17 +106,26 @@ class WeatherFX {
       this.W.weatherFogMul = 1;
       if (this.audio) this.audio.setWind(0);
       this.dust.visible = false;
+      this._clearLightningBoost();
     } else if (this.mode === 'sand') {
       if (this.audio) this.audio.setWind(1);
       this.dust.visible = true;
       this._nextFlash = 1e9;               // 沙暴不闪
       this._flashT = 0;
+      this._clearLightningBoost();
     } else {
       // 雷暴：从 3s 起首次闪电，风沙不参与
       if (this.audio) this.audio.setWind(0);
       this.dust.visible = false;
       this._nextFlash = 2.5 + rnd() * 2.0;
     }
+  }
+
+  _clearLightningBoost() {
+    if (!this._lBoost || !this.W) { this._lBoost = 0; return; }
+    if (this.W.hemi) this.W.hemi.intensity = Math.max(0, this.W.hemi.intensity - this._lBoost);
+    if (this.W.fill) this.W.fill.intensity = Math.max(0, this.W.fill.intensity - this._lBoost * 0.9);
+    this._lBoost = 0;
   }
 
   // 每帧驱动：沙暴强度缓变 → 雾乘数 / 沙尘动画 / 天空橙化；雷暴调度 → 闪电+雷声
@@ -157,7 +167,18 @@ class WeatherFX {
           if (this._flash2 <= 0) { this._flashT = 0.10; this._flash2 = 0; }  // 二次小闪
         }
       }
-      u.uLflash.value = this._flashT > 0 ? clamp(this._flashT * 6.0, 0, 1) : 0;
+      const lv = this._flashT > 0 ? clamp(this._flashT * 6.0, 0, 1) : 0;
+      u.uLflash.value = lv;
+      // 闪电瞬时冷白照亮地面与机身，增量追踪确保零环境预设基准漂移
+      const wantBoost = lv * 0.95;
+      if (Math.abs(wantBoost - (this._lBoost || 0)) > 1e-4) {
+        this._clearLightningBoost();
+        if (wantBoost > 0.005) {
+          if (W.hemi) W.hemi.intensity += wantBoost;
+          if (W.fill) W.fill.intensity += wantBoost * 0.9;
+          this._lBoost = wantBoost;
+        }
+      }
       // 雷声延迟到期触发（audio 未启动/静音时 playSfx 内部守卫，安全）
       if (this._thunderD > 0) {
         this._thunderD -= dt;
@@ -169,6 +190,7 @@ class WeatherFX {
       }
     } else {
       u.uLflash.value = 0;
+      this._clearLightningBoost();
     }
   }
 
@@ -177,7 +199,8 @@ class WeatherFX {
   _updateDust(dt, time) {
     const [wx, wz] = windVec(time);
     const wl = Math.hypot(wx, wz) || 1;
-    const k = 6.0 / wl;                     // 放大到狂风（~6× 平均风速）
+    const gustBreath = 1 + 0.18 * Math.sin(time * 0.45) * Math.cos(time * 0.19);
+    const k = (6.0 * gustBreath) / wl;                     // 放大到狂风（~6× 平均风速）并叠加阵风呼吸
     const N = this._dustActive;
     this._dustTime = time;
     for (let i = 0; i < N; i++) {

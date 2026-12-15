@@ -23,6 +23,8 @@ class Composer {
     this.flare = 0.0;                          // 光晕强度
     this.flash = 0.0;                          // 击毁白闪
     this.thermal = 0;                          // P5-G3 热成像（70-nightops 开关）
+    this.thermalPolarity = 0;                  // 0=白热 1=黑热
+    this.thermalMode = 0;                      // 0=白热 1=黑热 2=FLIR 绿磷夜视
     this.shake = 0.0;                          // 震屏幅度
     // 电影镜头包第 2 阶段 M3：体积光 God Rays（70-app 每帧驱动）
     this.god = 0.0;                            // 体积光强度（沙暴加成由 70-app 算好传入）
@@ -255,6 +257,7 @@ class Composer {
         uFlash: { value: 0.0 },                          // 击毁白闪 0~1
         uThermal: { value: 0.0 },                        // P5-G3 热成像白热单色
         uThermalPolarity: { value: 0.0 },                 // 0=白热，1=黑热；与模式同源
+        uThermalMode: { value: 0.0 },                     // 0=白热，1=黑热，2=FLIR绿磷
         uShake: { value: 0.0 },                          // 震屏幅度（UV 偏移）
         // 电影镜头包 M3：体积光叠加（tGod 光柱图 + 强度 + 太阳光色）
         tGod: { value: null },
@@ -270,7 +273,7 @@ class Composer {
         uniform sampler2D tScene, tBloom, tGod, tDof;
         uniform float uExposure, uBloom, uChroma, uGrain, uVign, uTime;
         uniform vec2 uSunPos;
-        uniform float uFlare, uFlash, uShake, uGod, uDof, uThermal, uThermalPolarity;
+        uniform float uFlare, uFlash, uShake, uGod, uDof, uThermal, uThermalPolarity, uThermalMode;
         uniform vec3 uGodCol;
         ${SAFE_HDR_GLSL}
 
@@ -337,13 +340,17 @@ class Composer {
             col = mix(col, vec3(1.0, 0.985, 0.95), clamp(uFlash, 0.0, 1.0) * 0.85);
           }
 
-          // P5-G3 热成像：亮度 → 白热单色（热目标自发光压满变白，背景压暗），微绿 + 扫描线
+          // P5-G3 热成像 / 夜视三档区分：白热（高锐冷白）/ 黑热（反相深黑）/ FLIR（军用绿磷+热噪）
           if (uThermal > 0.5) {
             float lt = dot(col, vec3(0.3, 0.59, 0.11));
-            lt = pow(smoothstep(0.03, 1.05, lt), 1.35) * 0.92 + 0.04;
+            float contrast = uThermalMode > 1.5 ? 1.15 : 1.42;
+            lt = pow(smoothstep(0.03, 1.02, lt), contrast) * 0.90 + 0.04;
+            float n = (hash(uv * 512.0 + vec2(uTime * 19.3, uTime * 7.1)) - 0.5) * 0.022;
             float scan = 0.94 + 0.06 * sin(gl_FragCoord.y * 1.6);
-            lt = mix(lt, 1.0 - lt, clamp(uThermalPolarity, 0.0, 1.0));
-            col = vec3(lt * 0.86, lt, lt * 0.84) * scan;
+            lt = clamp(mix(lt, 1.0 - lt, clamp(uThermalPolarity, 0.0, 1.0)) + n, 0.02, 1.0);
+            vec3 tint = uThermalMode > 1.5 ? vec3(0.56, 1.0, 0.62)
+                      : (uThermalPolarity > 0.5 ? vec3(0.96, 0.98, 0.96) : vec3(0.94, 0.97, 1.0));
+            col = tint * lt * scan;
           }
 
           // 暗角
@@ -538,6 +545,7 @@ class Composer {
     f.uFlash.value = this.flash;
     f.uThermal.value = this.thermal || 0;
     f.uThermalPolarity.value = this.thermalPolarity || 0;
+    f.uThermalMode.value = this.thermalMode || 0;
     f.uShake.value = this.shake;
     // 电影镜头包 M3：体积光——太阳屏内 + 强度阈值 + 画质档门控三者同时满足才
     // 渲染光柱 pass（屏外/0.75 档/强度≈0 时跳过，uGod=0 让 final 零开销）

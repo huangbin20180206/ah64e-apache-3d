@@ -75,6 +75,7 @@ class WeaponRig {
     this.onShot = null;            // 实际扣弹事件（装填不触发，用于任务累计用弹）
     this.onShotOutcome = null;     // 弹体真实终止反馈
     this.onEffectiveHit = null;    // 非地面目标直接命中（地面沿 targets.onHitFx 统计）
+    this.onExplosionImpact = null; // 2026-12-15：分级震屏/近爆气浪/受控顿帧回调
 
     this._gt = 0;                  // 机炮发射计时
     this._kick = 0;                // 炮管后坐量
@@ -556,26 +557,49 @@ class WeaponRig {
     if (this.onBlast) this.onBlast(x, y, z, tier);   // 31-scenery：附近树木摇晃/折倒/起火
     if (this.onBattlefieldRumble) this.onBattlefieldRumble(Math.min(1, tier * 0.3), 130 + tier * 50);
     const T = tier >= 3 ? 1.45 : tier <= 1 ? 0.55 : 1.0;
-    // 三层爆闪（HDR 超亮辉光核）
+    // 四段式复合爆炸（2026-12-15 升级，全部复用零分配对象池）：
+    // 1. HDR 白炽核 + 亮黄高温火星飞溅
     this._puff(x, y, z, { color: 0xffffff, s0: 0.6 * T, s1: 2.6 * T, life: 0.18, base: 0.95, add: true, hdr: 2.6, prio: true });
     this._puff(x, y, z, { color: 0xffb054, s0: 0.8 * T, s1: 3.4 * T, life: 0.4, base: 0.85, add: true, hdr: 1.8, prio: true });
+    const sparkN = tier >= 3 ? 7 : tier >= 2 ? 4 : 0;
+    for (let i = 0; i < sparkN; i++) {
+      const a = rnd(TAU), rad = (0.7 + rnd() * 1.9) * T;
+      this._puff(x + Math.cos(a) * rad, y + 0.25 + rnd() * 0.9 * T, z + Math.sin(a) * rad,
+        { color: 0xffdc78, s0: 0.16 * T, s1: 0.04 * T, life: 0.34 + rnd() * 0.22, base: 0.95, add: true, hdr: 2.2, rise: 1.8 + rnd() * 1.4 });
+    }
+    // 2. 翻滚橙红火球（略偏心形成非球对称爆焰）
     this._puff(x, y + 0.3 * T, z, { color: 0xd8651e, s0: 1.0 * T, s1: 4.2 * T, life: 0.65, base: 0.55, rise: 0.8, prio: true });
-    // 黑烟柱（威力越大越厚越长）
+    if (tier >= 2) {
+      for (let i = 0; i < 2; i++) {
+        const a = rnd(TAU), off = 0.45 * T;
+        this._puff(x + Math.cos(a) * off, y + (0.45 + i * 0.35) * T, z + Math.sin(a) * off,
+          { color: 0xff5a18, s0: 0.65 * T, s1: 2.7 * T, life: 0.48, base: 0.72, add: true, hdr: 1.6, rise: 1.35, prio: true });
+      }
+    }
+    // 3. 黑烟柱 + 大威力顶部蘑菇烟冠
     const col = tier >= 3 ? 8 : tier <= 1 ? 2 : 5;
     for (let i = 0; i < col; i++) {
       this._puff(x + (rnd() - 0.5) * 1.2 * T, y + 0.4 + i * 0.5 * T, z + (rnd() - 0.5) * 1.2 * T,
         { color: 0x2b2620, s0: 0.7 * T, s1: (2.6 + i * 0.5) * T, life: 1.4 + i * 0.25, base: 0.5, rise: 1.1, prio: true });
     }
-    // 飞溅碎片烟
+    if (tier >= 3) {
+      for (let i = 0; i < 3; i++) {
+        const a = (i / 3) * TAU + rnd(0.5);
+        this._puff(x + Math.cos(a) * 1.1 * T, y + 2.6 * T, z + Math.sin(a) * 1.1 * T,
+          { color: 0x231f1b, s0: 1.1 * T, s1: 4.5 * T, life: 2.2, base: 0.46, rise: 0.45, prio: true });
+      }
+    }
+    // 4. 飞溅碎片烟 + 实体破片 + 贴地/凝结双层冲击波环（火箭以上）
     const spl = tier >= 3 ? 10 : tier <= 1 ? 4 : 8;
     for (let i = 0; i < spl; i++) {
       const a = rnd(TAU), r = rnd(1.2, 3.5);
       this._puff(x + Math.cos(a) * r, 0.15, z + Math.sin(a) * r,
         { color: 0x8a8175, s0: 0.2, s1: 0.9, life: 0.6, base: 0.4, rise: 0.3 });
     }
-    // 实体破片 + 冲击波环（火箭以上）
     this.spawnFrags(x, y, z, tier >= 3 ? 10 : tier <= 1 ? 2 : 5);
     if (tier >= 2) this._shock(x, Math.max(0.06, y * 0.25), z, tier);
+    if (tier >= 3) this._shock(x, Math.max(0.45, y + 0.55), z, 2);
+    if (this.onExplosionImpact) this.onExplosionImpact(x, y, z, tier);
   }
 
   // 抛射 n 块实体破片（径向散开 + 重力 + 翻滚，落地停留至寿命结束）
