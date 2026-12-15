@@ -11,8 +11,9 @@ import pw_harness as H
 def start_case(pg, variant='standard', enemy=False):
     pg.evaluate("""({variant,enemy}) => {
       const d=__dbg;
-      // 本用例直接建立悬停任务，关闭无关首访引导，避免其完成提示覆盖操作反馈。
+      // 本用例直接建立悬停任务，关闭无关首访引导与自动降画质，避免长跑低帧提示覆盖装填拒绝 toast。
       d.S._guide=0;
+      d.S._qAutoOff=true;
       d.HOST.releaseGameplayInput?.();
       if(d.fp.active) d.fp.exit();
       d.HOST.appMode.set('play');

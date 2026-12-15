@@ -375,7 +375,8 @@ function bindUI() {
     if (battlefield) battlefield.reset(0, '');
     if (nightVision) { nightVision.reset(); resetNightOps(); }
     if (music) music.setMode('ambient');   // Phase 13-S4：清场回落氛围垫乐
-    { const mp = document.getElementById('mission'); if (mp) mp.classList.remove('show'); }
+    HOST.readingHint?.stop('result');
+    const mp = UI('mission'); if (mp) mp.classList.remove('show', 'result', 'fin', 'briefing');
     const rb = UI('btn-mission-retry'); if (rb) rb.style.display = 'none';
   };
   UI('btn-reset-targets').onclick = resetRange;

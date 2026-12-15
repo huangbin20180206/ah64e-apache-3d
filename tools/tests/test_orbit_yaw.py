@@ -40,22 +40,34 @@ def run(pg):
     pg.evaluate("__dbg.FLY.yaw = 0; __dbg.apache.root.rotation.y = 0")
     pg.evaluate("__dbg.air.enabled = false")
     pg.evaluate("""(() => { const n = __dbg.rig.narrative;
-        if (n && !n.__savedNearest) { n.__savedNearest = n.nearest; n.nearest = () => null; } })()""")
+        if (n) {
+          n.__savedNearest = n.nearest;
+          n.__savedStrikeTargets = n.strikeTargets;
+          n.nearest = () => null;
+          n.strikeTargets = () => [];
+        } })()""")
     pg.wait_for_timeout(300)
     pg.evaluate("__dbg.rig.hfAmmo = Math.max(__dbg.rig.hfAmmo, 1)")
     n0 = pg.evaluate("__dbg.rig.flying.length")
-    ok = pg.evaluate("__dbg.rig.launchHf()")
-    lock = pg.evaluate("""(()=>{
-      const f=__dbg.rig.flying[__dbg.rig.flying.length-1];
-      return f&&f.tgt?{label:f.tgt.label,air:!!f.air,type:f.tgt.type||''}:null;
-    })()""")
-    print('hellfire after turn:', ok, lock)
-    assert ok, ('launchHf failed after turn', lock)
-    assert lock and not lock['air'] and ('装甲' in lock['label'] or lock['type'] == 'tank'), (
-        'turn did not bring tank into lock cone', lock)
-    pg.evaluate("""(() => { const n = __dbg.rig.narrative;
-        if (n && n.__savedNearest) { n.nearest = n.__savedNearest; delete n.__savedNearest; } })()""")
-    pg.evaluate("__dbg.air.enabled = true")   # 恢复
+    try:
+        ok = pg.evaluate("__dbg.rig.launchHf()")
+        lock = pg.evaluate("""(()=>{
+          const f=__dbg.rig.flying[__dbg.rig.flying.length-1];
+          return f&&f.tgt?{label:f.tgt.label,air:!!f.air,type:f.tgt.type||''}:null;
+        })()""")
+        print('hellfire after turn:', ok, lock)
+        assert ok, ('launchHf failed after turn', lock)
+        assert lock and not lock['air'] and ('装甲' in lock['label'] or lock['type'] == 'tank'), (
+            'turn did not bring tank into lock cone', lock)
+    finally:
+        pg.evaluate("""(() => { const n = __dbg.rig.narrative;
+          if (n) {
+            if (n.__savedNearest) n.nearest = n.__savedNearest;
+            if (n.__savedStrikeTargets) n.strikeTargets = n.__savedStrikeTargets;
+            delete n.__savedNearest; delete n.__savedStrikeTargets;
+          }
+        })()""")
+        pg.evaluate("__dbg.air.enabled = true")   # 恢复
     print('PASS: yaw works + tank sector reachable after turn')
 
 import pw_harness as H

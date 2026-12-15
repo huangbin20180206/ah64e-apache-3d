@@ -147,33 +147,48 @@ try:
             print('③ results numbers match state source: acc %s==%d%%, grade %s==%s, shots=%d hits=%d' %
                   (res['shownAcc'], res['computedAcc'], res['shownGrade'], res['computedGrade'], res['shots'], res['hits']))
 
-            # ④ 重置：先飞离发现圈 → 开面板(任务面板响应式让位) → 触控 tap 重置 → 任务清零；关面板再接近 → 重新触发
+            # ④ 重置：先飞离发现圈 → 开面板(结算态 .result 故意保留可见，#mstick 让位；#panel z-index 更高不挡重置)
+            # → 触控 tap 重置 → 任务/result 清零；关面板再接近 → 重新触发活跃态 → 开面板验证普通任务让位
             pg.evaluate("__dbg.FLY.z = -20")
             pg.wait_for_timeout(400)
-            # B6+：原写法"点一次侧栏按钮"**假定它当时是关的**——若已开着，这一点反而是关闭，
-            # 任务面板就不会让位，后续断言方向全反（首改实测：等 display===none 15s 超时）。
-            # 改为先**幂等**置为打开（#panel 显隐是 class 'hide'），再等任务面板真正让位。
             pg.evaluate("""(() => { const p = document.getElementById('panel');
                 if (p.classList.contains('hide')) document.getElementById('btn-panel').click(); })()""")
             pg.wait_for_function("() => !document.getElementById('panel').classList.contains('hide')", timeout=15000)
-            pg.wait_for_function("() => getComputedStyle(document.getElementById('mission')).display === 'none'", timeout=15000)
-            m2 = pg.evaluate("() => ({ disp: getComputedStyle(document.getElementById('mission')).display,"
-                             " mstick: getComputedStyle(document.getElementById('mstick')).display })")
-            assert m2['disp'] == 'none', ('mission should yield when panel open on mobile', m2)
+            m2 = pg.evaluate("() => { const m = document.getElementById('mission');"
+                             " return { disp: getComputedStyle(m).display,"
+                             " hasResult: m.classList.contains('result'),"
+                             " mstick: getComputedStyle(document.getElementById('mstick')).display }; }")
+            assert m2['mstick'] == 'none', ('mstick should yield when panel open on mobile', m2)
+            assert m2['hasResult'] and m2['disp'] != 'none', (
+                'result panel should stay visible when panel opens (template #mission:not(.result))', m2)
             # B6+（GATE-77 修复）：原单次 tap+15s 等待在负载下触点丢失即超时——
             # 改重试式（resetRange 幂等，重按即恢复）
             _tap_until(pg, cdp, '#btn-reset-targets',
                        "() => !__dbg.S._mission && __dbg.S._baseFound === false", '④ reset tap')
             after = pg.evaluate("({mission: __dbg.S._mission, found: __dbg.S._baseFound,"
-                                " show: document.getElementById('mission').classList.contains('show')})")
-            assert not after['mission'] and after['found'] is False and not after['show'], ('reset did not clear mission', after)
+                                " show: document.getElementById('mission').classList.contains('show'),"
+                                " result: document.getElementById('mission').classList.contains('result')})")
+            assert not after['mission'] and after['found'] is False and not after['show'] and not after['result'], (
+                'reset did not clear mission', after)
             pg.evaluate("document.getElementById('btn-panel').click()")
             pg.wait_for_timeout(300)
             pg.evaluate("__dbg.FLY.z = 53")
             pg.wait_for_function("() => !!__dbg.S._mission && document.getElementById('mission').classList.contains('show')", timeout=15000)
-            again = pg.evaluate("({mission: __dbg.S._mission, show: document.getElementById('mission').classList.contains('show')})")
-            assert again['mission'] and again['show'], ('briefing not re-triggered after mobile reset', again)
-            print('④ mobile reset clears mission state; re-trigger after re-approach OK')
+            again = pg.evaluate("({mission: __dbg.S._mission, show: document.getElementById('mission').classList.contains('show'),"
+                                " result: document.getElementById('mission').classList.contains('result')})")
+            assert again['mission'] and again['show'] and not again['result'], (
+                'briefing not re-triggered cleanly after mobile reset', again)
+            pg.evaluate("""(() => { const p = document.getElementById('panel');
+                if (p.classList.contains('hide')) document.getElementById('btn-panel').click(); })()""")
+            pg.wait_for_function("() => !document.getElementById('panel').classList.contains('hide')", timeout=15000)
+            pg.wait_for_function("() => getComputedStyle(document.getElementById('mission')).display === 'none'", timeout=15000)
+            m3 = pg.evaluate("() => ({ disp: getComputedStyle(document.getElementById('mission')).display,"
+                             " mstick: getComputedStyle(document.getElementById('mstick')).display })")
+            assert m3['disp'] == 'none' and m3['mstick'] == 'none', (
+                'active mission should yield when panel open on mobile', m3)
+            pg.evaluate("document.getElementById('btn-panel').click()")
+            pg.wait_for_timeout(300)
+            print('④ mobile reset clears mission state; active mission yields when panel opens; re-trigger OK')
 
             # ⑤ 救援 K 触控入口：开面板 → tap #btn-rescue → deploying；再 tap → retracting（遵守既有状态机）
             pg.evaluate("document.getElementById('btn-panel').click()")
