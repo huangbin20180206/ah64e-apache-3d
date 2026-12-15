@@ -329,6 +329,11 @@ def run_operations(pg):
         '20个高速掠过帧必须清零稳定计时且不记档',passes)
     assert pg.evaluate("__dbg.mission.phase==='active' && __dbg.HOST.sortie.state().homeStable<1.5"), (
         '采样后短暂停留仍未满足结算窗口',diagnostics(pg))
+    pg.evaluate("() => {const F=__dbg.FLY;F.state='down';F.x=0;F.z=0;F.alt=3;F.userAlt=null;F.auto=false}")
+    H.step(pg,1.6)
+    descending = pg.evaluate("({state:__dbg.FLY.state,alt:__dbg.FLY.alt,stable:__dbg.HOST.sortie.state().homeStable,phase:__dbg.mission.phase})")
+    assert descending['state'] == 'down' and descending['stable'] == 0 and descending['phase'] == 'active', (
+        '正在下降不得提前累计归队稳定时间或结算', descending)
     pg.evaluate("() => {const F=__dbg.FLY;F.x=0;F.z=0;F.state='ground';F.alt=0;F.userAlt=null;F.auto=false;F.pitch=F.roll=0}")
     H.step(pg,.7)
     assert pg.evaluate("__dbg.mission.phase==='active' && localStorage.getItem('ah64_progress')===window.__opsSaved"), '未满稳定窗口不得结算'
