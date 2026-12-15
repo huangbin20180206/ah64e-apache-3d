@@ -27,6 +27,18 @@ def run(pg):
     st = pg.evaluate("__dbg.audio.state()")
     print('A1 样本加载:', st)
     assert st['samples'] == 4 and st['sampFailed'] == 0, ('A1: 样本未全部加载', st)
+    # 独立顶栏按钮与面板音效选项必须操作同一全局声音状态并同步无障碍标记。
+    sound = pg.locator('#btn-audio')
+    assert sound.is_visible(), '顶栏应有独立声音按钮'
+    assert sound.get_attribute('aria-pressed') == 'true', '初始声音状态应为开启'
+    sound.click()
+    pg.wait_for_function("() => !__dbg.audio.state().enabled")
+    assert sound.get_attribute('aria-pressed') == 'false'
+    assert pg.locator('#sfx-row [data-sfx="off"]').evaluate("e => e.classList.contains('on')")
+    pg.locator('#sfx-row [data-sfx="on"]').click()
+    pg.wait_for_function("() => __dbg.audio.state().enabled")
+    assert sound.get_attribute('aria-pressed') == 'true'
+    assert pg.locator('#sfx-row [data-sfx="on"]').evaluate("e => e.classList.contains('on')")
     # 空间声像：真实事件入口 playSfx → 相机投影 → 延迟/节点；近距离避免等待传播延迟。
     pan = pg.evaluate("""(() => {
       const A=__dbg.audio, old=A.ear, oldL=A.listener, l0=A.state().spatialCreated;
