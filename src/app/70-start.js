@@ -357,7 +357,7 @@ function finish() {
   };
   rig.onBattlefieldRumble = (strength, ms) => { if (gamepad) gamepad.rumble(strength, ms); };
   rig.onTreeHit = (p, d) => scenery.bulletHit(p, d);         // 机炮打树：飞叶/打断
-  rig.onShot = weapon => { recordMissionShot(weapon); stopSortieCruise(); };
+  rig.onShot = weapon => { recordMissionShot(weapon); stopSortieCruise(); if (typeof _recoilKick === 'function') _recoilKick(weapon); };
   rig.onShotOutcome = event => HOST.weaponFeedback.outcome(event);
   rig.onEffectiveHit = power => recordMissionHit(power);
   rig.onHitMark = (isKill, kind) => {
@@ -414,6 +414,7 @@ function finish() {
     // 受击闪光与震屏（轻击震颤、重创剧烈震颤与红白闪光）
     S._shake = Math.max(S._shake || 0, isHeavy ? 1.25 : 0.6);
     S._flash = Math.max(S._flash || 0, isHeavy ? 0.75 : 0.4);
+    if (typeof _cockpitHit === 'function') _cockpitHit(isHeavy);   // Sprint3 风挡裂纹 / 红灯频闪 / 电子干扰
     if (isHeavy && betty) betty.warn('WARNING', 2);
     // P5-G1 受击反馈：红色暗角 + 来向弧标 + 火花（来向优先用真实发射阵位反推）
     _hitFeedback(targets._lastHitFrom || hitPos, isHeavy);
@@ -428,7 +429,7 @@ function finish() {
   };
   // 敌方防空高炮近失弹呼啸与微震
   targets.onFlyby = (pos) => {
-    if (audio) audio.playSfx('flyby', 1.0, pos);
+    if (audio) { audio.playSfx('flyby', 1.0, pos); audio.playSfx('doppler', 0.7, pos); }
     S._shake = Math.max(S._shake || 0, 0.28);
   };
   // 高炮高空 Flak 空爆

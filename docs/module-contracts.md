@@ -1319,7 +1319,9 @@
    "updateFarpHud",
    "updateTacticalRadar",
    "_resetRenderTiming",
-   "_tickRenderFps"
+    "_tickRenderFps",
+    "_cockpitHit",
+    "_recoilKick"
   ],
   "depends": {
    "05-config.js": [
@@ -1350,6 +1352,7 @@
     "apache",
     "applyQuality",
     "arcade",
+     "audio",
     "composer",
     "damageSys",
     "enemyAir",
@@ -1907,6 +1910,10 @@
    "queueStartupPaint"
   ],
   "depends": {
+    "70-hud.js": [
+     "_cockpitHit",
+     "_recoilKick"
+    ],
    "00-utils.js": [
     "STATS",
     "clamp",

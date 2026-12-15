@@ -166,7 +166,87 @@ function _smokeSunOcc() {
   return Math.min(0.8, occ);
 }
 
+// ===== Sprint3 打击沉浸：后座力 / 座舱损伤反馈 / 过载惯性 / 导弹多普勒 =====
+// 状态都在 S 上（_recoil/_crack/_redStrobe/_emi/_slap），“降低动态”偏好下后坐力与惯性关闭、红闪与干扰不闪烁。
+function _recoilKick(weapon) {
+  const k = weapon === 'gun' ? 5 : weapon === 'hf' ? 16 : 11;   // 像素：机炮小跳、火箭中、地狱火最大
+  S._recoil = Math.min(22, (S._recoil || 0) + k * (S._reducedMotion ? 0.25 : 1));
+  if (weapon !== 'gun') S._shake = Math.max(S._shake || 0, weapon === 'hf' ? 0.22 : 0.14);
+}
+function _cockpitHit(isHeavy) {
+  S._crack = Math.min(1, (S._crack || 0) + (isHeavy ? 0.34 : 0.12));   // 裂纹持久累积，补给/重置清零
+  S._redStrobe = isHeavy ? 1.6 : 0.6;
+  S._emi = Math.max(S._emi || 0, isHeavy ? 1.0 : 0.45);
+}
+const _CK_CRACK = '<svg viewBox="0 0 100 100" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%">'
+  + '<g fill="none" stroke="rgba(235,248,255,.8)" stroke-width=".35"><path d="M71 18L60 31L64 40L52 49L55 61L44 72"/><path d="M60 31L48 29L41 36"/>'
+  + '<path d="M52 49L38 51L30 46"/><path d="M64 40L78 47L86 44"/><path d="M55 61L67 66L72 78"/></g></svg>';
+function _ckEl() {
+  if (_ckEl.el !== undefined) return _ckEl.el;
+  const r = UI('fp-reticle');
+  if (!r || !r.parentNode) return null;   // 不缓存 null，HUD 尚未就绪时下帧重试
+  const el = document.createElement('div');
+  el.id = 'cockpit-fx';
+  el.style.cssText = 'position:absolute;inset:0;pointer-events:none;z-index:6;display:none';
+  el.innerHTML = '<div class="ck-frame" style="position:absolute;inset:-24px;box-shadow:inset 0 0 90px 30px rgba(0,0,0,.35)"></div>'
+    + '<div class="ck-crack" style="position:absolute;inset:0;opacity:0">' + _CK_CRACK + '</div>'
+    + '<div class="ck-red" style="position:absolute;inset:0;background:rgba(255,30,20,.5);opacity:0"></div>'
+    + '<div class="ck-emi" style="position:absolute;inset:0;opacity:0;mix-blend-mode:screen;'
+    + 'background:repeating-linear-gradient(0deg,rgba(160,255,220,.22) 0 2px,rgba(0,0,0,0) 2px 5px)"></div>';
+  r.parentNode.appendChild(el);
+  _ckEl.el = el;
+  return el;
+}
+function _tickCockpitFx(rawDt) {
+  const dt = Math.min(0.1, rawDt || 0);
+  if (S._recoil > 0) S._recoil = Math.max(0, S._recoil - dt * 60);
+  const r = UI('fp-reticle');
+  if (r) r.style.translate = S._recoil > 0.05 ? '0 ' + (-S._recoil).toFixed(1) + 'px' : '';   // 准星上跳回落
+  // 垂直过载（平滑后的竖直加速度）：驱动座舱边框惯性位移 + Blade Slap 强度
+  let g = 0;
+  if (apache && dt > 0) {
+    const y = apache.root.position.y;
+    const vy = S._ckY === undefined ? 0 : (y - S._ckY) / dt;
+    S._ckY = y;
+    const ay = S._ckVy === undefined ? 0 : (vy - S._ckVy) / dt;
+    S._ckVy = vy;
+    S._ckAy = (S._ckAy || 0) * 0.85 + clamp(ay, -60, 60) * 0.15;
+    g = S._ckAy;
+  }
+  const spd = Math.hypot((fp && fp.active ? fp.spd : 0) || 0, (fp && fp.active ? fp.vSide : 0) || 0);
+  S._slap = clamp((spd - 14) / 12 + Math.abs(g) / 40, 0, 1);
+  // 导弹多普勒：SAM 导弹进入 60 单位内并逼近时触发一次呼啸（每枚导弹仅一次）
+  if (audio && samwar && samwar.state && apache) {
+    const sw = samwar.state();
+    const hp = apache.root.position;
+    if (sw && sw.activeMissiles) for (const ms of sw.activeMissiles) {
+      if (!ms || ms._dop) continue;
+      if (Math.hypot((ms.x || 0) - hp.x, (ms.y || 0) - hp.y, (ms.z || 0) - hp.z) < 60) {
+        ms._dop = true;
+        audio.playSfx('doppler', 0.9, { x: ms.x || 0, y: ms.y || 0, z: ms.z || 0 });
+      }
+    }
+  }
+  // 座舱损伤视觉
+  if (S._redStrobe > 0) S._redStrobe = Math.max(0, S._redStrobe - dt);
+  if (S._emi > 0) S._emi = Math.max(0, S._emi - dt * 0.9);
+  const active = (S._crack || 0) > 0.01 || S._redStrobe > 0 || S._emi > 0.01;
+  if (!active && _ckEl.el === undefined) return;
+  const el = _ckEl();
+  if (!el) return;
+  el.style.display = active || Math.abs(g) > 3 ? 'block' : 'none';
+  const rm = !!S._reducedMotion;
+  const fr = el.children[0], ck = el.children[1], rd = el.children[2], em = el.children[3];
+  fr.style.transform = rm ? '' : 'translateY(' + clamp(g * 0.35, -14, 14).toFixed(1) + 'px)';
+  ck.style.opacity = (S._crack || 0).toFixed(2);
+  // 红灯频闪 ~6Hz（降低动态时改恒定低透明度，不闪烁）
+  rd.style.opacity = S._redStrobe > 0 ? (rm ? 0.12 : (Math.floor(S._redStrobe * 12) % 2 ? 0.35 : 0.05)).toFixed(2) : '0';
+  em.style.opacity = rm ? '0' : Math.min(0.6, (S._emi || 0) * 0.6).toFixed(2);
+  em.style.transform = rm ? '' : 'translateX(' + ((Math.random() - 0.5) * 10 * (S._emi || 0)).toFixed(1) + 'px)';
+}
+
 function _tickPostFx(rawDt) {
+  if (typeof UI === 'function') _tickCockpitFx(rawDt);
   const ts = S._slowmo > 0 ? 0.25 : 1;
   if (S._slowmo > 0) S._slowmo = Math.max(0, S._slowmo - rawDt);
   if (S._flash > 0) S._flash = Math.max(0, S._flash - rawDt * 2.2);
@@ -1055,7 +1135,7 @@ function pickEndlessDrop(dropId, wave = _dropHud.activeWave) {
   } else if (dropId === 'field_repair') {
     if (targets) targets._heliDmg = Math.max(0, (targets._heliDmg || 0) - 6);
     if (damageSys) {
-      damageSys.reset();
+      damageSys.reset(); S._crack = 0; S._redStrobe = 0; S._emi = 0;   // Sprint3：重置座舱损伤视觉
       if (damageSys.setCareerMods && cm) damageSys.setCareerMods(cm);
     }
     const spreadMul = (cm && cm.spreadMul > 0) ? cm.spreadMul : 1;

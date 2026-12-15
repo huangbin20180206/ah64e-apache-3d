@@ -427,6 +427,26 @@ class RotorAudio {
     this.rumbleLP.frequency.setTargetAtTime(on ? 95 + spd * 55 : 110, t, 0.12);
     this.rumbleGain.gain.setTargetAtTime(0.35 + wash * 0.5 + cabTarget, t, 0.12);
     this.setLoopGain('wind', windTarget, 0.4);
+    // Sprint3 动态旋翼拍击（Blade Slap）：高速前飞/大过载时 4 叶旋翼拍打自身尾流的低频"啪啪"，
+    // 强度 cab.slap(0..1) 由 70-hud 按空速与垂直过载算出；节拍随转速，静音/停转/低强度不发声
+    this._slapT = (this._slapT || 0) - (dt || 0);
+    const slap = clamp(+cab.slap || 0, 0, 1);
+    if (on && slap > 0.12 && this._slapT <= 0) {
+      this._slapT = 1 / (5.5 + 3.5 * slap);
+      this._bladeSlap(slap);
+    }
+  }
+  _bladeSlap(k) {
+    const ctx = this.ctx, t = ctx.currentTime;
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(74, t);
+    o.frequency.exponentialRampToValueAtTime(36, t + 0.07);
+    g.gain.setValueAtTime(0.05 + 0.13 * k, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.085);
+    o.connect(g).connect(this.dry);
+    o.start(t); o.stop(t + 0.09);
+    this._slapCount = (this._slapCount || 0) + 1;
   }
 
   // —— 武器/事件一次性音效（机炮/爆炸优先真实录音，其余程序化合成，播完自毁）——
@@ -451,6 +471,13 @@ class RotorAudio {
         distance: +dm.toFixed(1), volume: +vol.toFixed(3), lpHz: Math.round(lpHz), nodeCount: 0 };
       const go = () => this.playSfxSpatial(type, power, spatial);
       if (delay > 0.03) setTimeout(go, delay * 1000); else go();
+      // Sprint3 音速延迟爆轰：中远距爆炸在"脆响"之后再追一声更闷的低频隆隆（额外晚 0.3~0.8s）
+      if (type === 'explo' && dm >= 60) {
+        const extra = clamp(0.3 + dm / 2400, 0.3, 0.8);
+        const rs = { ...spatial, lpHz: Math.min(spatial.lpHz, 420), volume: Math.min(1, spatial.volume * 0.8) };
+        this._lastRumble = { dm: Math.round(dm), extra: +extra.toFixed(2) };
+        setTimeout(() => this.playSfxSpatial('rumble', power, rs), (delay + extra) * 1000);
+      }
       return;
     }
     const dry0 = this.dry, wet0 = this.wet;
@@ -656,6 +683,38 @@ class RotorAudio {
         og.gain.exponentialRampToValueAtTime(0.001, t + dur * 0.8);
         o.connect(og).connect(this.dry);
         o.start(t); o.stop(t + dur);
+      } else if (type === 'rumble') {
+        // Sprint3 迟到的低频隆隆：低通噪声 + 40→24Hz 次声，比主爆炸更闷更长
+        const dur = 0.9 + 0.35 * power;
+        const nb = this._noiseBurst(dur, 180);
+        const ng = ctx.createGain();
+        ng.gain.setValueAtTime(0.001, t);
+        ng.gain.linearRampToValueAtTime(0.32, t + 0.12);
+        ng.gain.exponentialRampToValueAtTime(0.001, t + dur);
+        nb.out.connect(ng).connect(this.dry);
+        ng.connect(this.wet);
+        nb.src.start(t); nb.src.stop(t + dur);
+        const o = ctx.createOscillator(), og = ctx.createGain();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(40, t);
+        o.frequency.exponentialRampToValueAtTime(24, t + dur * 0.8);
+        og.gain.setValueAtTime(0.001, t);
+        og.gain.linearRampToValueAtTime(0.22 * power, t + 0.1);
+        og.gain.exponentialRampToValueAtTime(0.001, t + dur * 0.8);
+        o.connect(og).connect(this.dry);
+        o.start(t); o.stop(t + dur);
+      } else if (type === 'doppler') {
+        // Sprint3 导弹多普勒呼啸：带通噪声 3200→520Hz 下扫（逼近时尖、飞掠后沉），中段增益最大
+        const nb = this._noiseSrc(1.3);
+        const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 2.2;
+        bp.frequency.setValueAtTime(3200, t);
+        bp.frequency.exponentialRampToValueAtTime(520, t + 1.2);
+        const ng = ctx.createGain();
+        ng.gain.setValueAtTime(0.001, t);
+        ng.gain.exponentialRampToValueAtTime(0.42 * power, t + 0.45);
+        ng.gain.exponentialRampToValueAtTime(0.001, t + 1.25);
+        nb.connect(bp).connect(ng).connect(this.dry);
+        nb.start(t); nb.stop(t + 1.3);
       } else if (type === 'ricochet') {
         // 机炮打装甲：短金属冲击 + 3.8kHz 衰减泛音，和有效命中叮声明确区分。
         const dur = 0.24;

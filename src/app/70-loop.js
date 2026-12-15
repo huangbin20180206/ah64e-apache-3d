@@ -451,6 +451,7 @@ function _frame(dt, doRender, renderDt = null) {
       cockpit.speed = fp && fp.active ? Math.hypot(fp.spd, fp.vSide) : 0;
       cockpit.gust = _afWind.gust || 0;
       cockpit.fp = !!(fp && fp.active);
+      cockpit.slap = S._slap || 0;   // Sprint3 Blade Slap 强度（70-hud 计算）
       audio.update(s, washfx ? washfx.strength : 0, dt);
     }
     // Phase 13-M4：动态天气（沙暴 fog/沙尘粒子/天空橙化、雷暴闪电+雷声）

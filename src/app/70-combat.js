@@ -502,6 +502,7 @@ function _tickResources(dt, preview = false) {
         const healAmt = 6 + ((cm && cm.farpHealBonus) || 0);
         if (targets) targets._heliDmg = Math.max(0, (targets._heliDmg || 0) - healAmt);
         if (damageSys) damageSys.reset();
+        S._crack = 0; S._redStrobe = 0; S._emi = 0;   // Sprint3：补给后清座舱损伤视觉
         if (damageSys && damageSys.setCareerMods && cm) damageSys.setCareerMods(cm);
         const spreadMul = (cm && cm.spreadMul > 0) ? cm.spreadMul : 1;
         if (rig) rig._dmgPenalty = (Math.min(0.5, (targets ? (targets._heliDmg || 0) : 0) * 0.06)
