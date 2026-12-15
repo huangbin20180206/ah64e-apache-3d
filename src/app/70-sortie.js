@@ -166,7 +166,8 @@ function checkSortieHome(m) {
   const agl = FLY.alt - ground;
   const speed = Math.max(sortie.motion, sortie.on ? sortie.speed : 0);
   const reason = !(distance < 8) ? 'outside' : !(agl < 4) ? 'altitude'
-    : FLY.state === 'up' ? 'takeoff' : !(speed < 3) ? 'speed' : 'stable';
+    : FLY.state === 'up' ? 'takeoff' : FLY.state === 'down' ? 'landing'
+    : !(speed < 3) ? 'speed' : 'stable';
   return { reason, distance, agl, speed, stable: sortie.homeStable, required: SORTIE_HOME_REQUIRED,
     ready: !!m.returning && reason === 'stable' };
 }
@@ -176,6 +177,7 @@ function sortieHomeGuidance(home) {
   if (home.reason === 'altitude') return '降至离地 ' + (4 * U2M).toFixed(1) + ' m 以下（当前 ' + (home.agl * U2M).toFixed(1) + ' m）';
   if (home.reason === 'speed') return '减速至 ' + (3 * U2M).toFixed(1) + ' m/s 以下（当前 ' + (home.speed * U2M).toFixed(1) + ' m/s）';
   if (home.reason === 'takeoff') return '等待起飞动作结束，保持低空稳定';
+  if (home.reason === 'landing') return '等待实际触地后再确认归队';
   const shown = Math.floor(Math.min(home.required, home.stable) * 10) / 10;
   return '保持稳定 ' + shown.toFixed(1) + '/' + home.required.toFixed(1) + ' 秒';
 }

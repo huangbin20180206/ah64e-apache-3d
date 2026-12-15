@@ -51,6 +51,14 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
   display:flex;align-items:center;justify-content:center;backdrop-filter:blur(8px)}
 .iconbtn:hover{border-color:var(--accent);color:var(--accent)}
 .iconbtn.on{border-color:var(--accent);color:var(--accent)}
+#btn-audio svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#btn-audio .audio-muted{display:none}
+#btn-audio:not(.on) .audio-waves{display:none}
+@media(max-width:390px){
+  #top{gap:6px;padding-left:8px;padding-right:8px}
+  #top-right{gap:2px}
+  #top-right .iconbtn{width:26px;height:26px;flex:0 0 26px}
+}
 
 /* ---------- 右侧控制面板（军工航电 HUD 风格） ---------- */
 #panel{position:fixed;top:52px;right:12px;bottom:12px;width:246px;z-index:25;
@@ -1280,7 +1288,8 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
     <!-- P18：成就面板按钮（A 键，H 键位不动；动态渲染 #arcade 抽屉） -->
     <button class="iconbtn g-only" id="btn-arcade" tabindex="7" title="成就 (A)" aria-label="成就面板 (A)" aria-expanded="false">★</button>
     <button class="iconbtn" id="btn-shot" tabindex="8" title="截图 (P)" aria-label="保存截图 (P)">▣</button>
-    <button class="iconbtn on" id="btn-panel" tabindex="9" title="隐藏控制面板" aria-label="隐藏控制面板" aria-expanded="true" aria-controls="panel">☰</button>
+    <button class="iconbtn on" id="btn-audio" tabindex="9" title="声音：开" aria-label="关闭声音" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 8v4h3l4 3V5L6 8H3z"/><path class="audio-waves" d="M13 7a4 4 0 0 1 0 6m2-8a7 7 0 0 1 0 10"/><path class="audio-muted" d="m13 8 4 4m0-4-4 4"/></svg></button>
+    <button class="iconbtn on" id="btn-panel" tabindex="10" title="隐藏控制面板" aria-label="隐藏控制面板" aria-expanded="true" aria-controls="panel">☰</button>
   </div>
 </div>
 <!-- 机务快捷处置：默认收起；按钮复用现有损伤系统与装填门控。 -->

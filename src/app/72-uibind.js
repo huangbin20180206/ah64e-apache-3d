@@ -448,12 +448,24 @@ function bindUI() {
 
   // 音效开关（旋翼声 / 场地声学）
   const sfxRow = UI('sfx-row');
-  [...sfxRow.children].forEach(c => c.onclick = () => {
+  const audioBtn = UI('btn-audio');
+  const syncAudioControls = on => {
+    [...sfxRow.children].forEach(x => x.classList.toggle('on', x.dataset.sfx === (on ? 'on' : 'off')));
+    audioBtn.classList.toggle('on', on);
+    audioBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    audioBtn.setAttribute('aria-label', on ? '关闭声音' : '开启声音');
+    audioBtn.title = on ? '声音：开' : '声音：关';
+    const sessionAudio = UI('session-audio');
+    if (sessionAudio) sessionAudio.checked = on;
+  };
+  const setAudioEnabled = on => {
     if (!audio) return;
     audio.ensureStarted();
-    const on = audio.toggle();
-    [...sfxRow.children].forEach(x => x.classList.toggle('on', x.dataset.sfx === (on ? 'on' : 'off')));
-  });
+    if (audio.enabled !== on) audio.toggle();
+    syncAudioControls(audio.enabled);
+  };
+  [...sfxRow.children].forEach(c => c.onclick = () => setAudioEnabled(c.dataset.sfx === 'on'));
+  audioBtn.onclick = () => setAudioEnabled(!audio.enabled);
 
   const sl = (id, out, fn, dp = 2) => {
     const e = UI(id);

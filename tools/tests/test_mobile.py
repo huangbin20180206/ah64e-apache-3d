@@ -42,6 +42,16 @@ try:
                 return {top:+r.top.toFixed(0), peer:+pr.top.toFixed(0),
                         inHost:!!b.closest('#top-right')}})()""")
             assert btn['inHost'] and abs(btn['top'] - btn['peer']) <= 2, ('tour btn not in top icon row', btn)
+            # 新增顶栏按钮后检查极窄 375px 视口：每个可见图标必须留在屏幕内。
+            pg.set_viewport_size({'width': 375, 'height': 812})
+            toolbar = pg.evaluate("""(() => {
+              const r = [...document.querySelectorAll('#top-right > button')]
+                .map(e => e.getBoundingClientRect()).filter(r => r.width > 0);
+              return {left: Math.min(...r.map(x => x.left)), right: Math.max(...r.map(x => x.right)), width: innerWidth};
+            })()""")
+            assert toolbar['left'] >= 0 and toolbar['right'] <= toolbar['width'], ('top toolbar clips at 375px', toolbar)
+            pg.set_viewport_size({'width': 390, 'height': 844})
+            pg.wait_for_timeout(200)
             # 面板默认关闭——先 tap 打开，断言它确实进视口（真触控链路）
             open0 = pg.evaluate("(()=>{const p=document.getElementById('panel');"
                                 "const r=p.getBoundingClientRect();return {visible:r.width>0&&r.left>=0&&r.left<innerWidth}})()")
