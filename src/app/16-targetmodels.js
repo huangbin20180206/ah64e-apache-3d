@@ -303,10 +303,17 @@ function applyModelToTarget(t, model) {
   }
   for (const m of ownedMats) m.dispose();
   const inst = model.clone(true);
-  // 克隆网格材质：防止受击闪光（flashHit）与战损变暗在同类车辆实例间串色
+  // 按源材质实例去重克隆：保证车辆间独立着色零串色，同时保留同车零件间的共享材质引用以维持合批
+  const matMap = new Map();
+  const cloneMat = m => {
+    if (!m) return m;
+    let c = matMap.get(m);
+    if (!c) { c = m.clone(); matMap.set(m, c); }
+    return c;
+  };
   inst.traverse(c => {
     if (c.isMesh && c.material) {
-      c.material = Array.isArray(c.material) ? c.material.map(m => m.clone()) : c.material.clone();
+      c.material = Array.isArray(c.material) ? c.material.map(cloneMat) : cloneMat(c.material);
     }
   });
   const key = targetModelKey(t);

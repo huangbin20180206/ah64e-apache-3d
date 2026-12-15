@@ -19,6 +19,8 @@
 // 由 70-app 构造注入）。
 // ============================================================
 
+if (typeof HOST !== 'undefined') HOST.mergeStatics = mergeTargetStatics;
+
 // 城镇中心（基地 BC=05-config BASE_C 再往北 24u；r>48 处 duneFarH 恒为 0——全平地。
 // 位于基地 HESCO 北墙（BC+15，正中留门）之外。
 // 2026-10-15 P4f 修正：围墙北缘由 BC+12 扩到 BC+15 后，若城镇仍停在 BC+21，
@@ -194,9 +196,9 @@ class TownDistrict {
       bg.add(roof);
       g.add(bg);
       this.buildings.push({
-        type: 'building', label: label, idx: i, group: bg, mat, tint: tints[i % tints.length],
+        type: 'building', label: label, idx: i, group: bg, body, roof, mat, tint: tints[i % tints.length],
         x: C.x + x, z: C.z + z, w, d, h, hp, hp0: hp,
-        alive: true, collapsing: 0, rubble: null, _smk: rnd(0.5), _dmgLook: false,
+        alive: true, collapsing: 0, rubble: null, _smk: rnd(0.5), _dmgLook: false, _lod: 0,
       });
     });
     g.visible = false;
@@ -238,6 +240,7 @@ class TownDistrict {
     this._smokes = this.ambush.map(t => makeDamageSmoke(this.scene,
       this.range._dmgSmoke.material.map, t,
       t.type === 'tank' ? 2.05 : 1.55, t.type === 'tank' ? 3.0 : 2.4));
+    if (typeof HOST !== 'undefined' && HOST.warmupScene) HOST.warmupScene(g);
   }
 
   setOffset(offset) {
@@ -297,16 +300,57 @@ class TownDistrict {
   reset() {
     if (!this._built) return;
     for (const b of this.buildings) {
-      b.hp = b.hp0; b.alive = true; b.collapsing = 0; b._dmgLook = false;
+      b.hp = b.hp0; b.alive = true; b.collapsing = 0; b._dmgLook = false; b._lod = -1;
       b.group.visible = true;
       b.group.position.y = 0;
       b.group.rotation.set(0, 0, 0);
       b.mat.color.setHex(b.tint);
+      if (b.body) { b.body.visible = !b.skin; b.body.castShadow = true; }
+      if (b.roof) { b.roof.visible = !b.skin; b.roof.castShadow = true; }
+      if (b.skin) {
+        b.skin.visible = true;
+        b.skin.traverse(o => { if (o.isMesh) o.castShadow = true; });
+      }
       if (b.skinMats) for (const m of b.skinMats) if (m.userData.c0) m.color.copy(m.userData.c0); else m.color.setScalar(1);
       if (b.rubble) { this.scene.remove(b.rubble); disposeObject3D(b.rubble); b.rubble = null; }
     }
     this._resetAmbush();
     for (const t of this.ambush) t.group.visible = this.active && this.range.enabled;
+  }
+
+  // 2026-12-15 Sprint 1：城镇 3 级距离 LOD（<55u 高模有阴影 / 55..120u 高模关阴影 / >=120u 程序化简模）
+  updateLOD(camPos) {
+    if (!this._built || !camPos) return;
+    if (this.group && this.group.userData && this.group.userData.updatePropsLOD) {
+      this.group.userData.updatePropsLOD(camPos);
+    }
+    for (const b of this.buildings) {
+      if (!b.alive || b.collapsing || !b.skin || !b.body || !b.roof) continue;
+      const d = Math.hypot(camPos.x - b.x, camPos.z - b.z);
+      const cur = b._lod == null ? -1 : b._lod;
+      let next = cur;
+      if (cur < 0) next = d < 55 ? 0 : d < 120 ? 1 : 2;
+      else if (cur === 0) { if (d >= 123) next = 2; else if (d >= 58) next = 1; }
+      else if (cur === 1) { if (d < 52) next = 0; else if (d >= 123) next = 2; }
+      else { if (d < 52) next = 0; else if (d < 117) next = 1; }
+      if (next === cur) continue;
+      b._lod = next;
+      if (next === 0) {
+        b.skin.visible = true;
+        b.body.visible = b.roof.visible = false;
+        b.skin.traverse(o => { if (o.isMesh) o.castShadow = true; });
+      } else if (next === 1) {
+        b.skin.visible = true;
+        b.body.visible = b.roof.visible = false;
+        b.skin.traverse(o => { if (o.isMesh) o.castShadow = false; });
+      } else {
+        b.skin.visible = false;
+        b.body.visible = b.roof.visible = true;
+        b.body.castShadow = b.roof.castShadow = false;
+        b.mat.color.setHex(b.tint);
+        if (b._dmgLook) b.mat.color.multiplyScalar(0.62);
+      }
+    }
   }
 
   // 建筑当前遮挡高度（塌方中按进度下沉；已塌 = 0 不遮挡）

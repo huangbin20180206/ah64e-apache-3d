@@ -172,6 +172,8 @@ class NarrativeFX {
       m.name = 'narrative-sam-osa';
       // 原贴图是浅灰涂装，沙漠正午发白——整体压暗约三成更像落满尘土的旧车
       m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; if (o.material.color) o.material.color.multiplyScalar(0.7); } });
+      m.updateMatrixWorld(true);
+      if (typeof HOST !== 'undefined' && HOST.mergeStatics) HOST.mergeStatics({ group: m });
       body.visible = false;
       erector.visible = false;
       sam.add(m);
@@ -308,7 +310,7 @@ class NarrativeFX {
         const m = src.clone(true);
         m.traverse(o => {
           if (o.isMesh) {
-            o.castShadow = true;
+            o.castShadow = false;
             o.receiveShadow = false;
           }
         });
@@ -317,11 +319,17 @@ class NarrativeFX {
         const wrap = new THREE.Group();
         wrap.name = 'narrative-patrol-' + i + '-glb';
         wrap.add(m);
-        // 隐藏原始几何拼接体，呈现高质量开源无人机外观
+        wrap.updateMatrixWorld(true);
+        if (typeof HOST !== 'undefined' && HOST.mergeStatics) HOST.mergeStatics({ group: wrap });
+        let fusMesh = null;
+        // 隐藏原始几何拼接体，呈现高质量开源无人机外观（保留 fus 引用作远距 LOD）
         for (const ch of item.g.children) {
-          if (ch.name && ch.name.includes('fus')) ch.visible = false;
+          if (ch.name && ch.name.includes('fus')) { ch.visible = false; fusMesh = ch; }
         }
         item.g.add(wrap);
+        item._glbWrap = wrap;
+        item._fusMesh = fusMesh;
+        item._lod = 0;
         item._hasGlb = true;
       }
     }, undefined, () => {});
@@ -782,6 +790,17 @@ class NarrativeFX {
     }
     // 雷达盘：慢速旋转（~3.3°/s）；Phase 21：摧毁后停转
     if (this.radarDish && !this._radarStopped) this.radarDish.rotation.y += 0.058 * dt;
+    // SA-8 防空车远距阴影 LOD（>75u 关阴影，<70u 恢复）
+    if (this._samGroup && this._samGroup.visible && this.W && this.W.camera) {
+      const cp = this.W.camera.position, sp = this._samGroup.position;
+      const sd = Math.hypot(cp.x - sp.x, cp.z - sp.z);
+      const nextSamLod = this._samShLod ? (sd < 70 ? 0 : 1) : (sd > 75 ? 1 : 0);
+      if (nextSamLod !== this._samShLod) {
+        this._samShLod = nextSamLod;
+        const sh = nextSamLod === 0;
+        this._samGroup.traverse(o => { if (o.isMesh) o.castShadow = sh; });
+      }
+    }
     // 探照灯：夜间扫掠幅度大（夜间 ±0.5 rad / 白天 ±0.08 微摆）——P14-F 起
     // 摆动只转头+光锥子组（枢轴=灯头），灯柱固定贴地（旧整组摆会让柱底画弧离地）
     const swingAmp = env === 'night' ? 0.50 : 0.08;
@@ -843,6 +862,17 @@ class NarrativeFX {
       // 令 θ=-a 恰使机头=切向（旧值 -a+π/2 使机头径向朝外，像"侧着飞"）
       p.g.rotation.y = -a;
       p.pos.copy(p.g.position);
+      // 2026-12-15 Sprint 1：高空巡逻无人机距相机 >58u 切回 220 面程序化简模，省 ~24 万三角面/架
+      if (p._hasGlb && p._glbWrap && p._fusMesh && this.W && this.W.camera) {
+        const cp = this.W.camera.position;
+        const d = Math.hypot(cp.x - p.pos.x, cp.y - p.pos.y, cp.z - p.pos.z);
+        const nextLod = p._lod ? (d < 52 ? 0 : 1) : (d > 58 ? 1 : 0);
+        if (nextLod !== p._lod) {
+          p._lod = nextLod;
+          p._glbWrap.visible = nextLod === 0;
+          p._fusMesh.visible = nextLod === 1;
+        }
+      }
     }
     // 远交火烟柱：间歇呼吸（0.35 + 0.25 sin），缓慢升腾高度
     // P14-F：基线 4.7（Sprite 半高 3.5 → 底缘 0~2.4 贴地升起，不再悬空）

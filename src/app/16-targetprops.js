@@ -180,14 +180,45 @@ function _crashSite(parent, x, z, ry, def) {
   if (mg) { const m = new THREE.Mesh(mg, _debrisMat); m.castShadow = m.receiveShadow = true; parent.add(m); }
 }
 
+const SMALL_CLUTTER_PROPS = new Set(['ammo', 'drums', 'rubble', 'stall', 'barrier', 'motoK', 'motoR', 'wreck']);
+
+function _resolvePropMaterial(o, def) {
+  let mat = o.material;
+  if (!mat) return mat;
+  if (def.opaque) {
+    mat = mat.userData.opaqueMat || (mat.userData.opaqueMat = (() => {
+      const m = mat.clone();
+      m.transparent = false; m.alphaTest = 0; m.opacity = 1;
+      return m;
+    })());
+    o.material = mat;
+  }
+  if (def.cutout && mat.transparent) {
+    const m = mat.userData.cut || (mat.userData.cut = mat.clone());
+    m.transparent = false; m.alphaTest = 0.5; m.depthWrite = true; m.color.setRGB(...def.cutout); m.side = THREE.DoubleSide;
+    mat = m;
+    o.material = mat;
+  }
+  return mat;
+}
+
 // list: [[key, x, z, ry], ...]（世界坐标）
-// 2026-12-15 效率优化：将静态背景道具挂入同一个 props-static-batch 容器，并在该批次加载
-// 落定后按材质跨件合批（大幅削减城镇与基地场景 Draw Calls）；动态道具（抽油机/牵引高炮）保持独立。
+// 2026-12-15 Sprint 1：同款重复静态道具使用 GPU InstancedMesh，单件与 pick 件跨件合批至 props-static-batch，
+// 并挂载 3 级距离 LOD（updatePropsLOD：近距投影全显 → 中距关阴影并隐藏小杂物 → 远距隐藏细节）。
 function placeProps(parent, list) {
   const cache = _loadPropModels();
   let staticBatch = null;
   const staticPromises = [];
-  for (const [key, x, z, ry = 0] of list) {
+  const repeatBuckets = new Map();
+  const singleItems = [];
+  const counts = new Map();
+  for (const item of list) {
+    const def = PROP_DEFS[item[0]];
+    if (!def || def.anim || def.pick) continue;
+    counts.set(item[0], (counts.get(item[0]) || 0) + 1);
+  }
+  for (const item of list) {
+    const [key, x, z, ry = 0] = item;
     const def = PROP_DEFS[key];
     if (!def) continue;
     const isAnim = !!def.anim;
@@ -196,6 +227,66 @@ function placeProps(parent, list) {
       staticBatch.name = 'props-static-batch';
       parent.add(staticBatch);
     }
+    if (!isAnim && !def.pick && (counts.get(key) || 0) >= 2) {
+      let arr = repeatBuckets.get(key);
+      if (!arr) { arr = []; repeatBuckets.set(key, arr); }
+      arr.push([x, z, ry]);
+    } else {
+      singleItems.push([key, x, z, ry, def]);
+    }
+  }
+
+  for (const [key, entries] of repeatBuckets) {
+    const def = PROP_DEFS[key];
+    const p = cache[key].then((src) => {
+      if (!src || !parent || !staticBatch) return;
+      const protoInst = src.clone(true);
+      const box = new THREE.Box3().setFromObject(protoInst, true), sz = box.getSize(new THREE.Vector3());
+      const k = def.k || (def.h ? def.h / Math.max(sz.y, 1e-4) : def.len / Math.max(sz.x, sz.z, 1e-4));
+      const c = box.getCenter(new THREE.Vector3());
+      protoInst.scale.multiplyScalar(k);
+      protoInst.position.set((protoInst.position.x - c.x) * k, (protoInst.position.y - box.min.y) * k, (protoInst.position.z - c.z) * k);
+      const protoGroup = new THREE.Group();
+      protoGroup.add(protoInst);
+      protoGroup.updateMatrixWorld(true);
+      const isClutter = SMALL_CLUTTER_PROPS.has(key);
+      let cx = 0, cz = 0;
+      for (const [x, z] of entries) { cx += x; cz += z; }
+      cx /= entries.length; cz /= entries.length;
+      const worldM = new THREE.Matrix4(), instM = new THREE.Matrix4(), rotM = new THREE.Matrix4();
+      const parts = [];
+      protoGroup.traverse(o => {
+        if (!o.isMesh || !o.geometry) return;
+        const mat = _resolvePropMaterial(o, def);
+        parts.push({ geo: o.geometry, mat, localM: o.matrixWorld.clone() });
+      });
+      for (const part of parts) {
+        const im = new THREE.InstancedMesh(part.geo, part.mat, entries.length);
+        im.castShadow = !isClutter;
+        im.receiveShadow = true;
+        im.frustumCulled = true;
+        im.userData.noMerge = true;
+        im.userData.isClutter = isClutter;
+        im.userData.baseCastShadow = true;
+        im.userData.lodCenter = { x: cx, z: cz };
+        for (let i = 0; i < entries.length; i++) {
+          const [x, z, ry] = entries[i];
+          rotM.makeRotationY(ry);
+          worldM.copy(rotM).setPosition(x, 0, z);
+          instM.multiplyMatrices(worldM, part.localM);
+          im.setMatrixAt(i, instM);
+        }
+        im.instanceMatrix.needsUpdate = true;
+        if (typeof im.computeBoundingSphere === 'function') im.computeBoundingSphere();
+        staticBatch.add(im);
+      }
+      if (def.scorch) for (const [x, z, ry] of entries) _crashSite(parent, x, z, ry, def);
+    });
+    staticPromises.push(p);
+  }
+
+  for (const [key, x, z, ry, def] of singleItems) {
+    const isAnim = !!def.anim;
     const p = cache[key].then((src) => {
       if (!src || !parent) return;
       let inst;
@@ -218,22 +309,12 @@ function placeProps(parent, list) {
       g.add(inst);
       g.position.set(x, 0, z);
       g.rotation.y = ry;
+      const isClutter = SMALL_CLUTTER_PROPS.has(key);
       g.traverse(o => {
         if (!o.isMesh) return;
-        o.castShadow = true; o.receiveShadow = true;
-        if (def.opaque && o.material) {
-          const om = o.material.userData.opaqueMat || (o.material.userData.opaqueMat = (() => {
-            const m = o.material.clone();
-            m.transparent = false; m.alphaTest = 0; m.opacity = 1;
-            return m;
-          })());
-          o.material = om;
-        }
-        if (def.cutout && o.material && o.material.transparent) {
-          const m = o.material.userData.cut || (o.material.userData.cut = o.material.clone());
-          m.transparent = false; m.alphaTest = 0.5; m.depthWrite = true; m.color.setRGB(...def.cutout); m.side = THREE.DoubleSide;
-          o.material = m;
-        }
+        o.castShadow = !isClutter; o.receiveShadow = true;
+        o.userData.isClutter = isClutter;
+        _resolvePropMaterial(o, def);
       });
       if (isAnim) {
         parent.add(g);
@@ -252,7 +333,49 @@ function placeProps(parent, list) {
       if (!staticBatch.parent || !staticBatch.children.length) return;
       staticBatch.updateMatrixWorld(true);
       mergeTargetStatics({ group: staticBatch });
+      let sx = 0, sz = 0, sn = 0;
+      for (const item of list) {
+        const def = PROP_DEFS[item[0]];
+        if (!def || def.anim) continue;
+        sx += item[1]; sz += item[2]; sn++;
+      }
+      const fallbackCenter = sn ? { x: sx / sn, z: sz / sn } : { x: 0, z: 0 };
+      staticBatch.traverse(o => {
+        if (!o.isMesh) return;
+        if (o.userData.baseCastShadow === undefined) o.userData.baseCastShadow = true;
+        if (!o.userData.lodCenter) o.userData.lodCenter = fallbackCenter;
+      });
+      staticBatch.userData.lodTier = -1;
     });
+  }
+  if (parent) {
+    parent.userData.updatePropsLOD = (camPos) => {
+      if (!camPos || !staticBatch || !staticBatch.parent) return;
+      staticBatch.traverse(o => {
+        if (!o.isMesh) return;
+        const lc = o.userData.lodCenter;
+        if (!lc) return;
+        const d = Math.hypot(camPos.x - lc.x, camPos.z - lc.z);
+        const cur = o.userData.lodTier == null ? -1 : o.userData.lodTier;
+        let next = cur;
+        if (cur < 0) next = d < 62 ? 0 : d < 135 ? 1 : 2;
+        else if (cur === 0) { if (d >= 138) next = 2; else if (d >= 65) next = 1; }
+        else if (cur === 1) { if (d < 59) next = 0; else if (d >= 138) next = 2; }
+        else { if (d < 59) next = 0; else if (d < 132) next = 1; }
+        if (next === cur) return;
+        o.userData.lodTier = next;
+        if (next === 0) {
+          o.visible = true;
+          o.castShadow = o.userData.isClutter ? (d < 42) : !!o.userData.baseCastShadow;
+        } else if (next === 1) {
+          o.visible = !o.userData.isClutter;
+          o.castShadow = false;
+        } else {
+          o.visible = false;
+          o.castShadow = false;
+        }
+      });
+    };
   }
 }
 

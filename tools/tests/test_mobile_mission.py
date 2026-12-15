@@ -130,7 +130,7 @@ try:
                   return bEl ? bEl.textContent.trim() : null; } } return null; };
               const m = __dbg.S._mission, rg = __dbg.rig;
               const shots = (m.gun0 - rg.gunAmmo) + (m.rk0 - rg.rocketAmmo) + (m.hf0 - rg.hfAmmo);
-              const acc = shots > 0 ? Math.round(m.hits / shots * 100) : 0;
+              const acc = shots > 0 ? Math.min(100, Math.round(m.hits / shots * 100)) : 0;
               const el = __dbg.S.time - m.t0, a = acc / 100;
               // 与 70-app missionRating 同公式（边界 150/240/420s；测试全程 <150s 落同桶，完成时刻与复算时刻等价）
               const grade = (el < 150 && a >= 0.5) ? 'S' : (el < 240 && a >= 0.35) ? 'A' : (el < 420 && a >= 0.2) ? 'B' : 'C';

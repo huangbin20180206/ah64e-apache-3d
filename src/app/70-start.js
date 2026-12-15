@@ -72,6 +72,68 @@ function _beginStartupCompile(renderer, scene, camera, onReady) {
   timer = setTimeout(poll, 0);
   return cancel;
 }
+function _warmupHiddenShaders(renderer, scene, camera, comp) {
+  const t0 = typeof performance !== 'undefined' && performance.now ? performance.now() : 0;
+  const hiddenRestores = [];
+  let compiledMaterials = 0, postPasses = 0;
+  const pushHidden = obj => {
+    if (!obj || obj.visible !== false) return;
+    hiddenRestores.push(obj);
+    obj.visible = true;
+  };
+  try {
+    if (typeof W !== 'undefined' && W) {
+      pushHidden(W.duneFar);
+      pushHidden(W.water);
+      pushHidden(W.far);
+    }
+    if (typeof scenery !== 'undefined' && scenery) {
+      pushHidden(scenery.trees);
+      pushHidden(scenery.shore);
+      pushHidden(scenery.meadow);
+      pushHidden(scenery.padGrass);
+    }
+    if (typeof rig !== 'undefined' && rig) {
+      if (rig.puffs && rig.puffs[0]) pushHidden(rig.puffs[0].m);
+      if (rig.shocks && rig.shocks[0]) pushHidden(rig.shocks[0].m);
+      if (rig.muzzle) pushHidden(rig.muzzle);
+      if (rig.hellfires && rig.hellfires[0]) pushHidden(rig.hellfires[0].g);
+      if (rig.rockets && rig.rockets[0]) pushHidden(rig.rockets[0].g);
+      if (rig.tracers && rig.tracers[0]) pushHidden(rig.tracers[0].m);
+    }
+    if (typeof weather !== 'undefined' && weather) {
+      pushHidden(weather.dust);
+      pushHidden(weather.rain);
+    }
+    if (renderer && typeof renderer.compile === 'function' && scene && camera) {
+      const compiled = renderer.compile(scene, camera);
+      if (compiled && typeof compiled.size === 'number') compiledMaterials += compiled.size;
+    }
+    if (comp && renderer && typeof renderer.compile === 'function') {
+      for (const k of ['bright', 'blur', 'copy', 'godRays', 'dofPass', 'final']) {
+        const pass = comp[k];
+        if (pass && pass.scene && pass.cam) {
+          renderer.compile(pass.scene, pass.cam);
+          postPasses++;
+        }
+      }
+    }
+  } catch (e) {
+    console.warn('[warmup] 扩展着色器预热跳过（不影响首帧回退）：', e);
+  } finally {
+    for (let i = hiddenRestores.length - 1; i >= 0; i--) hiddenRestores[i].visible = false;
+  }
+  const dtMs = typeof performance !== 'undefined' && performance.now ? +(performance.now() - t0).toFixed(1) : 0;
+  const info = {
+    ran: true,
+    compiledMaterials,
+    postPasses,
+    elapsedMs: dtMs,
+    theaterWarmups: (typeof HOST !== 'undefined' && HOST.shaderWarmup && HOST.shaderWarmup.theaterWarmups) || 0,
+  };
+  if (typeof HOST !== 'undefined') HOST.shaderWarmup = info;
+  return info;
+}
 function queueStartupPaint() {
   const epoch = _startupPaintEpoch;
   requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -238,6 +300,7 @@ function finish() {
   };
   // 2026-10-18 ASSETS4 战场活物（27-life）：城镇平民（误伤扣分）+ 摩托侦察兵（计分）
   life = new BattleLife(W.scene);
+  if (HOST.mergeStatics) life.mergeStatics = HOST.mergeStatics;
   life.fx = rig;
   life.onKill = (label, key) => {
     killFeed(label);
@@ -257,6 +320,23 @@ function finish() {
   };
   rig.onBlast = (x, y, z, t) => { scenery.blast(x, y, z, t); infantry.blast(x, y, z, t); life.blast(x, y, z, t); };   // 爆炸波及远景树（31-scenery）+ 步兵
   HOST.nvSources = { infantry, air, enemyVis, narrative };
+  HOST.updateSceneLOD = camPos => {
+    const p = camPos || (W && W.camera && W.camera.position);
+    if (!p) return;
+    if (targets && targets.updateLOD) targets.updateLOD(p);
+    if (targets && targets.town && targets.town.active && targets.town.updateLOD) targets.town.updateLOD(p);
+    if (HOST.theater && HOST.theater.updateLOD) HOST.theater.updateLOD(p);
+  };
+  HOST.warmupScene = root => {
+    if (!renderer || typeof renderer.compile !== 'function' || !W || !W.camera) return;
+    const target = root || W.scene;
+    setTimeout(() => {
+      try {
+        renderer.compile(target, W.camera);
+        if (HOST.shaderWarmup) HOST.shaderWarmup.theaterWarmups = (HOST.shaderWarmup.theaterWarmups || 0) + 1;
+      } catch (e) { console.warn('[warmup] 增量预编译跳过：', e); }
+    }, 0);
+  };
   // 2026-12-15：分级爆炸打击震屏 / 近爆气浪 / 极短受控顿帧（自动化与降低动态偏好自动让位）
   rig.onExplosionImpact = (x, y, z, tier) => {
     if (S.mode !== 'play' && S.mode !== 'mission' && S.mode !== 'train') return;
@@ -466,6 +546,9 @@ function finish() {
   };
   _hardTimer = setTimeout(_start, 12000);   // 硬兜底：无论如何都要开画
   _probeTimer = setTimeout(_start, 3000);   // 软探测：编译迟迟不就绪就别干等
+  if (typeof _warmupHiddenShaders === 'function' && typeof HOST !== 'undefined' && HOST.composer) {
+    _warmupHiddenShaders(renderer, W.scene, W.camera, HOST.composer);
+  }
   try {
     _startupCompileCancel = _beginStartupCompile(renderer, W.scene, W.camera, _start);
   } catch (error) { console.warn('启动预编译回退至首帧编译：', error); _start(); }

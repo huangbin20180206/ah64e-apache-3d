@@ -59,7 +59,7 @@ HOST.makeTheater = function (W) {
     const root = new THREE.Group(); root.name = '战区-' + d.profile;
     const A = live = { key, d, root, geometries: new Set(), materials: new Set(), textures: new Set(),
       profile: d.profile, landmark: spec[0], visualIdentity: (identities[d.profile] || identities.outpost)[0], routeMarkers: 0,
-      hills: [], roads: 0, water: 0, assets: 0, batches: 0, grid: null, roadSegments: [], waterAreas: [] };
+      hills: [], roads: 0, water: 0, assets: 0, batches: 0, grid: null, roadSegments: [], waterAreas: [], lodGroups: [] };
     W.scene.add(root);
     const token = generation, rng = mulberry32(d.seed || 1);
     const ox = d.offset.x, oz = d.offset.z;
@@ -247,18 +247,11 @@ HOST.makeTheater = function (W) {
     }
     sign(home.x, home.z - 14, '友军 FARP · 补给', '#d4f4c7');
     sign(rally.x + 12, rally.z, '前沿集结区', '#f1d887');
+    const assetQueue = new Map();
     function asset(key, x, z, length, yaw = 0) {
-      _loadPropModels()[key].then(src => {
-        if (!src || live !== A || generation !== token) return;
-        const inst = src.clone(true); const b = new THREE.Box3().setFromObject(inst, true);
-        const size = b.getSize(new THREE.Vector3()), center = b.getCenter(new THREE.Vector3());
-        const k = length / Math.max(size.x, size.z, 0.001);
-        inst.scale.multiplyScalar(k); inst.position.set(-center.x * k, -b.min.y * k, -center.z * k);
-        const g = new THREE.Group(); g.add(inst); g.position.set(x, groundHeightAt(x, z), z); g.rotation.y = yaw;
-        // 模型源缓存拥有资源，战区卸载仅解除引用，不 dispose 共享资源。
-        inst.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
-        root.add(g); A.assets++;
-      });
+      let arr = assetQueue.get(key);
+      if (!arr) { arr = []; assetQueue.set(key, arr); }
+      arr.push({ x, y: groundHeightAt(x, z), z, length, yaw });
     }
     asset('tent', home.x - 17, home.z + 5, 7); asset('fueltank', home.x + 17, home.z + 5, 5);
     const lx = ox + 72, lz = oz + 145;
@@ -282,6 +275,71 @@ HOST.makeTheater = function (W) {
       box(lx, 0, lz, 5, 20, 5, 0x636e5c); box(lx, 18, lz, 11, 3, 9, 0x827b60);
       if (kind === 'gate') { box(lx - 22, 0, lz, 4, 11, 6, 0x76796c); box(lx - 11, 10, lz, 26, 2, 5, 0x90917e); }
       asset('bunker', lx + 15, lz + 8, 8);
+    }
+    for (const [key, entries] of assetQueue) {
+      _loadPropModels()[key].then(src => {
+        if (!src || live !== A || generation !== token) return;
+        const proto = src.clone(true);
+        const pb = new THREE.Box3().setFromObject(proto, true);
+        const ps = pb.getSize(new THREE.Vector3()), pc = pb.getCenter(new THREE.Vector3());
+        if (entries.length >= 2) {
+          const refLen = entries[0].length;
+          const k0 = refLen / Math.max(ps.x, ps.z, 0.001);
+          proto.scale.multiplyScalar(k0);
+          proto.position.set(-pc.x * k0, -pb.min.y * k0, -pc.z * k0);
+          const wrap = new THREE.Group(); wrap.add(proto); wrap.updateMatrixWorld(true);
+          const instGroup = new THREE.Group(); instGroup.name = 'theater-inst-' + key;
+          const parts = [];
+          wrap.traverse(o => { if (o.isMesh && o.geometry) parts.push({ geo: o.geometry, mat: o.material, localM: o.matrixWorld.clone() }); });
+          const wm = new THREE.Matrix4(), imM = new THREE.Matrix4(), rm = new THREE.Matrix4();
+          let cx = 0, cz = 0;
+          for (const e of entries) { cx += e.x; cz += e.z; }
+          cx /= entries.length; cz /= entries.length;
+          for (const part of parts) {
+            const im = new THREE.InstancedMesh(part.geo, part.mat, entries.length);
+            im.castShadow = false; im.receiveShadow = true; im.frustumCulled = true;
+            for (let i = 0; i < entries.length; i++) {
+              const e = entries[i];
+              rm.makeRotationY(e.yaw);
+              const sRatio = e.length / Math.max(refLen, 0.001);
+              wm.copy(rm).scale(new THREE.Vector3(sRatio, sRatio, sRatio)).setPosition(e.x, e.y, e.z);
+              imM.multiplyMatrices(wm, part.localM);
+              im.setMatrixAt(i, imM);
+            }
+            im.instanceMatrix.needsUpdate = true;
+            if (typeof im.computeBoundingSphere === 'function') im.computeBoundingSphere();
+            instGroup.add(im);
+          }
+          // 远距 LOD2 剪影简模（每件一个合批盒子，切换时仅 1 次 draw call）
+          const proxyGeo = new THREE.BoxGeometry(Math.max(1.2, ps.x * k0), Math.max(1.2, ps.y * k0), Math.max(1.2, ps.z * k0));
+          const proxyMat = new THREE.MeshLambertMaterial({ color: spec[4] });
+          const proxyIm = new THREE.InstancedMesh(proxyGeo, proxyMat, entries.length);
+          proxyIm.castShadow = false; proxyIm.receiveShadow = false; proxyIm.visible = false;
+          const pyHalf = Math.max(1.2, ps.y * k0) * 0.5;
+          for (let i = 0; i < entries.length; i++) {
+            const e = entries[i], sRatio = e.length / Math.max(refLen, 0.001);
+            rm.makeRotationY(e.yaw).scale(new THREE.Vector3(sRatio, sRatio, sRatio)).setPosition(e.x, e.y + pyHalf * sRatio, e.z);
+            proxyIm.setMatrixAt(i, rm);
+          }
+          proxyIm.instanceMatrix.needsUpdate = true;
+          A.geometries.add(proxyGeo); A.materials.add(proxyMat);
+          root.add(instGroup); root.add(proxyIm);
+          A.lodGroups.push({ hi: instGroup, lo: proxyIm, cx, cz, lod: 0 });
+          A.assets += entries.length;
+        } else {
+          for (const e of entries) {
+            const inst = src.clone(true);
+            const k = e.length / Math.max(ps.x, ps.z, 0.001);
+            inst.scale.multiplyScalar(k); inst.position.set(-pc.x * k, -pb.min.y * k, -pc.z * k);
+            const g = new THREE.Group(); g.add(inst); g.position.set(e.x, e.y, e.z); g.rotation.y = e.yaw;
+            inst.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = true; } });
+            root.add(g);
+            if (HOST.mergeStatics) { g.updateMatrixWorld(true); HOST.mergeStatics({ group: g }); }
+            A.lodGroups.push({ hi: g, lo: null, cx: e.x, cz: e.z, lod: 0 });
+            A.assets++;
+          }
+        }
+      });
     }
     // 路线标记只进 parts，不登记道路、水系或物理网格；每条路线最多十二对。
     // 分段弧长采样不消耗地形随机序列，相同部署重建时顶点和数量完全一致。
@@ -380,6 +438,21 @@ HOST.makeTheater = function (W) {
     if (!previous) previous = { x: F.x, z: F.z }; else { previous.x = F.x; previous.z = F.z; }
     return ev;
   }
-  return { apply, groundHeightAt, occluded, collide, dispose: clear,
+  function updateLOD(camPos) {
+    if (!live || !camPos || !live.lodGroups) return;
+    for (const item of live.lodGroups) {
+      const d = Math.hypot(camPos.x - item.cx, camPos.z - item.cz);
+      const next = item.lod === 0 ? (d > 145 ? 1 : 0) : (d < 135 ? 0 : 1);
+      if (next === item.lod) continue;
+      item.lod = next;
+      if (item.lo) {
+        item.hi.visible = next === 0;
+        item.lo.visible = next === 1;
+      } else {
+        item.hi.visible = next === 0;
+      }
+    }
+  }
+  return { apply, groundHeightAt, occluded, collide, updateLOD, dispose: clear,
     state: () => live ? { profile: live.profile, landmark: live.landmark, visualIdentity: live.visualIdentity, routeMarkers: live.routeMarkers, hills: live.hills.length, roads: live.roads, water: live.water, assets: live.assets, batches: live.batches, terrainTriangles: live.terrainTriangles, roadSegments: live.roadSegments.map(r => ({ ...r, a: { ...r.a }, b: { ...r.b } })), waterAreas: live.waterAreas.map(w => ({ ...w })), cacheEntries: 1 } : { profile: null, landmark: null, visualIdentity: null, routeMarkers: 0, hills: 0, roads: 0, water: 0, assets: 0, batches: 0, cacheEntries: 0 } };
 };

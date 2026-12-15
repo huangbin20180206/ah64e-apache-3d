@@ -514,7 +514,18 @@ function _frame(dt, doRender, renderDt = null) {
   // 电影镜头包 S2/S3（光晕/体积光/景深/白闪/震屏）+ 慢动作 timeScale：见 70-hud.js
   _tickPostFx(rawDt);   // 慢动作已在帧首作用于 dt
 
-  if (doRender) { composer.render(W.scene, W.camera, S.time); updateLabels(); }
+  if (doRender) {
+    // 2026-12-15 Sprint 1：4Hz 统一推进基地/城镇/战区 3 级距离 LOD，零每帧分配
+    S._lodT = (S._lodT || 0) + renderDt;
+    if (S._lodT >= 0.25) {
+      S._lodT = 0;
+      if (typeof HOST !== 'undefined' && HOST.updateSceneLOD && W && W.camera) {
+        HOST.updateSceneLOD(W.camera.position);
+      }
+    }
+    composer.render(W.scene, W.camera, S.time);
+    updateLabels();
+  }
 
   if (doRender) _tickRenderFps(renderDt);
   if (S.app !== 'menu') {

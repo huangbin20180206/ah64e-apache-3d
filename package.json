@@ -13,6 +13,7 @@
     "test": "npm run check && npm run test:pure",
     "test:smoke": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/run_smoke.ps1",
     "test:browser": "powershell -NoProfile -ExecutionPolicy Bypass -File tools/run_tests.ps1",
+    "test:browser:fast": "uv run --with playwright==1.62.0 --with pillow python tools/shard_gate.py --workers 3",
     "serve": "uv run python tools/serve_dist.py --port 8642 --root dist"
   },
   "repository": {

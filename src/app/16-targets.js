@@ -902,6 +902,24 @@ class TargetRange {
   // 油桶的延迟殉爆仍可能清场，不能在爆炸队列消耗前宣判弹药耗尽。
   hasPendingDamage() { return this._fuelBooms.length > 0; }
 
+  // 2026-12-15 Sprint 1：基地道具与远距靶标阴影 LOD（>75u 关投影，<70u 开投影）
+  updateLOD(camPos) {
+    if (!camPos) return;
+    if (this.scenery && this.scenery.userData && this.scenery.userData.updatePropsLOD) {
+      this.scenery.userData.updatePropsLOD(camPos);
+    }
+    for (const t of this.targets) {
+      if (!t.alive || !t.group || !t.group.visible) continue;
+      const d = Math.hypot(camPos.x - t.pos.x, camPos.z - t.pos.z);
+      const cur = t._shLod == null ? 0 : t._shLod;
+      const next = cur === 0 ? (d > 75 ? 1 : 0) : (d < 70 ? 0 : 1);
+      if (next === cur) continue;
+      t._shLod = next;
+      const sh = next === 0;
+      t.group.traverse(o => { if (o.isMesh) o.castShadow = sh; });
+    }
+  }
+
   get alerted() { return this._alert; }
 
   // 场地切换时残骸贴片可能穿模——保留（焦痕在任何地面都合理）

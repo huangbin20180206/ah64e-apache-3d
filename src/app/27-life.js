@@ -160,6 +160,10 @@ class BattleLife {
           const sp = box(0.025 * H, r * 1.66, 0.03 * H, wood); sp.rotation.x = i * PI / 6; w.add(sp);
         }
         w.traverse(o => { if (o.isMesh) o.castShadow = true; });
+        w.updateMatrixWorld(true);
+        if (this.mergeStatics) this.mergeStatics({ group: w });
+        w.userData.noMerge = true;
+        w.traverse(o => { o.userData.noMerge = true; });
         w.userData.q0 = w.quaternion.clone();
         g.add(w); a.wheels.push(w);
       }
@@ -176,6 +180,8 @@ class BattleLife {
         n.traverse(o => { if (o.isMesh) { o.castShadow = true; o.material = o.material.clone(); a.mats.push(o.material); } });
         g.add(n);
       }
+      g.updateMatrixWorld(true);
+      if (this.mergeStatics) this.mergeStatics({ group: g });
       g.visible = false;
       this.scene.add(g);
       a.g = g;
@@ -224,6 +230,8 @@ class BattleLife {
       inst.position.set(-c.x * k, -box.min.y * k, -c.z * k);
       const g = new THREE.Group();
       g.add(inst);
+      g.updateMatrixWorld(true);
+      if (this.mergeStatics) this.mergeStatics({ group: g });
       m.mats = [];
       g.traverse(o => {
         if (!o.isMesh) return;
@@ -249,6 +257,8 @@ class BattleLife {
       inst.position.set(-c.x * k, -box.min.y * k, -c.z * k);
       const g = new THREE.Group();
       g.add(inst);
+      g.updateMatrixWorld(true);
+      if (this.mergeStatics) this.mergeStatics({ group: g });
       m.mats = [];
       g.traverse(o => {
         if (!o.isMesh) return;

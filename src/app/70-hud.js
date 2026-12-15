@@ -273,15 +273,86 @@ function _tickModeChip() {
   }
 }
 
+// 2026-12-15 Sprint 1：动态分辨率缩放（DRS：0.65×..1.0×，仅缩 WebGL 渲染目标，HUD 保持 100% 锐利）
+// 零每帧分配：固定环形采样缓冲 + 独立排序拷贝缓冲；自动化测试（webdriver）默认关闭，可经 HOST.drs 显式启用。
+const _DRS = {
+  min: 0.65, max: 1.0, step: 0.05, highMs: 22.0, severeMs: 30.0, lowMs: 17.5,
+  enabled: !(typeof navigator !== 'undefined' && navigator.webdriver),
+  ring: new Float32Array(45), sortBuf: new Float32Array(45),
+  head: 0, count: 0, hi: 0, lo: 0, cool: 0, p95Ms: 0, resizes: 0,
+};
+function _drsComputeP95() {
+  const n = _DRS.count;
+  if (n <= 0) return 0;
+  for (let i = 0; i < n; i++) _DRS.sortBuf[i] = _DRS.ring[i];
+  const sub = _DRS.sortBuf.subarray(0, n);
+  sub.sort();
+  return +sub[Math.min(n - 1, Math.floor(n * 0.95))].toFixed(1);
+}
+function _drsSetScale(v) {
+  const next = Math.round(Math.max(_DRS.min, Math.min(_DRS.max, v)) * 100) / 100;
+  if (Math.abs((S._drsScale || 1) - next) < 1e-4) return false;
+  S._drsScale = next;
+  _DRS.resizes++;
+  if (typeof HOST !== 'undefined' && HOST.resize) HOST.resize();
+  return true;
+}
+function _drsReset(keepEnabled) {
+  _DRS.head = 0; _DRS.count = 0; _DRS.hi = 0; _DRS.lo = 0; _DRS.cool = 0; _DRS.p95Ms = 0;
+  if (!keepEnabled) _DRS.enabled = !(typeof navigator !== 'undefined' && navigator.webdriver);
+}
+if (typeof HOST !== 'undefined') {
+  HOST.drs = {
+    state: () => ({
+      enabled: !!_DRS.enabled,
+      scale: Number.isFinite(S._drsScale) ? S._drsScale : 1,
+      p95Ms: _DRS.p95Ms,
+      samples: _DRS.count,
+      resizes: _DRS.resizes,
+      min: _DRS.min,
+      max: _DRS.max,
+    }),
+    setEnabled(on) { _DRS.enabled = !!on; if (!on) _drsSetScale(1); },
+    setScale(v) { return _drsSetScale(v); },
+    feed(dt) { _tickRenderFps(dt); },
+    reset(keepEnabled = true) { _drsReset(keepEnabled); _drsSetScale(1); },
+  };
+}
+
 // 真实渲染墙钟独立于模拟 dt；诊断 step 从不调用此采样器。
-function _resetRenderTiming() { S._fa = 0; S._ft = 0; S._slow = 0; S._up = 0; }
+function _resetRenderTiming() { S._fa = 0; S._ft = 0; S._slow = 0; S._up = 0; _drsReset(true); }
 function _tickRenderFps(renderDt) {
   if (!Number.isFinite(renderDt) || renderDt <= 0) return;
   if (S._fpsApp !== S.app) { _resetRenderTiming(); S._fpsApp = S.app; }
   S._fa = (S._fa || 0) + 1; S._ft = (S._ft || 0) + renderDt;
+  _DRS.ring[_DRS.head] = renderDt * 1000;
+  _DRS.head = (_DRS.head + 1) % _DRS.ring.length;
+  if (_DRS.count < _DRS.ring.length) _DRS.count++;
   if (S._ft >= 0.5) {
     const fps = S._fa / S._ft;
     UI('hud-fps').textContent = fps.toFixed(0);
+    if (_DRS.enabled && S.app !== 'menu' && !S._photo && !S._qManual && !S._qAutoOff && !(S._qCool > 0)) {
+      const p95 = _drsComputeP95();
+      _DRS.p95Ms = p95;
+      if (_DRS.cool > 0) _DRS.cool--;
+      const curScale = Number.isFinite(S._drsScale) ? S._drsScale : 1;
+      if (p95 > _DRS.highMs) {
+        _DRS.hi++; _DRS.lo = 0;
+        if (_DRS.cool <= 0 && _DRS.hi >= 2 && curScale > _DRS.min) {
+          const drop = p95 > _DRS.severeMs ? 0.10 : _DRS.step;
+          _drsSetScale(curScale - drop);
+          _DRS.cool = 3; _DRS.hi = 0;
+        }
+      } else if (p95 < _DRS.lowMs) {
+        _DRS.lo++; _DRS.hi = 0;
+        if (_DRS.cool <= 0 && _DRS.lo >= 4 && curScale < _DRS.max) {
+          _drsSetScale(curScale + _DRS.step);
+          _DRS.cool = 3; _DRS.lo = 0;
+        }
+      } else {
+        _DRS.hi = 0; _DRS.lo = 0;
+      }
+    }
     // 自动降档（P0-④ 防抖+滞回+冷却；P2-A1 修死变量 + 开关）：
     //   降档阈值 <38fps / 恢复提示阈值 >48fps（滞回差 10fps 防止阈值附近反复跳档）
     //   连续 3 个采样窗（约 1.5s）低于阈值才触发；冷却 = _qCool 采样窗倒计时

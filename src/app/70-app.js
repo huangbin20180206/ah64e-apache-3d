@@ -86,7 +86,7 @@ const S = {
   env: 'day', scheme: 'lowvis',
   time: 0, view: 0,
   _fa: 0, _ft: 0, _rpmShown: -1,
-  _slow: 0, _qManual: false, _qAuto: false, _qCool: 0, _qAutoOff: false,   // 自动降档：连续低帧计数 / 手动选档 / 已自动降档 / 冷却倒计时 / 用户停用
+  _slow: 0, _qManual: false, _qAuto: false, _qCool: 0, _qAutoOff: false, _drsScale: 1,   // 自动降档 / DRS 缩放 [0.65..1]
   _alt: 0, _ga: -1, _ha: -1, _rk: -1, _fs: '', _guide: 0, _autoTO: false,   // 首访引导步骤（0=关）
   _slowmo: 0, _hitstop: 0, _flash: 0, _shake: 0,   // 电影镜头包 S3：击毁慢动作/受控顿帧/白闪/震屏
   flightAssist: false,         // 2026-12-15：稳飞辅助开关（默认关闭保持标准拟真手感）
@@ -104,7 +104,7 @@ const S = {
 
 // Phase 1-A：宿主注册（01-host.js）——低编号消费者（30-world / 45-flight /
 // 46-fpview / 47-betty）经 HOST 取用，不再依赖"恰好此处先声明了同名 const"
-HOST.renderer = renderer; HOST.orbit = orbit; HOST.S = S;
+HOST.renderer = renderer; HOST.orbit = orbit; HOST.S = S; HOST.composer = composer;
 
 let apache = null, disc = null, discMat = null, shotPending = false, rig = null, targets = null, washfx = null, audio = null, refl = null, air = null, nlights = null, fp = null, rescue = null, dp = null, weather = null, music = null, narrative = null, arcade = null, samwar = null, samvis = null, damageSys = null, enemyAir = null, enemyVis = null, resources = null, campaign = null, progress = null, course = null, infantry = null, life = null;
 let battlefield = null, nightVision = null, gamepad = null;
@@ -212,7 +212,9 @@ function resize() {
   // 画质档位统一走 QUALITY_PRESETS.scale：低档位不只是降分辨率，
   // 还要同步降 bloom 级数与特效粒子上限，否则"性能档"只减了像素、
   // CPU 侧粒子更新和 draw call 一点没省（这是旧实现的空档）。
-  const dpr = Math.min(devicePixelRatio || 1, 2) * qualityPreset(S.quality).scale;
+  const rawDrs = Number.isFinite(S._drsScale) ? S._drsScale : 1;
+  const drsScale = Math.max(0.65, Math.min(1, rawDrs));
+  const dpr = Math.min(devicePixelRatio || 1, 2) * qualityPreset(S.quality).scale * drsScale;
   renderer.setPixelRatio(dpr);
   renderer.setSize(w, h, false);
   W.camera.aspect = w / h;
@@ -223,11 +225,13 @@ function resize() {
   composer.setSize(Math.max(1, Math.floor(w * dpr)), Math.max(1, Math.floor(h * dpr)));
 }
 addEventListener('resize', resize);
+HOST.resize = resize;
 
 // 画质档位唯一入口：分辨率 + bloom 级数 + 特效密度三处联动。
 // UI 下拉、启动初始化、以及未来的自动降档都必须走这里。
 function applyQuality(q) {
   S.quality = q;
+  S._drsScale = 1;
   if (S._qSync) S._qSync();
   const P = qualityPreset(q);
   composer.setQuality(q);

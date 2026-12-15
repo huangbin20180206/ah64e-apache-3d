@@ -12,6 +12,7 @@ function applyOperationSpace(d) {
   }
   if (narrative) narrative.setOffset(offset);
   if (HOST.theater) HOST.theater.apply(d);
+  if (d && HOST.warmupScene && typeof W !== 'undefined' && W && W.scene) HOST.warmupScene(W.scene);
   // 旧展示页远景围绕原点；战役使用地图自己的地平线，避免飞出旧山环。
   if (scenery) {
     scenery._key = '';
