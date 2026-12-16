@@ -475,7 +475,8 @@ function _frame(dt, doRender, renderDt = null) {
   // 电影镜头包 S2/S3（光晕/体积光/景深/白闪/震屏）+ 慢动作 timeScale：见 70-hud.js
   _tickPostFx(rawDt);   // 慢动作已在帧首作用于 dt
 
-  if (doRender) { composer.render(W.scene, W.camera, S.time); updateLabels(); }
+  // 上下文可能在帧首检查后、渲染前丢失；此处再查一次，避免 Three.js 访问已失效的 program。
+  if (doRender && !_ctxLost && !renderer.getContext().isContextLost()) { composer.render(W.scene, W.camera, S.time); updateLabels(); }
 
   if (doRender) _tickRenderFps(renderDt);
   if (S.app !== 'menu') {
