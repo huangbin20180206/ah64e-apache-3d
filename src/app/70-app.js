@@ -90,6 +90,10 @@ const S = {
   _alt: 0, _ga: -1, _ha: -1, _rk: -1, _fs: '', _guide: 0, _autoTO: false,   // 首访引导步骤（0=关）
   _slowmo: 0, _hitstop: 0, _flash: 0, _shake: 0,   // 电影镜头包 S3：击毁慢动作/受控顿帧/白闪/震屏
   flightAssist: false,         // 2026-12-15：稳飞辅助开关（默认关闭保持标准拟真手感）
+  arcadeFly: false,            // Sprint 4：街机快飞（热机一键起飞 + 准星智能吸附；默认关闭，持久化 ah64_arcade_fly）
+  padRumble: true,             // Sprint 4：手柄 Dual-Rumble 总开关（设置里可关）
+  gyroAim: false,              // Sprint 4：陀螺仪微调瞄准（仅用户显式授权后为 true）
+  weaponSel: 'gun',            // Sprint 4：径向轮盘选中的主武器（gun|rk|hf；默认 gun，与原左键机炮语义一致）
   _train: 0, _trainFp: false, _trainOrbit: false, _trainRescue: false, _trainGun0: 0,
   // Phase 11 训练引导步骤（1..5，0=关）：与首访引导 S._guide 同属 S 状态源但互不混用
   // （首访任意模式触发，训练仅 train 模式触发）；判定复用 __dbg 既有状态源，
@@ -107,7 +111,7 @@ const S = {
 HOST.renderer = renderer; HOST.orbit = orbit; HOST.S = S; HOST.composer = composer;
 
 let apache = null, disc = null, discMat = null, shotPending = false, rig = null, targets = null, washfx = null, audio = null, refl = null, air = null, nlights = null, fp = null, rescue = null, dp = null, weather = null, music = null, narrative = null, arcade = null, samwar = null, samvis = null, damageSys = null, enemyAir = null, enemyVis = null, resources = null, campaign = null, progress = null, course = null, infantry = null, life = null;
-let battlefield = null, nightVision = null, gamepad = null;
+let battlefield = null, nightVision = null, gamepad = null, chainFx = null, tactFx = null;
 
 // 靶场 HUD：存活/击毁计数
 let _kills = 0;

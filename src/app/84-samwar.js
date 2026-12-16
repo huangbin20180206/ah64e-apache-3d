@@ -361,11 +361,12 @@ class SamWarModule {
   // 只读遥测（__dbg.samwar.state()；测试断言一律读此状态源）
   state() {
     let live = 0, activeMissiles = 0, nearest = -1;
+    const activeList = [];
     const e = this._env;
     for (const m of this.missiles) {
       if (!m.on) continue;
       live++;
-      if (!m.decoyed && !m.lost) activeMissiles++;
+      if (!m.decoyed && !m.lost) { activeMissiles++; activeList.push({ x: m.x, y: m.y, z: m.z }); }
       if (e) {
         const d = Math.hypot(m.x - e.heli.x, m.y - (e.heli.y + 0.6), m.z - e.heli.z);
         if (nearest < 0 || d < nearest) nearest = d;
@@ -376,6 +377,7 @@ class SamWarModule {
       flares: this.flares,
       missiles: live,
       activeMissiles,
+      activeList,
       nearest: +(nearest >= 0 ? nearest.toFixed(1) : -1),
       decoyed: this.missiles.some(m => m.on && m.decoyed),
       lost: this.missiles.some(m => m.on && m.lost),

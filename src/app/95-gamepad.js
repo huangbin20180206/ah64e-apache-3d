@@ -36,6 +36,14 @@ const GAMEPAD_MAP = {
   SENS_MIN: 0.5,    // 灵敏度下限
   SENS_MAX: 2.0,    // 灵敏度上限
   TRIGGER_T: 0.35,  // LT/RT 按下阈值（模拟量转边沿用）
+  // Sprint 4 Dual-Rumble 档位：按武器/事件区分的强低频与弱高频倍率（× 调用方传入的 s）
+  RUMBLE: {
+    gun:       { strong: 0.12, weak: 0.75 },   // 机炮：弱高频（连续点射手感）
+    rocket:    { strong: 0.35, weak: 0.50 },   // 火箭：中等
+    hf:        { strong: 0.50, weak: 0.30 },   // 地狱火：中强
+    hit:       { strong: 0.65, weak: 0.15 },   // 中弹：强低频
+    explosion: { strong: 1.00, weak: 0.20 },   // 爆炸：强低频
+  },
 };
 
 // —— 小工具（纯函数，无外部依赖） ——
@@ -294,16 +302,29 @@ class GamepadModel {
   }
 
   // 震动（可选能力）：注入优先 → 快照执行器 → 不支持回 false；绝不抛错
-  rumble(strength, durationMs) {
+  // Sprint 4 Dual-Rumble：strength/durationMs 保持旧签名兼容；可选第三个参数
+  // profile（'gun'|'rocket'|'hf'|'hit'|'explosion'）或 {strong, weak} 对象，
+  // 区分弱高频（机炮）与强低频（中弹/爆炸）；未传时强/弱同值（旧行为逐位一致）。
+  rumble(strength, durationMs, profile) {
     let s = +strength, d = +durationMs;
     if (!Number.isFinite(s)) s = 1;
     if (!Number.isFinite(d)) d = 200;
     s = _gpClamp(s, 0, 1);
     d = Math.round(_gpClamp(d, 0, 5000));
+    let strong = s, weak = s;
+    if (profile && typeof profile === 'object') {
+      const st = +profile.strong, wk = +profile.weak;
+      if (Number.isFinite(st)) strong = _gpClamp(st, 0, 1);
+      if (Number.isFinite(wk)) weak = _gpClamp(wk, 0, 1);
+    } else if (typeof profile === 'string' && GAMEPAD_MAP.RUMBLE[profile]) {
+      const p = GAMEPAD_MAP.RUMBLE[profile];
+      strong = _gpClamp(s * p.strong, 0, 1);
+      weak = _gpClamp(s * p.weak, 0, 1);
+    }
     try {
       if (this._playEffect) {
         const r = this._playEffect('dual-rumble', {
-          strongMagnitude: s, weakMagnitude: s, duration: d,
+          strongMagnitude: strong, weakMagnitude: weak, duration: d,
         });
         // 注入返回 Promise 时视为已受理（纯逻辑层不等待硬件）
         if (r && typeof r.then === 'function') return true;
@@ -312,7 +333,7 @@ class GamepadModel {
       const act = this._act;
       if (act && typeof act.playEffect === 'function') {
         const r = act.playEffect('dual-rumble', {
-          strongMagnitude: s, weakMagnitude: s, duration: d,
+          strongMagnitude: strong, weakMagnitude: weak, duration: d,
         });
         if (r && typeof r.then === 'function') {
           // 硬件 Promise 拒绝不得冒泡成全局错误（可选能力语义）

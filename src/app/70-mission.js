@@ -67,6 +67,19 @@ MISSION_VARIANTS.endless = {
   name: '无尽生存', timeout: 99999, endless: true, par: 1.0,
   goal: '动态波次防御 · 击退多波海陆空进犯部队（支持停机坪/FARP野战补给）',
 };
+// Sprint 6 三大新任务玩法元数据（状态机在 10-tactical.js；这里只挂属性与文案）
+MISSION_VARIANTS.convoy_escort = {
+  name: '车队护航', timeout: 420,
+  goal: '护送友军车队抵达终点（沿途伏兵存活会持续消耗车队完好度；完好度归零即失败）',
+};
+MISSION_VARIANTS.multi_rescue = {
+  name: '多人质撤离', timeout: 420,
+  goal: '依次找到并绞车救起 3 名人质，全部送抵停机坪',
+};
+MISSION_VARIANTS.low_radar_run = {
+  name: '低空盲区突防', timeout: 420, noAirStart: true, noAir: true,
+  goal: '保持离地 ≤ 8u 穿过雷达覆盖圈抵达终点（高于盲区累积暴露，暴露满即被击落）',
+};
 // C005 制空作战：波次耐力战（每波 2 架并发 × 3 波 = 总 6 击落）。
 // 复用 87 既有 2 单元（ENEMYCFG.N=2 是编队结构，不许改），当前波被打光且未满
 // AIRSUP_KILLS 时再调一次 spawn 开下一波——零结构改动、不新增单元。
@@ -292,6 +305,15 @@ function setMissionVariant(k) {
   const m = S._mission;
   if (!m || !MISSION_VARIANTS[k] || m.phase !== 'briefing' || m.frozen) return;
   m.variant = k;
+  // Sprint 6：切换变体时重建/清除新玩法状态机
+  if (typeof HOST !== 'undefined' && typeof HOST.makeTactical === 'function'
+      && (k === 'convoy_escort' || k === 'multi_rescue' || k === 'low_radar_run')) {
+    tactFx = HOST.makeTactical(k, { offset: m.deployment ? m.deployment.offset : null });
+    m._tact = tactFx;
+    if (k === 'multi_rescue' && rescue && m._tact.currentHostage()) {
+      const h0 = m._tact.currentHostage(); _placeRescue(h0.x, h0.z);
+    }
+  } else { m._tact = null; tactFx = null; }
   const VT = MISSION_VARIANTS[k];
   const hasProg = typeof progress !== 'undefined' && progress;
   const careerStars = hasProg ? hasProg.totals().stars : 0;
@@ -538,6 +560,9 @@ function renderBriefing() {
   else if (v === 'urban_strike') extra = '<div class="mrow"><span>城镇</span><b>基地北侧 · 楼后伏兵锁不上——等它探头，或用火箭/地狱火把楼炸塌</b></div>';
   else if (v === 'canyon_run') extra = '<div class="mrow"><span>峡谷</span><b>' + (S._mission.deployment ? '经集结点抵达峡谷南口' : '从峡谷南端出发') + '，贴谷底飞；高于崖顶会被雷达锁定，用机炮/火箭打掉 2 座崖顶雷达站即可解除</b></div>' +
     '<div class="mrow"><span>操纵</span><b>C 第一人称（W 前进 · R 升 Q 降）· 环绕模式 PageUp/PageDown 升降 · 旋翼别碰岩壁</b></div>';
+  else if (v === 'convoy_escort') extra = '<div class="mrow"><span>护航</span><b>友军车队沿补给线前行约 110u；伏兵未清除则车队持续受损，车队完好度归零即失败</b></div>';
+  else if (v === 'multi_rescue') extra = '<div class="mrow"><span>人质</span><b>3 名人质分散在基地外围；逐个悬停放下绞车救起，满载后回停机坪送抵，再往返下一人</b></div>';
+  else if (v === 'low_radar_run') extra = '<div class="mrow"><span>盲区</span><b>雷达覆盖圈内保持离地 ≤ 8u；高于此高度暴露值累积，满 1.0 即被防空锁定击落</b></div>';
   const LV = _missionLevel();
   const LO = LV && LV.layout;   // P3c：有独立布场的关卡用自己的目标/完成条件/提示
   UI('mission-title').textContent = LV ? LV.id + ' · ' + LV.name : '作战简报';
@@ -553,6 +578,9 @@ function renderBriefing() {
       : v === 'train_rescue' ? '幸存者 ×1（看烟和信标找人）'
       : v === 'train_weapons' ? '静止靶 ×6（4 辆卡车 + 2 个油桶）'
       : v === 'train_hellfire' ? '移动坦克 ×3'
+      : v === 'convoy_escort' ? '护送车队抵达终点（完好度 > 0）'
+      : v === 'multi_rescue' ? '人质 ×3 全部送抵停机坪'
+      : v === 'low_radar_run' ? '低空穿越雷达圈抵达终点（未被发现）'
       : v === 'endless' ? '动态波次防御：全歼当波地面与空中敌军即推进下一波'
       : '载具 ×10（接近基地后锁定攻击）') + '</b></div>' +
     extra +
@@ -646,6 +674,9 @@ function updateMissionPanel() {
 // opt1（2026-10-20）：各变体"附加完成条件"唯一来源——结算复核（completeMission）
 // 与主循环判定（_tickMission）共用，新增变体只改这里。地面全歼由调用方另判。
 function variantGoalMet(m) {
+  // Sprint 6：新玩法目标由 10-tactical 状态机判定（不写 case 进 switch——
+  // test_single_source 要求 case 键均在 MISSION_VARIANTS 字面量块内）
+  if (m._tact && typeof m._tact.goalMet === 'function') return m._tact.goalMet();
   switch (m.variant) {
     case 'timed_rescue':                                   // Phase 11 C2：全歼 + 救援送达
     case 'train_rescue': return !!(rescue && rescue.state === 'delivered');
@@ -694,7 +725,7 @@ function completeMission() {
   // Phase 11 C3：结算显示变体名称 + 变体特有数据（限时救援=是否完成救援、
   // 受限弹药=弹药效率）；评级曲线 missionRating() 全变体共用不变
   const V = missionVariant();
-  const vExtra = m.variant === 'timed_rescue'
+  let vExtra = m.variant === 'timed_rescue'
     ? '<div class="mrow"><span>救援完成</span><b>' + (rescue && rescue.state === 'delivered' ? '是' : '否') + '</b></div>'
     : m.variant === 'limited_ammo'
     ? '<div class="mrow"><span>弹药效率</span><b>' + acc + '%</b></div>'
@@ -705,7 +736,21 @@ function completeMission() {
     : m.variant === 'canyon_run' && targets && targets.canyon
     ? '<div class="mrow"><span>崖顶雷达站</span><b>' + (targets.canyon.radars.length - targets.canyon.radarsAlive) + ' / ' + targets.canyon.radars.length + '</b></div>' +
       '<div class="mrow"><span>岩壁擦碰</span><b>' + targets.canyon.strikes + ' 次</b></div>'
+    : m._tact
+    ? (m._tact.variant === 'convoy_escort'
+      ? '<div class="mrow"><span>车队完好度</span><b>' + m._tact.state().convoy.pct + '%</b></div>'
+      : m._tact.variant === 'multi_rescue'
+      ? '<div class="mrow"><span>人质送抵</span><b>' + m._tact.state().delivered + ' / ' + m._tact.state().hostages.length + '</b></div>'
+      : m._tact.variant === 'low_radar_run'
+      ? '<div class="mrow"><span>最大雷达暴露</span><b>' + m._tact.state().lowRadar.maxExposure.toFixed(2) + '</b></div>'
+      : '')
     : '';
+  // Sprint 6：新玩法三星条件（10-tactical 单一来源）——自由局也显示
+  if (m._tact && typeof m._tact.stars === 'function') {
+    const tst = m._tact.stars();
+    vExtra += '<div class="mrow"><span>玩法三星</span><b>' + '★'.repeat(tst.stars) + '☆'.repeat(3 - tst.stars) + '</b></div>' +
+      tst.criteria.map(c => '<div class="mrow"><span>·' + c.label + '</span><b>' + (c.ok ? '✓' : '✗') + '</b></div>').join('');
+  }
   // Phase 20-C：逐项明细（label 带 · 前缀——与主体行"用时/命中率"等同名
   // span 区分，值级测试按 span 文本定位提取不受干扰）
   const detailHtml = (gr.detail || []).map(d =>
@@ -742,6 +787,7 @@ function completeMission() {
       _careerMods: m._careerMods,
       grade: grade, ammoLeft: ammoLeft, ammoLeftPct: ammoLeftPct,
       missionTimeout: missionTimeout(),
+      tactStars: m._tact && typeof m._tact.stars === 'function' ? m._tact.stars().stars : 0,
       damageMul: damageSys ? damageSys.bonusMul() : 1,   // Phase 19：战损风险回报系数
     });
     // P5-G4：步兵全歼奖励（基础 150 × 难度得分系数；不改 onMissionDone 既有公式）
@@ -883,6 +929,7 @@ function completeMission() {
       comboMax: arcS.comboMax,
       ach: arcS.unlocked,
       stars: progress ? progress.totals().stars : 0,
+      tactStars: m._tact && typeof m._tact.stars === 'function' ? m._tact.stars().stars : 0,
     });
     const cat = HOST.career.catalog();
     const cm = m._careerMods;
@@ -1140,6 +1187,8 @@ function failMission(reason) {
       ? '弹药耗尽且目标未清——受限弹药任务禁止返场补给'
       : '弹药耗尽且目标未清——返场补给窗口是唯一补弹途径')
     : reason === 'escaped' ? '敌机脱离战区——剩余敌机不足以凑满 ' + AIRSUP_KILLS + ' 架击落（逃机不再返场）'
+    : reason === 'convoy' ? '车队完好度归零——护航失败'
+    : reason === 'detected' ? '雷达暴露值已满——被防空火力锁定击落'
     : reason;
   UI('mission-body').innerHTML =
     '<div class="mrow"><span>挑战</span><b>' + missionVariant().name + '</b></div>' +
@@ -1230,8 +1279,8 @@ function resetScenarioState() {
     targets.retainWrecks = false;
     targets.reset();   // 先关闭跨波保留，再一次性释放当前与已退役残骸。
   }
-  if (scenery) scenery.resetTrees();   // 上一关被炸倒/烧焦的树复原
-  if (rig && rig.clearImpacts) rig.clearImpacts();   // P5-G1 清弹坑/爆闪
+  if (scenery) scenery.resetTrees();
+  if (rig && rig.clearImpacts) rig.clearImpacts();
   if (air) air.reset();
   if (infantry) infantry.reset();   // P5-G2 步兵归位复活
   if (life) life.reset();             // 2026-10-18 平民/摩托归位
@@ -1239,11 +1288,12 @@ function resetScenarioState() {
   if (samwar) samwar.reset();   // Phase 19：清 SAM 状态（干扰弹补满/导弹清空/相位复位）
   if (damageSys) damageSys.reset();   // Phase 19：清机务损伤（系统归零/卡壳过热处置全清）
   if (enemyAir) enemyAir.reset();   // Phase 20：清 A2A 状态
-  if (narrative) narrative.resetStrikes();   // Phase 21：清基地设施打击层（防跨局残留）
+  if (narrative) narrative.resetStrikes();
   if (enemyVis) enemyVis.clearVisual();
-  if (resources) resources.start();   // Phase 20：满油开局（补给窗计时/告警 latch 复位）
-  if (rig) { rig.clearTransient(); rig._dmgPenalty = 0; }   // P8：清受损散布惩罚
+  if (resources) resources.start();
+  if (rig) { rig.clearTransient(); rig._dmgPenalty = 0; }
   _kills = 0; updateTargetHUD(null);
+  if (typeof chainFx !== 'undefined' && chainFx && chainFx.reset) chainFx.reset();
 }
 HOST.resetScenario = resetScenarioState;
 
@@ -1260,6 +1310,8 @@ function _applyMissionTheme(m) {
   const weatherKey = theme ? theme.weather : scene ? scene.weather || 'none' : null;
   if (env && S.env !== env) document.querySelector('#env-row [data-env="' + env + '"]')?.click();
   if (weatherKey && S.weather !== weatherKey) document.querySelector('#weather-row [data-weather="' + weatherKey + '"]')?.click();
+  // Sprint 5：黄昏开局的任务在 90 秒后渐变入夜（局内时段渐变；展示/训练关不触发）
+  if (env === 'dusk' && m && !m.training && HOST._beginEnvTrend) HOST._beginEnvTrend('night', 90);
 }
 
 function startMission(variant, levelIdx, levelId, choice) {
@@ -1322,6 +1374,16 @@ function startMission(variant, levelIdx, levelId, choice) {
     levelId: nextId, deployment, preparation,
     _careerMods: careerMods };
   _applyMissionTheme(S._mission);
+  // Sprint 5：连锁设施与本次任务部署点保持同一坐标偏移。
+  if (typeof chainFx !== 'undefined' && chainFx && typeof chainFx.reset === 'function') {
+    chainFx.reset(deployment ? deployment.offset : { x: 0, z: 0 });
+  }
+  // Sprint 6：三大新玩法状态机（10-tactical；enemyAir 先重置，避免对空敌机干扰低空突防）
+  if (typeof HOST !== 'undefined' && typeof HOST.makeTactical === 'function'
+      && (nextVariant === 'convoy_escort' || nextVariant === 'multi_rescue' || nextVariant === 'low_radar_run')) {
+    tactFx = HOST.makeTactical(nextVariant, { offset: deployment ? deployment.offset : null });
+    S._mission._tact = tactFx;
+  }
   if (typeof samwar !== 'undefined' && samwar && samwar.setCareerMods) samwar.setCareerMods(careerMods);
   if (typeof damageSys !== 'undefined' && damageSys && damageSys.setCareerMods) damageSys.setCareerMods(careerMods);
   if (preparation && oldMission && oldMission._preparationWeaponPreference) {
@@ -1355,6 +1417,10 @@ function startMission(variant, levelIdx, levelId, choice) {
   if (LO && LO.units && targets) targets.applyLayout(deployment ? HOST.operations.units(LO.units, deployment.offset) : LO.units);
   if (LO && LO.rescueAt) _placeRescue(LO.rescueAt.x + (deployment ? deployment.offset.x : 0), LO.rescueAt.z + (deployment ? deployment.offset.z : 0));
   else if (deployment && !deployment.training) _placeRescue(deployment.offset.x + 26, deployment.offset.z - 14);
+  if (S._mission._tact && S._mission._tact.variant === 'multi_rescue' && rescue) {
+    const h0 = S._mission._tact.currentHostage();
+    if (h0) _placeRescue(h0.x, h0.z);
+  }
   if (enemyAir && targets && targets.baseCenter && !(VT && (VT.train || VT.noAirStart)) && !(LO && LO.noAir)) {
     // C005：锚点快照进 mission——制空作战续波必须用与首波同一锚点（无尽模式推后至 z=80 外空域）
     if (S._mission.variant === 'endless') {

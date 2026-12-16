@@ -589,6 +589,16 @@
       "name": "test_weather_quality_budget",
       "pillow": false,
       "mobile": false
+    },
+    {
+      "name": "test_sprint4_controls",
+      "pillow": false,
+      "mobile": false
+    },
+    {
+      "name": "test_sprint6_tactical",
+      "pillow": false,
+      "mobile": false
     }
   ]
 }

@@ -221,6 +221,9 @@ class ArcadeModule {
     // 奖励一并乘难度/风险系数。_radarKilled 由 onKill('radar') 置位、onMissionStart 清零
     const seadBase = this._radarKilled ? 300 : 0;
     bonus += seadBase;
+    // Sprint 6：三大新玩法三星奖励（每星 +150；缺省 0 零变化）
+    const tactStars = Math.max(0, Math.min(3, parseInt(opts.tactStars, 10) || 0));
+    bonus += tactStars * 150;
     bonus = Math.round(bonus * c.scoreMul * (opts.damageMul || 1));   // Phase 19：战损风险回报系数（缺省 1 零变化）
     this._lastSeadBonus = Math.round(seadBase * c.scoreMul * (opts.damageMul || 1));   // 结算面板单列展示（0=未压制）
     this._score += bonus;

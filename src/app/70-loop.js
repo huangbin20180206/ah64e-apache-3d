@@ -137,6 +137,8 @@ function _frame(dt, doRender, renderDt = null) {
   // E1（2026-10-19）：慢动作真正作用于整帧模拟。此前 timeScale 在帧末才乘到 dt，
   // 只影响 HUD，世界并没有变慢。webdriver 下不缩放（保旧测试时间推进不变）。
   if (S._slowmo > 0 && KC.allow && !S._reducedMotion) dt *= 0.25;
+  // Sprint 4 径向轮盘：呼出期间轻微慢动作（尊重 reduced-motion；与击毁慢动作不叠加）
+  else if (S._radialOpen && KC.allow && !S._reducedMotion) dt *= 0.55;
   S.time += dt;
 
   // 第二轮 A：游戏关卡按 T 排队起飞——转速到位自动离地；关旋翼/已离地即取消
@@ -456,6 +458,26 @@ function _frame(dt, doRender, renderDt = null) {
     }
     // Phase 13-M4：动态天气（沙暴 fog/沙尘粒子/天空橙化、雷暴闪电+雷声）
     if (weather) weather.update(dt, S.time);
+    // Sprint 5：局内时段渐变调度（黄昏→入夜）
+    if (HOST._tickEnvTrend) HOST._tickEnvTrend(dt);
+    // Sprint 5：穿云层演出——机体高度进入云带（28~38u，按当前天气强弱）时临时加浓雾/压暗
+    if (weather && apache) {
+      const cy = apache.root.position.y;
+      const band = (S.weather === 'rain' || S.weather === 'storm' || S.weather === 'snow') ? 1 : 0.45;
+      const inCloud = cy > 28 && cy < 38 ? Math.sin((cy - 28) / 10 * Math.PI) * band : 0;
+      S._cloudPass = Math.max(0, inCloud);
+      if (S._cloudPass > 0.01 && typeof W !== 'undefined' && W.weatherFogMul != null) W.weatherFogMul *= 1 + S._cloudPass * 1.4;
+    } else if (typeof S !== 'undefined') S._cloudPass = 0;
+    // Sprint 5：可破坏连锁（油库浓烟倒计时 + 摧毁事件播报）
+    if (chainFx) {
+      chainFx.update(dt);
+      let cev;
+      while ((cev = chainFx._consume())) {
+        const label = cev.key === 'power' ? '供电站已毁——敌军防空响应削弱' : cev.key === 'oil' ? '油库殉爆——浓烟遮蔽 30 秒' : '桥梁被毁——增援车队通路切断';
+        toast(label);
+        if (betty && cev.key === 'power') betty.speak('ENEMY POWER DOWN');
+      }
+    }
     // Phase 13-S4：配乐胜利旋律播完自动回落 ambient
     if (music) music.update(dt);
     // Phase 18：轻街机层每帧喂时间（连击窗口衰减；纯逻辑无渲染）

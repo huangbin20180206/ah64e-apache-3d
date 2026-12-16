@@ -258,6 +258,8 @@ function _tickSamwar(dt) {
     if (narrative && !narrative.radarAlive()) E.siteN = 0;
     const swd = arcade ? arcade.coeffs(S._mission) : null;
     E.aaRate = swd ? swd.aaRate : 1; E.aaDmg = swd ? swd.aaDmg : 1;
+    // Sprint 5：供电站被毁 → SAM 响应速率削弱（连锁状态）
+    if (typeof chainFx !== 'undefined' && chainFx && typeof chainFx.samPowerMul === 'function') E.aaRate *= chainFx.samPowerMul();
     if (targets && samwar._flare && samwar._flare.on) {
       const f = samwar._flare;
       targets.activeFlarePos = _swFlareV.set(f.x, f.y, f.z);

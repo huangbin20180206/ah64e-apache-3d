@@ -487,6 +487,12 @@ class FPView {
     const k = keys;
     // 转向：A/D 直接改视线方位（机体缓追）
     const yawRate = (k['a'] ? 1 : 0) - (k['d'] ? 1 : 0);
+    // Sprint 4：陀螺仪微调瞄准（仅用户显式授权后 S.gyroAim=true 且 HOST.gyroState 有增量的帧生效，
+    // 幅度上限由 72-uibind 的 requestGyroAim 写入 _gyroDX/_gyroDY，单帧限幅防抖）
+    if (HOST.S && HOST.S.gyroAim && HOST.gyroState && HOST.gyroState.take) {
+      const g0 = HOST.gyroState.take();
+      if (g0) { this.vYaw -= clamp(g0.yaw || 0, -0.06, 0.06); this.vPitch = clamp(this.vPitch + clamp(g0.pitch || 0, -0.06, 0.06), -1.05, 1.82); }
+    }
     // Phase 19：战损操控惩罚（S._pen 由 70-app 从 SAM_PENALTY_TABLE 写入；
     // 无损伤是全 1 表条目，行为与旧版逐位一致。fallback 字面量只在 samwar
     // 未建时的前几帧可能触发，稳态零分配）

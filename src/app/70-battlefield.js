@@ -41,6 +41,10 @@ function _applyBattlefieldAction(a) {
   const ids = Array.isArray(a.ids) ? a.ids : [];
   const picked = ids.map(id => list.find(t => t._id === id)).filter(t => t && t.alive);
   if (a.op === 'targets.converge') {
+    // Sprint 5：桥梁被毁时，增援也无法沿该通路收拢。
+    if (typeof chainFx !== 'undefined' && chainFx && chainFx.convoyCut && chainFx.convoyCut()) {
+      toast('桥梁已断——敌方增援无法通过'); return;
+    }
     for (const t of picked) {
       const dx = apache.root.position.x - t.pos.x, dz = apache.root.position.z - t.pos.z;
       const d = Math.max(4, Math.hypot(dx, dz));
@@ -51,6 +55,10 @@ function _applyBattlefieldAction(a) {
     const ang = (Number(a.heading) || 0) * Math.PI / 4;
     for (const t of picked) t.mov = { kind: 'circle', cx: t.pos.x, cz: t.pos.z, r: 8 + (t._id % 3) * 2, w: 0.34, ph: ang };
   } else if (a.op === 'targets.convoy') {
+    // Sprint 5：桥梁被毁 → 增援/补给车队通路切断（不执行车辆转移，仅提示）
+    if (typeof chainFx !== 'undefined' && chainFx && chainFx.convoyCut && chainFx.convoyCut()) {
+      toast('桥梁已断——敌方增援车队无法通过'); return;
+    }
     const lane = clamp(+a.lane || 1, 1, 3);
     const origin = targets.baseCenter || { x: 0, z: 0 };
     const loop = [[origin.x + 16 * lane, origin.z + 14], [origin.x + 18 * lane, origin.z - 14],

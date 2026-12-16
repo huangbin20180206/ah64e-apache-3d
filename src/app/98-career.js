@@ -104,6 +104,8 @@ class CareerModule {
         totalScore: 0,
         bestEndlessWave: 0,
         bestEndlessScore: 0,
+        tacticalClears: { convoy_escort: 0, multi_rescue: 0, low_radar_run: 0 },
+        tacticalBestStars: { convoy_escort: 0, multi_rescue: 0, low_radar_run: 0 },
       },
     };
   }
@@ -155,6 +157,13 @@ class CareerModule {
       out.stats.totalScore = nonNegInt(s.totalScore);
       out.stats.bestEndlessWave = nonNegInt(s.bestEndlessWave);
       out.stats.bestEndlessScore = nonNegInt(s.bestEndlessScore);
+      // Sprint 6：三大新玩法累计（缺省 0，旧档兼容）
+      const tc = s.tacticalClears && typeof s.tacticalClears === 'object' ? s.tacticalClears : {};
+      const tb = s.tacticalBestStars && typeof s.tacticalBestStars === 'object' ? s.tacticalBestStars : {};
+      for (const k of ['convoy_escort', 'multi_rescue', 'low_radar_run']) {
+        out.stats.tacticalClears[k] = nonNegInt(tc[k]);
+        out.stats.tacticalBestStars[k] = Math.min(3, nonNegInt(tb[k]));
+      }
     }
     return out;
   }
@@ -367,6 +376,12 @@ class CareerModule {
     const score = Math.max(0, Math.round(Number(rec.score) || 0));
     st.totalScore += score;
 
+    // Sprint 6：三大新玩法通关/最佳星级累计
+    if (rec.won && rec.variant && Object.prototype.hasOwnProperty.call(st.tacticalClears, rec.variant)) {
+      st.tacticalClears[rec.variant] += 1;
+      const ts = Math.max(0, Math.min(3, parseInt(rec.tactStars, 10) || 0));
+      if (ts > st.tacticalBestStars[rec.variant]) st.tacticalBestStars[rec.variant] = ts;
+    }
     let newBestWave = false, newBestScore = false;
     if (rec.variant === 'endless') {
       const wave = Math.max(1, parseInt(rec.wave, 10) || 1);

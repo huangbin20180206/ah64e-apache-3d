@@ -287,7 +287,7 @@ class WeaponRig {
         { color: i % 2 ? 0xfff2b0 : 0xff9b32, s0: 0.05, s1: len, life: 0.12 + rnd(0.12), base: 1, add: true, hdr: 1.5 });
     }
     if (this.onRicochet) this.onRicochet(pos);
-    if (this.onBattlefieldRumble) this.onBattlefieldRumble(0.25, 110);
+    if (this.onBattlefieldRumble) this.onBattlefieldRumble(0.25, 110, 'hit');
   }
 
   _updateRicochetTracers(dt) {
@@ -691,7 +691,7 @@ class WeaponRig {
       if (y - this._groundH(x, z) < 1.6) { this._crater(x, z, tier >= 3 ? 3.6 : tier <= 1 ? 1.2 : 2.4, tier); this._persistBlast(x, y, z, tier); }
     }
     if (this.onBlast) this.onBlast(x, y, z, tier);   // 31-scenery：附近树木摇晃/折倒/起火
-    if (this.onBattlefieldRumble) this.onBattlefieldRumble(Math.min(1, tier * 0.3), 130 + tier * 50);
+    if (this.onBattlefieldRumble) this.onBattlefieldRumble(Math.min(1, tier * 0.3), 130 + tier * 50, 'explosion');
     const T = tier >= 3 ? 1.45 : tier <= 1 ? 0.55 : 1.0;
     // 四段式复合爆炸（2026-12-15 升级，全部复用零分配对象池）：
     // 1. HDR 白炽核 + 亮黄高温火星飞溅
@@ -796,6 +796,49 @@ class WeaponRig {
     return out.set(0, 0, 1).applyQuaternion(this.apache.root.quaternion).normalize();
   }
 
+  // Sprint 4 街机快飞：准星智能吸附（仅 S.arcadeFly 开启且处于 FPV 座舱瞄准时生效；
+  // 拟真模式原样返回。偏转角上限 ASSIST_CFG.MAX_DEG，由 49-assist.js 纯函数计算）
+  _arcadeAimAssist(from, dir) {
+    const S = typeof HOST !== 'undefined' ? HOST.S : null;
+    if (!S || !S.arcadeFly || typeof aimAssist !== 'function' || !HOST.fp || !HOST.fp.active) return null;
+    let tgt = null, best = null;
+    const locked = HOST.fp.lockedTarget;
+    if (locked && locked.alive && !locked.crashed && !locked.off) {
+      const lp = locked.pos || (locked.group && locked.group.position);
+      if (lp) tgt = { x: lp.x, y: lp.y || 0, z: lp.z };
+    }
+    if (!tgt) {
+      // 与机炮/火箭同一批目标源：取锥内最近候选（只用 8° 小锥，避免拉向远处目标）
+      const S8 = Math.PI / 22.5;
+      const cands = [];
+      if (this.targets && this.targets.enabled && this.targets.nearestAhead) {
+        const t = this.targets.nearestAhead(from, dir, 8, null);
+        if (t) { const p = t.pos || (t.group && t.group.position); if (p) cands.push({ x: p.x, y: (p.y || 0) + 0.9, z: p.z }); }
+      }
+      if (this.airTargets && this.airTargets.enabled && this.airTargets.nearest) {
+        const at = this.airTargets.nearest(from, dir, 8);
+        if (at && at.t && at.t.pos) cands.push({ x: at.t.pos.x, y: at.t.pos.y, z: at.t.pos.z });
+      }
+      if (this.enemyAir && this.enemyAir.enabled && this.enemyAir.nearest) {
+        const et = this.enemyAir.nearest(from, dir, 8);
+        if (et && et.t && et.t.pos) cands.push({ x: et.t.pos.x, y: et.t.pos.y, z: et.t.pos.z });
+      }
+      if (this.narrative && this.narrative.enabled && this.narrative.nearest) {
+        const nt = this.narrative.nearest(from, dir, 8);
+        if (nt && nt.t && nt.t.pos) cands.push({ x: nt.t.pos.x, y: nt.t.pos.y, z: nt.t.pos.z });
+      }
+      for (const c of cands) {
+        const dx = c.x - from.x, dy = c.y - from.y, dz = c.z - from.z;
+        const dl = Math.hypot(dir.x, dir.y, dir.z) || 1, cl = Math.hypot(dx, dy, dz) || 1;
+        const dot = (dx * dir.x + dy * dir.y + dz * dir.z) / (dl * cl);
+        if (dot >= Math.cos(S8)) { if (!best || dot > best.dot) best = { dot, c }; }
+      }
+      if (best) tgt = best.c;
+    }
+    if (!tgt) return null;
+    return aimAssist(from, dir, tgt, true, dir);
+  }
+
   shoot() {
     const a = this.apache;
     if (this.gunAmmo <= 0) return;
@@ -807,6 +850,7 @@ class WeaponRig {
     from.x += (rnd() - 0.5) * 0.03;
     a.root.localToWorld(from);
     let dir = this._aimForward(_W_DIR);
+    this._arcadeAimAssist(from, dir);
     // 炮塔瞄准：机头/视线锥角内取目标——FPV 时按座舱准星视线收束到 24° 提升真实手感，
     // 优先咬住 HUD 已锁定目标；非 FPV 维持原有 60° 软锁。
     let aim = null, aimD = 1e9, aimAir = false;
@@ -911,6 +955,7 @@ class WeaponRig {
     node.updateWorldMatrix(true, false);
     const c = new THREE.Box3().setFromObject(node).getCenter(new THREE.Vector3());
     let dir = this._aimForward(new THREE.Vector3());
+    this._arcadeAimAssist(c, dir);
     const airborne = a.root.position.y - this._groundH(a.root.position.x, a.root.position.z) > 4;
     const lockDir = dir.clone();
     let tgtRef = null, tgtAir = false, aimP = null, bestAng = 1e9;
@@ -1062,6 +1107,7 @@ class WeaponRig {
       // 高空不做对地半瞄准：地面靶标全在机腹下方，半瞄准会把整巢火箭拽成
       // 向下扎的弹雨（与地狱火同一类问题），高空按机头直射更符合观感。
       let dir0 = this._aimForward(new THREE.Vector3());
+      this._arcadeAimAssist(m, dir0);
       dir0.x += (rnd() - 0.5) * 0.02;
       dir0.y += (rnd() - 0.5) * 0.015;
       dir0.normalize();

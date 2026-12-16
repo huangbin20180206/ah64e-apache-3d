@@ -35,20 +35,28 @@ function setFlir(on) {
 }
 
 // O 键/触屏/手柄统一循环四档；旧 setFlir 仅保留给既有调用方。
-function cycleNightVision() {
+// Sprint 4：按模式直接切换（径向轮盘用），与 cycleNightVision 共用同一状态落盘路径。
+function setNightVisionMode(mode) {
   const nv = HOST.nightVision;
-  if (!nv) { setFlir(!NIGHT.flir); return; }
-  const mode = nv.cycle();
-  const on = mode !== 'off';
+  if (!nv) { setFlir(mode !== 'off'); return; }
+  const m = nv.setMode(mode);
+  const on = m !== 'off';
   NIGHT.flir = on;
   _flirCss();
   document.body.classList.toggle('p5-flir', on);
-  document.body.dataset.nvLabel = ({ flir: 'FLIR', whitehot: 'WHT', blackhot: 'BLK', off: '' })[mode] || '';
-  if (composer) { composer.thermal = on ? 1 : 0; composer.thermalPolarity = mode === 'blackhot' ? 1 : 0; }
+  document.body.dataset.nvLabel = ({ flir: 'FLIR', whitehot: 'WHT', blackhot: 'BLK', off: '' })[m] || '';
+  if (composer) { composer.thermal = on ? 1 : 0; composer.thermalPolarity = m === 'blackhot' ? 1 : 0; }
   if (!on) _flirRestore();
-  toast('夜视传感器：' + ({ off: '关闭', flir: 'FLIR 前视红外', whitehot: '白热成像', blackhot: '黑热成像' }[mode] || mode));
+  toast('夜视传感器：' + ({ off: '关闭', flir: 'FLIR 前视红外', whitehot: '白热成像', blackhot: '黑热成像' }[m] || m));
+  return m;
+}
+function cycleNightVision() {
+  const nv = HOST.nightVision;
+  if (!nv) { setFlir(!NIGHT.flir); return; }
+  return setNightVisionMode(nv.cycle());
 }
 HOST.cycleNightVision = cycleNightVision;
+HOST.setNightVisionMode = setNightVisionMode;
 
 // 缓存材质去重结果；每次校验节点子项及材质身份，模型/材质被替换立即重建。
 function _flirMaterials(obj) {

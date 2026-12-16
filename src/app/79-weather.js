@@ -12,6 +12,9 @@
 //（纯 shader uniform），均不触发生成/销毁（对象池原则，visible 开关）。
 // ============================================================
 
+// Sprint 5 局内天气/时段渐变状态（黄昏→入夜 / 晴→沙暴）：t 0..1 进度、target 目标键
+const S5_WX_TRANS = { t: 0, target: '', from: '', to: '', dur: 0, envTarget: '' };
+
 class WeatherFX {
   constructor(renderer, W, audio, quality) {
     this.renderer = renderer;
@@ -50,6 +53,33 @@ class WeatherFX {
       this._dl[i] = rnd() * 2;
     }
     W.scene.add(this.dust);
+    // —— Sprint 5 暴雨雨丝池（InstancedMesh 单 draw，仅 rain 态可见；确定性初始化不推进 rnd 序列） ——
+    const RN = 360;
+    this._rainN = RN;
+    this._rainActive = 0;
+    this._rainTime = 0;
+    const rgeo = new THREE.PlaneGeometry(0.03, 1.35);
+    this._rainMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(0xbfd6ea).multiplyScalar(0.62),
+      transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide, fog: false,
+    });
+    this.rain = new THREE.InstancedMesh(rgeo, this._rainMat, RN);
+    this.rain.count = 0;
+    this.rain.frustumCulled = false;
+    this.rain.visible = false;
+    this.rain.matrixAutoUpdate = false;
+    this._rd = new Float32Array(16 * RN);
+    this._rp = new Float32Array(3 * RN);
+    this._rl = new Float32Array(RN);
+    for (let i = 0; i < RN; i++) {
+      // 确定性散布：避免动用全局 rnd()（test_weather_quality_budget 锁定初始化 280×8 次）
+      const h1 = Math.sin(i * 12.9898 + 4.1414) * 43758.5453, h2 = Math.sin(i * 78.233 + 9.151) * 43758.5453;
+      this._rp[3 * i] = ((h1 - Math.floor(h1)) * 2 - 1) * 22;
+      this._rp[3 * i + 1] = 2 + (h2 - Math.floor(h2)) * 22;
+      this._rp[3 * i + 2] = ((h1 * 3.7 - Math.floor(h1 * 3.7)) * 2 - 1) * 22;
+      this._rl[i] = 0.8 + (h2 - Math.floor(h2)) * 0.8;
+    }
+    W.scene.add(this.rain);
     // —— 雷暴调度 ——
     this._nextFlash = 3.0;
     this._flashT = 0;          // 当前闪脉冲剩余（>0 = 亮起）
@@ -99,26 +129,56 @@ class WeatherFX {
 
   // 天气状态切换（唯一入口；chip/键盘/测试都走这里）
   setWeather(key) {
+    if (S5_WX_TRANS.target) {
+      S5_WX_TRANS.target = ''; S5_WX_TRANS.t = 0; S5_WX_TRANS._done = null;
+    }
     if (key === this.mode) return;
-    this.mode = key === 'sand' ? 'sand' : key === 'storm' ? 'storm' : 'none';
+    // Sprint 5：rain 暴雨（雨丝粒子 + 雾 ×2.2）/ snow 雪原（低能见度 + 轻风）
+    this.mode = key === 'sand' ? 'sand' : key === 'storm' ? 'storm' : key === 'rain' ? 'rain' : key === 'snow' ? 'snow' : 'none';
     if (this.mode === 'none') {
       // 沙暴关闭：雾乘数回 1（WashFX 下一帧自然回基准）；风增益归零；沙尘隐藏
       this.W.weatherFogMul = 1;
       if (this.audio) this.audio.setWind(0);
       this.dust.visible = false;
+      this.rain.visible = false;
       this._clearLightningBoost();
     } else if (this.mode === 'sand') {
       if (this.audio) this.audio.setWind(1);
       this.dust.visible = true;
+      this.rain.visible = false;
       this._nextFlash = 1e9;               // 沙暴不闪
+      this._flashT = 0;
+      this._clearLightningBoost();
+    } else if (this.mode === 'rain') {
+      if (this.audio) this.audio.setWind(0.6);
+      this.dust.visible = false;
+      this.rain.visible = true;
+      this._nextFlash = 1e9;               // 暴雨无闪电（雷暴档才有）
+      this._flashT = 0;
+      this._clearLightningBoost();
+    } else if (this.mode === 'snow') {
+      if (this.audio) this.audio.setWind(0.35);
+      this.dust.visible = false;
+      this.rain.visible = false;
+      this._nextFlash = 1e9;
       this._flashT = 0;
       this._clearLightningBoost();
     } else {
       // 雷暴：从 3s 起首次闪电，风沙不参与
       if (this.audio) this.audio.setWind(0);
       this.dust.visible = false;
+      this.rain.visible = false;
       this._nextFlash = 2.5 + rnd() * 2.0;
     }
+  }
+
+  // 局内渐变当前只支持 none↔sand（已有连续强度通道）；其它天气安全返回 false。
+  // 调用 setWeatherFx 手动切换会取消未完成的渐变，避免计时结束后被旧目标覆盖。
+  beginTransition(toKey, dur, onDone) {
+    if (!['none', 'sand'].includes(this.mode) || !['none', 'sand'].includes(toKey) || toKey === this.mode) return false;
+    S5_WX_TRANS.from = this.mode; S5_WX_TRANS.to = toKey; S5_WX_TRANS.dur = Math.max(0.1, dur || 0);
+    S5_WX_TRANS.t = 0; S5_WX_TRANS.target = toKey; S5_WX_TRANS._done = onDone || null;
+    return true;
   }
 
   _clearLightningBoost() {
@@ -133,22 +193,56 @@ class WeatherFX {
     const W = this.W;
     if (!W.skyMat) return;
     const u = W.skyMat.uniforms;
-    const target = this.mode === 'sand' ? 1 : 0;
-    if (this._sand !== target) {
-      this._sand = lerp(this._sand, target, damp(0.10, dt));
-      if (Math.abs(this._sand - target) < 0.005) this._sand = target;
+    // 天气强度：沙暴渐变按调用时长线性推进；直接切换仍沿用原来的阻尼过渡。
+    const tr = S5_WX_TRANS.target;
+    const transActive = !!(tr && this.mode === S5_WX_TRANS.from);
+    if (transActive) {
+      S5_WX_TRANS.t = Math.min(1, S5_WX_TRANS.t + dt / S5_WX_TRANS.dur);
+      const a = S5_WX_TRANS.from === 'sand' ? 1 : 0;
+      const b = S5_WX_TRANS.to === 'sand' ? 1 : 0;
+      this._sand = lerp(a, b, S5_WX_TRANS.t);
+      this.dust.visible = this._sand > 0.001;
+      if (this.audio) this.audio.setWind(this._sand);
+      if (S5_WX_TRANS.t >= 1) {
+        const to = S5_WX_TRANS.to, cb = S5_WX_TRANS._done;
+        S5_WX_TRANS.target = ''; S5_WX_TRANS.t = 0; S5_WX_TRANS._done = null;
+        this.setWeather(to);
+        this._sand = to === 'sand' ? 1 : 0;
+        if (typeof cb === 'function') { try { cb(); } catch (_) {} }
+      }
+    } else {
+      S5_WX_TRANS.target = ''; S5_WX_TRANS.t = 0; S5_WX_TRANS._done = null;
+      const target = this.mode === 'sand' ? 1 : 0;
+      if (this._sand !== target) {
+        this._sand = lerp(this._sand, target, damp(0.10, dt));
+        if (Math.abs(this._sand - target) < 0.005) this._sand = target;
+      }
     }
     // 首次进入沙暴时锁定基准雾密度（遥测用；雾写入统一由 WashFX 按乘数合成）
-    if (this.mode === 'sand' && this._fogBase == null && W.fogBase && W.fogBase.d > 0) {
+    if (this._sand > 0 && this._fogBase == null && W.fogBase && W.fogBase.d > 0) {
       this._fogBase = W.fogBase.d;
     }
-    W.weatherFogMul = 1 + 2.2 * this._sand;
-    if (this.mode === 'sand') {
-      u.uSand.value = this._sand;
-      this._updateDust(dt, time);
+    // 雾乘数：沙暴 1→3.2 缓变；暴雨固定 2.2；雪原 1.8
+    if (this.mode === 'rain') W.weatherFogMul = 1 + 1.2;
+    else if (this.mode === 'snow') W.weatherFogMul = 1 + 0.8;
+    else W.weatherFogMul = 1 + 2.2 * this._sand;
+    // 雪原强度缓变（uSnow 0→1）与沙暴对称；雷暴/暴雨清零
+    const snowTarget = this.mode === 'snow' ? 1 : 0;
+    this._snow = this._snow == null ? 0 : lerp(this._snow, snowTarget, damp(0.10, dt));
+    if (Math.abs(this._snow - snowTarget) < 0.005) this._snow = snowTarget;
+    if (u.uSnow && u.uSnow.value !== undefined) u.uSnow.value = this._snow || 0;
+    if (transActive || this.mode === 'sand') {
+      u.uSand.value = this.mode === 'sand' || transActive ? this._sand : 0;
+      this._dustMat.opacity = transActive || this.mode === 'sand' ? 0.42 * this._sand : 0;
+      if (transActive || this.mode === 'sand') {
+        this.dust.visible = this._sand > 0.001;
+        this._updateDust(dt, time);
+      }
     } else {
       u.uSand.value = 0;
+      this._dustMat.opacity = 0;
     }
+    if (this.mode === 'rain') this._updateRain(dt, time);
     // 雷暴调度
     if (this.mode === 'storm') {
       this._nextFlash -= dt;
@@ -192,6 +286,50 @@ class WeatherFX {
       u.uLflash.value = 0;
       this._clearLightningBoost();
     }
+  }
+
+  // Sprint 5 雨丝：相机周围盒内竖直下落 + 风向斜移，出界/落地回卷（固定池，零分配）
+  _updateRain(dt, time) {
+    const cam = this.W.camera.position;
+    const [wx, wz] = windVec(time);
+    const wl = Math.hypot(wx, wz) || 1;
+    const k = 3.0 / wl;
+    const N = this._rainN;
+    this._rainTime = time;
+    for (let i = 0; i < N; i++) {
+      this._rl[i] -= dt;
+      this._rp[3 * i] += wx * k * dt;
+      this._rp[3 * i + 1] -= 24 * dt;      // 雨丝下落 24 u/s
+      this._rp[3 * i + 2] += wz * k * dt;
+      if (this._rl[i] <= 0 || this._rp[3 * i + 1] < -2) {
+        const h1 = Math.sin((i + Math.floor(time * 60)) * 12.9898) * 43758.5453;
+        const h2 = Math.sin((i * 3 + Math.floor(time * 37)) * 78.233) * 43758.5453;
+        this._rp[3 * i] = cam.x + ((h1 - Math.floor(h1)) * 2 - 1) * 22;
+        this._rp[3 * i + 1] = cam.y + 8 + (h2 - Math.floor(h2)) * 18;
+        this._rp[3 * i + 2] = cam.z + ((h1 * 3.1 - Math.floor(h1 * 3.1)) * 2 - 1) * 22;
+        this._rl[i] = 0.8 + (h2 - Math.floor(h2)) * 0.8;
+      }
+    }
+    // 写矩阵：竖直长条 + 沿风向倾斜
+    const ang = Math.atan2(wx * k, 24);
+    const ca = Math.cos(ang), sa = Math.sin(ang);
+    for (let i = 0; i < N; i++) {
+      const m = i * 16;
+      this._rd[m] = 0; this._rd[m + 1] = 1.35 * ca; this._rd[m + 2] = 0;
+      this._rd[m + 4] = sa; this._rd[m + 5] = 0; this._rd[m + 6] = 0;
+      this._rd[m + 8] = 0; this._rd[m + 9] = 0; this._rd[m + 10] = -1;
+      this._rd[m + 12] = this._rp[3 * i];
+      this._rd[m + 13] = this._rp[3 * i + 1];
+      this._rd[m + 14] = this._rp[3 * i + 2];
+      this._rd[m + 15] = 1;
+    }
+    const attr = this.rain.instanceMatrix;
+    attr.array.set(this._rd);
+    attr.clearUpdateRanges();
+    attr.addUpdateRange(0, N * 16);
+    attr.needsUpdate = true;
+    this.rain.count = N;
+    this._rainActive = N;
   }
 
   // 沙尘粒子：相机周围盒内高速漂移，出界回卷（风速方向由 windVec 强放大，
@@ -255,6 +393,12 @@ class WeatherFX {
       flashCount: this.flashCount,
       thunder: this.audio ? (this.audio.state().thunder || 0) : 0,
       windLevel: this.audio ? (this.audio.state().windLevel || 0) : 0,
+      rainVisible: !!this.rain.visible,
+      rainActive: this._rainActive,
+      fogMul: +((W && W.weatherFogMul) || 1).toFixed(2),
+      weatherT: +(S5_WX_TRANS.t || 0).toFixed(2),
+      transTarget: S5_WX_TRANS.target || '',
+      snow: +((this._snow || 0)).toFixed(3),
     };
   }
 }

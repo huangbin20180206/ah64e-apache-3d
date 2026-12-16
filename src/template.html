@@ -1367,6 +1367,9 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
     <label class="ck"><input type="checkbox" id="chk-vib" checked>机体振动</label>
     <label class="ck"><input type="checkbox" id="chk-scan" checked>长弓雷达扫描</label>
     <label class="ck"><input type="checkbox" id="chk-assist">稳飞辅助（自动悬停/防失速）</label>
+    <label class="ck"><input type="checkbox" id="chk-arcade">街机快飞（热机一键起飞 + 准星吸附）</label>
+    <label class="ck"><input type="checkbox" id="chk-padrumble" checked>手柄震动（Dual-Rumble）</label>
+    <label class="ck"><input type="checkbox" id="chk-gyro">陀螺仪微调瞄准（需授权）</label>
   </div>
 
   <div class="sec" data-tab="fly">
@@ -1431,12 +1434,15 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
       <div class="chip pc" data-terrain="grass" style="--th:radial-gradient(circle at 30% 60%,#5f7a3a,#3d5228)">草地</div>
       <div class="chip pc" data-terrain="water" style="--th:linear-gradient(180deg,#5a7f98,#24465a)">湖面</div>
       <div class="chip pc" data-terrain="desert" style="--th:linear-gradient(170deg,#d7a76a,#a8743f 60%,#c99558)">沙漠</div>
+      <div class="chip pc" data-terrain="snow" style="--th:linear-gradient(180deg,#eef3f8,#c8d6e4 60%,#a8bccf)">雪原</div>
     </div>
     <h3 style="margin-top:10px">天气</h3>
     <div class="grid3" id="weather-row">
       <div class="chip on" data-weather="none">无</div>
       <div class="chip" data-weather="sand">沙暴</div>
       <div class="chip" data-weather="storm">夜雷暴</div>
+      <div class="chip" data-weather="rain">暴雨</div>
+      <div class="chip" data-weather="snow">雪原</div>
     </div>
     <h3 style="margin-top:10px">音效</h3>
     <div class="grid2" id="sfx-row">

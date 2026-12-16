@@ -163,6 +163,10 @@ function _smokeSunOcc() {
     const dens = t.burn > (t.burn0 || 22) * 0.4 ? 0.6 : 0.3;
     occ += dens * (1 - dh / 2.4);
   }
+  if (typeof chainFx !== 'undefined' && chainFx && typeof chainFx.smokeSunOcc === 'function') {
+    const sd = _ssD;   // 已归一化太阳方向
+    occ += chainFx.smokeSunOcc(C, sd);
+  }
   return Math.min(0.8, occ);
 }
 
@@ -219,7 +223,8 @@ function _tickCockpitFx(rawDt) {
   if (audio && samwar && samwar.state && apache) {
     const sw = samwar.state();
     const hp = apache.root.position;
-    if (sw && sw.activeMissiles) for (const ms of sw.activeMissiles) {
+    const _actList = sw && (Array.isArray(sw.activeMissiles) ? sw.activeMissiles : sw.activeList);
+    if (_actList) for (const ms of _actList) {
       if (!ms || ms._dop) continue;
       if (Math.hypot((ms.x || 0) - hp.x, (ms.y || 0) - hp.y, (ms.z || 0) - hp.z) < 60) {
         ms._dop = true;
@@ -912,8 +917,9 @@ function updateTacticalRadar(dt) {
   // 3.8 标绘在空来袭防空导弹（SAM）实时预警与轨迹线
   if (samwar && samwar.state) {
     const sw = samwar.state();
-    if (sw && sw.activeMissiles && sw.activeMissiles.length) {
-      for (const ms of sw.activeMissiles) {
+    const _actMiss = sw && (Array.isArray(sw.activeMissiles) ? sw.activeMissiles : sw.activeList);
+    if (_actMiss && _actMiss.length) {
+      for (const ms of _actMiss) {
         if (!ms) continue;
         const mr = toRadar(ms.x || 0, ms.z || 0);
         threatCount++;

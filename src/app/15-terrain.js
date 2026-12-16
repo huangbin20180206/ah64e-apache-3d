@@ -228,7 +228,45 @@ function makeWaterGround(N = 1024) {
 }
 
 // 场地定义表：地面材质工厂 + 远景地面色调 + 雾色/密度 + 下洗特效类型
+// ---------- Sprint 5 雪原：冷白雪面 + 蓝灰阴影 + 冰晶颗粒 + 风吹雪纹 ----------
+function makeSnowGround(N = 1024) {
+  const { c, x } = canvas2d(N);
+  x.fillStyle = '#dfe8f0';
+  x.fillRect(0, 0, N, N);
+  // 低对比大尺度明暗（雪丘/背阴），fbm 噪声
+  fbmInto(x, N, N, { octaves: 5, base: 14, alpha: 0.10 });
+  // 蓝灰阴影斑（低对比，避免平铺）
+  for (let i = 0; i < 18; i++) {
+    const px = rnd(N), py = rnd(N), rr = rnd(N * 0.03, N * 0.07);
+    const g = x.createRadialGradient(px, py, 0, px, py, rr);
+    g.addColorStop(0, 'rgba(150,170,196,0.16)');
+    g.addColorStop(1, 'rgba(150,170,196,0)');
+    x.fillStyle = g;
+    x.beginPath(); x.arc(px, py, rr, 0, TAU); x.fill();
+  }
+  // 风吹雪纹：细长弧线
+  for (let i = 0; i < 900; i++) {
+    const px = rnd(N), py = rnd(N), ln = rnd(N * 0.01, N * 0.04), a = rnd(TAU);
+    x.strokeStyle = i % 3 ? 'rgba(200,214,230,0.16)' : 'rgba(255,255,255,0.20)';
+    x.lineWidth = Math.max(1, N / 1200);
+    x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(a) * ln, py + Math.sin(a) * ln); x.stroke();
+  }
+  // 冰晶闪点
+  for (let i = 0; i < 4200; i++) {
+    const px = rnd(N), py = rnd(N);
+    x.fillStyle = i % 5 ? 'rgba(255,255,255,0.55)' : 'rgba(190,205,225,0.5)';
+    x.fillRect(px, py, 1.5, 1.5);
+  }
+  const hcv = fbmCanvas(512, { octaves: 6, base: 12, alpha: 0.45 });
+  const nrm = heightToNormal(hcv, 1.1);
+  return {
+    map: tex(c, { srgb: true, repeat: 5, aniso: 8 }),
+    normalMap: tex(nrm, { repeat: 12 }),
+  };
+}
+
 const TERRAINS = {
+
   pad: {
     label: '停机坪',
     // 默认场景：沿用 makeHelipad 混凝土贴图，不重建
@@ -251,6 +289,14 @@ const TERRAINS = {
     farTint: 0xcbb287,
     fog: [0xd8c4a0, 0.0034],
     wash: 'sand',       // 沙尘暴式浓沙
+    water: false,
+  },
+  snow: {
+    label: '雪原',
+    make: makeSnowGround,
+    farTint: 0xd8e2ec,
+    fog: [0xd8e2ec, 0.0048],
+    wash: 'dust',       // 雪粉（复用 dust 介质，避免新增 wash 通道）
     water: false,
   },
   water: {

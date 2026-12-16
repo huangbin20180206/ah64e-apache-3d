@@ -146,6 +146,18 @@
   ],
   "depends": {}
  },
+ "10-tactical.js": {
+  "provides": [
+   "TACTICAL_CFG",
+   "TacticalMission",
+   "makeTactical"
+  ],
+  "depends": {
+   "01-host.js": [
+    "HOST"
+   ]
+  }
+ },
  "10-tex.js": {
   "provides": [
    "makeContactShadow",
@@ -892,6 +904,18 @@
    ]
   }
  },
+ "49-assist.js": {
+  "provides": [
+   "ASSIST_CFG",
+   "RADIAL_ITEMS",
+   "_aaAngleDeg",
+   "_aaLen",
+   "aimAssist",
+   "arcadeFlyDefaults",
+   "radialPick"
+  ],
+  "depends": {}
+ },
  "50-controls.js": {
   "provides": [
    "Orbit",
@@ -1021,6 +1045,9 @@
     "_W_TUR2",
     "makeGlowTex",
     "makeSmokeTex"
+   ],
+   "49-assist.js": [
+    "aimAssist"
    ]
   }
  },
@@ -1052,6 +1079,7 @@
    "battlefield",
    "campaign",
    "canvas",
+   "chainFx",
    "composer",
    "course",
    "damageSys",
@@ -1082,6 +1110,7 @@
    "samwar",
    "scenery",
    "shotPending",
+   "tactFx",
    "targets",
    "updateTargetHUD",
    "washfx",
@@ -1199,6 +1228,7 @@
     "S",
     "apache",
     "battlefield",
+    "chainFx",
     "composer",
     "fp",
     "gamepad",
@@ -1285,6 +1315,7 @@
     "apache",
     "arcade",
     "audio",
+    "chainFx",
     "damageSys",
     "enemyAir",
     "enemyVis",
@@ -1319,9 +1350,9 @@
    "updateFarpHud",
    "updateTacticalRadar",
    "_resetRenderTiming",
-    "_tickRenderFps",
-    "_cockpitHit",
-    "_recoilKick"
+   "_tickRenderFps",
+   "_cockpitHit",
+   "_recoilKick"
   ],
   "depends": {
    "05-config.js": [
@@ -1352,7 +1383,8 @@
     "apache",
     "applyQuality",
     "arcade",
-     "audio",
+    "audio",
+    "chainFx",
     "composer",
     "damageSys",
     "enemyAir",
@@ -1489,6 +1521,7 @@
     "apache",
     "arcade",
     "audio",
+    "chainFx",
     "composer",
     "disc",
     "discMat",
@@ -1573,6 +1606,7 @@
    "_airSupAnchor",
    "_airWaveCleared",
    "_applyMissionTheme",
+   "_placeRescue",
    "_tickFinale",
    "_tickLevelThreat",
    "applyVariantAmmo",
@@ -1636,6 +1670,7 @@
     "audio",
     "battlefield",
     "campaign",
+    "chainFx",
     "course",
     "damageSys",
     "enemyAir",
@@ -1652,6 +1687,7 @@
     "rig",
     "samwar",
     "scenery",
+    "tactFx",
     "targets",
     "updateTargetHUD",
     "washfx"
@@ -1691,6 +1727,7 @@
     "_airSupAnchor",
     "_airWaveCleared",
     "_applyMissionTheme",
+    "_placeRescue",
     "_tickFinale",
     "_tickLevelThreat",
     "beginMission",
@@ -1910,10 +1947,10 @@
    "queueStartupPaint"
   ],
   "depends": {
-    "70-hud.js": [
-     "_cockpitHit",
-     "_recoilKick"
-    ],
+   "70-hud.js": [
+    "_cockpitHit",
+    "_recoilKick"
+   ],
    "00-utils.js": [
     "STATS",
     "clamp",
@@ -1927,6 +1964,7 @@
    ],
    "05-config.js": [
     "AC",
+    "BASE_C",
     "WATER_Y",
     "qualityPreset"
    ],
@@ -2005,6 +2043,7 @@
     "battlefield",
     "campaign",
     "canvas",
+    "chainFx",
     "course",
     "damageSys",
     "disc",
@@ -2098,6 +2137,9 @@
    "15-terrain.js": [
     "TERRAINS"
    ],
+   "20-scene.js": [
+    "ENV_PRESETS"
+   ],
    "32-envpreset.js": [
     "applyPreset"
    ],
@@ -2127,6 +2169,7 @@
     "battlefield",
     "campaign",
     "canvas",
+    "chainFx",
     "composer",
     "course",
     "damageSys",
@@ -2152,6 +2195,7 @@
     "samvis",
     "samwar",
     "shotPending",
+    "tactFx",
     "targets",
     "updateTargetHUD",
     "washfx",
@@ -2206,6 +2250,9 @@
    ],
    "70-play.js": [
     "startLevel"
+   ],
+   "49-assist.js": [
+    "ASSIST_CFG"
    ]
   }
  },
@@ -2235,6 +2282,24 @@
   "depends": {
    "01-host.js": [
     "HOST"
+   ]
+  }
+ },
+ "73-wheel.js": {
+  "provides": [],
+  "depends": {
+   "01-host.js": [
+    "HOST"
+   ],
+   "49-assist.js": [
+    "RADIAL_ITEMS",
+    "radialPick"
+   ],
+   "50-controls.js": [
+    "VIEWS"
+   ],
+   "70-camera.js": [
+    "setView"
    ]
   }
  },
@@ -2714,6 +2779,17 @@
    "CareerModule",
    "ENDLESS_DROPS",
    "ENDLESS_THEMES"
+  ],
+  "depends": {
+   "01-host.js": [
+    "HOST"
+   ]
+  }
+ },
+ "99-chain.js": {
+  "provides": [
+   "CHAIN_CFG",
+   "ChainModule"
   ],
   "depends": {
    "01-host.js": [

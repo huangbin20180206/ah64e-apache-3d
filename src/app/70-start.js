@@ -320,7 +320,7 @@ function finish() {
     if (h && m && m.phase === 'active' && !m.frozen) { const hb = m.hitsBy || (m.hitsBy = { 1: 0, 2: 0, 3: 0 }); hb[1]++; m.infHits = (m.infHits || 0) + 1; }   // 步兵保留既有口径：只进分武器统计，不改命中率；爆炸波及不走此入口
     return h;
   };
-  rig.onBlast = (x, y, z, t) => { scenery.blast(x, y, z, t); infantry.blast(x, y, z, t); life.blast(x, y, z, t); };   // 爆炸波及远景树（31-scenery）+ 步兵
+  rig.onBlast = (x, y, z, t) => { scenery.blast(x, y, z, t); infantry.blast(x, y, z, t); life.blast(x, y, z, t); if (typeof chainFx !== 'undefined' && chainFx && typeof chainFx.hitTest === 'function') chainFx.hitTest({ x, y, z }, t || 1); };   // 爆炸波及远景树（31-scenery）+ 步兵 + Sprint5 连锁设施
   HOST.nvSources = { infantry, air, enemyVis, narrative };
   HOST.updateSceneLOD = camPos => {
     const p = camPos || (W && W.camera && W.camera.position);
@@ -355,9 +355,13 @@ function finish() {
       if (kc && kc.allow && !kc.on) S._hitstop = Math.max(S._hitstop || 0, 0.045);
     }
   };
-  rig.onBattlefieldRumble = (strength, ms) => { if (gamepad) gamepad.rumble(strength, ms); };
+  // Sprint 4 Dual-Rumble：经 gamepad.rumble 统一出口，按事件类型分强弱频（S.padRumble 设置里可关）
+  rig.onBattlefieldRumble = (strength, ms, profile) => {
+    if (S.padRumble === false || !gamepad) return;
+    gamepad.rumble(strength, ms, profile || null);
+  };
   rig.onTreeHit = (p, d) => scenery.bulletHit(p, d);         // 机炮打树：飞叶/打断
-  rig.onShot = weapon => { recordMissionShot(weapon); stopSortieCruise(); if (typeof _recoilKick === 'function') _recoilKick(weapon); };
+  rig.onShot = weapon => { recordMissionShot(weapon); stopSortieCruise(); if (typeof _recoilKick === 'function') _recoilKick(weapon); if (typeof gamepad !== 'undefined' && gamepad && HOST.S && HOST.S.padRumble !== false) gamepad.rumble(weapon === 'gun' ? 0.5 : 0.8, weapon === 'gun' ? 45 : weapon === 'rk' ? 90 : 160, weapon === 'gun' ? 'gun' : weapon === 'rk' ? 'rocket' : 'hf'); };
   rig.onShotOutcome = event => HOST.weaponFeedback.outcome(event);
   rig.onEffectiveHit = power => recordMissionHit(power);
   rig.onHitMark = (isKill, kind) => {
@@ -415,6 +419,7 @@ function finish() {
     S._shake = Math.max(S._shake || 0, isHeavy ? 1.25 : 0.6);
     S._flash = Math.max(S._flash || 0, isHeavy ? 0.75 : 0.4);
     if (typeof _cockpitHit === 'function') _cockpitHit(isHeavy);   // Sprint3 风挡裂纹 / 红灯频闪 / 电子干扰
+    if (typeof gamepad !== 'undefined' && gamepad && HOST.S && HOST.S.padRumble !== false) gamepad.rumble(isHeavy ? 1.0 : 0.6, isHeavy ? 220 : 110, 'hit');   // Sprint4 Dual-Rumble：中弹强低频
     if (isHeavy && betty) betty.warn('WARNING', 2);
     // P5-G1 受击反馈：红色暗角 + 来向弧标 + 火花（来向优先用真实发射阵位反推）
     _hitFeedback(targets._lastHitFrom || hitPos, isHeavy);
@@ -490,6 +495,9 @@ function finish() {
   battlefield = HOST.makeBattlefield();
   nightVision = HOST.makeNightVision();
   gamepad = HOST.makeGamepad();
+  // Sprint 5：环境可破坏与战术连锁（供电站/油库/桥梁），与靶场基地同源坐标
+  chainFx = typeof HOST.makeChain === 'function' ? HOST.makeChain({ baseCenter: BASE_C, offset: S._mission && S._mission.deployment ? S._mission.deployment.offset : null }) : null;
+  HOST.chain = chainFx;
   HOST.keyBindings = HOST.makeKeyBindings();
   HOST.battlefield = battlefield; HOST.nightVision = nightVision; HOST.gamepad = gamepad;
   // 浏览器自动播放策略：首次任意手势后启动音频上下文。

@@ -270,6 +270,15 @@ function bindUI() {
           toast('旋翼启动中——转速够了自动起飞');
           return;
         }
+        // Sprint 4 街机快飞：一键起飞（冷机也先热机，转速到 92% 自动离地）
+        if (S.arcadeFly) {
+          if (!S.running) setRun(true);
+          S._autoTO = true;
+          if (HOST.operationUI && HOST.operationUI.syncPreparationLock && HOST.missionPreparation)
+            HOST.operationUI.syncPreparationLock(HOST.missionPreparation.locked());
+          toast('街机快飞：热机并自动起飞中…');
+          return;
+        }
         toast('旋翼转速不足，先启动并等待转速达到 92% 以上');
         return;
       }
@@ -301,6 +310,42 @@ function bindUI() {
       try { localStorage.setItem('ah64_assist', v ? '1' : '0'); } catch (_) {}
       toast(v ? '飞控模式：稳飞辅助（自动刹停悬停 · 抑制涡环失速）' : '飞控模式：标准拟真（完整惯性 · 涡环/侧风）');
     });
+  }
+  // Sprint 4：街机快飞开关（默认关闭，持久化 ah64_arcade_fly）——开启后：热机一键起飞 + 准星智能吸附
+  {
+    const cx = UI('chk-arcade');
+    let savedArcadefly = false;
+    try { savedArcadefly = localStorage.getItem('ah64_arcade_fly') === '1'; } catch (_) {}
+    S.arcadeFly = savedArcadefly;
+    if (cx) cx.checked = savedArcadefly;
+    ck('chk-arcade', v => {
+      S.arcadeFly = v;
+      try { localStorage.setItem('ah64_arcade_fly', v ? '1' : '0'); } catch (_) {}
+      toast(v ? '街机快飞已开启：热机一键起飞 + 准星智能吸附（上限 ' + ASSIST_CFG.MAX_DEG + '°）' : '街机快飞已关闭：恢复拟真手感');
+    });
+  }
+  // Sprint 4：手柄 Dual-Rumble 总开关（默认开启；关闭后所有震动请求一律静默）
+  {
+    const cr = UI('chk-padrumble');
+    let savedRumble = true;
+    try { const sv = localStorage.getItem('ah64_pad_rumble'); if (sv === '0') savedRumble = false; } catch (_) {}
+    S.padRumble = savedRumble;
+    if (cr) cr.checked = savedRumble;
+    ck('chk-padrumble', v => {
+      S.padRumble = v;
+      try { localStorage.setItem('ah64_pad_rumble', v ? '1' : '0'); } catch (_) {}
+      toast(v ? '手柄震动已开启（Dual-Rumble：机炮弱高频 · 火箭中 · 中弹/爆炸强低频）' : '手柄震动已关闭');
+    });
+  }
+  // Sprint 4：陀螺仪微调瞄准（必须用户显式勾选授权；iOS 走 DeviceOrientationEvent.requestPermission）
+  {
+    const cg = UI('chk-gyro');
+    if (cg) {
+      cg.checked = false;
+      ck('chk-gyro', v => {
+        if (HOST.requestGyroAim) HOST.requestGyroAim(v, ok => { cg.checked = !!ok; });
+      });
+    }
   }
   const rBtn = UI('tac-radar-range');
   if (rBtn) rBtn.onclick = () => { if (HOST.cycleRadarRange) HOST.cycleRadarRange(); };
@@ -384,7 +429,7 @@ function bindUI() {
     if (samvis) samvis.clearVisual();    // Phase 19：兜底隐藏导弹/干扰弹网格
     if (rescue && W) rescue.setTerrain(W.terrainKey);
     syncTargetsVis(); toast('靶场已重置');
-    S._mission = null; S._baseFound = false;
+    S._mission = null; S._baseFound = false; tactFx = null;
     HOST.missionPreparation.restoreWeapons(oldMission);
     if (battlefield) battlefield.reset(0, '');
     if (nightVision) { nightVision.reset(); resetNightOps(); }
@@ -411,12 +456,15 @@ function bindUI() {
 
   // 环境
   const envRow = UI('env-row');
+  let _envTrendColors = null, _envTrendApplying = false;
   const setEnv = key => {
     const m = S._mission;
     if (key !== 'night' && m && !m.frozen && m._careerMods?.forceNight && S.mode === 'mission') {
       toast('夜间突防已启用，本局固定为夜间');
       return;
     }
+    // 用户手动切换环境时取消待执行的渐变；自动完成路径由 _envTrendApplying 标记。
+    if (!_envTrendApplying && S._envTrendT > 0) { S._envTrendT = 0; S._envTrendTo = ''; _envTrendColors = null; }
     const P = applyPreset(W, renderer, key);
     if (!P) return;
     S._qCool = 10;                          // Phase 2-A1：切环境短暂豁免自动降档
@@ -434,6 +482,61 @@ function bindUI() {
     if (washfx) washfx.grass.syncLighting(W);   // 草叶自带光照，换预设要同步
   };
   [...envRow.children].forEach(c => c.onclick = () => setEnv(c.dataset.env));
+  // 黄昏→夜间只在这一小段时窗插值核心天空、太阳光、环境光、雾与曝光；
+  // 到期再走 setEnv 完整同步材质、地面、UI 与反射，避免每帧重烘环境。
+  const mixEnvTrend = t => {
+    const S = HOST.S, from = ENV_PRESETS[S._envTrendFrom], to = ENV_PRESETS[S._envTrendTo];
+    if (!from || !to || !_envTrendColors) return;
+    const u = W.skyMat.uniforms, mix = (a, b) => a + (b - a) * t;
+    for (const k of ['zenith', 'horizon', 'ground', 'sunCol', 'fog']) {
+      const dst = k === 'fog' ? W.scene.fog.color : u[k === 'zenith' ? 'uZenith' : k === 'horizon' ? 'uHorizon' : k === 'ground' ? 'uGround' : 'uSunCol'].value;
+      const pair = _envTrendColors[k];
+      if (dst && pair) dst.lerpColors(pair[0], pair[1], t);
+    }
+    for (const [key, a, b] of [['uSunI','skySunI','skySunI'], ['uHaze','haze','haze'], ['uCloud','cloud','cloud'], ['uStars','stars','stars']]) {
+      if (u[key]) u[key].value = mix(from[a] || 0, to[b] || 0, t);
+    }
+    const el = mix(from.sunEl, to.sunEl) * Math.PI / 180, az = mix(from.sunAz, to.sunAz) * Math.PI / 180;
+    const dir = u.uSunDir.value.set(Math.cos(el) * Math.sin(az), Math.sin(el), Math.cos(el) * Math.cos(az)).normalize();
+    W.sun.position.copy(dir).multiplyScalar(18); W.sun.intensity = mix(from.sunI, to.sunI);
+    W.sun.color.lerpColors(_envTrendColors.sunCol[0], _envTrendColors.sunCol[1], t);
+    W.sun.target.position.set(0, 0.6, 0);
+    if (W.sunFar) { W.sunFar.position.copy(dir).multiplyScalar(115); W.sunFar.target.position.set(0, 0.6, 0); }
+    W.fill.intensity = mix(from.fill, to.fill);
+    W.rim.intensity = mix(from.rim != null ? from.rim : from.fill * 1.1, to.rim != null ? to.rim : to.fill * 1.1);
+    W.rim.color.copy(W.sun.color);
+    W.hemi.intensity = mix(from.hemi, to.hemi);
+    W.hemi.color.lerpColors(_envTrendColors.horizon[0], _envTrendColors.horizon[1], t);
+    W.hemi.groundColor.lerpColors(_envTrendColors.ground[0], _envTrendColors.ground[1], t);
+    W.scene.fog.density = mix(from.fog[1], to.fog[1]);
+    W.fogBase.c = W.scene.fog.color.getHex(); W.fogBase.d = W.scene.fog.density;
+    composer.exposure = mix(from.exposure, to.exposure); composer.strength = mix(from.bloom, to.bloom);
+  };
+  HOST._tickEnvTrend = dt => {
+    const S = HOST.S; if (!S || !(S._envTrendT > 0)) return;
+    S._envTrendT = Math.max(0, S._envTrendT - dt);
+    const t = 1 - S._envTrendT / S._envTrendDur;
+    mixEnvTrend(t);
+    if (S._envTrendT <= 0) {
+      const to = S._envTrendTo || 'night';
+      if (S.env !== to) {
+        _envTrendApplying = true; setEnv(to); _envTrendApplying = false;
+        toast('天色渐暗——入夜');
+      }
+      S._envTrendTo = ''; _envTrendColors = null;
+    }
+  };
+  HOST._beginEnvTrend = (to, secs) => {
+    const S = HOST.S; if (!S) return;
+    const from = S.env, target = to || 'night', duration = Math.max(1, secs || 90);
+    const a = ENV_PRESETS[from], b = ENV_PRESETS[target];
+    if (!a || !b || from === target) { S._envTrendT = 0; S._envTrendTo = ''; _envTrendColors = null; return; }
+    S._envTrendFrom = from; S._envTrendTo = target; S._envTrendT = duration; S._envTrendDur = duration;
+    _envTrendColors = {};
+    for (const k of ['zenith', 'horizon', 'ground', 'sunCol']) _envTrendColors[k] = [new THREE.Color(a[k]), new THREE.Color(b[k])];
+    _envTrendColors.fog = [new THREE.Color(a.fog[0]), new THREE.Color(b.fog[0])];
+    if (target === 'night' && from === 'dusk') toast('环境趋势：黄昏将逐渐转入夜战（' + Math.round(duration) + ' 秒）');
+  };
 
   // 起降场地切换：换地面材质/远景/雾 + 同步下洗介质
   const terrainRow = UI('terrain-row');
@@ -452,7 +555,17 @@ function bindUI() {
   [...terrainRow.children].forEach(c => c.onclick = () => setTerrain(c.dataset.terrain));
 
   // Phase 13-M4：天气切换（沙暴/夜雷暴/无）——S.weather 为状态源，WeatherFX 消费
+  // Sprint 5：新增 暴雨 / 雪原；晴→沙暴渐变入口 HOST.beginWeatherTransition
   const weatherRow = UI('weather-row');
+  HOST.beginWeatherTransition = (fromKey, toKey, secs) => {
+    if (!weather) return false;
+    if (fromKey && S.weather !== fromKey) { S.weather = fromKey; weather.setWeather(fromKey); }
+    [...weatherRow.children].forEach(c => c.classList.toggle('on', c.dataset.weather === fromKey));
+    return weather.beginTransition(toKey, secs || 30, () => {
+      S.weather = toKey;
+      [...weatherRow.children].forEach(c => c.classList.toggle('on', c.dataset.weather === toKey));
+    });
+  };
   const setWeatherFx = key => {
     if (!weather) return;
     S.weather = key;
@@ -866,12 +979,22 @@ function bindUI() {
     if (!fp || !fp.active || !rig) return;
     if (!document.pointerLockElement && !(fp.noLock && e.target === canvas)) return;
     if (HOST.isGameplayInputBlocked()) return;
-    if (e.button === 0) rig.setTrigger('mouse', 'gun', true);
+    // Sprint 4：径向轮盘选中的主武器决定左键行为（默认 gun 保持原语义）；右键恒为火箭
+    const sel = S.weaponSel || 'gun';
+    if (e.button === 0) {
+      if (sel === 'rk') rig.setTrigger('mouse', 'rocket', true);
+      else if (sel === 'hf') { if (!rig.launchHf()) notifyHfUnavailable(); }
+      else rig.setTrigger('mouse', 'gun', true);
+    }
     if (e.button === 2) rig.setTrigger('mouse', 'rocket', true);
   });
   addEventListener('mouseup', e => {
     if (!rig) return;
-    if (e.button === 0) rig.setTrigger('mouse', 'gun', false);
+    const sel = S.weaponSel || 'gun';
+    if (e.button === 0) {
+      if (sel === 'rk') rig.setTrigger('mouse', 'rocket', false);
+      else if (sel !== 'hf') rig.setTrigger('mouse', 'gun', false);
+    }
     if (e.button === 2) rig.setTrigger('mouse', 'rocket', false);
   });
   addEventListener('contextmenu', e => { if (fp && fp.active) e.preventDefault(); });
@@ -915,6 +1038,8 @@ function bindUI() {
     get narrative() { return narrative; },    // Phase 13-M5：环境叙事遥测
     get arcade() { return arcade; },          // Phase 18：轻街机层遥测（难度/分数/成就 state()）
     get samwar() { return samwar; },          // Phase 19：SAM 威胁遥测（state() 只读）
+    get chain() { return chainFx; },          // Sprint 5：可破坏连锁遥测（state() 只读）
+    get tactical() { return tactFx; },        // Sprint 6：新玩法状态机遥测（state() 只读）
     get samvis() { return samvis; },           // Phase 19：SAM 视觉层遥测（state() 只读）
     get damageSys() { return damageSys; },     // Phase 19：机务损伤遥测（state() 只读）
     get enemyAir() { return enemyAir; },       // Phase 20：A2A 敌机遥测（state() 只读）

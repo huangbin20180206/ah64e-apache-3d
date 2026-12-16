@@ -44,6 +44,7 @@ function skyMaterial() {
       uSand: { value: 0 },
       uSandCol: { value: new THREE.Color(0xd8a24a) },
       uLflash: { value: 0 },
+      uSnow: { value: 0 },
     },
     vertexShader: /* glsl */`
       varying vec3 vDir;
@@ -57,7 +58,7 @@ function skyMaterial() {
       uniform vec3 uZenith, uHorizon, uGround, uSunCol;
       uniform vec3 uSunDir;
       uniform float uSunI, uHaze, uCloud, uStars, uTime;
-      uniform float uSand, uLflash;
+      uniform float uSand, uLflash, uSnow;
       uniform vec3 uSandCol;
 
       float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -128,6 +129,12 @@ function skyMaterial() {
         }
         if (uLflash > 0.001) {
           col += vec3(0.92, 0.96, 1.08) * uLflash * 0.85;
+        }
+        // Sprint 5 雪原天气：天空向冷灰白压暗去饱和（uSnow 0→1 缓变）
+        if (uSnow > 0.001) {
+          float lumS = dot(col, vec3(0.299, 0.587, 0.114));
+          vec3 snowCol = mix(vec3(lumS), col, 0.35) * 0.82 + vec3(0.80, 0.86, 0.92) * 0.16;
+          col = mix(col, snowCol, uSnow);
         }
         gl_FragColor = vec4(max(col, 0.0), 1.0);
       }`,

@@ -37,6 +37,7 @@ function _tickAirEgress(m) {
   }
 }
 
+let _tactEnv = null;   // Sprint 6 新玩法 env scratch（零每帧分配）
 function _tickMission(dt) {
   // 最终闭环修复（mission cutscene owner 冲突闭环）：startMission 时若
   // cinematic 等序列持有 HOST.camSeq，maybe('mission', round) 被拒并保留
@@ -44,6 +45,30 @@ function _tickMission(dt) {
   // 返回 true 零副作用）。同轮最多播一次，retry 新轮重新具备资格。
   if (S._mission && S._missionRound && HOST.cutsceneState) {
     HOST.cutsceneState.maybe('mission', S._missionRound);
+  }
+  // Sprint 6：新玩法每帧推进（车队护航/多人质撤离/低空盲区突防）+ 状态事件
+  const tact = S._mission && S._mission._tact;
+  if (tact && !S._mission.frozen && S._mission.phase === 'active') {
+    if (apache) {
+      const hx = apache.root.position.x, hz = apache.root.position.z;
+      const agl = HOST.groundHeightAt ? Math.max(0, apache.root.position.y - HOST.groundHeightAt(hx, hz)) : FLY.alt;
+      const env = _tactEnv || (_tactEnv = { heli: { x: 0, y: 0, z: 0 }, agl: 0, aliveEnemies: 0 });
+      env.heli.x = hx; env.heli.y = apache.root.position.y; env.heli.z = hz; env.agl = agl;
+      env.aliveEnemies = targets ? targets.aliveCount : 0;
+      tact.update(dt, env);
+    }
+    // 多人质：绞车送抵一名 → 记数并移到下一名人质位置
+    if (tact.variant === 'multi_rescue' && rescue && rescue.state === 'delivered') {
+      const nxt = tact.rescueDelivered();
+      if (nxt >= 0) {
+        const h = tact.currentHostage();
+        if (h) {
+          rescue.resetRound(W.terrainKey);
+          _placeRescue(h.x, h.z);
+          toast('人质已送抵——下一名人质在 ' + Math.round(h.x) + ', ' + Math.round(h.z) + ' 附近（看烟柱）');
+        }
+      }
+    }
   }
   // 接近敌方基地的叙事节点（寻找→锁定→攻击→摧毁）：接近到 30u 内
   // 播报发现并下发作战简报（P2-2 任务系统启动；P6 兼容触发——同 startMission
@@ -162,6 +187,18 @@ function _tickMission(dt) {
           updateMissionPanel();
         }
       }
+      // Sprint 6：三大新玩法判定（10-tactical 状态机单一来源；超时/损伤走下方统一链）
+      if (S._mission._tact && S._mission.phase === 'active') {
+        const tactM = S._mission._tact;
+        if (tactM.failed) {
+          failMission(tactM.failReason || 'failed');
+        } else if (variantGoalMet(S._mission)) {
+          completeMission();
+        } else if (tactM.variant === 'convoy_escort' && tactM.convoy.underFire && !S._mission._convoyHint) {
+          S._mission._convoyHint = true;
+          toast('车队正遭伏兵攻击——尽快清除敌方目标');
+        }
+      }
       // P3：首飞/救援训练——完成条件与地面目标无关（全部下场 aliveCount 恒 0）
       const vv = S._mission.variant;
       if (S._mission.phase === 'active') _tickLevelThreat();
@@ -182,7 +219,7 @@ function _tickMission(dt) {
       // 目标未完成时控制流停进提示分支，时限耗尽也永不判负（任务永久悬挂，违背
       // 411 行"等救援完成或变体时限耗尽失败"的承诺）。改为独立判定块，phase 守卫
       // 防重复结算；finale/train_flight/train_rescue 分支自带判定，维持原语义跳过。
-      else if (S._mission.phase === 'active' && targets.aliveCount === 0 && S._mission.variant !== 'air_superiority' && S._mission.variant !== 'endless') {
+      else if (S._mission.phase === 'active' && targets.aliveCount === 0 && !S._mission._tact && S._mission.variant !== 'air_superiority' && S._mission.variant !== 'endless') {
         if (variantGoalMet(S._mission)) { completeMission(); }
         else if (S._mission.variant === 'timed_rescue') {
           if (!S._mission._rescueHint) { S._mission._rescueHint = true; toast('目标已全歼——还需完成救援：放绞车救起并送抵停机坪'); }
