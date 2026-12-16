@@ -1534,6 +1534,7 @@
     "nlights",
     "orbit",
     "refl",
+    "renderer",
     "rescue",
     "rig",
     "samvis",

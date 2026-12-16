@@ -49,7 +49,7 @@ def _run_all():
             _current_browser = b
             pg = b.new_page(viewport={'width': 1280, 'height': 800})
             errs = []
-            pg.on('pageerror', lambda e: errs.append(str(e)[:200]))
+            pg.on('pageerror', lambda e: errs.append(str(getattr(e, 'stack', None) or e)[:800]))
             pg.on('console', lambda m: errs.append('console: ' + m.text[:200]) if m.type == 'error' else None)
             pg.goto(BASE, wait_until='domcontentloaded')
             pg.wait_for_function("() => !!(window.__dbg && __dbg.apache && __dbg.composer)", timeout=60000)
@@ -64,8 +64,20 @@ def _run_all():
               if (ext) ext.loseContext();
               window.__ctxLostProbe = {supported:!!ext, t:performance.now(), ext};
             })()""")
-            pg.wait_for_function("() => document.getElementById('load-txt').textContent.indexOf('显卡上下文丢失') >= 0"
-                                 " || (window.__ctxLostProbe && !window.__ctxLostProbe.supported)", timeout=15000)
+            try:
+                pg.wait_for_function("() => document.getElementById('load-txt').textContent.indexOf('显卡上下文丢失') >= 0"
+                                     " || (window.__ctxLostProbe && !window.__ctxLostProbe.supported)", timeout=15000)
+            except Exception:
+                state = pg.evaluate("""() => {
+                  const gl = document.getElementById('gl').getContext('webgl2');
+                  return {probe: {supported: window.__ctxLostProbe?.supported,
+                                  age: performance.now() - (window.__ctxLostProbe?.t || 0)},
+                          lost: gl?.isContextLost(),
+                          loading: document.getElementById('loading').outerHTML.slice(0, 500),
+                          title: document.title};
+                }""")
+                print('context loss timeout state:', state, 'errors:', errs, flush=True)
+                raise
             # 跨过两帧与原260ms淡出，不能把一闪而过、随后被覆盖的错误算作成功。
             pg.wait_for_function("() => performance.now() - window.__ctxLostProbe.t >= 600", timeout=5000)
             lost_msg = pg.evaluate("document.getElementById('load-txt').textContent")
