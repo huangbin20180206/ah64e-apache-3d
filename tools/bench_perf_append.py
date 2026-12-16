@@ -19,6 +19,7 @@ DEV = {}   # 采样时填：真实显示模式 + WebGL 后端。device 字段此
 
 def run(pg):
     pg.wait_for_function("() => !!(window.__dbg && __dbg.apache)", timeout=60000)
+    first_interactive_ms = pg.evaluate("performance.now()")
     DEV['renderer'] = pg.evaluate("""() => { try { const gl = __dbg.renderer.getContext();
       const d = gl.getExtension('WEBGL_debug_renderer_info');
       return d ? gl.getParameter(d.UNMASKED_RENDERER_WEBGL) : 'n/a'; } catch (e) { return 'n/a'; } }""")
@@ -39,6 +40,15 @@ def run(pg):
             pg.evaluate(f"""(()=>{{const s=document.getElementById('sel-quality');
               if(s){{s.value='{q}'; s.dispatchEvent(new Event('change',{{bubbles:true}}));}}}})()""")
             pg.wait_for_timeout(1400)
+            ft = pg.evaluate("""new Promise(r=>{const d=[];let last=performance.now(),heap=0;const t0=last;
+              function f(now){d.push(now-last);last=now;
+                if(performance.memory) heap=Math.max(heap,performance.memory.usedJSHeapSize);
+                if(now-t0<3000) requestAnimationFrame(f);
+                else { d.shift(); const s=d.slice().sort((a,b)=>a-b);
+                  const q=p=>+s[Math.min(s.length-1,Math.floor(p*s.length))].toFixed(1);
+                  r({p50:q(.5),p95:q(.95),p99:q(.99),maxMs:+s[s.length-1].toFixed(1),
+                     heapMB:+(heap/1048576).toFixed(0)}); } }
+              requestAnimationFrame(f)})""")
             fps = pg.evaluate("new Promise(r=>{let n=0;const t0=performance.now();"
                               "function f(){n++;if(performance.now()-t0<3000)requestAnimationFrame(f);"
                               "else r(+(n/3).toFixed(1))}requestAnimationFrame(f)})")
@@ -50,8 +60,10 @@ def run(pg):
                        res({tri:Math.round(ir.triangles/n), draws:Math.round(ir.calls/n)}); }}
               requestAnimationFrame(f);
             })""")
-            rows.append({'terrain': terr, 'quality': q, 'fps': fps, **info})
-            print('%-7s q=%-4s fps=%6.1f tri=%d draws=%d' % (terr, q, fps, info['tri'], info['draws']))
+            rows.append({'terrain': terr, 'quality': q, 'firstInteractiveMs': round(first_interactive_ms, 1),
+                         'fps': fps, **ft, **info})
+            print('%-7s q=%-4s fps=%6.1f p95=%5.1fms p99=%5.1fms max=%5.1fms tri=%d draws=%d' %
+                  (terr, q, fps, ft['p95'], ft['p99'], ft['maxMs'], info['tri'], info['draws']))
     low = [r for r in rows if r['fps'] < 30]
     with open(PERF, 'r', encoding='utf-8') as f:
         data = json.load(f)

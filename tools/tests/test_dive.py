@@ -43,7 +43,7 @@ def run(pg):
     print('betty log:', log)
     # 拉起爬升：俯仰输入拉满向上 + 带功率（W 保持按住——真实拉起是带油门的）
     pg.evaluate("__dbg.fp.vPitch = -0.6")
-    for i in range(5):                        # 诊断：拉起过程逐段采样
+    for i in range(8):                        # 4 秒拉起窗口：先消除俯冲姿态，再检查稳定爬升
         pg.wait_for_timeout(500)
         d = pg.evaluate("({p:+__dbg.FLY.pitch.toFixed(2), vp:+__dbg.fp.vPitch.toFixed(2), "
                         "s:+__dbg.fp.spd.toFixed(1), a:+__dbg.FLY.alt.toFixed(1), "

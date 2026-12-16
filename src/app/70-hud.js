@@ -520,6 +520,43 @@ function _syncThreatHud(hudUnavailable) {
   }
 }
 
+function _tickTacticalHud() {
+  const el = UI('tactical-hud');
+  const m = S._mission, tact = m && m._tact;
+  const show = !!(el && tact && !m.frozen && m.phase === 'active');
+  if (!el) return;
+  if (!show) {
+    if (!el.hidden) el.hidden = true;
+    return;
+  }
+  const st = tact.state();
+  let title = '战术任务', main = '', sub = '', sev = '';
+  if (st.variant === 'convoy_escort') {
+    const c = st.convoy;
+    title = '车队护航';
+    main = '完好度 ' + c.pct + '% · 行进 ' + Math.round(c.progress * 100) + '%';
+    sub = c.underFire ? '⚠ 车队遭受攻击 · 优先清除伏兵' : (c.arrived ? '车队已抵达终点' : '沿补给线护送车队');
+    sev = c.underFire ? 'warn' : '';
+  } else if (st.variant === 'multi_rescue') {
+    const current = st.delivered + 1;
+    title = '多人质撤离';
+    main = '人质 ' + Math.min(current, st.hostages.length) + ' / ' + st.hostages.length + ' · 已送抵 ' + st.delivered;
+    sub = st.delivered >= st.hostages.length ? '全部人质已送抵' : (rescue && rescue.state === 'aboard' ? '返航送抵停机坪' : '寻找第 ' + current + ' 名人质');
+  } else if (st.variant === 'low_radar_run') {
+    const r = st.lowRadar;
+    title = '低空盲区突防';
+    main = '暴露 ' + r.exposure.toFixed(2) + ' / 1.00 · 最高 ' + r.maxExposure.toFixed(2);
+    sub = r.inZone ? (r.exposure > 0.65 ? '⚠ 立即下降至安全高度 ≤ 8u' : '保持离地 ≤ 8u') : '接近雷达覆盖圈';
+    sev = r.exposure > 0.65 ? 'warn' : '';
+  }
+  const mainEl = UI('tactical-hud-main'), subEl = UI('tactical-hud-sub'), titleEl = UI('tactical-hud-title');
+  if (titleEl && titleEl.textContent !== title) titleEl.textContent = title;
+  if (mainEl && mainEl.textContent !== main) mainEl.textContent = main;
+  if (subEl && subEl.textContent !== sub) subEl.textContent = sub;
+  if (el.dataset.sev !== sev) el.dataset.sev = sev;
+  el.hidden = false;
+}
+
 function _tickHud(dt, s, rpm) {
   _tickWeaponFeedback();
   _tickComboMeter();
@@ -635,6 +672,7 @@ function _tickHud(dt, s, rpm) {
       const gEl = UI('guide');
       if (gEl.dataset.tip !== tip) { gEl.dataset.tip = tip; gEl.textContent = tip; gEl.style.opacity = tip ? 1 : 0; }
     }
+    if (typeof _tickTacticalHud === 'function') _tickTacticalHud();
     S._hudTime = 0;
   }
 }
@@ -747,9 +785,7 @@ function updateTacticalRadar(dt) {
   function toRadar(wx, wz) {
     const dx = wx - hp.x;
     const dz = wz - hp.z;
-    // 相对机体坐标系（yaw=0 时 +Z 为机头）：
-    // 前向: dx * sin(yaw) + dz * cos(yaw)
-    // 右向: dx * cos(yaw) - dz * sin(yaw)
+    // 相对机体坐标系（yaw=0 时 +Z 为机头）
     const rx = dx * cosY - dz * sinY;
     const rz = dx * sinY + dz * cosY;
     const d = Math.hypot(rx, rz);
@@ -758,6 +794,31 @@ function updateTacticalRadar(dt) {
     o.py = cy - (rz / maxR) * cr;
     o.d = d; o.rx = rx; o.rz = rz;
     return o;
+  }
+
+  // Sprint 9：低空突防的雷达覆盖圈与终点只画在既有 TSD 画布，零新增 WebGL 对象。
+  const tactical = S._mission && S._mission._tact;
+  if (tactical && tactical.variant === 'low_radar_run') {
+    const ts = tactical.state(), lc = ts.lowRadar;
+    const center = tactical.lowRadar && tactical.lowRadar.center;
+    const goal = tactical.lowRadar && tactical.lowRadar.goal;
+    if (center) {
+      const p = toRadar(center.x, center.z), rr = (55 / maxR) * cr;
+      ctx.save();
+      ctx.fillStyle = lc.inZone ? 'rgba(255,77,79,.12)' : 'rgba(255,193,7,.06)';
+      ctx.strokeStyle = lc.exposure > 0.65 ? 'rgba(255,77,79,.85)' : 'rgba(255,193,7,.55)';
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.arc(p.px, p.py, Math.min(cr, rr), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+    if (goal) {
+      const g = toRadar(goal.x, goal.z);
+      if (g.d <= maxR * 1.4) {
+        const gx = clamp(g.px, cx - cr + 4, cx + cr - 4), gy = clamp(g.py, cy - cr + 4, cy + cr - 4);
+        ctx.strokeStyle = '#5fd0a8'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(gx, gy - 5); ctx.lineTo(gx + 5, gy); ctx.lineTo(gx, gy + 5); ctx.lineTo(gx - 5, gy); ctx.closePath(); ctx.stroke();
+      }
+    }
   }
 
   // 1. 标绘 FARP 真实前线停机坪（取当前部署 home，不再写死原点）

@@ -20,6 +20,7 @@ import subprocess
 import sys
 import threading
 import time
+import uuid
 
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 sys.stderr.reconfigure(encoding='utf-8', errors='replace')
@@ -28,10 +29,14 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MANIFEST = os.path.join(ROOT, 'tools', 'tests', 'test-manifest.json')
 PLAYWRIGHT_PKG = 'playwright==1.62.0'
 RESERVED_PORTS = {8651}
-OUT_ROOT = os.environ.get('APACHE_SHARD_OUT') or os.path.join(
+OUT_BASE = os.environ.get('APACHE_SHARD_OUT') or os.path.join(
     os.environ.get('TEMP', '/tmp'), 'apache_pw', 'shardgate')
+# 非续跑每次使用独立 run 目录，避免 evidence.json / shard 输出污染下一轮。
+# --resume 仍可通过 APACHE_SHARD_RUN_ID 指向已有目录，保持断点续跑语义。
+OUT_ROOT = OUT_BASE
 RESUME_PATH = os.path.join(OUT_ROOT, 'gate_result.json')
 TIMINGS_PATH = os.path.join(OUT_ROOT, 'timings.json')
+GATE_RUN_ID = ''
 SMOKE_TESTS = [
     'test_ci_smoke',
     'test_entry_consistency',
@@ -55,6 +60,21 @@ def allocate_ports(base_port, workers):
             ports.append(p)
         p += 1
     return ports
+
+
+def resolve_output_dir(base, resume=False, requested_run=''):
+    """返回门禁运行目录与 run id；普通运行永不覆盖历史批次。"""
+    requested_run = (requested_run or '').strip()
+    if resume:
+        if requested_run:
+            return os.path.join(base, requested_run), requested_run
+        candidates = [os.path.join(base, n) for n in os.listdir(base)
+                      if n.startswith('run-') and os.path.isfile(os.path.join(base, n, 'gate_result.json'))] if os.path.isdir(base) else []
+        out = max(candidates, key=os.path.getmtime) if candidates else base
+        return out, os.path.basename(out) if out != base else ''
+    stamp = time.strftime('%Y%m%d-%H%M%S')
+    run_id = requested_run or ('run-' + stamp + '-' + uuid.uuid4().hex[:8])
+    return os.path.join(base, run_id), run_id
 
 
 def pack_shards(todo, workers, timings=None):
@@ -177,6 +197,12 @@ def main():
     parser.add_argument('--no-isolated', action='store_true', help='跳过失败项单跑定性')
     args = parser.parse_args()
 
+    global OUT_ROOT, RESUME_PATH, TIMINGS_PATH, GATE_RUN_ID
+    requested_run = os.environ.get('APACHE_SHARD_RUN_ID', '').strip()
+    OUT_ROOT, GATE_RUN_ID = resolve_output_dir(OUT_BASE, args.resume, requested_run)
+    RESUME_PATH = os.path.join(OUT_ROOT, 'gate_result.json')
+    TIMINGS_PATH = os.path.join(OUT_ROOT, 'timings.json')
+
     workers = max(1, min(6, args.workers))
     ports = allocate_ports(args.port, workers)
     os.makedirs(OUT_ROOT, exist_ok=True)
@@ -295,6 +321,7 @@ def main():
                 'APACHE_TEST_PORT': str(port),
                 'APACHE_TEST_OUT': out_dir,
                 'APACHE_PW_RESULT': os.path.join(OUT_ROOT, 'shard%d_result.json' % k),
+                'GATE_RUN_ID': GATE_RUN_ID,
                 'PYTHONIOENCODING': 'utf-8',
             }
             log = os.path.join(OUT_ROOT, 'shard%d.txt' % k)
@@ -339,6 +366,7 @@ def main():
                 'APACHE_TEST_PORT': str(ports[0]),
                 'APACHE_TEST_OUT': iso_out,
                 'APACHE_PW_RESULT': os.path.join(OUT_ROOT, 'isolated_result.json'),
+                'GATE_RUN_ID': GATE_RUN_ID + '-isolated',
                 'PYTHONIOENCODING': 'utf-8',
             }
             tmap = dict(tests)

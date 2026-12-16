@@ -171,6 +171,10 @@ def test_sprint6_source_contracts():
     assert "tacticalClears" in ca and "tacticalBestStars" in ca
     u = read("72-uibind.js")
     assert "tactFx = null" in u and "get tactical()" in u
+    hud = read("70-hud.js")
+    assert "_tickTacticalHud" in hud and "tactical-hud" in hud
+    tpl = (ROOT / "src" / "template.html").read_text(encoding="utf-8")
+    assert 'id="tactical-hud"' in tpl and 'id="tac-radar-cv"' in tpl
     # 新玩法变体不进 test_single_source 解析的字面量块（挂在块外，与 endless 同模式）
     block = m[m.index("const MISSION_VARIANTS = {"):]
     block = block[:block.index("\n};")]

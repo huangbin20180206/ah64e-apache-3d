@@ -1,0 +1,1165 @@
+{
+ "root": "assets",
+ "files": 121,
+ "bytes": 34264193,
+ "top": [
+  {
+   "path": "assets/apache_v2.glb",
+   "bytes": 3052240,
+   "images": 6,
+   "imageBytes": 292901,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/jpeg"
+   ]
+  },
+  {
+   "path": "assets/targets/mi8.glb",
+   "bytes": 1213348,
+   "images": 12,
+   "imageBytes": 986836,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/osa.glb",
+   "bytes": 1116976,
+   "images": 32,
+   "imageBytes": 683432,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/mq1_predator.glb",
+   "bytes": 1111356,
+   "images": 3,
+   "imageBytes": 109848,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/prop_gas.glb",
+   "bytes": 842876,
+   "images": 26,
+   "imageBytes": 639814,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/soldier_pkm.glb",
+   "bytes": 807808,
+   "images": 3,
+   "imageBytes": 368578,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/zsu234_shilka.glb",
+   "bytes": 785100,
+   "images": 3,
+   "imageBytes": 202224,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/truck.glb",
+   "bytes": 779840,
+   "images": 3,
+   "imageBytes": 102178,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/camel.glb",
+   "bytes": 770784,
+   "images": 3,
+   "imageBytes": 428744,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/tank.glb",
+   "bytes": 764872,
+   "images": 2,
+   "imageBytes": 193454,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/goat.glb",
+   "bytes": 713768,
+   "images": 3,
+   "imageBytes": 349392,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/prop_moto.glb",
+   "bytes": 708648,
+   "images": 8,
+   "imageBytes": 553008,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/bm21_grad.glb",
+   "bytes": 695016,
+   "images": 3,
+   "imageBytes": 141522,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/civ_cargo.glb",
+   "bytes": 668364,
+   "images": 3,
+   "imageBytes": 66374,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/soldier_rpg.glb",
+   "bytes": 643064,
+   "images": 3,
+   "imageBytes": 293096,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/bmp2.glb",
+   "bytes": 636096,
+   "images": 5,
+   "imageBytes": 139532,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/scenery/trees.webp",
+   "bytes": 607906
+  },
+  {
+   "path": "assets/targets/technical_zu23.glb",
+   "bytes": 576988,
+   "images": 3,
+   "imageBytes": 133858,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/shop_row.glb",
+   "bytes": 575720,
+   "images": 3,
+   "imageBytes": 208434,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/zu23_towed.glb",
+   "bytes": 558968,
+   "images": 3,
+   "imageBytes": 219162,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/moto_scout.glb",
+   "bytes": 537952,
+   "images": 3,
+   "imageBytes": 281394,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/soldier_officer.glb",
+   "bytes": 528464,
+   "images": 3,
+   "imageBytes": 179540,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/soldier_rifle.glb",
+   "bytes": 519260,
+   "images": 3,
+   "imageBytes": 242078,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/donkey_cart.glb",
+   "bytes": 514664,
+   "images": 3,
+   "imageBytes": 203030,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/survivor.glb",
+   "bytes": 512692,
+   "images": 3,
+   "imageBytes": 114644,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/civ_minibus.glb",
+   "bytes": 507912,
+   "images": 3,
+   "imageBytes": 83254,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/comms_tower.glb",
+   "bytes": 466704,
+   "images": 3,
+   "imageBytes": 262624,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/technical.glb",
+   "bytes": 466024,
+   "images": 3,
+   "imageBytes": 201042,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/rubble_pile.glb",
+   "bytes": 463624,
+   "images": 3,
+   "imageBytes": 272002,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/civilian_woman.glb",
+   "bytes": 454616,
+   "images": 3,
+   "imageBytes": 166946,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  }
+ ],
+ "all": [
+  {
+   "path": "assets/apache_v2.glb",
+   "bytes": 3052240,
+   "images": 6,
+   "imageBytes": 292901,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/jpeg"
+   ]
+  },
+  {
+   "path": "assets/targets/mi8.glb",
+   "bytes": 1213348,
+   "images": 12,
+   "imageBytes": 986836,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/osa.glb",
+   "bytes": 1116976,
+   "images": 32,
+   "imageBytes": 683432,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/mq1_predator.glb",
+   "bytes": 1111356,
+   "images": 3,
+   "imageBytes": 109848,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/prop_gas.glb",
+   "bytes": 842876,
+   "images": 26,
+   "imageBytes": 639814,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/soldier_pkm.glb",
+   "bytes": 807808,
+   "images": 3,
+   "imageBytes": 368578,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/zsu234_shilka.glb",
+   "bytes": 785100,
+   "images": 3,
+   "imageBytes": 202224,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/truck.glb",
+   "bytes": 779840,
+   "images": 3,
+   "imageBytes": 102178,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/camel.glb",
+   "bytes": 770784,
+   "images": 3,
+   "imageBytes": 428744,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/tank.glb",
+   "bytes": 764872,
+   "images": 2,
+   "imageBytes": 193454,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/goat.glb",
+   "bytes": 713768,
+   "images": 3,
+   "imageBytes": 349392,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/prop_moto.glb",
+   "bytes": 708648,
+   "images": 8,
+   "imageBytes": 553008,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/bm21_grad.glb",
+   "bytes": 695016,
+   "images": 3,
+   "imageBytes": 141522,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/civ_cargo.glb",
+   "bytes": 668364,
+   "images": 3,
+   "imageBytes": 66374,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/soldier_rpg.glb",
+   "bytes": 643064,
+   "images": 3,
+   "imageBytes": 293096,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/bmp2.glb",
+   "bytes": 636096,
+   "images": 5,
+   "imageBytes": 139532,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/scenery/trees.webp",
+   "bytes": 607906
+  },
+  {
+   "path": "assets/targets/technical_zu23.glb",
+   "bytes": 576988,
+   "images": 3,
+   "imageBytes": 133858,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/shop_row.glb",
+   "bytes": 575720,
+   "images": 3,
+   "imageBytes": 208434,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/zu23_towed.glb",
+   "bytes": 558968,
+   "images": 3,
+   "imageBytes": 219162,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/moto_scout.glb",
+   "bytes": 537952,
+   "images": 3,
+   "imageBytes": 281394,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/soldier_officer.glb",
+   "bytes": 528464,
+   "images": 3,
+   "imageBytes": 179540,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/soldier_rifle.glb",
+   "bytes": 519260,
+   "images": 3,
+   "imageBytes": 242078,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/donkey_cart.glb",
+   "bytes": 514664,
+   "images": 3,
+   "imageBytes": 203030,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/survivor.glb",
+   "bytes": 512692,
+   "images": 3,
+   "imageBytes": 114644,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/civ_minibus.glb",
+   "bytes": 507912,
+   "images": 3,
+   "imageBytes": 83254,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/comms_tower.glb",
+   "bytes": 466704,
+   "images": 3,
+   "imageBytes": 262624,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/technical.glb",
+   "bytes": 466024,
+   "images": 3,
+   "imageBytes": 201042,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/rubble_pile.glb",
+   "bytes": 463624,
+   "images": 3,
+   "imageBytes": 272002,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/civilian_woman.glb",
+   "bytes": 454616,
+   "images": 3,
+   "imageBytes": 166946,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/fuel.glb",
+   "bytes": 423860,
+   "images": 3,
+   "imageBytes": 302924,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/warehouse.glb",
+   "bytes": 401696,
+   "images": 3,
+   "imageBytes": 253556,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/prop_drums.glb",
+   "bytes": 387248,
+   "images": 9,
+   "imageBytes": 286900,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/market_stall.glb",
+   "bytes": 387076,
+   "images": 3,
+   "imageBytes": 89502,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/mosque.glb",
+   "bytes": 381292,
+   "images": 4,
+   "imageBytes": 117580,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/oil_pumpjack.glb",
+   "bytes": 379120,
+   "images": 3,
+   "imageBytes": 225098,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/btr80.glb",
+   "bytes": 377988,
+   "images": 3,
+   "imageBytes": 241840,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/civilian_old.glb",
+   "bytes": 372064,
+   "images": 3,
+   "imageBytes": 66852,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/house_1f.glb",
+   "bytes": 351184,
+   "images": 3,
+   "imageBytes": 114810,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/heli_wreck.glb",
+   "bytes": 345644,
+   "images": 3,
+   "imageBytes": 141050,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/house_2f.glb",
+   "bytes": 336228,
+   "images": 3,
+   "imageBytes": 195066,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/civilian.glb",
+   "bytes": 335780,
+   "images": 3,
+   "imageBytes": 149216,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/civ_sedan.glb",
+   "bytes": 320396,
+   "images": 3,
+   "imageBytes": 70702,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/water_tower.glb",
+   "bytes": 316852,
+   "images": 3,
+   "imageBytes": 114382,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/prop_village.glb",
+   "bytes": 295572,
+   "images": 2,
+   "imageBytes": 187424,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/zu23_emplacement.glb",
+   "bytes": 281000,
+   "images": 3,
+   "imageBytes": 90582,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/car_wreck.glb",
+   "bytes": 268036,
+   "images": 3,
+   "imageBytes": 61490,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/dshk_nest.glb",
+   "bytes": 252636,
+   "images": 4,
+   "imageBytes": 90086,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/generator.glb",
+   "bytes": 242188,
+   "images": 3,
+   "imageBytes": 110748,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/mortar_pit.glb",
+   "bytes": 238768,
+   "images": 3,
+   "imageBytes": 84722,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/skin_army.jpg",
+   "bytes": 229308
+  },
+  {
+   "path": "assets/targets/bunker.glb",
+   "bytes": 228692,
+   "images": 3,
+   "imageBytes": 36026,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/prop_sedanwreck.glb",
+   "bytes": 220512,
+   "images": 3,
+   "imageBytes": 90862,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/ural.glb",
+   "bytes": 207092,
+   "images": 1,
+   "imageBytes": 106136,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/prop_ammo.glb",
+   "bytes": 203592,
+   "images": 3,
+   "imageBytes": 141066,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/palm_tree_v2.glb",
+   "bytes": 198496,
+   "images": 2,
+   "imageBytes": 188804,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/mi24.glb",
+   "bytes": 185176,
+   "images": 1,
+   "imageBytes": 128460,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/prop_van.glb",
+   "bytes": 182808,
+   "images": 3,
+   "imageBytes": 90324,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/audio/pad.wav",
+   "bytes": 176444
+  },
+  {
+   "path": "assets/audio/wind.wav",
+   "bytes": 176444
+  },
+  {
+   "path": "assets/armory/jagm3.webp",
+   "bytes": 167470
+  },
+  {
+   "path": "assets/targets/container.glb",
+   "bytes": 160216,
+   "images": 3,
+   "imageBytes": 52434,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/prop_fueltank.glb",
+   "bytes": 156480,
+   "images": 3,
+   "imageBytes": 91114,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/audio/engine.wav",
+   "bytes": 154394
+  },
+  {
+   "path": "assets/armory/hero.webp",
+   "bytes": 147220
+  },
+  {
+   "path": "assets/armory/hellfire.webp",
+   "bytes": 136866
+  },
+  {
+   "path": "assets/armory/hydra.webp",
+   "bytes": 134290
+  },
+  {
+   "path": "assets/targets/prop_barrier.glb",
+   "bytes": 131864,
+   "images": 3,
+   "imageBytes": 93554,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/armory/engine.webp",
+   "bytes": 131278
+  },
+  {
+   "path": "assets/armory/tads.webp",
+   "bytes": 124174
+  },
+  {
+   "path": "assets/targets/tent_military.glb",
+   "bytes": 119224,
+   "images": 3,
+   "imageBytes": 35294,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/targets/shahed.glb",
+   "bytes": 116376,
+   "images": 0,
+   "imageBytes": 0,
+   "meshopt": true,
+   "mimeTypes": []
+  },
+  {
+   "path": "assets/armory/cockpit.webp",
+   "bytes": 113496
+  },
+  {
+   "path": "assets/armory/wing.webp",
+   "bytes": 112876
+  },
+  {
+   "path": "assets/targets/prop_booth.glb",
+   "bytes": 107236,
+   "images": 3,
+   "imageBytes": 86318,
+   "meshopt": true,
+   "mimeTypes": [
+    "image/webp"
+   ]
+  },
+  {
+   "path": "assets/armory/gun2.webp",
+   "bytes": 90644
+  },
+  {
+   "path": "assets/armory/airframe.webp",
+   "bytes": 85154
+  },
+  {
+   "path": "assets/audio/sfx/thunder3.mp3",
+   "bytes": 85075
+  },
+  {
+   "path": "assets/armory/rotor.webp",
+   "bytes": 82188
+  },
+  {
+   "path": "assets/audio/sfx/thunder2.mp3",
+   "bytes": 68889
+  },
+  {
+   "path": "assets/audio/brass.wav",
+   "bytes": 61782
+  },
+  {
+   "path": "assets/armory/radar.webp",
+   "bytes": 59676
+  },
+  {
+   "path": "assets/armory/tail.webp",
+   "bytes": 58002
+  },
+  {
+   "path": "assets/scenery/cover.webp",
+   "bytes": 54586
+  },
+  {
+   "path": "assets/audio/sfx/explo_l.mp3",
+   "bytes": 45764
+  },
+  {
+   "path": "assets/audio/sfx/thunder1.mp3",
+   "bytes": 38995
+  },
+  {
+   "path": "assets/audio/sfx/explo_m.mp3",
+   "bytes": 32804
+  },
+  {
+   "path": "assets/details/gun.glb",
+   "bytes": 31860,
+   "images": 0,
+   "imageBytes": 0,
+   "meshopt": true,
+   "mimeTypes": []
+  },
+  {
+   "path": "assets/audio/sfx/rocket1.mp3",
+   "bytes": 28917
+  },
+  {
+   "path": "assets/audio/sfx/rocket2.mp3",
+   "bytes": 28917
+  },
+  {
+   "path": "assets/armory/flare.webp",
+   "bytes": 23726
+  },
+  {
+   "path": "assets/details/wheels.glb",
+   "bytes": 20280,
+   "images": 0,
+   "imageBytes": 0,
+   "meshopt": true,
+   "mimeTypes": []
+  },
+  {
+   "path": "assets/audio/sfx/explo_s2.mp3",
+   "bytes": 14804
+  },
+  {
+   "path": "assets/audio/sfx/explo_s.mp3",
+   "bytes": 10484
+  },
+  {
+   "path": "assets/armory/LICENSE.txt",
+   "bytes": 2685
+  },
+  {
+   "path": "assets/audio/sfx/gun1.mp3",
+   "bytes": 2564
+  },
+  {
+   "path": "assets/audio/sfx/gun2.mp3",
+   "bytes": 2564
+  },
+  {
+   "path": "assets/audio/sfx/gun3.mp3",
+   "bytes": 2564
+  },
+  {
+   "path": "assets/audio/sfx/LICENSE.txt",
+   "bytes": 1608
+  },
+  {
+   "path": "assets/targets/AIGC-NOTICE.txt",
+   "bytes": 1091
+  },
+  {
+   "path": "assets/audio/radio/NOTE.txt",
+   "bytes": 970
+  },
+  {
+   "path": "assets/targets/prop_barrier-LICENSE.txt",
+   "bytes": 532
+  },
+  {
+   "path": "assets/targets/prop_booth-LICENSE.txt",
+   "bytes": 526
+  },
+  {
+   "path": "assets/targets/prop_sedanwreck-LICENSE.txt",
+   "bytes": 505
+  },
+  {
+   "path": "assets/targets/osa-LICENSE.txt",
+   "bytes": 498
+  },
+  {
+   "path": "assets/targets/prop_moto-LICENSE.txt",
+   "bytes": 493
+  },
+  {
+   "path": "assets/targets/prop_van-LICENSE.txt",
+   "bytes": 487
+  },
+  {
+   "path": "assets/scenery/trees-LICENSE.txt",
+   "bytes": 485
+  },
+  {
+   "path": "assets/targets/prop_village-LICENSE.txt",
+   "bytes": 484
+  },
+  {
+   "path": "assets/targets/prop_ammo-LICENSE.txt",
+   "bytes": 468
+  },
+  {
+   "path": "assets/targets/prop_fueltank-LICENSE.txt",
+   "bytes": 460
+  },
+  {
+   "path": "assets/targets/prop_gas-LICENSE.txt",
+   "bytes": 457
+  },
+  {
+   "path": "assets/targets/mi8-LICENSE.txt",
+   "bytes": 456
+  },
+  {
+   "path": "assets/targets/bmp2-LICENSE.txt",
+   "bytes": 450
+  },
+  {
+   "path": "assets/targets/ural-LICENSE.txt",
+   "bytes": 450
+  },
+  {
+   "path": "assets/targets/shahed-LICENSE.txt",
+   "bytes": 449
+  },
+  {
+   "path": "assets/targets/mi24-LICENSE.txt",
+   "bytes": 444
+  },
+  {
+   "path": "assets/targets/prop_drums-LICENSE.txt",
+   "bytes": 442
+  },
+  {
+   "path": "assets/targets/fuel-LICENSE.txt",
+   "bytes": 440
+  },
+  {
+   "path": "assets/targets/btr80-LICENSE.txt",
+   "bytes": 435
+  },
+  {
+   "path": "assets/targets/survivor-LICENSE.txt",
+   "bytes": 337
+  }
+ ]
+}

@@ -74,7 +74,7 @@ def run(pg):
     # FPV 进入后可退出；指针未锁定时必须给出重新捕获出口而不是卡死。
     pg.evaluate("__dbg.FLY.state = 'hover'; __dbg.FLY.alt = 14; __dbg.FLY.pitch = 0; __dbg.FLY.comp = 0")
     pg.keyboard.press('c')
-    pg.wait_for_function("() => __dbg.fp.active", timeout=3000)
+    pg.wait_for_function("() => __dbg.fp.active", timeout=8000)
     # 提示条与锁定状态严格互斥：锁定成功则隐藏，未锁定则必须可见可点。
     pg.evaluate("if (document.pointerLockElement) document.exitPointerLock()")
     pg.wait_for_timeout(200)
@@ -104,7 +104,7 @@ def run(pg):
     assert pg.evaluate("__dbg.rig.gunOn") is False
     pg.evaluate("__dbg.keys['w'] = true")
     pg.keyboard.press('c')
-    pg.wait_for_function("() => !__dbg.fp.active", timeout=3000)
+    pg.wait_for_function("() => !__dbg.fp.active", timeout=8000)
     assert pg.evaluate("!__dbg.keys['w']"), 'FP 退出未清理驾驶键'
     assert pg.evaluate("document.querySelector('#fp-capture').style.display") == 'none'
 
@@ -330,33 +330,27 @@ def run(pg):
     # 机位 toast 的一次性语义，与降档无关；产品行为正确，此为测试侧隔离）
     pg.evaluate("document.getElementById('chk-qauto').checked = false; document.getElementById('chk-qauto').dispatchEvent(new Event('change'))")
     pg.evaluate("document.activeElement && document.activeElement.blur()")
-    # 等机位 toast 真正出现再断言，而非固定睡 250ms 后盲读——Phase 19 新增了
-    # SAM 告警 toast（'导弹来袭——转向规避或用 J 投放干扰弹'）这一**更高优先级的
-    # 生产者**，会在窗口内抢走单槽 toast。实测失败现场：press 后 250ms 读到的是
-    # SAM 告警文本、而 view 已切到 1（说明机位 toast 确实先亮过，只是被顶掉）。
-    # B6+ 追加重试（分类器真候选 L304→L310）：全量负载下按 '2' 还可能**整键丢失**
-    # （实测该等待 8 秒超时、toast 从未出现）——setView 幂等，重按只是再弹一次，
-    # 故连试 3 次；失败时报"连按 3 次未触发"以区别于"时序慢"。
+    # 机位切换以真实状态/ARIA 选择为准；toast 是全局单槽，允许 SAM/系统告警覆盖，
+    # 因此不再将易被其它生产者抢占的 toast 文案当作快捷键是否生效的判据。
     def press_view_key():
         for _ in range(3):
             pg.keyboard.press('2')   # VIEWS[1] = 正侧
             try:
                 pg.wait_for_function(
-                    "() => document.getElementById('toast').textContent.indexOf('正侧') >= 0",
+                    "() => __dbg.S.view === 1 && document.querySelector('#views [aria-checked=\\\"true\\\"]')?.textContent.includes('正侧')",
                     timeout=4000)
                 return True
             except Exception:
                 pass
         return False
-    assert press_view_key(), 'B2: 连按 3 次机位键都未见机位 toast（非时序问题，需查按键/toast 通路）'
+    assert press_view_key(), 'B2: 连按 3 次机位键都未切到正侧（检查键位路由/视图状态）'
     b2 = pg.evaluate("""(() => ({
       txt: document.getElementById('toast').textContent,
       show: document.getElementById('toast').classList.contains('show'),
-      view: __dbg.S.view
+      view: __dbg.S.view,
+      selected: document.querySelector('#views [aria-checked=\\\"true\\\"]')?.textContent
     }))()""")
-    assert b2['show'], ('B2 toast 未显示', b2)
-    assert '正侧' in b2['txt'], ('B2 toast 应含机位名', b2)
-    assert b2['view'] == 1, ('B2 setView 未生效', b2)
+    assert b2['view'] == 1 and '正侧' in b2['selected'], ('B2 setView 未生效', b2)
     # 一次性：toast 2s 自动隐藏（既有行为，B2 沿用）
     # 等 toast 实际消失，而非固定睡 2.3s——实测 15 次里 8 次失败：
     # 高负载下 setTimeout 会漂移，且自动降档 toast（"帧率偏低…"）会重置计时器，

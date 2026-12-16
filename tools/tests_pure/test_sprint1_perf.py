@@ -233,3 +233,14 @@ def test_shard_gate_ports_lpt_and_pinned_playwright():
     assert len(shards) == 2 and sum(len(s) for s in shards) == 4
     loads = [sum({"a": 30, "b": 20, "c": 10, "d": 5}[n] for n, _ in s) for s in shards]
     assert max(loads) - min(loads) <= 5
+    # 每次普通运行都必须使用唯一目录；续跑需回到该目录，默认续最近一轮。
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        p1, r1 = mod.resolve_output_dir(tmp)
+        p2, r2 = mod.resolve_output_dir(tmp)
+        assert p1 != p2 and r1 != r2
+        Path(p1).mkdir(); Path(p2).mkdir()
+        Path(p1, 'gate_result.json').write_text('{}', encoding='utf-8')
+        Path(p2, 'gate_result.json').write_text('{}', encoding='utf-8')
+        assert mod.resolve_output_dir(tmp, resume=True) == (p2, r2)
+        assert mod.resolve_output_dir(tmp, resume=True, requested_run=r1) == (p1, r1)
