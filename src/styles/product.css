@@ -227,6 +227,8 @@ button:active:not(:disabled){filter:brightness(1.13)}
   .app-play:not(.sortie-visible) #mstick-l,.app-play:not(.sortie-visible) #mstick-r{width:104px;height:104px}
 }
 @media(pointer:coarse) and (orientation:portrait) and (max-width:600px){
+  /* 控制面板展开时让出任务层（包括结算复盘），关闭后由原状态自然恢复。 */
+  body.app-play #panel:not(.hide) ~ #mission,body.app-all #panel:not(.hide) ~ #mission{display:none}
   .app-play:not(.sortie-visible) #mission:not(.result){width:calc(100vw - 140px);max-height:180px;padding:7px 8px}
   .app-play:not(.sortie-visible) #tac-radar{left:auto;right:12px;top:calc(var(--hud-top,80px) + 8px);
     bottom:auto;width:104px;padding:5px;box-sizing:border-box}

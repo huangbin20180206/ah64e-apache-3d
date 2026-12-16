@@ -276,9 +276,12 @@ def run(pg):
         noRole: chips.filter(c => c.getAttribute('role') !== 'button'
                                 && c.getAttribute('role') !== 'radio').length,
         // Phase 11 X1：Tab 顺序用正向 tabindex 实现（启旋→起飞→模式行→其余，
-        // btn-start=1/btn-fly=2/mode=3..5）——正 tabindex 同样键盘可聚焦，
-        // 只有负值才是真不可聚焦；原 `!== 0` 会把正向显式顺序误判为不可聚焦
-        noTab: chips.filter(c => c.tabIndex < 0).length,
+        // btn-start=1/btn-fly=2/mode=3..5）——正 tabindex 同样键盘可聚焦。
+        // 机位 radio 使用标准 roving tabindex：当前项为 0，其余项为 -1，
+        // 负值 radio 由方向键进入，不应被误判为不可达。
+        noTab: chips.filter(c => c.tabIndex < 0 && c.getAttribute('role') !== 'radio').length,
+        noTabItems: chips.filter(c => c.tabIndex < 0 && c.getAttribute('role') !== 'radio').map(c => ({text:c.textContent.trim().slice(0,60),id:c.id,html:c.outerHTML.slice(0,180)})),
+        radios: chips.filter(c => c.getAttribute('role') === 'radio').map(c => ({tabIndex:c.tabIndex, checked:c.getAttribute('aria-checked')})),
         pressed: chips.filter(c => c.hasAttribute('aria-pressed')).length,
         checked: chips.filter(c => c.hasAttribute('aria-checked')).length,
         canvas: !!document.querySelector('#gl').getAttribute('aria-label'),
@@ -287,7 +290,10 @@ def run(pg):
     }""")
     assert a11y['total'] > 20, ('chip count', a11y)
     assert a11y['noRole'] == 0, ('chip 缺 role', a11y)
-    assert a11y['noTab'] == 0, ('chip 不可 Tab 聚焦', a11y)
+    assert a11y['noTab'] == 0, ('普通 chip 不可 Tab 聚焦', a11y)
+    assert sum(r['tabIndex'] == 0 for r in a11y['radios']) == 1, ('机位 radio 应只有一个 Tab 入口', a11y)
+    assert sum(r['checked'] == 'true' and r['tabIndex'] == 0 for r in a11y['radios']) == 1, ('选中机位应是 radio Tab 入口', a11y)
+    assert all(r['tabIndex'] == -1 for r in a11y['radios'] if r['checked'] != 'true'), ('未选中机位应由方向键进入', a11y)
     assert a11y['pressed'] >= 10, ('开关型 chip 缺 aria-pressed', a11y)
     assert a11y['checked'] >= 12, ('机位条缺 aria-checked', a11y)
     assert a11y['canvas'], ('canvas 缺 aria-label', a11y)

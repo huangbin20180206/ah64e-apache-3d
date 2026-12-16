@@ -56,6 +56,13 @@ def _tap_until(pg, cdp, sel, cond_js, label, attempts=3, per_timeout=5000):
                                       % (label, attempts))
             pg.wait_for_timeout(200)
 
+def _wait_with_state(pg, cond_js, label, state_js, timeout=15000):
+    try:
+        pg.wait_for_function(cond_js, timeout=timeout)
+    except Exception as e:
+        state = pg.evaluate(state_js)
+        raise AssertionError('%s 等待超时；状态=%r；原始错误=%s' % (label, state, e)) from e
+
 try:
     with sync_playwright() as p:
         b = p.chromium.launch(headless=H.HEADLESS, args=H.browser_args())
@@ -155,8 +162,14 @@ try:
             # 改为先**幂等**置为打开（#panel 显隐是 class 'hide'），再等任务面板真正让位。
             pg.evaluate("""(() => { const p = document.getElementById('panel');
                 if (p.classList.contains('hide')) document.getElementById('btn-panel').click(); })()""")
-            pg.wait_for_function("() => !document.getElementById('panel').classList.contains('hide')", timeout=15000)
-            pg.wait_for_function("() => getComputedStyle(document.getElementById('mission')).display === 'none'", timeout=15000)
+            _wait_with_state(pg,
+                "() => !document.getElementById('panel').classList.contains('hide')",
+                '④ open control panel',
+                "() => ({panel: document.getElementById('panel').className, mission: getComputedStyle(document.getElementById('mission')).display, panelRect: document.getElementById('panel').getBoundingClientRect().toJSON()})")
+            _wait_with_state(pg,
+                "() => getComputedStyle(document.getElementById('mission')).display === 'none'",
+                '④ mission yields to open panel',
+                "() => ({panel: document.getElementById('panel').className, mission: getComputedStyle(document.getElementById('mission')).display, missionClass: document.getElementById('mission').className, panelRect: document.getElementById('panel').getBoundingClientRect().toJSON(), missionRect: document.getElementById('mission').getBoundingClientRect().toJSON(), width: innerWidth, height: innerHeight, sortie: document.body.classList.contains('sortie-visible'), bodyClass: document.body.className, coarse: matchMedia('(pointer:coarse)').matches, portrait: matchMedia('(orientation:portrait)').matches, sameParent: document.getElementById('panel').parentNode === document.getElementById('mission').parentNode, selector: document.querySelector('#panel:not(.hide) ~ #mission') === document.getElementById('mission')})")
             m2 = pg.evaluate("() => ({ disp: getComputedStyle(document.getElementById('mission')).display,"
                              " mstick: getComputedStyle(document.getElementById('mstick')).display })")
             assert m2['disp'] == 'none', ('mission should yield when panel open on mobile', m2)

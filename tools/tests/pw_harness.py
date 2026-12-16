@@ -135,11 +135,14 @@ def output_path(name):
 # 覆盖：环境变量 APACHE_NO_MUTE=1 可豁免任意测试（调试时手动验证用）。
 AUDIO_TESTS = {'test_audio.py', 'test_audio_resume.py', 'test_music.py',
                'test_music_bus.py', 'test_weather.py'}
+# Betty 测试替换 speechSynthesis 记录警告文本；浏览器仍由 --mute-audio 物理静音，
+# 但不能关闭页面 HOST.audio.enabled，否则 Betty 按产品语义会跳过 warn()。
+BETTY_TESTS = {'test_betty.py', 'test_dive.py'}
 
 def _mute_audio(pg):
     if os.environ.get('APACHE_NO_MUTE'):
         return
-    if os.path.basename(sys.argv[0]) in AUDIO_TESTS:
+    if os.path.basename(sys.argv[0]) in AUDIO_TESTS or os.path.basename(sys.argv[0]) in BETTY_TESTS:
         return
     try:
         pg.wait_for_function("() => !!(window.__dbg && window.__dbg.audio)", timeout=5000)

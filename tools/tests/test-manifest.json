@@ -196,6 +196,11 @@
       "mobile": false
     },
     {
+      "name": "test_failure_mission_debrief",
+      "pillow": false,
+      "mobile": false
+    },
+    {
       "name": "test_training",
       "pillow": false,
       "mobile": false
