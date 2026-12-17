@@ -294,6 +294,29 @@ const CASES = {
     };
   },
 
+  // 视线遮挡：遮挡期间不能继续用玩家实时位置刷新攻击记忆，也不能开火。
+  // 恢复视线后仍可从 search 重新确认，掩体因此成为真实的脱战手段。
+  occluded_los() {
+    const mod = makeEnemyAir({ rng: () => 0.01, seed: 20260918 });
+    const env = mkEnv({ occluded: () => false });
+    mod.spawn({ x: 0, z: 42 });
+    driveTo(mod, env, 'attack', 200);
+    const u = mod.units[0];
+    const lastSeen = { x: u.memX, y: u.memY, z: u.memZ };
+    const aimLen = Math.hypot(u.x - env.heli.x, u.y - env.heli.y, u.z - env.heli.z);
+    env.aim = { x: (u.x - env.heli.x) / aimLen, y: (u.y - env.heli.y) / aimLen, z: (u.z - env.heli.z) / aimLen };
+    mod.fireEvent = null; mod.hitPending = null;
+    env.occluded = () => true;
+    mod.update(env);
+    return {
+      phase: u.phase,
+      memStable: u.memX === lastSeen.x && u.memY === lastSeen.y && u.memZ === lastSeen.z,
+      noFire: mod.fireEvent === null && mod.hitPending === null,
+      noLock: u.aimT === 0,
+      memSearch: !!u.memSearch,
+    };
+  },
+
   // 接触记忆：attack 中记住最后目视位置；失去目视(>VISION_LOSE)后转
   // search 飞向记忆点（而非直接回 patrol），且位置向记忆点收敛
   lost_mem_search() {
