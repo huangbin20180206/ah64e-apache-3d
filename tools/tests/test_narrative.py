@@ -95,6 +95,8 @@ def run(pg):
         calls = sorted(s['calls'] for s in samples)
         tris = sorted(s['tris'] for s in samples)
         return {'calls': calls[len(calls) // 2], 'tris': tris[len(tris) // 2], 'samples': samples}
+    pg.evaluate("document.querySelector('[data-q=\"1\"]')?.click()")
+    pg.wait_for_timeout(400)
     dOn = draws()
     pg.evaluate("__dbg.narrative.group.visible = false")   # 最坏视角对照（隐藏叙事）
     pg.wait_for_timeout(1200)

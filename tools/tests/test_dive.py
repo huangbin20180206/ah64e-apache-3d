@@ -23,7 +23,7 @@ def run(pg):
     pg.evaluate("__dbg.fp.vPitch = 1.6")     # 推杆俯冲（正=机头下俯，钳位后 pitch ≈ +0.85）
     z0 = pg.evaluate("+__dbg.FLY.z.toFixed(1)")
     pg.keyboard.down('KeyW')
-    for i in range(6):                        # 诊断：俯冲过程逐段采样
+    for i in range(8):                        # 诊断：俯冲过程逐段采样（给软件渲染留足加速窗口）
         pg.wait_for_timeout(350)
         d = pg.evaluate("({p:+__dbg.FLY.pitch.toFixed(2), vp:+__dbg.fp.vPitch.toFixed(2), "
                         "s:+__dbg.fp.spd.toFixed(1), a:+__dbg.FLY.alt.toFixed(1), "
