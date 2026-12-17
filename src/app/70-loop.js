@@ -525,6 +525,7 @@ function _frame(dt, doRender, renderDt = null) {
   if (!fp || !fp.active) orbit.update(dt);
   _panelShift(rawDt);
   killcamUpdate(rawDt);
+  if (typeof replayUpdate === 'function') replayUpdate(rawDt);    // v4：结算精彩回放（覆盖本帧相机，复用击毁特写机位，70-replay.js）
   radioTick(rawDt);       // E2 无线电字幕/静音/锁定检测（70-radio.js）   // E1 击毁特写：覆盖本帧相机（70-killcam.js）
   W.skyMat.uniforms.uTime.value = S.time;
   if (W.sky) W.sky.position.copy(W.camera.position);

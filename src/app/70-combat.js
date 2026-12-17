@@ -423,6 +423,8 @@ function _tickEnemyAir(dt) {
       toast(`已击落：${k.label}`);
       if (music) music.brass();
       if (arcade && S._mission && S._mission.phase === 'active') arcade.onKill('enemy', S._mission);
+      if (typeof replayRecord === 'function') replayRecord({ pos: { x: k.x, y: k.y, z: k.z }, type: 'enemy', label: k.label, radius: 2.4 },
+        { streak: 1, air: true, w: targets ? targets._hitPow : 0 });
       updateTargetHUD(null);
     }
   }

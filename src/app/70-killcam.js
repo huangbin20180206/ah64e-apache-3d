@@ -93,18 +93,23 @@ function killcamUpdate(rawDt) {
   if (!KC.on) return;
   if (appState.mode !== 'play' || !S._mission || S._mission.phase === 'idle') { killcamEnd(); return; }
   KC.t += rawDt;
-  const e = Math.min(1, KC.t / KC.dur);
+  killcamPose(KC, Math.min(1, KC.t / KC.dur));
+  if (KC.t >= KC.dur) killcamEnd();
+}
+
+// 击毁特写机位（v4 抽出，70-replay 结算回放复用同一套构图）：
+// o={x,gy,z,r,a0,d,h} 目标中心/地面高/半径/起始方位/距离/高度；e=进度 0..1
+function killcamPose(o, e) {
   const ee = e * e * (3 - 2 * e);
-  const a = KC.a0 + 0.5 * ee;            // 缓慢环绕约 29°
-  const d = KC.d * (1 - 0.15 * ee);      // 同时轻微推近
-  const cx = KC.x + Math.sin(a) * d, cz = KC.z + Math.cos(a) * d;
-  const cy = Math.max(KC.gy + KC.h + 0.6 * ee, _kcGround(cx, cz) + 0.9);
+  const a = o.a0 + 0.5 * ee;            // 缓慢环绕约 29°
+  const d = o.d * (1 - 0.15 * ee);      // 同时轻微推近
+  const cx = o.x + Math.sin(a) * d, cz = o.z + Math.cos(a) * d;
+  const cy = Math.max(o.gy + o.h + 0.6 * ee, _kcGround(cx, cz) + 0.9);
   const cam = W.camera;
   cam.position.set(cx, cy, cz);
-  _kcLook.set(KC.x, KC.gy + KC.r * 0.45 + 0.4, KC.z);
+  _kcLook.set(o.x, o.gy + o.r * 0.45 + 0.4, o.z);
   cam.lookAt(_kcLook);
   if (Math.abs(cam.fov - 42) > 1e-4) { cam.fov = 42; cam.updateProjectionMatrix(); }
-  if (KC.t >= KC.dur) killcamEnd();
 }
 
 // 任意键 / 点击提前跳过（消费事件防穿透触发机位/重置/引擎熄火）

@@ -134,6 +134,8 @@ function updateTargetHUD(hit) {
     }
     // E1 击毁特写：切侧面低机位慢镜头（条件/频率见 70-killcam.js）
     killcamTry(hit, _final);
+    // v4 结算精彩回放：记一条轻量快照（仅 active 任务局；上限/评分见 70-replay.js）
+    if (typeof replayRecord === 'function') replayRecord(hit, { streak: _streak, final: _final, w: targets ? targets._hitPow : 0 });
     if (!_final) radioSay(_streak >= 2 ? 'multi' : 'kill');   // E2 无线电（最后一个由任务完成台词接）
     toast(`已击毁：${hit.label}（第 ${_kills} 个）`);
     killFeed(hit.label, hit._chain);

@@ -1152,6 +1152,9 @@
     "_startupStarted",
     "invalidateStartupPaint",
     "queueStartupPaint"
+   ],
+   "70-replay.js": [
+    "replayRecord"
    ]
   }
  },
@@ -1338,6 +1341,9 @@
    ],
    "70-sortie.js": [
     "sortie"
+   ],
+   "70-replay.js": [
+    "replayRecord"
    ]
   }
  },
@@ -1418,7 +1424,9 @@
   "provides": [
    "KC",
    "killcamTry",
-   "killcamUpdate"
+   "killcamUpdate",
+   "killcamEnd",
+   "killcamPose"
   ],
   "depends": {
    "01-host.js": [
@@ -1595,6 +1603,9 @@
    ],
    "32-envpreset.js": [
     "syncWorldLighting"
+   ],
+   "70-replay.js": [
+    "replayUpdate"
    ]
   }
  },
@@ -1710,6 +1721,10 @@
     "resetSortie",
     "sortieAwaitReturn",
     "stopSortieCruise"
+   ],
+   "70-replay.js": [
+    "replayClear",
+    "replayOffer"
    ]
   }
  },
@@ -2100,6 +2115,9 @@
    ],
    "70-sortie.js": [
     "stopSortieCruise"
+   ],
+   "70-replay.js": [
+    "replayRecord"
    ]
   }
  },
@@ -2797,6 +2815,42 @@
     "HOST"
    ]
   }
+ },
+ "70-replay.js": {
+  "provides": [
+   "replayClear",
+   "replayOffer",
+   "replayRecord",
+   "replayUpdate"
+  ],
+  "depends": {
+   "00-utils.js": [
+    "rnd"
+   ],
+   "01-host.js": [
+    "HOST",
+    "UI"
+   ],
+   "05-config.js": [
+    "U2M"
+   ],
+   "45-flight.js": [
+    "FLY"
+   ],
+   "70-app.js": [
+    "S",
+    "W",
+    "apache",
+    "rig"
+   ],
+   "70-appmode.js": [
+    "appState"
+   ],
+   "70-killcam.js": [
+    "killcamEnd",
+    "killcamPose"
+   ]
+  }
  }
 }
 ```
@@ -3100,3 +3154,6 @@
 - `70-battlefield.js` 的手柄消费逐条检查 `inputEpoch`；任何离散意图触发输入释放后立即放弃同一快照余下动作与held，避免FP退出后重新开火。手柄未连接只释放自身来源；未武装状态仅保留连接与pressed遥测，所有轴、held及intents中性。重新武装须所有按钮/模拟扳机/摇杆同时回中。
 - 夜视热表与锁定评分共用 `_nightEnvironment()` / `_nightTargetDesc()`，天气缺省采用晴朗值，地面热源高度0.8u、空中目标使用真实高度，并统一城镇/峡谷遮挡。评分复用临时对象，热表消费 `update()` 返回值。
 - 热材质只恢复不在当前热集合的对象；`emissiveMap` 确实改变时才设 `needsUpdate`。关闭、目标移除或命中闪烁接管时归还贴图，命中颜色不被恢复覆盖。生命周期测试先记录夜视关闭态，确保热高亮不是同帧被错误还原。
+
+## 70-replay.js（结算精彩回放）
+- 记录任务内击毁轻量快照，结算时按评分选 1~3 段回放（复用 `killcamPose`/`killcamEnd`），`navigator.webdriver` 下不自动开播。

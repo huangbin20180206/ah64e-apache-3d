@@ -34,6 +34,13 @@ class Composer {
     this.dof = 0.0;                            // 景深强度 0..1（FPV/锁定目标启用）
     this.dofOn = true;                         // 0.75 画质档关闭（setQuality 门控）
     this.focus = 15;                           // 聚焦距离（相机空间，u）
+    // V3 屏幕空间 AO（只最高档 preset.ssao 开启）
+    this.aoOn = false;
+    this.aoRadius = 0.9;
+    this.aoFar = 60;
+    this.aoStrength = 0.8;
+    this.aoRT = null;
+    this.aoRT2 = null;
 
     const opts = {
       type: THREE.HalfFloatType,
@@ -72,6 +79,87 @@ class Composer {
     // M2 景深：半分辨率散焦 RT + pass（读 scene 彩色 + depth 深度，按
     // |focus-depth| 环形采样——光斑近似；仅 FPV/锁定目标启用，0.75 档关闭）
     this.dofRT = new THREE.WebGLRenderTarget(2, 2, { ...passOpts, samples: 0 });
+    // V3 屏幕空间 AO（接触阴影，只最高档开启）：半分辨率 + 双边模糊
+    this.aoPass = new FSQuad(new THREE.ShaderMaterial({
+      uniforms: {
+        tDepth: { value: null },
+        uTexel: { value: new THREE.Vector2(1, 1) },
+        uProj: { value: new THREE.Vector2(1, 1) },
+        uNear: { value: 0.05 },
+        uFar: { value: 2000 },
+        uRadius: { value: 0.9 },
+        uAoFar: { value: 60 },
+        uIntensity: { value: 0.8 },
+      },
+      vertexShader: Composer.VS,
+      fragmentShader: /* glsl */`
+        precision highp float;
+        varying vec2 vUv;
+        uniform sampler2D tDepth;
+        uniform vec2 uTexel, uProj;
+        uniform float uNear, uFar, uRadius, uAoFar, uIntensity;
+        float linZ(float ndc) { return uNear * uFar / (uFar - ndc * (uFar - uNear)); }
+        vec3 viewPos(vec2 uv) {
+          float z = linZ(clamp(texture2D(tDepth, uv).x, 0.0, 1.0));
+          return vec3((uv * 2.0 - 1.0) / uProj * z, -z);
+        }
+        float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+        void main(){
+          vec3 p = viewPos(vUv);
+          float z = -p.z;
+          if (z > uAoFar) { gl_FragColor = vec4(1.0, z, 0.0, 1.0); return; }
+          vec3 pr = viewPos(vUv + vec2(uTexel.x, 0.0)), pl = viewPos(vUv - vec2(uTexel.x, 0.0));
+          vec3 pu = viewPos(vUv + vec2(0.0, uTexel.y)), pd = viewPos(vUv - vec2(0.0, uTexel.y));
+          vec3 dx = abs(pr.z - p.z) < abs(p.z - pl.z) ? pr - p : p - pl;
+          vec3 dy = abs(pu.z - p.z) < abs(p.z - pd.z) ? pu - p : p - pd;
+          vec3 n = normalize(cross(dx, dy));
+          float rs = min(uRadius * uProj.y * 0.5 / z, 0.10);
+          float asp = uProj.y / uProj.x;
+          float a0 = hash(gl_FragCoord.xy) * 6.2831853;
+          float occ = 0.0;
+          float r2 = uRadius * uRadius;
+          for (int i = 0; i < 12; i++) {
+            float t = (float(i) + 0.5) / 12.0;
+            float a = a0 + t * 6.2831853 * 2.6;
+            vec2 o = vec2(cos(a) / asp, sin(a)) * (t * rs);
+            vec3 v = viewPos(vUv + o) - p;
+            float vv = dot(v, v);
+            float fall = max(0.0, 1.0 - vv / r2);
+            occ += fall * max(0.0, dot(v, n) * inversesqrt(vv + 1e-6) - 0.18);
+          }
+          float ao = clamp(1.0 - uIntensity * occ / 12.0 * 1.6, 0.0, 1.0);
+          ao = mix(ao, 1.0, smoothstep(uAoFar * 0.6, uAoFar, z));
+          gl_FragColor = vec4(ao, z, 0.0, 1.0);
+        }`,
+      depthTest: false, depthWrite: false,
+    }));
+    this.aoBlur = new FSQuad(new THREE.ShaderMaterial({
+      uniforms: {
+        tAo: { value: null },
+        uDir: { value: new THREE.Vector2(1, 0) },
+        uTexel: { value: new THREE.Vector2(1, 1) },
+      },
+      vertexShader: Composer.VS,
+      fragmentShader: /* glsl */`
+        precision highp float;
+        varying vec2 vUv;
+        uniform sampler2D tAo;
+        uniform vec2 uDir, uTexel;
+        void main(){
+          vec4 c = texture2D(tAo, vUv);
+          float z0 = c.g;
+          float s = c.r, w = 1.0;
+          for (int i = -4; i <= 4; i++) {
+            if (i == 0) continue;
+            vec4 t = texture2D(tAo, vUv + uDir * uTexel * float(i));
+            float wz = max(0.0, 1.0 - abs(t.g - z0) / (0.04 * z0 + 0.05));
+            float wg = exp(-float(i * i) / 8.0);
+            s += t.r * wg * wz; w += wg * wz;
+          }
+          gl_FragColor = vec4(s / w, z0, 0.0, 1.0);
+        }`,
+      depthTest: false, depthWrite: false,
+    }));
     const SAFE_HDR_GLSL = /* glsl */`
       float safeUnit(float x){
         return x >= 0.0 && x < 1.0 ? x : (x >= 1.0 ? 1.0 : 0.0);
@@ -265,15 +353,21 @@ class Composer {
         uGodCol: { value: new THREE.Vector3(1.0, 0.85, 0.6) },
         tDof: { value: null },
         uDof: { value: 0.0 },
+        tDepth: { value: null },
+        tAo: { value: null },
+        uAoOn: { value: 0.0 },
+        uAoFar: { value: 60.0 },
+        uNear: { value: 0.05 },
+        uFar: { value: 2000.0 },
       },
       vertexShader: Composer.VS,
       fragmentShader: /* glsl */`
         precision highp float;
         varying vec2 vUv;
-        uniform sampler2D tScene, tBloom, tGod, tDof;
+        uniform sampler2D tScene, tBloom, tGod, tDof, tDepth, tAo;
         uniform float uExposure, uBloom, uChroma, uGrain, uVign, uTime;
         uniform vec2 uSunPos;
-        uniform float uFlare, uFlash, uShake, uGod, uDof, uThermal, uThermalPolarity, uThermalMode;
+        uniform float uFlare, uFlash, uShake, uGod, uDof, uAoOn, uAoFar, uNear, uFar, uThermal, uThermalPolarity, uThermalMode;
         uniform vec3 uGodCol;
         ${SAFE_HDR_GLSL}
 
@@ -305,6 +399,12 @@ class Composer {
           if (uDof > 0.005) {
             vec4 dofS = texture2D(tDof, uv);
             col = mix(col, safeHdr(dofS.rgb), clamp(safeUnit(dofS.a) * uDof, 0.0, 1.0));
+          }
+          // V3 接触阴影（只最高档）：按全分辨率视深做远景遮罩（天空轮廓不出暗边）
+          if (uAoOn > 0.5) {
+            float zf = uNear * uFar / (uFar - clamp(texture2D(tDepth, uv).x, 0.0, 1.0) * (uFar - uNear));
+            float ao = safeUnit(texture2D(tAo, uv).r);
+            col *= mix(ao, 1.0, smoothstep(uAoFar * 0.6, uAoFar, zf));
           }
 
           col += safeHdr(texture2D(tBloom, uv).rgb) * uBloom;
@@ -374,12 +474,15 @@ class Composer {
 
   setQuality(q = 1) {
     this.quality = clamp(q, 0.5, 2);
+    const P = qualityPreset(q);
     // 级数由 QUALITY_PRESETS 统一定义，避免这里和 05-config 各写一套阈值。
-    this.activeLevels = clamp(qualityPreset(q).levels, 1, this.levels);
+    this.activeLevels = clamp(P.levels, 1, this.levels);
     // M3 体积光 / M2 景深（0.75 性能档关闭整类后处理）
-    this.godOn = qualityPreset(q).levels >= 4;
-    const wantDof = qualityPreset(q).levels >= 4;
+    this.godOn = P.levels >= 4;
+    const wantDof = P.levels >= 4;
     this.dofOn = wantDof;
+    const wantAo = !!P.ssao && wantDof;
+    this.aoOn = wantAo;
     // 修复七（DOF GPU 资源生命周期闭环·原子重建）：depth 状态与目标不符时
     // 原子重建 sceneRT（旧含 depthTexture 附着的 render target 整体 dispose，
     // 新 RT 按档创建带/不带 depth）——JS 字段存在 ≠ framebuffer 已正确重绑；
@@ -388,6 +491,24 @@ class Composer {
     if (hasDepth !== wantDof) this._rebuildSceneRT(wantDof);
     if (wantDof) this._ensureDof();
     else this._releaseDof();
+    if (wantAo) this._ensureAo();
+    else this._releaseAo();
+    this._dropStaleRefs();
+  }
+
+  _dropStaleRefs() {
+    const live = new Set();
+    const add = rt => { if (rt) { live.add(rt.texture); if (rt.depthTexture) live.add(rt.depthTexture); } };
+    add(this.sceneRT); add(this.dofRT); add(this.aoRT); add(this.aoRT2); add(this.godRT);
+    for (const m of this.mips) { add(m.a); add(m.b); }
+    for (const q of [this.bright, this.blur, this.copy, this.godRays, this.dofPass, this.final, this.aoPass, this.aoBlur]) {
+      const u = q && q.mat && q.mat.uniforms;
+      if (!u) continue;
+      for (const k in u) {
+        const v = u[k] && u[k].value;
+        if (v && (v.isRenderTargetTexture || v.isDepthTexture) && !live.has(v)) u[k].value = null;
+      }
+    }
   }
 
   // 原子重建 sceneRT（修复七）：dispose 旧 RT（含 depthTexture 附着）后按档
@@ -418,6 +539,19 @@ class Composer {
     if (this.dofRT) { this.dofRT.dispose(); this.dofRT = null; }
   }
 
+  _ensureAo() {
+    if (this.aoRT && this.aoRT2) return;
+    const o = { ...this._passOpts, samples: 0 };
+    if (!this.aoRT) { this.aoRT = new THREE.WebGLRenderTarget(2, 2, o); this.aoRT.userData = { gen: this._rtGen || 0 }; }
+    if (!this.aoRT2) { this.aoRT2 = new THREE.WebGLRenderTarget(2, 2, o); this.aoRT2.userData = { gen: this._rtGen || 0 }; }
+    if (this.w) this.setSize(this.w, this.h);
+  }
+  _releaseAo() {
+    if (this.aoRT) { this.aoRT.dispose(); this.aoRT = null; }
+    if (this.aoRT2) { this.aoRT2.dispose(); this.aoRT2 = null; }
+    this._aoActive = false;
+  }
+
   setSize(w, h) {
     this.w = w; this.h = h;
     this.sceneRT.setSize(w, h);
@@ -425,6 +559,10 @@ class Composer {
     // DOF 资源只在存在时 resize（0.75 档已释放 → 跳过；恢复档 _ensureDof 重建）
     if (this.dofRT) {
       this.dofRT.setSize(Math.max(1, Math.floor(w / 2)), Math.max(1, Math.floor(h / 2)));
+    }
+    if (this.aoRT && this.aoRT2) {
+      const aw = Math.max(1, Math.floor(w / 2)), ah = Math.max(1, Math.floor(h / 2));
+      this.aoRT.setSize(aw, ah); this.aoRT2.setSize(aw, ah);
     }
     if (this.sceneRT.depthTexture) {
       this.sceneRT.depthTexture.image.width = w;
@@ -444,21 +582,31 @@ class Composer {
     this.sceneRT.dispose();
     this.godRT.dispose();
     if (this.dofRT) this.dofRT.dispose();
+    if (this.aoRT) this.aoRT.dispose();
+    if (this.aoRT2) this.aoRT2.dispose();
   }
 
   dispose() {
     this.releaseContextTargets();
     this.bright.dispose(); this.blur.dispose(); this.copy.dispose(); this.godRays.dispose(); this.dofPass.dispose(); this.final.dispose();
+    this.aoPass.dispose(); this.aoBlur.dispose();
   }
 
   // 场景和景深换代，已解绑的辉光与体积光目标由渲染器首次绑定时重新分配。
   rebuildOnContextRestore() {
-    const wantDof = !!(this.dofOn && qualityPreset(this.quality || 1).levels >= 4);
+    const P = qualityPreset(this.quality || 1);
+    const wantDof = !!(this.dofOn && P.levels >= 4);
+    const wantAo = !!(this.aoOn && P.ssao && wantDof);
     this._rebuildSceneRT(wantDof);
     if (wantDof) {
       this._releaseDof();
       this._ensureDof();
     }
+    if (wantAo) {
+      this._releaseAo();
+      this._ensureAo();
+    }
+    this._dropStaleRefs();
     if (this.w && this.h) this.setSize(this.w, this.h);
   }
 
@@ -483,6 +631,25 @@ class Composer {
       dp.uFar.value = camera.far || 6000;
       dp.uTexel.value.set(1 / this.dofRT.width, 1 / this.dofRT.height);
       this.dofPass.render(r, this.dofRT);
+    }
+
+    // V3 SSAO（只最高档）：半分辨率遮蔽 + 横/纵深度感知模糊（aoRT→aoRT2→aoRT）。热成像模式跳过
+    this._aoActive = !!(this.aoOn && this.aoStrength > 0.001 && this.aoRT && this.aoRT2
+                        && this.sceneRT.depthTexture && !this.thermal);
+    if (this._aoActive) {
+      const au = this.aoPass.mat.uniforms, pe = camera.projectionMatrix.elements;
+      au.tDepth.value = this.sceneRT.depthTexture;
+      au.uTexel.value.set(1 / this.sceneRT.width, 1 / this.sceneRT.height);
+      au.uProj.value.set(pe[0], pe[5]);
+      au.uNear.value = camera.near || 0.05; au.uFar.value = camera.far || 6000;
+      au.uRadius.value = this.aoRadius;
+      au.uAoFar.value = this.aoFar;
+      au.uIntensity.value = this.aoStrength;
+      this.aoPass.render(r, this.aoRT);
+      const bu = this.aoBlur.mat.uniforms;
+      bu.uTexel.value.set(1 / this.aoRT.width, 1 / this.aoRT.height);
+      bu.tAo.value = this.aoRT.texture;  bu.uDir.value.set(1, 0); this.aoBlur.render(r, this.aoRT2);
+      bu.tAo.value = this.aoRT2.texture; bu.uDir.value.set(0, 1); this.aoBlur.render(r, this.aoRT);
     }
 
     let bloomScale = 1.0;
@@ -533,6 +700,12 @@ class Composer {
     f.tBloom.value = this.mips[0].b.texture;
     f.tDof.value = this._dofActive && this.dofRT ? this.dofRT.texture : null;
     f.uDof.value = this._dofActive ? this.dof : 0.0;
+    f.tDepth.value = this._aoActive && this.sceneRT.depthTexture ? this.sceneRT.depthTexture : null;
+    f.tAo.value = this._aoActive && this.aoRT ? this.aoRT.texture : null;
+    f.uAoOn.value = this._aoActive ? 1.0 : 0.0;
+    f.uAoFar.value = this.aoFar;
+    f.uNear.value = camera.near || 0.05;
+    f.uFar.value = camera.far || 6000;
     f.uExposure.value = this.exposure;
     f.uBloom.value = this.enabled ? this.strength * bloomScale : 0.0;
     f.uChroma.value = this.chroma;

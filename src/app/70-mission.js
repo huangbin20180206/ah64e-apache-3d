@@ -950,6 +950,7 @@ function completeMission() {
       '</div>');
   }
   if (HOST.operationUI) HOST.operationUI.result(LV);
+  if (typeof replayOffer === 'function') replayOffer();
   _presentMissionResult(m, { grade, elapsed: el });
 }
 
@@ -1248,6 +1249,7 @@ function failMission(reason) {
   if (HOST.operationUI) HOST.operationUI.result(LVf, { failed: true });
   if (LVf && HOST.onLevelResult) HOST.onLevelResult(null);
   _appendFailureDebrief(m, reason);
+  if (typeof replayOffer === 'function') replayOffer();
   _presentMissionResult(m, { elapsed: el, reason: reasonTxt });
 }
 // P6：任务模式显式入口——标准起点（沙漠+正午+地面）+ 清全部任务相关状态。
@@ -1293,7 +1295,8 @@ function resetScenarioState() {
   if (resources) resources.start();
   if (rig) { rig.clearTransient(); rig._dmgPenalty = 0; }
   _kills = 0; updateTargetHUD(null);
-  if (typeof chainFx !== 'undefined' && chainFx && chainFx.reset) chainFx.reset();
+  if (typeof chainFx !== 'undefined') chainFx?.reset?.();
+  if (HOST.replay) replayClear();
 }
 HOST.resetScenario = resetScenarioState;
 

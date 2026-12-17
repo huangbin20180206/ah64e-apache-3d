@@ -470,7 +470,7 @@ function finish() {
     S._shake = 1.25;
     toast('⚠ 警报：自杀无人机撞击直升机！');
   };
-  air.onKill = (label, type) => { _kills++; S._slowmo = 0.55; S._flash = 0.5; S._shake = 1.0; killFeed(label); updateTargetHUD(null); radioSay('air'); if (arcade && S._mission && S._mission.phase === 'active') { arcade.onKill(type, S._mission); } };
+  air.onKill = (label, type, t) => { if (typeof replayRecord === 'function' && t) replayRecord(t, { streak: 1, air: true, w: 0 }); _kills++; S._slowmo = 0.55; S._flash = 0.5; S._shake = 1.0; killFeed(label); updateTargetHUD(null); radioSay('air'); if (arcade && S._mission && S._mission.phase === 'active') { arcade.onKill(type, S._mission); } };
   // 机体夜间指示灯（航行灯/信标/频闪）：先建灯再绑倒影，灯珠才能进镜像
   nlights = new NightLights(apache);
   nlights.syncEnv(S.env);

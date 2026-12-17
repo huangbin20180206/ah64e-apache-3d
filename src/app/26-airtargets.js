@@ -264,7 +264,7 @@ class AirTargets {
       this.fx.explosion(t.pos.x, t.pos.y, t.pos.z, tier);
     }
     if (this.onToast) this.onToast(`已击落：${t.label}`);
-    if (this.onKill) this.onKill(t.label, t.type);  // 统一击杀计数+信息流（label+type；P18 计分取 type）
+    if (this.onKill) this.onKill(t.label, t.type, t);  // 统一击杀计数+信息流（label+type；P18 计分取 type；v4 传 t 记回放）
   }
 
   // 训练靶机与战斗敌机分开管理；布局的 noAir 不再漏掉近坪训练物。
