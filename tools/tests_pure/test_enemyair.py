@@ -134,6 +134,16 @@ def test_search_to_patrol_no_teleport():
     assert out["bounded"] is True     # 跳变 <2u，无粗暴瞬移
 
 
+def test_occluded_los_breaks_live_contact():
+    """地形遮挡同时切断敌机目视、实时记忆刷新和开火。"""
+    out = drive("occluded_los")
+    assert out["phase"] == "search", out
+    assert out["memStable"] is True, out
+    assert out["noFire"] is True, out
+    assert out["noLock"] is True, out
+    assert out["memSearch"] is True, out
+
+
 def test_lost_visual_memory_search():
     """接触记忆：attack 中记住最后目视位置；失去目视后进 search 飞向记忆点。"""
     out = drive("lost_mem_search")

@@ -244,6 +244,9 @@ class EnemyAirModule {
     const C = ENEMYCFG;
     const hx = env.heli.x, hy = env.heli.y, hz = env.heli.z;
     const dist = Math.hypot(hx - u.x, hy - u.y, hz - u.z);
+    // 索敌与开火共用同一条视线判定：掩体后只能搜索最后接触点，不能
+    // 继续刷新玩家实时位置；没有遮挡回调时保持旧版纯逻辑兼容。
+    const visible = !env.occluded || !env.occluded(u.x, u.y, u.z, hx, hy, hz);
     u.pt += dt;
 
     // 被玩家持续瞄准检测（aim=玩家机头单位向量；缺席视为未瞄准）
@@ -252,7 +255,7 @@ class EnemyAirModule {
       const dx = u.x - hx, dy = u.y - hy, dz = u.z - hz;
       const l = Math.max(1e-4, Math.hypot(dx, dy, dz));
       const dot = (dx * env.aim.x + dy * env.aim.y + dz * env.aim.z) / l;
-      if (dot > Math.cos(C.LOCKED_ARC)) aimed = true;
+      if (visible && dot > Math.cos(C.LOCKED_ARC)) aimed = true;
     }
     u.aimT = aimed ? u.aimT + dt : Math.max(0, u.aimT - dt * 2);
 
@@ -264,7 +267,7 @@ class EnemyAirModule {
         C.PATROL_H + u.i * C.WING_DH, this.anchor.z + Math.sin(u.ang) * r, dt, false);
       this._facePatrol(u);
       // 索敌：视距 + 视锥（巡逻机头向为轴）——若处于安全期/停机坪停放，保持警戒巡逻不主动攻击
-      if (!env.safe && dist < C.VISION) {
+      if (!env.safe && visible && dist < C.VISION) {
         const dx = hx - u.x, dy = hy - u.y, dz = hz - u.z;
         const l = Math.max(1e-4, Math.hypot(dx, dy, dz));
         const dot = (dx * u.hx + dy * u.hy + dz * u.hz) / l;
@@ -280,7 +283,7 @@ class EnemyAirModule {
         u.ang = Math.atan2(u.z - this.anchor.z, u.x - this.anchor.x);
         u.phase = 'patrol'; u.pt = 0; u.memSearch = false; return;
       }
-      if (dist <= C.VISION_LOSE) {
+      if (visible && dist <= C.VISION_LOSE) {
         // 目视确认中：刷新接触记忆，直飞玩家；确认满 SEARCH_T 转攻击
         this._remember(u, hx, hy, hz, env);
         u.memSearch = false; u.memPt = 0;
@@ -327,7 +330,7 @@ class EnemyAirModule {
         u.ang = Math.atan2(u.z - this.anchor.z, u.x - this.anchor.x);
         u.phase = 'patrol'; u.pt = 0; return;
       }
-      if (dist > C.VISION_LOSE) {
+      if (!visible || dist > C.VISION_LOSE) {
         // 失去目视：转记忆搜索（位置连续，下帧 search 分支飞向记忆点）
         u.phase = 'search'; u.pt = 0; u.memSearch = true; u.memPt = 0;
         return;
@@ -388,7 +391,7 @@ class EnemyAirModule {
       this._clampPos(u);
       this._faceTo(u, hx, hy, hz);
       this._fire(u, env, dist, 0.5);          // 规避中仍以半概率还击（威胁性）
-      if (dist <= C.VISION_LOSE) this._remember(u, hx, hy, hz, env);
+      if (visible && dist <= C.VISION_LOSE) this._remember(u, hx, hy, hz, env);
       if (u.pt >= C.EVADE_T) {
         if (u.dmg >= C.WITHDRAW_DMG || (u.gunN <= 0 && u.rkN <= 0)) {
           u.phase = 'withdraw'; this.withdrawN++;

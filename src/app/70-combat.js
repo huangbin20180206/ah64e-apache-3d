@@ -12,7 +12,7 @@ const _swPrev = { x: 0, y: 0, z: 0, has: false };                  // 上帧机�
 // Phase 20 scratch：A2A 敌机环境（87 update 喂入）+ 资源环境（89 喂入）——
 // 同一对象逐帧改写（零每帧分配纪律；_eaF 是机头向量的 THREE scratch）
 const _eaEnv = { dt: 0, heli: { x: 0, y: 0, z: 0 }, stability: 1,
-  aim: { x: 0, y: 0, z: 1 }, aaRate: 1, aaDmg: 1, res: 1 };
+  aim: { x: 0, y: 0, z: 1 }, aaRate: 1, aaDmg: 1, res: 1, occluded: null };
 const _eaF = new THREE.Vector3();
 // 2026-11-09：干扰弹坐标适配 scratch。84-samwar 的 _flare 是普通对象字面量
 // {on,x,y,z,vx,vy,vz,t}（每帧改写 x/y/z 自由落体），而 16-targets.js:581 的
