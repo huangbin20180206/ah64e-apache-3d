@@ -28,6 +28,33 @@ def run(pg):
     pg.wait_for_function("() => __dbg.enemyVis.enabled === true", timeout=5000)
     print('E2 PASS: startMission spawn 2 机巡逻（enabled=true）')
 
+    # ---- E2b: 真实城镇建筑遮挡让敌机丢失视线并转入记忆搜索 ----
+    e2b = pg.evaluate("""(() => {
+      const air = __dbg.enemyAir, town = __dbg.targets.town;
+      town.setActive(true);
+      const b = town.buildings.find(q => town._bh(q) > 0);
+      if (!b) return { error: 'no intact town building' };
+      const u = air.units[0];
+      const heli = { x: b.x + Math.max(b.w, b.d) / 2 + 2, y: Math.max(1, town._bh(b) * 0.5), z: b.z };
+      u.x = b.x - (Math.max(b.w, b.d) / 2 + 2); u.y = heli.y; u.z = b.z;
+      u.phase = 'attack'; u.pt = 0; u.memOk = true; u.memConf = 1;
+      u.memX = heli.x - 5; u.memY = heli.y; u.memZ = heli.z;
+      u.gunT = 0; u.rkT = 0;
+      air.fireEvent = null;
+      const blocked = town.occluded(u.x, u.y, u.z, heli.x, heli.y, heli.z);
+      air.update({ dt: 0.05, heli, aim: null, stability: 1, occluded: (ax,ay,az,bx,by,bz) => town.occluded(ax,ay,az,bx,by,bz) });
+      const out = { blocked, phase: u.phase, memSearch: u.memSearch,
+        memX: u.memX, expectedMemX: heli.x - 5, gunN: u.gunN, fireEvent: !!air.fireEvent };
+      town.setActive(false);
+      return out;
+    })()""")
+    assert e2b.get('blocked') is True, ('E2b: 测试射线必须穿过真实城镇建筑', e2b)
+    assert e2b['phase'] == 'search' and e2b['memSearch'] is True, ('E2b: 遮挡后应进入记忆搜索', e2b)
+    assert e2b['memX'] == e2b['expectedMemX'], ('E2b: 遮挡时不得刷新玩家实时位置', e2b)
+    assert e2b['gunN'] == 40 and e2b['fireEvent'] is False, ('E2b: 遮挡时不得开火或消耗弹药', e2b)
+    print('E2b PASS: 城镇实景建筑遮挡→search，记忆不刷新且不消耗弹药')
+    pg.evaluate("__dbg.startMission('standard')")
+
     # ---- E3: 索敌链——玩家悬停敌机视距内 → search → attack（条件等待） ----
     # 悬停 (30, alt 14, 93)：长机 spawn 位置 (30,18,75)（基地 BASE_C z=75，2026-10-15 由 42 挪远） 机头朝 +z——玩家恰在
     # 其正前方 18u（与纯 pytest chain 用例同款确定性几何，无需等巡逻相位）。
