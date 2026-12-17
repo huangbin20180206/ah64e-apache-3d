@@ -604,6 +604,11 @@
       "name": "test_sprint9_tactical_hud",
       "pillow": false,
       "mobile": false
+    },
+    {
+      "name": "test_sprint10_device_simulation",
+      "pillow": false,
+      "mobile": true
     }
   ]
 }
