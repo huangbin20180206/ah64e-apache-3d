@@ -538,6 +538,22 @@ class EnemyAirModule {
   }
 
   // 只读遥测（__dbg.enemyAir.state()；测试断言一律读此状态源，不解析截图）
+  // v5-polish：威胁反馈（97-threatfeedback evaluate）每帧只读的轻量视图——复用视图对象与
+  // 单机条目，不做 toFixed、不建新数组；只带 evaluate 读取的 on/phase/memSearch/memOk。
+  // 返回值只在本帧有效，调用方不得持有或修改；完整快照请用 state()。
+  threatView() {
+    const v = this._tv || (this._tv = { units: [] });
+    const arr = v.units;
+    let n = 0;
+    for (const u of this.units) {
+      if (!u.on) continue;   // evaluate 只看在场单位（state() 额外列出的 down 单位 on=false，会被跳过）
+      const o = arr[n] || (arr[n] = { on: true, phase: '', memSearch: false, memOk: false });
+      o.on = true; o.phase = u.phase; o.memSearch = !!u.memSearch; o.memOk = !!u.memOk;
+      n++;
+    }
+    arr.length = n;
+    return v;
+  }
   state() {
     let live = 0, attacking = 0;
     const arr = [];

@@ -367,6 +367,34 @@ class SamWarModule {
   }
 
   // 只读遥测（__dbg.samwar.state()；测试断言一律读此状态源）
+  // v5-polish：威胁反馈（97-threatfeedback evaluate）每帧只读的轻量视图——复用同一对象，
+  // 不建数组/子对象；字段口径与 state() 同名字段一致（nearest 同样保留 1 位小数）。
+  // 返回值只在本帧有效，调用方不得持有或修改；完整快照请用 state()。
+  threatView() {
+    const v = this._tv || (this._tv = { phase: 'idle', missiles: 0, activeMissiles: 0, nearest: -1,
+      decoyed: false, lost: false, launchN: 0 });
+    let live = 0, activeMissiles = 0, nearest = -1, decoyed = false, lost = false;
+    const e = this._env;
+    for (const m of this.missiles) {
+      if (!m.on) continue;
+      live++;
+      if (m.decoyed) decoyed = true;
+      if (m.lost) lost = true;
+      if (!m.decoyed && !m.lost) activeMissiles++;
+      if (e) {
+        const d = Math.hypot(m.x - e.heli.x, m.y - (e.heli.y + 0.6), m.z - e.heli.z);
+        if (nearest < 0 || d < nearest) nearest = d;
+      }
+    }
+    v.phase = this.phase;
+    v.missiles = live;
+    v.activeMissiles = activeMissiles;
+    v.nearest = nearest >= 0 ? +nearest.toFixed(1) : -1;
+    v.decoyed = decoyed;
+    v.lost = lost;
+    v.launchN = this.launchN;
+    return v;
+  }
   state() {
     let live = 0, activeMissiles = 0, nearest = -1;
     const activeList = [];

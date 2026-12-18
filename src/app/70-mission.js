@@ -168,6 +168,19 @@ function missionContinuityResult(m) {
   return state && state.radarAlive === false && sam && sam.alive === false
     ? { version: 1, radarSuppressed: true } : null;
 }
+// 结算面板「已解锁」提示：列出本次记档新解锁的全部关卡（92-progress record 的 unlocked）；
+// 旧结果对象没有 unlocked 时退回 unlockedNext/next。返回 HTML 片段，无新解锁返回空串。
+function missionUnlockHint(r) {
+  if (!r) return '';
+  const ids = Array.isArray(r.unlocked) ? r.unlocked.slice()
+    : (r.unlockedNext && r.next ? [r.next] : []);
+  const names = [];
+  for (const id of ids) {
+    const L = HOST.levels && HOST.levels.byId ? HOST.levels.byId(id) : null;
+    names.push(L ? id + ' ' + L.name : id);
+  }
+  return names.length ? '<div class="mhint">已解锁 ' + names.join('、') + '</div>' : '';
+}
 function missionVariant() {
   const m = S._mission;
   return (m && MISSION_VARIANTS[m.variant]) ? MISSION_VARIANTS[m.variant] : MISSION_VARIANTS.standard;
@@ -912,7 +925,7 @@ function completeMission() {
         gapHtml +
         (r.bonus.length ? '<div class="mobj"><em>附加</em>' + r.bonus.map(b =>
           '<i class="' + (b.ok ? 'ok' : '') + '">' + (b.ok ? '■ ' : '□ ') + b.label + '</i>').join('') + '</div>' : '') +
-        (r.unlockedNext ? '<div class="mhint">已解锁 ' + r.next + ' ' + HOST.levels.byId(r.next).name + '</div>' : ''));
+        missionUnlockHint(r));
     }
     if (HOST.onLevelResult) HOST.onLevelResult(r);
   }

@@ -443,8 +443,9 @@ function _tickThreatFeedback() {
   if (!HOST.threatFeedback) return;
   const tf = HOST.threatFeedback.evaluate({
     time: S.time,
-    sam: samwar ? samwar.state() : null,
-    air: enemyAir ? enemyAir.state() : null,
+    // v5-polish：每帧只取轻量视图（复用对象、无 toFixed/新数组），旧模块无 threatView 时退回 state()
+    sam: samwar ? (samwar.threatView ? samwar.threatView() : samwar.state()) : null,
+    air: enemyAir ? (enemyAir.threatView ? enemyAir.threatView() : enemyAir.state()) : null,
     radarSuppressed: !!(narrative && !narrative.radarAlive()),
     hudUnavailable: !!(S._dmgFx && (S._dmgFx.hudFail || S._dmgFx.hudDead)),
     paused: !!(HOST.uiSession && HOST.uiSession.paused),

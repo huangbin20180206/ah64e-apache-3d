@@ -267,7 +267,12 @@ function _frame(dt, doRender, renderDt = null) {
       if (((targets && targets.canyon && targets.canyon.active) || (S._mission && S._mission.deployment)) && FLY.state === 'hover') {
         const up = (keys['pageup'] ? 1 : 0) - (keys['pagedown'] ? 1 : 0);
         const ground = HOST.groundHeightAt ? HOST.groundHeightAt(FLY.x, FLY.z) : 0;
-        if (up) FLY.userAlt = clamp((FLY.userAlt != null ? FLY.userAlt : FLY.alt) + up * 4 * dt, ground + 2, Math.max(40, ground + 40));
+        if (up) {
+          // 上限常规 40u；当前已高于上限（FPV 退出、航线交还等）时取当前高度——高空只保持或下降，
+          // 不得因轻推 PageUp 瞬间钳回 40u（v5-polish，同 76-mobile _altStep）
+          const base = FLY.userAlt != null ? FLY.userAlt : FLY.alt;
+          FLY.userAlt = clamp(base + up * 4 * dt, ground + 2, Math.max(40, ground + 40, Number.isFinite(base) ? base : 0));
+        }
       }
       let mxF = 0, mzF = 0;                  // 机头系：mz 前+ / mx 右+
       if (keys['arrowup']) mzF += 1;
