@@ -178,6 +178,7 @@ const out = {};
   // 火箭（dmg 2）一发击落
   const km2 = mk();
   const u2 = km2.units[0];
+  km2.update(mkEnv({ safe: false, heli: { x: 100, y: 100, z: 100 } }));
   km2.hitTest({ x: u2.x, y: u2.y, z: u2.z }, 2, 0.5);
   out.rocketOneShot = { phase: u2.phase, kills: drain(km2, 'killEvent').length };
 }
@@ -211,7 +212,23 @@ const out = {};
   u4.x = 0.5; u4.y = 12; u4.z = 0;
   km4._blast(u4, mkEnv({ safe: true }), 'fuze');
   const b4 = drain(km4, 'blastEvent')[0];
-  out.safeAbort = { pWarn, afterWarn, pDive, afterDive: u3.phase, blasts, relock, safeBlastDmg: b4.dmg, safeBlastD: b4.d };
+  // 脱靶阶段也必须遵守停火：转安全态后不得继续下压撞地/超时起爆。
+  const km5 = mk();
+  const u5 = km5.units[0];
+  Object.assign(u5, { phase: 'miss', on: true, x: 0, y: 0.41, z: 0, hx: 0, hy: -1, hz: 0, spd: 26 });
+  const pMiss = u5.phase;
+  km5.update(mkEnv({ safe: true, heli: { x: 100, y: 100, z: 100 } }));
+  // 简报/结算安全态不得被机炮命中；进入 active 安全态解除后应恢复可命中。
+  const km6 = mk();
+  const u6 = km6.units[0];
+  km6.update(mkEnv({ safe: true }));
+  const safeHit = km6.hitTest({ x: u6.x, y: u6.y, z: u6.z }, 2);
+  const safeHp = u6.hp;
+  km6.update(mkEnv({ safe: false, heli: { x: 100, y: 100, z: 100 } }));
+  const activeHit = km6.hitTest({ x: u6.x, y: u6.y, z: u6.z }, 2);
+  out.safeAbort = { pWarn, afterWarn, pDive, afterDive: u3.phase, blasts, relock, safeBlastDmg: b4.dmg, safeBlastD: b4.d,
+    pMiss, afterMiss: u5.phase, missBlast: km5.blastEvent && km5.blastEvent.kind,
+    safeHit: safeHit === null, safeHp, activeHit: !!activeHit, activePhase: u6.phase };
 }
 
 // ---------- 同一时刻至多 1 架攻击 + 攻击后间隔 ----------

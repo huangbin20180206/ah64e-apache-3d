@@ -131,6 +131,25 @@ def test_ground_fire_ceasefire_after_settlement():
     assert seg.index("targets.update(dt, apache.root.position, S._mission)") < seg.index("targets.passive = _pasHold;")
 
 
+def test_player_weapons_stop_during_briefing_and_settlement():
+    lp = rd("70-loop.js")
+    i = lp.index("// 武器特效：机炮 / 地狱火 / 烟尘 / 起降尘环")
+    seg = lp[i:lp.index("if (scenery)", i)]
+    gate = "if (S._mission && (S._mission.phase === 'briefing' || S._mission.frozen))"
+    assert gate in seg
+    assert seg.index("rig.gunOn = false;") < seg.index("rig.update(")
+    assert seg.index("rig.rocketOn = false;") < seg.index("rig.update(")
+    w = rd("65-weapons.js")
+    hf = w[w.index("launchHf() {"):w.index("launchHf() {") + 280]
+    assert "mission.phase === 'briefing' || mission.frozen" in hf
+    assert hf.index("frozen") < hf.index("this.hfAmmo <= 0")
+    mobile = rd("77-mobilefire.js")
+    mi = mobile.index("tap('mf-hf'")
+    mseg = mobile[mi:mi + 500]
+    assert "mission.phase === 'briefing' || mission.frozen" in mseg
+    assert mseg.index("mission.frozen") < mseg.index("toast(")
+
+
 # ---------- 性能 ----------
 def test_shell_eject_reuses_scratch():
     w = rd("65-weapons.js")

@@ -83,6 +83,8 @@ class MobileFire {
     hold('mf-rk', source => { if (rig) rig.setTrigger(source, 'rocket', true); }, source => { if (rig) rig.setTrigger(source, 'rocket', false); });
     tap('mf-hf', () => {
       if (!rig || rig.launchHf()) return;
+      const mission = HOST.S && HOST.S._mission;
+      if (mission && (mission.phase === 'briefing' || mission.frozen)) return;
       const r = rig.weaponReadiness ? rig.weaponReadiness('hf') : null;
       toast(r && r.state === 'offline' ? (r.reason + '，' + r.action) : '地狱火已打完或未挂载');
     });

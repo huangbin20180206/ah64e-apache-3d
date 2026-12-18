@@ -396,6 +396,8 @@ function bindUI() {
   const rkBtn = UI('btn-rk');
   holdBtn(rkBtn, 'rocket');
   const notifyHfUnavailable = () => {
+    const mission = S._mission;
+    if (mission && (mission.phase === 'briefing' || mission.frozen)) return;
     const r = rig && rig.weaponReadiness ? rig.weaponReadiness('hf') : null;
     if (r && r.state === 'offline') toast(r.reason + '，' + r.action);
     else toast('地狱火已打完或未挂载，' + weaponReloadHint());

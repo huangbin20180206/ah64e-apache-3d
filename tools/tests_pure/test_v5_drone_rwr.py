@@ -22,7 +22,7 @@ def _run(phase, top_id, frozen=False, suppressed=False, unavailable=False):
     js = (js.replace('TF', json.dumps(tf)).replace('FROZEN', json.dumps(frozen))
             .replace('PHASE', json.dumps(phase)).replace('SUP', json.dumps(suppressed))
             .replace('UNAV', json.dumps(unavailable)).replace('BLOCK', _extract_rwr_block()))
-    out = subprocess.run(['node', '-e', js], capture_output=True, text=True, check=True).stdout
+    out = subprocess.run(['node', '-e', js], capture_output=True, text=True, encoding='utf-8', check=True).stdout
     return json.loads(out)
 
 

@@ -663,6 +663,7 @@ class KamikazeModule {
     for (let i = 0; i < KAMIKAZECFG.MAX_N; i++) this.units.push(_kzUnit(i));
     this.n = 0;                 // 本局架数
     this.active = false;
+    this._safe = true;           // 安全/简报阶段不可被玩家武器击毁
     this._seed = opts.seed || 20261218;
     this._gap = 0;              // 攻击间隔冷却 s
     this._px = 0; this._py = 0; this._pz = 0; this._pv = false;   // 上帧玩家位置（速度差分）
@@ -721,6 +722,7 @@ class KamikazeModule {
 
   reset() {
     this.active = false;
+    this._safe = true;
     this.n = 0;
     this._gap = 0; this._pv = false;
     this._vx = this._vy = this._vz = 0;
@@ -753,6 +755,7 @@ class KamikazeModule {
 
   // 每帧：env = { dt, heli:{x,y,z}, safe, aaRate, aaDmg, occluded(ax,ay,az,bx,by,bz) }
   update(env) {
+    this._safe = !!env.safe;
     const dt = env.dt || 0;
     if (!this.active || !(dt > 0)) return;
     const h = env.heli;
@@ -875,6 +878,7 @@ class KamikazeModule {
 
   _miss(u, env, dt) {
     const C = KAMIKAZECFG;
+    if (env.safe) { this._abort(u); return; }
     // 脱靶：不再追踪玩家，机头以转向率下压直到撞地或超时
     this._steer(u, u.x + u.hx * 10, u.y - 10, u.z + u.hz * 10, dt);
     if (u.y <= this._ground(u.x, u.z) + 0.4) { this._blast(u, env, 'ground'); return; }
@@ -901,7 +905,7 @@ class KamikazeModule {
 
   // 玩家武器命中入口（88-enemyvis 桥接 65-weapons 对空链；pos 只读 x/y/z）
   hitTest(pos, dmg, margin = 0) {
-    if (!this.active) return null;
+    if (!this.active || this._safe) return null;
     for (let k = 0; k < this.n; k++) {
       const u = this.units[k];
       if (!u.on) continue;

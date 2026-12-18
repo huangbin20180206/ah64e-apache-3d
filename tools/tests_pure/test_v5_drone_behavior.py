@@ -111,6 +111,8 @@ def test_safe_aborts_warn_and_dive_without_damage():
     s = _out()["safeAbort"]
     assert s["pWarn"] == "warn" and s["afterWarn"] == "cruise"
     assert s["pDive"] == "dive" and s["afterDive"] == "cruise"
+    assert s["pMiss"] == "miss" and s["afterMiss"] == "cruise" and s["missBlast"] is None
+    assert s["safeHit"] and s["safeHp"] == 2 and s["activeHit"] and s["activePhase"] == "down"
     assert s["blasts"] == 0 and s["relock"] == 0
     assert s["safeBlastD"] < 1 and s["safeBlastDmg"] == 0
 

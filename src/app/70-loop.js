@@ -393,7 +393,13 @@ function _frame(dt, doRender, renderDt = null) {
     // 接地贴片由渲染前的照明同步统一按地面高度定位与淡出。
 
     // 武器特效：机炮 / 地狱火 / 烟尘 / 起降尘环
-    if (rig) { rig.terrainKey = W.terrainKey; rig.update(dt, W.camera, S.time, s); }
+    if (rig) {
+      // 简报与结算时清除所有武器扳机，避免未开战误耗弹、结算后继续开火。
+      if (S._mission && (S._mission.phase === 'briefing' || S._mission.frozen)) {
+        rig.gunOn = false; rig.rocketOn = false;
+      }
+      rig.terrainKey = W.terrainKey; rig.update(dt, W.camera, S.time, s);
+    }
     if (scenery) scenery.updateTrees(dt);   // 树木受爆：摇晃/倒下/火与烟
     // 靶场：油桶殉爆 / 残骸燃烧烟柱
     _tickMissionMaps(dt);
