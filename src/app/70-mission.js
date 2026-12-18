@@ -338,6 +338,7 @@ function setMissionVariant(k) {
   _applyMissionTheme(m);
   if (VT && VT.train && targets) targets.applyTraining(VT.bench);
   else if (targets && !m.levelId) targets.reset();
+  if (typeof kamikaze !== 'undefined' && kamikaze && !m.levelId) kamikaze.reset();   // v5-drone：自由局切变体不留无人机
   if (enemyAir && targets && targets.baseCenter) {
     if (VT && (VT.train || VT.noAirStart)) {
       enemyAir.reset();
@@ -1302,11 +1303,12 @@ function resetScenarioState() {
   if (rig && rig.clearImpacts) rig.clearImpacts();
   if (air) air.reset();
   if (infantry) infantry.reset();   // P5-G2 步兵归位复活
-  if (life) life.reset();             // 2026-10-18 平民/摩托归位
-  resetNightOps();                  // P5-G3 照明弹补满
-  if (samwar) samwar.reset();   // Phase 19：清 SAM 状态（干扰弹补满/导弹清空/相位复位）
-  if (damageSys) damageSys.reset();   // Phase 19：清机务损伤（系统归零/卡壳过热处置全清）
+  if (life) life.reset();   // 2026-10-18 平民/摩托归位
+  resetNightOps();   // P5-G3 照明弹补满
+  if (samwar) samwar.reset();   // Phase 19：清 SAM（干扰弹/导弹/相位）
+  if (damageSys) damageSys.reset();   // Phase 19：清机务损伤（含卡壳/过热处置）
   if (enemyAir) enemyAir.reset();   // Phase 20：清 A2A 状态
+  if (typeof kamikaze !== 'undefined') kamikaze?.reset();   // 自杀无人机
   if (narrative) narrative.resetStrikes();
   if (enemyVis) enemyVis.clearVisual();
   if (resources) resources.start();
@@ -1450,6 +1452,16 @@ function startMission(variant, levelIdx, levelId, choice) {
         : { x: targets.baseCenter.x, z: targets.baseCenter.z };   // P3c：关卡可移出基地
     }
     enemyAir.spawn(S._mission._airAnchor);
+  }
+  // v5-drone：自杀无人机只在关卡表判定的中后期战役关出现（KamikazeModule.countFor：
+  // 第 3 章起、非 noAir、非峡谷突防/限时救援）；1-1 等训练关与自由局恒 0 架。
+  if (typeof kamikaze !== 'undefined' && kamikaze && LVd && !(VT && VT.train)) {
+    const kn = kamikaze.countFor(LVd);
+    if (kn > 0) {
+      const a = S._mission._airAnchor || (deployment && deployment.airAnchor)
+        || (targets && targets.baseCenter ? { x: targets.baseCenter.x, z: targets.baseCenter.z } : null);
+      kamikaze.spawn(kn, a, LVd.id);
+    }
   }
   // 回到地面停放态，简报先出（规范化全部飞行状态——FPV 退出后的残留一并清零）
   FLY.state = 'ground'; FLY.alt = 0; FLY.x = 0; FLY.z = 0; FLY.yaw = deployment ? deployment.home.yaw : 0;

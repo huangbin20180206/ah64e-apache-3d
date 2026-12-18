@@ -303,36 +303,14 @@ class AirTargets {
             t.flame.scale.set(f, f * 1.2, f);
           }
         } else {
-          // 沙赫德无人机：常规盘旋 vs 自杀神风俯冲（过场期间禁止发起俯冲）
-          const inCut = !!(HOST.cutsceneState && HOST.cutsceneState.isOn && HOST.cutsceneState.isOn());
-          const canDive = combat && !inCut;
-          if (canDive && heliPos && !t.kamikaze) {
-            const dHeli = g.position.distanceTo(heliPos);
-            if (dHeli < 38) {
-              t.kamikaze = true;
-              if (this.onNotice) this.onNotice('警告：自杀无人机正高速向你俯冲！立即开火拦截！');
-            }
-          }
-          if (t.kamikaze && heliPos) {
-            g.lookAt(heliPos.x, heliPos.y, heliPos.z);
-            _atV.copy(heliPos).sub(g.position).normalize();
-            g.position.addScaledVector(_atV, dt * 24);
-            if (this.fx && rnd() < 0.6) {
-              this.fx._puff(g.position.x, g.position.y, g.position.z,
-                { color: 0x222222, s0: 0.18, s1: 0.8, life: 0.45, base: 0.7 });
-            }
-            if (g.position.distanceTo(heliPos) < 1.8) {
-              t.alive = false; t.mode = 'done'; g.visible = false;
-              if (this.fx) this.fx.explosion(g.position.x, g.position.y, g.position.z, 2);
-              if (this.onRam) this.onRam(3, g.position, g.position.clone().addScaledVector(_atV, -15));
-              continue;
-            }
-          } else {
-            t.ang += dt * 0.12;
-            g.position.set(t.center.x + Math.cos(t.ang) * t.r, t.center.y, t.center.z + Math.sin(t.ang) * t.r);
-            g.rotation.y = -t.ang - PI / 2;
-            g.rotation.z = 0.12;
-          }
+          // 训练靶机（沙赫德外形）：固定环线盘旋。
+          // v5-drone：原"自杀俯冲"分支挂在这里，但实战关训练物一律隐藏并 continue，
+          // canDive 恒为假（g1 审计死代码）；真正的自杀无人机改由 87 KamikazeModule
+          // 在中后期战役关作为敌机出现，训练靶机只保留盘旋靶用途。
+          t.ang += dt * 0.12;
+          g.position.set(t.center.x + Math.cos(t.ang) * t.r, t.center.y, t.center.z + Math.sin(t.ang) * t.r);
+          g.rotation.y = -t.ang - PI / 2;
+          g.rotation.z = 0.12;
         }
         t.pos.copy(g.position);
         if (t.damaged && this.fx && rnd() < 0.3) {

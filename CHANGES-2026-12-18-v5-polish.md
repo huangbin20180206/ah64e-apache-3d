@@ -71,7 +71,7 @@
 17. 被 SAM 锁定/导弹来袭/诱骗成功/敌机接敌时，RWR 文案、IHADSS 告警框、Betty 语音与之前一致（threatView 等价替换）。
 
 ## 未修（遗留，均 P2，详见 work/v5/g1~g3.md）
-- 26-airtargets 自杀无人机俯冲为死代码（需产品决定）；16-targets `flashHit` 每次命中 `setTimeout`；01-host 对话框 `aria-modal` 不撤；18-audio 每帧 `setTargetAtTime`；16-course 低帧率穿圈漏判等小项。
+- ~~26-airtargets 自杀无人机俯冲为死代码~~（已由下文「自杀无人机」一节做成真正的敌机行为）；16-targets `flashHit` 每次命中 `setTimeout`；01-host 对话框 `aria-modal` 不撤；18-audio 每帧 `setTargetAtTime`；16-course 低帧率穿圈漏判等小项。
 - SSAO：透明粒子被 AO 压暗（需拆分透明 pass）、半分辨率上采样暗边、首次切档编译卡顿、FP 座舱偏暗——需真机截图判断。
 - 回放期间玩家仍可开火/飞行（交互取舍，战报已冻结不受影响）。
 
@@ -88,3 +88,20 @@
 | test_ci_smoke | 两边并行跑到 900s 超时被终止，停在同一检查点（P6 修复批之后），之前全部断言 OK | 同左 | 环境超时，非新失败 |
 
 结论：本分支没有引入新的浏览器测试失败。
+
+## 自杀无人机（沙赫德-136）做成真正的敌机行为（v5-drone，Kyle 决定）
+背景：g1 审计第 9 条——26-airtargets 的自杀俯冲挂在训练靶机上，而训练靶机在实战关一律隐藏并 `continue`，`canDive` 恒为假，俯冲与告警永不触发。
+
+- **新模块** `87-enemyair.js` 追加 `KamikazeModule`（`HOST.makeKamikaze`，纯逻辑零 THREE/DOM，与敌机编队同文件同纪律，不改动 `EnemyAirModule`）。状态机：巡航盘旋 → 发现（≤45u 且视线无遮挡，复用 g3 的 `_swEnv.occluded`）→ 锁定预警 2.0s（按难度 aaRate 缩放，夹在 1.5–2.5s；视线被挡或 >55u 立即断锁）→ 俯冲（12→26u/s，加速度 14u/s²，最大转向率 1.0rad/s，按预计到达时间半前置瞄准玩家预测位置）→ 进入 2.4u 近炸引信起爆；越过最近点拉开 3u 即判脱靶，机头下压撞地或 3s 超时自毁；俯冲最长 7s。
+- **伤害**：1.5u 内满伤 4（×难度 aaDmg），1.5–6u 线性衰减到 0；经现有 `targets.onHeliHit` 损伤链（`_hitSrc='shahed'` 进死因分析、`_lastHitFrom`=爆点坐标）。
+- **可被击落**：血量 2（机炮 2 发、火箭/地狱火 1 发），判定半径 1.3u；经 `88-enemyvis` 的 `nearest/hitTest/enabled` 桥接，65-weapons 机炮/火箭/地狱火与软锁定无需改动。击落计分 `arcade.onKill('drone')`（300 分）、计入 `_kills/_airDowns`、信息流、`replayRecord` 精彩回放。
+- **同一时刻至多 1 架攻击**，一架攻击结束（起爆/被击落）后 4s 才允许下一架锁定。
+- **告警**：`97-threatfeedback` 新增 `drone_lock`（tier 3）/`drone_dive`（tier 4，带距离），HUD/IHADSS 走现有通道；cue 触发 toast + Betty（WARNING / BREAK），锁定时播 `lock` 音、俯冲时播 `flyby` 空间音、起爆 `explo`。
+- **出现关卡**：原死代码只写了"实战关"，未限定范围——按难度放在第 3 章起的战役关：3-1/3-2/3-3 各 1 架，4-2/4-3/5-3/5-4/5-5 各 2 架；排除 `layout.noAir`（5-1、5-2 等）、峡谷突防 4-1、限时救援；第 1/2 章（含 1-1 新手关）、自由局、无尽模式恒 0 架。出生点在任务空域锚点外 24–34u、离地 24–30u，种子由关卡 id 派生（可复现、不消耗共享 `rnd()`/敌机 rng）。
+- **停火**：任务非 active、过场、地面停放、已结算（g2 `frozen`）时不锁定、不俯冲、不起爆，已在预警/俯冲的回巡航；结算后余留事件只消费不计伤。`resetScenarioState`（开局/重试/重置靶场）清空单元、事件队列与攻击间隔；无定时器，视觉池常驻隐藏。
+- **视觉**：`88-enemyvis.attachKamikaze` 建 3 机视觉池（程序化三角翼兜底 + `shahed.glb` 换壳），预警红灯闪、俯冲常亮并拖烟，被击落继承速度翻滚拖火、触地小爆，起爆 tier 2 爆炸。
+- **清理**：删除 26-airtargets 训练靶机的死代码俯冲分支（保留 `t.kamikaze=false` 字段兼容浏览器回归）与 70-start 从未触发的 `air.onNotice/onRam` 接线。
+- **契约**：`docs/module-contracts.md` 契约块登记 `KAMIKAZECFG/KamikazeModule/_kzUnit/_evPartsDrone` 与 70 层新全局 `kamikaze`，并追加说明节。`resetScenarioState` 函数体现为 1399 字符，贴近 `test_audit_2026_10_25_upgrade` 的 1400 正则窗口（为腾位精简了同函数内两条注释，未改断言）。
+- **测试**：新增 `tools/tests_pure/test_v5_drone_behavior.py`（17）+ `test_v5_drone_wiring.py`（7），驱动 `v5_drone_drive.js`；pytest 631 → **655 passed**。门禁全绿（build 拓扑 0 违规 / id 死引用 0 / app-check / 两个 selftest / manifest 122 项 1:1）。
+- **冒烟**：headless Chromium 进 4-2，2 架生成，锁定→俯冲→近炸起爆实测走通（威胁条目 drone_lock/drone_dive、受损 2.25），结算冻结期间锁定增量 0，重置靶场后单元与视觉全部清空，pageerror 0。截图 `work/shots/v5_drone_warn.png`、`v5_drone_dive.png`。
+- **需真机试玩确认（难度手感）**：发现距离 45u 与预警 2s 是否够反应；26u/s + 1.0rad/s 下"距离 10–18u 时以 ≥12u/s 急转横移可甩开、过早急转或直线逃跑会被追上"的窗口是否合适；满伤 4 对标准难度是否过重；3-x 关 1 架是否偏少/4-5 章 2 架是否偏多；夜战 4-2/5-5 能否看清无人机（红灯与尾烟是否足够）。

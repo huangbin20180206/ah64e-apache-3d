@@ -280,6 +280,9 @@ function finish() {
   enemyAir = HOST.makeEnemyAir();
   enemyVis = HOST.makeEnemyVis(W.scene, enemyAir, rig);
   rig.enemyAir = enemyVis;            // 65-weapons 5 处对空链经此桥接敌机
+  // v5-drone：沙赫德-136 自杀无人机（87 纯逻辑 + 88 视觉/命中桥接，同一 enemyVis 出口）
+  kamikaze = HOST.makeKamikaze ? HOST.makeKamikaze() : null;
+  if (kamikaze && enemyVis.attachKamikaze) enemyVis.attachKamikaze(kamikaze);
   rig.narrative = narrative;          // Phase 21：65-weapons 命中链桥接基地设施打击层（运行时注入，拓扑安全）
   resources = HOST.makeResources();
   campaign = HOST.makeCampaign();
@@ -455,21 +458,8 @@ function finish() {
     if (rig) rig.explosion(pos.x, pos.y, pos.z, 2);
   };
 
-  // 沙赫德无人机自杀俯冲与冲撞
-  air.onNotice = (msg) => {
-    toast(msg);
-    if (betty) betty.warn('WARNING', 2);
-  };
-  air.onRam = (dmg, pos, fromPos) => {
-    targets._heliDmg += dmg;
-    targets._threatHitFlash = 3;
-    targets._lastHitFrom = fromPos || (pos ? pos.clone() : null);
-    targets._hitSrc = 'shahed';   // 死因分析：自杀无人机撞击
-    if (targets.onHeliHit) targets.onHeliHit(targets._heliDmg, pos, dmg);
-    S._flash = Math.max(S._flash || 0, 0.7);
-    S._shake = 1.25;
-    toast('⚠ 警报：自杀无人机撞击直升机！');
-  };
+  // 沙赫德自杀无人机的预警/俯冲/起爆已迁到 87 KamikazeModule（70-combat _tickKamikaze 消费），
+  // 训练靶机（26）不再承担自杀攻击；旧 onNotice/onRam 接线随死代码一并移除（v5-drone）。
   air.onKill = (label, type, t) => { if (typeof replayRecord === 'function' && t) replayRecord(t, { streak: 1, air: true, w: 0 }); _kills++; S._slowmo = 0.55; S._flash = 0.5; S._shake = 1.0; killFeed(label); updateTargetHUD(null); radioSay('air'); if (arcade && S._mission && S._mission.phase === 'active') { arcade.onKill(type, S._mission); } };
   // 机体夜间指示灯（航行灯/信标/频闪）：先建灯再绑倒影，灯珠才能进镜像
   nlights = new NightLights(apache);

@@ -14,6 +14,8 @@ const _swPrev = { x: 0, y: 0, z: 0, has: false };                  // 上帧机�
 const _eaEnv = { dt: 0, heli: { x: 0, y: 0, z: 0 }, stability: 1,
   aim: { x: 0, y: 0, z: 1 }, aaRate: 1, aaDmg: 1, res: 1, occluded: null };
 const _eaF = new THREE.Vector3();
+// v5-drone scratch：自杀无人机环境（87 KamikazeModule.update 喂入，逐帧改写零分配）
+const _kzEnv = { dt: 0, heli: { x: 0, y: 0, z: 0 }, safe: true, aaRate: 1, aaDmg: 1, occluded: null };
 // 2026-11-09：干扰弹坐标适配 scratch。84-samwar 的 _flare 是普通对象字面量
 // {on,x,y,z,vx,vy,vz,t}（每帧改写 x/y/z 自由落体），而 16-targets.js:581 的
 // activeFlarePos 契约是 THREE.Vector3（要 .clone()）。接线层在此转成 Vector3，
@@ -436,7 +438,68 @@ function _tickEnemyAir(dt) {
       updateTargetHUD(null);
     }
   }
+  _tickKamikaze(dt);
   _tickThreatFeedback();
+}
+
+// v5-drone：沙赫德-136 自杀无人机（87 KamikazeModule 纯逻辑 + 88 视觉）。
+// 停火门控与敌机同口径并额外覆盖 g2 结算冻结：任务非 active、过场、地面停放、
+// 已结算（frozen）时 safe=true——不锁定、不俯冲、不起爆，已在攻击的放弃回巡航；
+// 结算后若仍有余留起爆事件也只消费不计伤。视线遮挡复用 SAM/敌机同一判定（_swEnv.occluded）。
+function _tickKamikaze(dt) {
+  if (typeof kamikaze === 'undefined' || !kamikaze || !kamikaze.active || !apache) return;
+  const m = S._mission;
+  const settled = !!(m && m.frozen);
+  const ready = !!(m && m.phase === 'active' && !settled
+    && !(HOST.cutsceneState && HOST.cutsceneState.isOn && HOST.cutsceneState.isOn())
+    && FLY.state !== 'ground');
+  const E = _kzEnv, hp = apache.root.position;
+  E.dt = dt;
+  E.heli.x = hp.x; E.heli.y = hp.y; E.heli.z = hp.z;
+  const cd = arcade ? arcade.coeffs(m) : null;
+  E.aaRate = cd ? cd.aaRate : 1; E.aaDmg = cd ? cd.aaDmg : 1;
+  E.safe = !ready;
+  E.occluded = _swEnv.occluded;
+  kamikaze.update(E);
+  // 预警/俯冲音效挂点（告警文案与 Betty 走 97 威胁反馈 cue，避免重复播报）
+  while (kamikaze.noticeEvent) {
+    const n = kamikaze.noticeEvent;
+    kamikaze.noticeEvent = null;
+    if (!ready || !audio) continue;
+    if (n.kind === 'lock') audio.playSfx('lock', 1, null);
+    else audio.playSfx('flyby', 1.1, { x: n.x, y: n.y, z: n.z });
+  }
+  // 起爆：视觉 + 音效；伤害经 onHeliHit 既有损伤链（带来源坐标），结算后只消费不入账
+  while (kamikaze.blastEvent) {
+    const b = kamikaze.blastEvent;
+    kamikaze.blastEvent = null;
+    if (enemyVis && enemyVis.kamikazeBoom) enemyVis.kamikazeBoom(b.x, b.y, b.z);
+    if (audio) audio.playSfx('explo', 1.2, { x: b.x, y: b.y, z: b.z });
+    if (!ready || !targets || !(b.dmg > 0)) continue;
+    targets._heliDmg += b.dmg;
+    targets._threatHitFlash = 3;
+    targets._lastHitFrom = new THREE.Vector3(b.x, b.y, b.z);   // 事件级分配（每架至多一次）
+    targets._hitSrc = 'shahed';   // 死因分析：自杀无人机撞击
+    if (targets.onHeliHit) targets.onHeliHit(targets._heliDmg, b, b.dmg);
+    S._flash = Math.max(S._flash || 0, 0.7);
+    S._shake = 1.25;
+    toast('⚠ 自杀无人机在近处起爆——机体受损！');
+  }
+  // 击落：计分（83-arcade drone）+ 信息流 + 精彩回放记录（与敌机击落同路径）
+  while (kamikaze.killEvent) {
+    const k = kamikaze.killEvent;
+    kamikaze.killEvent = null;
+    if (!m || m.phase !== 'active') continue;   // 与计分同门控：结算后/简报期不入账
+    _kills++;
+    m._airDowns = (m._airDowns || 0) + 1;
+    S._slowmo = 0.55; S._flash = Math.max(S._flash || 0, 0.4); S._shake = 0.8;
+    killFeed(k.label);
+    toast(`已拦截：${k.label}`);
+    if (arcade) arcade.onKill('drone', m);
+    if (typeof replayRecord === 'function') replayRecord({ pos: { x: k.x, y: k.y, z: k.z }, type: 'drone', label: k.label, radius: 1.3 },
+      { streak: 1, air: true, w: targets ? targets._hitPow : 0 });
+    updateTargetHUD(null);
+  }
 }
 
 function _tickThreatFeedback() {
@@ -446,6 +509,7 @@ function _tickThreatFeedback() {
     // v5-polish：每帧只取轻量视图（复用对象、无 toFixed/新数组），旧模块无 threatView 时退回 state()
     sam: samwar ? (samwar.threatView ? samwar.threatView() : samwar.state()) : null,
     air: enemyAir ? (enemyAir.threatView ? enemyAir.threatView() : enemyAir.state()) : null,
+    drone: typeof kamikaze !== 'undefined' && kamikaze ? kamikaze.threatView() : null,
     radarSuppressed: !!(narrative && !narrative.radarAlive()),
     hudUnavailable: !!(S._dmgFx && (S._dmgFx.hudFail || S._dmgFx.hudDead)),
     paused: !!(HOST.uiSession && HOST.uiSession.paused),
@@ -461,6 +525,13 @@ function _tickThreatFeedback() {
       toast('机动摆脱成功——导弹失锁');
     } else if (cue.cue === 'air_attack') {
       if (betty) betty.warn('BANDIT ENGAGING', 6);
+    } else if (cue.cue === 'drone_lock') {
+      // v5-drone：自杀无人机锁定预警——给出反应窗口
+      toast('⚠ 警告：自杀无人机已锁定你——准备急转规避或机炮拦截！');
+      if (betty) betty.warn('WARNING', 2);
+    } else if (cue.cue === 'drone_dive') {
+      toast('⚠ 自杀无人机正高速俯冲！急转、爬升或下降甩开它！');
+      if (betty) betty.warn('BREAK', 2);
     }
   }
   return tf;

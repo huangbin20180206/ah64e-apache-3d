@@ -579,3 +579,379 @@ class EnemyAirModule {
 // 经 HOST 注册工厂——70-app（低编号）不得反向引用 87 的构造器（拓扑硬规则），
 // 经宿主槽位取用（与 79/80/81/83/84/86 同款模式）。
 HOST.makeEnemyAir = (opts) => new EnemyAirModule(opts);
+
+// ============================================================
+// v5-drone（2026-12-18）：沙赫德-136 自杀无人机——真正的敌机行为
+// ============================================================
+// 背景：26-airtargets 里原有的"自杀俯冲"挂在训练靶机上，而训练靶机在实战关
+// 一律隐藏并 continue，canDive 恒为假（g1 审计第 9 条死代码）。原意图是"实战
+// 关里沙赫德无人机发现玩家后俯冲撞击"，这里按 87 纯逻辑纪律重做为独立模块：
+// 零 THREE、零 DOM；坐标为普通数；时间由 70-combat 每帧喂 update(env)。
+//
+//   状态机（单机 phase）：
+//     cruise —— 绕出生点环形巡航（低速，等待目标）
+//     warn   —— 视距内且视线无遮挡发现玩家：锁定预警 WARN_T 秒（RWR/Betty
+//               经 97-threatfeedback 播报，给玩家反应窗口）；视线被挡或脱离
+//               LOSE_R 立即回 cruise（掩体可断锁）
+//     dive   —— 俯冲：加速到 DIVE_V，朝玩家"预测位置"转向，但每秒最多转
+//               TURN 弧度（有限转向率）——急转/爬升/下降可甩开
+//     miss   —— 越过最近点仍未进入引信半径：放弃追踪、机头下压，撞地或
+//               超时自毁（爆点远离玩家，按距离衰减通常为 0 伤害）
+//     down   —— 被玩家击落（killEvent 交 70-combat 计分 + 88 坠毁动画）
+//     gone   —— 已爆炸/已退场
+//   事件队列（与 EnemyAirModule.killEvent 同款队列语义，消费方写 null 出队）：
+//     blastEvent —— {i,x,y,z,dmg,d,kind}：近炸/撞地/超时自毁；dmg 已按距离衰减
+//                   并乘难度 aaDmg（0 表示爆点在杀伤半径外）
+//     killEvent  —— {i,type:'drone',label,x,y,z}
+//     noticeEvent —— {i,kind:'lock'|'dive',x,y,z}（音效挂点；告警文案走 97）
+//   停火：env.safe（过场/地面停放/未开战/已结算）为真时不锁定、不俯冲、不起爆；
+//         已在预警/俯冲的无人机放弃攻击回巡航。
+//   随机：只用本模块自带 _swMulberry32（种子由关卡 id 派生），只在 spawn 时
+//         取出生点——不消耗 00-utils rnd() 与敌机编队的 rng（确定性纪律）。
+// ============================================================
+const KAMIKAZECFG = {
+  MAX_N: 3,             // 渲染池上限（关卡表最多 2 架，留 1 余量）
+  HP: 2,                // 机炮 2 发 / 火箭或地狱火 1 发
+  HIT_R: 1.3,           // 被命中判定半径 u（机身 1.9u + 三角翼）
+  CRUISE_V: 10,         // 巡航速度 u/s
+  CRUISE_R: 18,         // 巡航环半径 u（绕出生点）
+  SPAWN_R0: 24, SPAWN_R1: 34,   // 出生点离任务锚点距离 u
+  SPAWN_H0: 24, SPAWN_H1: 30,   // 出生高度（离地）u
+  DETECT_R: 45,         // 发现距离 u（需视线无遮挡）
+  LOSE_R: 55,           // 预警阶段失锁距离 u（>DETECT_R 防边界抖动）
+  WARN_T: 2.0,          // 锁定预警时长 s（再按难度 aaRate 缩放并夹在 WARN_MIN~WARN_MAX）
+  WARN_MIN: 1.5, WARN_MAX: 2.5,
+  DIVE_V0: 12,          // 俯冲初速 u/s
+  DIVE_V: 26,           // 俯冲极速 u/s（玩家 FPV 上限 16——直线逃不掉，要靠急转）
+  DIVE_ACC: 14,         // 俯冲加速度 u/s²
+  TURN: 1.0,            // 最大转向率 rad/s（≈57°/s；极速时转弯半径 ≈26u）
+  LEAD_K: 0.6,          // 前置量系数（按预计到达时间乘玩家速度）
+  LEAD_T: 1.0,          // 前置预测时长上限 s
+  FUZE_R: 2.4,          // 近炸引信半径 u（进入即起爆）
+  BLAST_FULL: 1.5,      // 满伤害半径 u
+  BLAST_R: 6.0,         // 杀伤半径 u（满伤半径外线性衰减到 0）
+  DMG: 4,               // 满伤害（×难度 aaDmg；与 SAM 命中同量级）
+  DIVE_MAX_T: 7.0,      // 俯冲最长时间 s（超时自毁）
+  MISS_T: 3.0,          // 错过后最长滞空 s（超时自毁）
+  MISS_SEP: 3.0,        // 判定"越过最近点"的回退距离 u（距离比最近值大出此值）
+  GAP_T: 4.0,           // 一架攻击结束后下一架最早发起锁定的间隔 s（同一时刻至多 1 架攻击）
+  LABEL: '沙赫德-136 自杀无人机',
+  // 出现关卡：原死代码意图是"实战关"但未限定范围——按难度只放在第 3 章起的战役关，
+  // 第 3 章每关 1 架、第 4/5 章每关 2 架；排除不出敌机的关（layout.noAir）、
+  // 贴地峡谷突防（canyon_run，雷达暴露玩法）与限时救援（timed_rescue，悬停绞车）。
+  MIN_CHAPTER: 3,
+  EXCLUDE_VARIANTS: ['canyon_run', 'timed_rescue'],
+};
+
+function _kzUnit(i) {
+  return {
+    i, on: false, phase: 'gone', pt: 0,
+    x: 0, y: 0, z: 0,
+    vx: 0, vy: 0, vz: 0,        // 速度向量（俯冲期按转向率旋转）
+    spd: 0,
+    hx: 0, hy: 0, hz: 1,        // 机头单位向量（渲染朝向）
+    cx: 0, cy: 0, cz: 0,        // 巡航环中心
+    ang: 0,                     // 巡航相位
+    hp: KAMIKAZECFG.HP,
+    minD: 1e9,                  // 俯冲期最近距离（越过最近点判定）
+  };
+}
+
+class KamikazeModule {
+  constructor(opts = {}) {
+    this.units = [];
+    for (let i = 0; i < KAMIKAZECFG.MAX_N; i++) this.units.push(_kzUnit(i));
+    this.n = 0;                 // 本局架数
+    this.active = false;
+    this._seed = opts.seed || 20261218;
+    this._gap = 0;              // 攻击间隔冷却 s
+    this._px = 0; this._py = 0; this._pz = 0; this._pv = false;   // 上帧玩家位置（速度差分）
+    this._vx = 0; this._vy = 0; this._vz = 0;                      // 玩家速度估计
+    this.lockN = 0; this.diveN = 0; this.blastN = 0;               // 单调计数（遥测/测试）
+    this._bq = []; this._kq = []; this._nq = [];
+    const q = (name, arr) => Object.defineProperty(this, name, {
+      get() { return arr.length ? arr[0] : null; },
+      set(v) { if (v == null) arr.shift(); else arr.push(v); },
+      configurable: true,
+    });
+    q('blastEvent', this._bq); q('killEvent', this._kq); q('noticeEvent', this._nq);
+  }
+
+  // 关卡出现范围（纯函数口径；lv = 91-levels 的关卡对象，缺省 0 架）
+  countFor(lv) {
+    const C = KAMIKAZECFG;
+    if (!lv || !lv.ready || !(lv.chapter >= C.MIN_CHAPTER)) return 0;
+    if (lv.layout && lv.layout.noAir) return 0;
+    if (C.EXCLUDE_VARIANTS.indexOf(lv.variant) >= 0) return 0;
+    return lv.chapter >= 4 ? 2 : 1;
+  }
+
+  // 由关卡 id 派生种子（FNV-1a）——同一关每次出生点一致，可复现
+  _seedFor(key) {
+    let h = 2166136261 >>> 0;
+    const s = String(key || '');
+    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+    return (h ^ this._seed) >>> 0;
+  }
+
+  // 开局：n 架绕任务锚点出生（anchor={x,z}；key=关卡 id 作种子）
+  spawn(n, anchor, key) {
+    this.reset();
+    const C = KAMIKAZECFG;
+    n = Math.max(0, Math.min(C.MAX_N, n | 0));
+    if (!n) return;
+    const rng = _swMulberry32(this._seedFor(key));
+    const ax = anchor ? anchor.x : 0, az = anchor ? anchor.z : 42;
+    const a0 = rng() * Math.PI * 2;
+    for (let k = 0; k < n; k++) {
+      const u = this.units[k];
+      const a = a0 + k * Math.PI * 2 / n + (rng() - 0.5) * 0.6;
+      const r = C.SPAWN_R0 + rng() * (C.SPAWN_R1 - C.SPAWN_R0);
+      u.cx = ax + Math.cos(a) * r; u.cz = az + Math.sin(a) * r;
+      u.cy = C.SPAWN_H0 + rng() * (C.SPAWN_H1 - C.SPAWN_H0) + this._ground(u.cx, u.cz);
+      u.ang = rng() * Math.PI * 2;
+      u.x = u.cx + Math.cos(u.ang) * C.CRUISE_R; u.z = u.cz + Math.sin(u.ang) * C.CRUISE_R; u.y = u.cy;
+      u.on = true; u.phase = 'cruise'; u.pt = 0; u.hp = C.HP; u.minD = 1e9;
+      u.spd = C.CRUISE_V;
+      this._faceCruise(u);
+    }
+    this.n = n;
+    this.active = true;
+  }
+
+  reset() {
+    this.active = false;
+    this.n = 0;
+    this._gap = 0; this._pv = false;
+    this._vx = this._vy = this._vz = 0;
+    this._bq.length = 0; this._kq.length = 0; this._nq.length = 0;
+    for (const u of this.units) { u.on = false; u.phase = 'gone'; u.pt = 0; u.hp = KAMIKAZECFG.HP; u.minD = 1e9; u.spd = 0; }
+  }
+
+  _ground(x, z) {
+    if (!HOST.groundHeightAt) return 0;
+    const h = HOST.groundHeightAt(x, z);
+    return Number.isFinite(h) ? h : 0;
+  }
+  _faceCruise(u) {
+    // 巡航机头 = 环切线方向（相位正向）
+    u.hx = -Math.sin(u.ang); u.hy = 0; u.hz = Math.cos(u.ang);
+    u.vx = u.hx * u.spd; u.vy = 0; u.vz = u.hz * u.spd;
+  }
+  _warnT(env) {
+    const C = KAMIKAZECFG;
+    const r = env.aaRate > 0 ? env.aaRate : 1;
+    return Math.max(C.WARN_MIN, Math.min(C.WARN_MAX, C.WARN_T / r));
+  }
+  _busy() {
+    for (let k = 0; k < this.n; k++) {
+      const p = this.units[k].phase;
+      if (p === 'warn' || p === 'dive' || p === 'miss') return true;
+    }
+    return false;
+  }
+
+  // 每帧：env = { dt, heli:{x,y,z}, safe, aaRate, aaDmg, occluded(ax,ay,az,bx,by,bz) }
+  update(env) {
+    const dt = env.dt || 0;
+    if (!this.active || !(dt > 0)) return;
+    const h = env.heli;
+    // 玩家速度差分（前置预测用；首帧为 0）
+    if (this._pv) {
+      const k = Math.min(1, dt * 8);   // 一阶平滑，抑制单帧抖动
+      this._vx += ((h.x - this._px) / dt - this._vx) * k;
+      this._vy += ((h.y - this._py) / dt - this._vy) * k;
+      this._vz += ((h.z - this._pz) / dt - this._vz) * k;
+    }
+    this._px = h.x; this._py = h.y; this._pz = h.z; this._pv = true;
+    if (this._gap > 0) this._gap = Math.max(0, this._gap - dt);
+    for (let k = 0; k < this.n; k++) {
+      const u = this.units[k];
+      if (!u.on) continue;
+      u.pt += dt;
+      if (u.phase === 'cruise') this._cruise(u, env, dt);
+      else if (u.phase === 'warn') this._warn(u, env, dt);
+      else if (u.phase === 'dive') this._dive(u, env, dt);
+      else if (u.phase === 'miss') this._miss(u, env, dt);
+    }
+  }
+
+  _visible(u, env, dist, range) {
+    if (dist > range) return false;
+    return !(env.occluded && env.occluded(u.x, u.y, u.z, env.heli.x, env.heli.y, env.heli.z));
+  }
+
+  _cruise(u, env, dt) {
+    const C = KAMIKAZECFG;
+    // 从攻击中止回来时以巡航速度接回环线（不瞬移）
+    u.ang += (C.CRUISE_V / C.CRUISE_R) * dt;
+    const tx = u.cx + Math.cos(u.ang) * C.CRUISE_R, tz = u.cz + Math.sin(u.ang) * C.CRUISE_R;
+    const dx = tx - u.x, dy = u.cy - u.y, dz = tz - u.z;
+    const l = Math.hypot(dx, dy, dz);
+    u.spd = C.CRUISE_V;
+    if (l > 1e-4) {
+      const s = Math.min(l, C.CRUISE_V * 1.6 * dt);
+      u.x += dx / l * s; u.y += dy / l * s; u.z += dz / l * s;
+    }
+    if (l > 2) { u.hx = dx / l; u.hy = dy / l; u.hz = dz / l; u.vx = u.hx * u.spd; u.vy = u.hy * u.spd; u.vz = u.hz * u.spd; }
+    else this._faceCruise(u);
+    if (env.safe || this._gap > 0 || this._busy()) return;
+    const h = env.heli;
+    const dist = Math.hypot(h.x - u.x, h.y - u.y, h.z - u.z);
+    if (this._visible(u, env, dist, C.DETECT_R)) {
+      u.phase = 'warn'; u.pt = 0; u.warnT = this._warnT(env);
+      this.lockN++;
+      this._nq.push({ i: u.i, kind: 'lock', x: u.x, y: u.y, z: u.z });
+    }
+  }
+
+  _abort(u) {
+    // 放弃攻击回巡航（停火/断锁）；释放攻击槽并进入间隔冷却
+    u.phase = 'cruise'; u.pt = 0; u.minD = 1e9;
+    u.ang = Math.atan2(u.z - u.cz, u.x - u.cx);
+    this._gap = Math.max(this._gap, KAMIKAZECFG.GAP_T * 0.5);
+  }
+
+  _warn(u, env, dt) {
+    const C = KAMIKAZECFG;
+    const h = env.heli;
+    const dist = Math.hypot(h.x - u.x, h.y - u.y, h.z - u.z);
+    if (env.safe || !this._visible(u, env, dist, C.LOSE_R)) { this._abort(u); return; }
+    // 预警期：减速并把机头缓慢转向玩家（有限转向率——视觉上"盯住你"）
+    u.spd = Math.max(C.DIVE_V0 * 0.5, u.spd - 4 * dt);
+    this._steer(u, h.x, h.y, h.z, dt);
+    if (u.pt >= u.warnT) {
+      u.phase = 'dive'; u.pt = 0; u.minD = dist;
+      u.spd = Math.max(u.spd, C.DIVE_V0);
+      this.diveN++;
+      this._nq.push({ i: u.i, kind: 'dive', x: u.x, y: u.y, z: u.z });
+    }
+  }
+
+  // 有限转向率：把速度方向朝 (tx,ty,tz) 旋转至多 TURN·dt 弧度，然后按 spd 前进
+  _steer(u, tx, ty, tz, dt) {
+    const C = KAMIKAZECFG;
+    let dx = tx - u.x, dy = ty - u.y, dz = tz - u.z;
+    const l = Math.hypot(dx, dy, dz);
+    if (l > 1e-4) {
+      dx /= l; dy /= l; dz /= l;
+      const c = Math.max(-1, Math.min(1, u.hx * dx + u.hy * dy + u.hz * dz));
+      const ang = Math.acos(c);
+      const maxA = C.TURN * dt;
+      if (ang <= maxA || ang < 1e-6) { u.hx = dx; u.hy = dy; u.hz = dz; }
+      else {
+        // 在 (h, 垂直分量) 平面内旋转 maxA（Rodrigues 退化式，标量计算零分配）
+        let px = dx - c * u.hx, py = dy - c * u.hy, pz = dz - c * u.hz;
+        const pl = Math.hypot(px, py, pz);
+        if (pl < 1e-6) { px = 0; py = 1; pz = 0; } else { px /= pl; py /= pl; pz /= pl; }
+        const cs = Math.cos(maxA), sn = Math.sin(maxA);
+        const nx = u.hx * cs + px * sn, ny = u.hy * cs + py * sn, nz = u.hz * cs + pz * sn;
+        const nl = Math.hypot(nx, ny, nz) || 1;
+        u.hx = nx / nl; u.hy = ny / nl; u.hz = nz / nl;
+      }
+    }
+    u.vx = u.hx * u.spd; u.vy = u.hy * u.spd; u.vz = u.hz * u.spd;
+    u.x += u.vx * dt; u.y += u.vy * dt; u.z += u.vz * dt;
+  }
+
+  _dive(u, env, dt) {
+    const C = KAMIKAZECFG;
+    if (env.safe) { this._abort(u); return; }
+    const h = env.heli;
+    u.spd = Math.min(C.DIVE_V, u.spd + C.DIVE_ACC * dt);
+    // 预测拦截点：按当前距离/速度估计到达时间（封顶 LEAD_T）× 玩家速度 × LEAD_K
+    const d0 = Math.hypot(h.x - u.x, h.y - u.y, h.z - u.z);
+    const tgo = Math.min(C.LEAD_T, d0 / Math.max(1, u.spd));
+    const lk = C.LEAD_K * tgo;
+    this._steer(u, h.x + this._vx * lk, h.y + this._vy * lk, h.z + this._vz * lk, dt);
+    const d = Math.hypot(h.x - u.x, h.y - u.y, h.z - u.z);
+    if (d <= C.FUZE_R) { this._blast(u, env, 'fuze'); return; }
+    if (d < u.minD) u.minD = d;
+    if (u.y <= this._ground(u.x, u.z) + 0.4) { this._blast(u, env, 'ground'); return; }
+    if (u.pt >= C.DIVE_MAX_T) { this._blast(u, env, 'timeout'); return; }
+    // 越过最近点且已拉开：判定脱靶，放弃追踪
+    if (d > u.minD + C.MISS_SEP) { u.phase = 'miss'; u.pt = 0; }
+  }
+
+  _miss(u, env, dt) {
+    const C = KAMIKAZECFG;
+    // 脱靶：不再追踪玩家，机头以转向率下压直到撞地或超时
+    this._steer(u, u.x + u.hx * 10, u.y - 10, u.z + u.hz * 10, dt);
+    if (u.y <= this._ground(u.x, u.z) + 0.4) { this._blast(u, env, 'ground'); return; }
+    if (u.pt >= C.MISS_T) this._blast(u, env, 'timeout');
+  }
+
+  // 距离衰减伤害：≤BLAST_FULL 满伤，BLAST_FULL~BLAST_R 线性到 0
+  blastDamage(d, aaDmg) {
+    const C = KAMIKAZECFG;
+    if (!(d < C.BLAST_R)) return 0;
+    const k = d <= C.BLAST_FULL ? 1 : 1 - (d - C.BLAST_FULL) / (C.BLAST_R - C.BLAST_FULL);
+    return Math.round(C.DMG * (aaDmg > 0 ? aaDmg : 1) * k * 100) / 100;
+  }
+
+  _blast(u, env, kind) {
+    const h = env.heli;
+    const d = Math.hypot(h.x - u.x, h.y - u.y, h.z - u.z);
+    const dmg = env.safe ? 0 : this.blastDamage(d, env.aaDmg);
+    u.on = false; u.phase = 'gone';
+    this.blastN++;
+    this._gap = Math.max(this._gap, KAMIKAZECFG.GAP_T);
+    this._bq.push({ i: u.i, x: u.x, y: u.y, z: u.z, dmg, d: Math.round(d * 100) / 100, kind });
+  }
+
+  // 玩家武器命中入口（88-enemyvis 桥接 65-weapons 对空链；pos 只读 x/y/z）
+  hitTest(pos, dmg, margin = 0) {
+    if (!this.active) return null;
+    for (let k = 0; k < this.n; k++) {
+      const u = this.units[k];
+      if (!u.on) continue;
+      const d = Math.hypot(pos.x - u.x, pos.y - u.y, pos.z - u.z);
+      if (d > KAMIKAZECFG.HIT_R + margin) continue;
+      u.hp -= (dmg || 0);
+      if (u.hp <= 0) {
+        const wasAttacking = u.phase === 'warn' || u.phase === 'dive' || u.phase === 'miss';
+        u.on = false; u.phase = 'down';
+        if (wasAttacking) this._gap = Math.max(this._gap, KAMIKAZECFG.GAP_T);
+        this._kq.push({ i: u.i, type: 'drone', label: KAMIKAZECFG.LABEL, x: u.x, y: u.y, z: u.z,
+          hx: u.hx, hy: u.hy, hz: u.hz, spd: u.spd });
+      }
+      return u;
+    }
+    return null;
+  }
+
+  // 威胁反馈每帧轻量视图（复用对象；只在本帧有效）——97 evaluate 的 drone 输入
+  threatView() {
+    const v = this._tv || (this._tv = { warn: false, dive: false, nearest: -1 });
+    v.warn = false; v.dive = false; v.nearest = -1;
+    if (!this.active) return v;
+    for (let k = 0; k < this.n; k++) {
+      const u = this.units[k];
+      if (!u.on) continue;
+      if (u.phase === 'warn') v.warn = true;
+      else if (u.phase === 'dive') {
+        v.dive = true;
+        const d = Math.hypot(this._px - u.x, this._py - u.y, this._pz - u.z);
+        if (v.nearest < 0 || d < v.nearest) v.nearest = d;
+      }
+    }
+    return v;
+  }
+
+  state() {
+    const arr = [];
+    for (let k = 0; k < this.n; k++) {
+      const u = this.units[k];
+      arr.push({ i: u.i, on: u.on, phase: u.phase, hp: u.hp, spd: +u.spd.toFixed(2),
+        x: +u.x.toFixed(1), y: +u.y.toFixed(1), z: +u.z.toFixed(1) });
+    }
+    let live = 0;
+    for (const a of arr) if (a.on) live++;
+    return { active: this.active, n: this.n, live, units: arr, gap: +this._gap.toFixed(2),
+      lockN: this.lockN, diveN: this.diveN, blastN: this.blastN,
+      blastPending: this._bq.length, killPending: this._kq.length };
+  }
+}
+
+// 经 HOST 注册工厂——70 层（低编号）不得反向引用本模块构造器（拓扑硬规则）
+HOST.makeKamikaze = (opts) => new KamikazeModule(opts);

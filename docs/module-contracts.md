@@ -1097,6 +1097,7 @@
    "gamepad",
    "hitMark",
    "infantry",
+   "kamikaze",
    "killFeed",
    "life",
    "music",
@@ -1328,6 +1329,7 @@
     "enemyAir",
     "enemyVis",
     "fp",
+    "kamikaze",
     "killFeed",
     "music",
     "narrative",
@@ -1694,6 +1696,7 @@
     "enemyVis",
     "fp",
     "infantry",
+    "kamikaze",
     "life",
     "music",
     "narrative",
@@ -2076,6 +2079,7 @@
     "gamepad",
     "hitMark",
     "infantry",
+    "kamikaze",
     "killFeed",
     "life",
     "music",
@@ -2204,6 +2208,7 @@
     "gamepad",
     "hitMark",
     "infantry",
+    "kamikaze",
     "life",
     "music",
     "narrative",
@@ -2657,7 +2662,10 @@
   "provides": [
    "ENEMYCFG",
    "EnemyAirModule",
-   "_enemyUnit"
+   "KAMIKAZECFG",
+   "KamikazeModule",
+   "_enemyUnit",
+   "_kzUnit"
   ],
   "depends": {
    "01-host.js": [
@@ -2673,6 +2681,7 @@
    "EnemyVis",
    "_evF",
    "_evPartsBody",
+   "_evPartsDrone",
    "_evPartsRotor",
    "_evV"
   ],
@@ -3168,3 +3177,11 @@
 - `92-progress.js` `record()` 返回值新增 `unlocked`（本次记档新解锁的全部 ready 关 id，按 ready 顺序）；`unlockedNext`/`next` 保留兼容。`70-mission.js` 内部 `missionUnlockHint(r)` 据此在结算面板列出全部新解锁关（如 1-1 → 1-2、2-1），文本仍以「已解锁」开头。
 - `84-samwar.js` `threatView()`、`87-enemyair.js` `threatView()`：供 `70-combat.js` `_tickThreatFeedback` 每帧传给 `97-threatfeedback` `evaluate` 的轻量只读视图（复用对象，字段口径同 `state()` 同名字段；enemyAir 只列在场单位的 on/phase/memSearch/memOk）。返回值仅本帧有效，不得持有或修改；需要完整快照仍用 `state()`。
 - 高度钳制统一口径：`70-loop.js` PageUp/PageDown、`70-battlefield.js` 手柄集体杆与 `76-mobile.js` `_altStep` 上限均为 `max(40, 地面+40, 当前高度)`，下限地面+2u。
+
+## v5-drone 自杀无人机（2026-12-18）
+- `87-enemyair.js` 追加 `KamikazeModule`（参数表 `KAMIKAZECFG`、单元工厂 `_kzUnit`），经 `HOST.makeKamikaze(opts)` 注册；纯逻辑（零 THREE/DOM），随机只用自带 `_swMulberry32`（种子由关卡 id 派生，仅 `spawn` 取出生点），不消耗 `rnd()` 与敌机编队 rng。接口：`countFor(level)`（关卡出现范围：第 3 章起、非 `layout.noAir`、非 `canyon_run`/`timed_rescue`；第 3 章 1 架、第 4/5 章 2 架）、`spawn(n, anchor, key)`、`reset()`、`update(env)`（`env={dt,heli,safe,aaRate,aaDmg,occluded}`）、`hitTest(pos,dmg,margin)`、`blastDamage(d,aaDmg)`、`threatView()`（每帧复用对象 `{warn,dive,nearest}`）、`state()`；事件队列 `blastEvent`/`killEvent`/`noticeEvent`（读=队首，写 null=出队）。
+- `88-enemyvis.js` `attachKamikaze(km)` 建无人机视觉池（程序化 `_evPartsDrone` 兜底 + `shahed.glb` 换壳）；`nearest`/`hitTest`/`enabled` 同时覆盖无人机（65-weapons 对空链与 46-fpview 无需改动）；`kamikazeBoom(x,y,z)` 起爆视觉；`clearVisual()` 一并清理。
+- `70-app.js` 新增顶层 `kamikaze`；`70-start.js` 创建并挂到 `enemyVis`；`70-combat.js` `_tickKamikaze(dt)`（在 `_tickEnemyAir` 末尾、威胁反馈之前）组装 `_kzEnv` 并消费事件：伤害经 `targets.onHeliHit`（`_hitSrc='shahed'`、`_lastHitFrom`=爆点），击落计分 `arcade.onKill('drone')` + `replayRecord`；`70-mission.js` `startMission` 按 `countFor` 生成、`resetScenarioState` 复位；`72-uibind.js` `__dbg.kamikaze` 只读遥测。
+- `97-threatfeedback.js` `evaluate` 新增可选输入 `drone`，产出 `drone_dive`（tier 4，cue `drone_dive`）与 `drone_lock`（tier 3，cue `drone_lock`）。
+- 停火：任务非 active / 过场 / 地面停放 / 已结算（`frozen`）时 `safe=true`，不锁定、不俯冲、不起爆，攻击中的无人机回巡航；结算后余留事件只消费不计伤。
+- `26-airtargets.js` 训练靶机的死代码俯冲分支删除（`t.kamikaze` 字段保留恒 false，兼容浏览器回归断言）；`70-start.js` 移除从未触发的 `air.onNotice/onRam` 接线。

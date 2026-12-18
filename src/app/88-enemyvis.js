@@ -13,6 +13,8 @@
 //                   持久 pos:Vector3 供 65/46 直接用）
 //     hitTest(pos, dmg, margin)   —— 转发 87（击落同步启动坠毁动画）
 //     update(time) / clearVisual()
+//     attachKamikaze(km) / kamikazeBoom(x,y,z) —— v5-drone 自杀无人机视觉与命中桥接
+//                   （nearest/hitTest/enabled 一并覆盖无人机）
 //   事件消费：fireEvent（曳光视觉：从敌机沿机头方向飞行的亮橙短段，命中
 //   版飞抵后 puff 爆闪）；killEvent 由 70-app 消费计分（88 只做动画）。
 // ============================================================
@@ -70,6 +72,24 @@ function _evPartsBody() {
   k.cyl(0.11, 0.11, 0.18, 10, DK, 0, -0.85, 2.00, 0, 0, HP);
   return k.build();
 }
+// v5-drone：沙赫德-136 自杀无人机程序化兜底机体（机头 +Z；GLB 就位后换壳）
+// 细长机身 + 大后掠三角翼 + 翼尖立尾 + 尾部推进桨，顶点色合批为 1 mesh。
+function _evPartsDrone() {
+  const k = vcKit();
+  const GR = 0x5d6368, DK = 0x22262a, RD = 0x7a2b22;
+  const HP = Math.PI / 2;
+  k.cyl(0.11, 0.15, 1.55, 10, GR, 0, 0, 0, HP, 0, 0);          // 机身
+  k.cyl(0.0, 0.11, 0.32, 10, RD, 0, 0, 0.93, HP, 0, 0);        // 战斗部鼻锥
+  for (const sx of [-1, 1]) {
+    k.box(1.05, 0.04, 0.62, GR, sx * 0.52, 0, -0.22, 0, sx * 0.62, 0);   // 后掠三角翼
+    k.box(0.04, 0.30, 0.34, DK, sx * 0.98, 0.12, -0.52);                 // 翼尖立尾
+  }
+  k.cyl(0.05, 0.05, 0.12, 8, DK, 0, 0, -0.84, HP, 0, 0);       // 尾部发动机
+  k.box(0.62, 0.03, 0.06, DK, 0, 0, -0.92);                    // 推进桨（静态示意）
+  return k.build();
+}
+const _EV_PUFF_KZ = { color: 0x2a2a2a, s0: 0.14, s1: 0.7, life: 0.45, base: 0.6 };      // 俯冲尾烟
+const _EV_PUFF_KZF = { color: 0xff6a22, s0: 0.12, s1: 0.5, life: 0.25, base: 0.9, add: true };   // 坠落火焰
 function _evPartsRotor() {
   const k = vcKit();
   for (let i = 0; i < 5; i++) {
@@ -151,6 +171,8 @@ class EnemyVis {
     }
     // 坠毁动画槽 ×2（击落位置起螺旋下坠，触地 fx.explosion）
     this.crashes = [0, 1].map(() => ({ on: false, t: 0, x: 0, y: 0, z: 0, vy: 0, g: null }));
+    this.kamikaze = null;          // v5-drone：自杀无人机纯逻辑（attachKamikaze 注入）
+    this.kzUnits = null; this.kzWraps = null;
   }
 
   get enabled() { return this._live > 0; }
@@ -167,6 +189,25 @@ class EnemyVis {
       if (_evV.dot(dir) <= Math.cos(coneDeg * DEG)) continue;
       if (d < bestD) { best = u; bestD = d; }
     }
+    const kz = this.kamikaze;
+    let bestKz = null;
+    if (kz && kz.active) {
+      for (let k = 0; k < kz.n; k++) {
+        const u = kz.units[k];
+        if (!u.on) continue;
+        _evV.set(u.x, u.y, u.z).sub(from);
+        const d = _evV.length();
+        _evV.normalize();
+        if (_evV.dot(dir) <= Math.cos(coneDeg * DEG)) continue;
+        if (d < bestD) { bestKz = u; bestD = d; }
+      }
+    }
+    if (bestKz) {
+      const w = this.kzWraps[bestKz.i];
+      w.pos.set(bestKz.x, bestKz.y, bestKz.z);
+      w.hp = bestKz.hp; w.alive = true;
+      return { t: w, d: bestD };
+    }
     if (!best) return null;
     const w = this.wraps[best.i];
     w.pos.set(best.x, best.y, best.z);
@@ -178,7 +219,99 @@ class EnemyVis {
   hitTest(pos, dmg, margin = 0) {
     const u = this.enemyAir.hitTest(pos, dmg, margin);
     if (u && u.phase === 'down') this._startCrash(u);
-    return u;
+    if (u || !this.kamikaze) return u;
+    // v5-drone：自杀无人机同链命中（机炮/火箭/地狱火）；击落同步启动坠落动画
+    const k = this.kamikaze.hitTest(pos, dmg, margin);
+    if (k && k.phase === 'down') this._kzStartFall(k);
+    return k;
+  }
+
+  // ---------- v5-drone：自杀无人机视觉池（attachKamikaze 后启用） ----------
+  // 每机 1 个合并机体 mesh + 1 个告警灯（预警/俯冲闪烁），全部构造期建好、默认隐藏。
+  attachKamikaze(km) {
+    if (!km || this.kamikaze === km) return;
+    this.kamikaze = km;
+    const geo = _evPartsDrone(), mat = vcMat(0.62, 0.30);
+    const lampGeo = new THREE.SphereGeometry(0.07, 6, 5);
+    const lampMat = new THREE.MeshBasicMaterial({ color: 0xff3020 });
+    this.kzUnits = [];
+    this.kzWraps = [];
+    for (let i = 0; i < km.units.length; i++) {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(geo, mat);
+      const lamp = new THREE.Mesh(lampGeo, lampMat);
+      lamp.position.set(0, 0.16, 0.2);
+      g.add(body, lamp);
+      g.visible = false;
+      g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+      this.scene.add(g);
+      this.kzUnits.push({ g, lamp, smokeT: 0, fall: false, vx: 0, vy: 0, vz: 0 });
+      this.kzWraps.push({ i, type: 'drone', label: '沙赫德-136 自杀无人机', pos: new THREE.Vector3(), alive: true, hp: 0, radius: 1.3 });
+    }
+    // 真实沙赫德-136 模型换壳（与 26-airtargets 训练靶机同一资源；失败保留程序化机体）。
+    // 原模型机头朝 +Z，与本层朝向约定一致，按机身长 1.9u 等比缩放并几何中心归零。
+    new THREE.GLTFLoader().load('assets/targets/shahed.glb', (gltf) => {
+      const src = gltf.scene;
+      const box = new THREE.Box3().setFromObject(src, true), sz = box.getSize(new THREE.Vector3());
+      const k = 1.9 / Math.max(sz.z, 1e-4), c = box.getCenter(new THREE.Vector3());
+      for (const ud of this.kzUnits) {
+        const m = src.clone(true);
+        m.scale.setScalar(k);
+        m.position.set(-c.x * k, -c.y * k, -c.z * k);
+        m.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+        ud.g.children[0].visible = false;   // 藏程序化机体（告警灯保留）
+        ud.g.add(m);
+      }
+    }, undefined, () => {});
+  }
+  _kzStartFall(u) {
+    const ud = this.kzUnits && this.kzUnits[u.i];
+    if (!ud) return;
+    ud.fall = true; ud.smokeT = 0;
+    ud.vx = u.hx * u.spd * 0.6; ud.vy = u.hy * u.spd * 0.6 + 1.5; ud.vz = u.hz * u.spd * 0.6;
+    ud.g.visible = true;
+    ud.g.position.set(u.x, u.y, u.z);
+    ud.lamp.visible = false;
+  }
+  // 起爆视觉（70-combat 消费 blastEvent 时调用；伤害/音效在 70 层）
+  kamikazeBoom(x, y, z) {
+    if (this.fx) this.fx.explosion(x, y, z, 2);
+  }
+  _kzUpdate(dt, time) {
+    const km = this.kamikaze;
+    if (!km || !this.kzUnits) return;
+    for (let i = 0; i < this.kzUnits.length; i++) {
+      const u = km.units[i], ud = this.kzUnits[i];
+      if (ud.fall) {
+        // 击落坠落：继承速度 + 重力 + 翻滚拖火，触地小爆
+        ud.vy -= G_U * dt;
+        ud.g.position.x += ud.vx * dt; ud.g.position.y += ud.vy * dt; ud.g.position.z += ud.vz * dt;
+        ud.g.rotation.z += dt * 6; ud.g.rotation.x += dt * 2.5;
+        ud.smokeT += dt;
+        if (this.fx && ud.smokeT >= 0.05) {
+          ud.smokeT = 0;
+          this.fx._puff(ud.g.position.x, ud.g.position.y, ud.g.position.z, _EV_PUFF_KZF);
+          this.fx._puff(ud.g.position.x, ud.g.position.y + 0.2, ud.g.position.z, _EV_PUFF_KZ);
+        }
+        const gy = HOST.groundHeightAt ? (HOST.groundHeightAt(ud.g.position.x, ud.g.position.z) || 0) : 0;
+        if (ud.g.position.y <= gy + 0.3) {
+          ud.fall = false; ud.g.visible = false;
+          if (this.fx) this.fx.explosion(ud.g.position.x, gy + 0.5, ud.g.position.z, 1);
+        }
+        continue;
+      }
+      if (!u || !u.on || !km.active) { ud.g.visible = false; continue; }
+      this._live++;
+      ud.g.visible = true;
+      ud.g.position.set(u.x, u.y, u.z);
+      ud.g.rotation.set(-Math.asin(Math.max(-1, Math.min(1, u.hy))), Math.atan2(u.hx, u.hz), 0);
+      // 告警灯：巡航熄灭；预警慢闪（4Hz），俯冲常亮
+      ud.lamp.visible = u.phase === 'dive' || u.phase === 'miss' || (u.phase === 'warn' && ((time * 8) | 0) % 2 === 0);
+      if ((u.phase === 'dive' || u.phase === 'miss') && this.fx) {
+        ud.smokeT += dt;
+        if (ud.smokeT >= 0.05) { ud.smokeT = 0; this.fx._puff(u.x - u.hx * 1.0, u.y - u.hy * 1.0, u.z - u.hz * 1.0, _EV_PUFF_KZ); }
+      }
+    }
   }
   _startCrash(u) {
     const c = this.crashes[u.i];
@@ -278,6 +411,8 @@ class EnemyVis {
         if (this.fx) this.fx.explosion(c.g.position.x, 0.5, c.g.position.z, 3);
       }
     }
+    this._kzTime = (this._kzTime || 0) + dt;
+    this._kzUpdate(dt, this._kzTime);
   }
 
   // resetRange 兜底：87.reset 由 72-uibind 调，这里只清视觉（mesh/曳光/动画）
@@ -286,13 +421,16 @@ class EnemyVis {
     for (const ud of this.units) { ud.g.visible = false; ud.g.rotation.z = 0; }
     for (const tr of this.tracers) tr.m.visible = false;
     for (const c of this.crashes) { c.on = false; }
+    if (this.kzUnits) for (const ud of this.kzUnits) { ud.g.visible = false; ud.fall = false; ud.lamp.visible = false; }
   }
 
   state() {
     let tr = 0;
     for (const t of this.tracers) if (t.m.visible) tr++;
+    let kzVis = 0, kzFall = 0;
+    if (this.kzUnits) for (const ud of this.kzUnits) { if (ud.g.visible) kzVis++; if (ud.fall) kzFall++; }
     return { live: this._live, tracers: tr,
-      crashes: this.crashes.filter(c => c.on).length };
+      crashes: this.crashes.filter(c => c.on).length, kzVis, kzFall };
   }
 }
 
