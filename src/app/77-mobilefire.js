@@ -90,6 +90,8 @@ class MobileFire {
     tap('mf-chaff', actChaff);
     tap('mf-flare', () => launchFlare());
     tap('mf-flir', () => { cycleNightVision(); UI('mf-flir').classList.toggle('lit', NIGHT.flir); });
+    // 长按「机炮」「火箭」时不得弹出系统上下文菜单/长按菜单（会送 pointercancel 打断连射）
+    if (this.el) this.el.addEventListener('contextmenu', e => e.preventDefault());
     // 切后台/失焦：触屏不会送达配对 pointerup，主动全部释放
     const all = () => this.reset();
     addEventListener('blur', all);

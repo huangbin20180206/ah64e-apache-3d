@@ -108,7 +108,7 @@ class SamWarModule {
     this.hitPending = null;       // 命中事件（70-app 消费后置 null）：{x,y,z,dmg}
     this.flareFx = null;          // 干扰弹投放事件（渲染层消费后置 null）
     this.launchN = 0;              // 发射计数（单调递增；70-app 跟踪增量播报）
-    this.lockBrokenN = 0;          // 被锁发射位被毁导致的锁定中断计数（单调递增）
+    this.lockBrokenN = 0;          // 锁定中断计数（被锁发射位被毁 / 发射瞬间视线遮断；单调递增）
     this._evade = 0;               // 全局机动累计（本帧任一在飞导弹满足角速度阈值即累计）
     this._env = null;              // 上次 update 的 env 引用（dispenseFlare 用）
     this._rng = opts.rng || _swMulberry32(opts.seed || 20260917);
@@ -170,7 +170,12 @@ class SamWarModule {
       if (!engage) { this.phase = 'idle'; this._scanT = 1.5; }
       else {
         this._phaseT -= dt;
-        if (this._phaseT <= 0) { this._fireFrom(this.site, env); this.phase = 'launch'; this._phaseT = SAMCFG.RELAUNCH; }
+        if (this._phaseT <= 0) {
+          // v5-g3：发射瞬间视线被地形/建筑遮断时不出弹——旧逻辑仍切 launch，
+          // HUD 闪一帧「来袭」后立即回 track；改为直接退回重新跟踪（锁定中断）。
+          if (this._fireFrom(this.site, env) !== 'los') { this.phase = 'launch'; this._phaseT = SAMCFG.RELAUNCH; }
+          else { this.phase = 'track'; this._phaseT = SAMCFG.TRACK; this.lockBrokenN++; }
+        }
       }
     } else { // launch：导弹在场。再装填窗口过后可再次进入锁定（并发上限内）
       let live = 0;
@@ -199,7 +204,8 @@ class SamWarModule {
       m.v += (SAMCFG.MSL_V - m.v) * Math.min(1, dt * SAMCFG.MSL_ACC);
 
       const hx = env.heli.x, hy = env.heli.y + 0.6, hz = env.heli.z;   // 机身中心
-      if (env.occluded && env.occluded(m.x, m.y, m.z, hx, hy, hz)) m.lost = true;
+      // 已失锁/被诱骗的导弹不再导引，跳过遮挡射线（v5-g3：省每帧地形采样）
+      if (!m.lost && !m.decoyed && env.occluded && env.occluded(m.x, m.y, m.z, hx, hy, hz)) m.lost = true;
       const flLive = fl && fl.on;
 
       // 导引头跟踪（失锁/被诱骗后不再导引，直线飞到自毁/触地）：
@@ -287,13 +293,14 @@ class SamWarModule {
   }
 
   // 发射一枚（从发射位快照；初速段朝机体当前前置点）
+  // 返回 true = 实际出弹；'los' = 视线遮断未出弹；false = 无阵位/弹槽满
   _fireFrom(site, env) {
-    if (!site) return;
+    if (!site) return false;
     const sy = Math.max(Number.isFinite(site.y) ? site.y : 0.8, this._groundAt(env, site.x, site.z) + 0.8);
-    if (env.occluded && env.occluded(site.x, sy, site.z, env.heli.x, env.heli.y + 0.6, env.heli.z)) return;
+    if (env.occluded && env.occluded(site.x, sy, site.z, env.heli.x, env.heli.y + 0.6, env.heli.z)) return 'los';
     let m = null;
     for (const c of this.missiles) if (!c.on) { m = c; break; }
-    if (!m) return;
+    if (!m) return false;
     const hx = env.heli.x, hy = env.heli.y + 0.6, hz = env.heli.z;
     const ddx = hx - site.x, ddz = hz - site.z, ddy = hy - sy;
     const dd = Math.max(1e-4, Math.hypot(ddx, ddy, ddz));
@@ -302,6 +309,7 @@ class SamWarModule {
     m.sx = site.x; m.sz = site.z;   // 发射阵位快照（受击来向弧 / 死因分析用）
     m.dx = ddx / dd; m.dy = ddy / dd; m.dz = ddz / dd;
     this.launchN++;
+    return true;
   }
 
   _groundAt(env, x, z) {

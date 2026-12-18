@@ -229,7 +229,9 @@ class ThreatFeedbackModule {
       seq: this._seq,
       cleared: active.length === 0,
     };
-    return this.state();
+    // v5-g3：每帧热路径（70-combat 每帧调用且不读返回值）不再深拷贝快照；
+    // 返回的是本帧新建、此后不再改写的只读快照——调用方不得修改它（需可写副本请用 state()）。
+    return this._state;
   }
 
   consumeCue() {

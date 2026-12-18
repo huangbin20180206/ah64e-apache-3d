@@ -246,16 +246,19 @@ class EnemyAirModule {
     const dist = Math.hypot(hx - u.x, hy - u.y, hz - u.z);
     // 索敌与开火共用同一条视线判定：掩体后只能搜索最后接触点，不能
     // 继续刷新玩家实时位置；没有遮挡回调时保持旧版纯逻辑兼容。
-    const visible = !env.occluded || !env.occluded(u.x, u.y, u.z, hx, hy, hz);
+    // v5-g3：遮挡射线（地形逐 2u 采样 + 城镇/峡谷）按需求值——超出失联视距的
+    // 判定结果从不被使用，直接视为不可见；同帧 _fire 复用本次结果，不再重复投射。
+    const visible = u.phase !== 'withdraw' && dist <= C.VISION_LOSE
+      && (!env.occluded || !env.occluded(u.x, u.y, u.z, hx, hy, hz));
     u.pt += dt;
 
     // 被玩家持续瞄准检测（aim=玩家机头单位向量；缺席视为未瞄准）
     let aimed = false;
-    if (env.aim) {
+    if (env.aim && visible) {
       const dx = u.x - hx, dy = u.y - hy, dz = u.z - hz;
       const l = Math.max(1e-4, Math.hypot(dx, dy, dz));
       const dot = (dx * env.aim.x + dy * env.aim.y + dz * env.aim.z) / l;
-      if (visible && dot > Math.cos(C.LOCKED_ARC)) aimed = true;
+      if (dot > Math.cos(C.LOCKED_ARC)) aimed = true;
     }
     u.aimT = aimed ? u.aimT + dt : Math.max(0, u.aimT - dt * 2);
 
@@ -362,7 +365,7 @@ class EnemyAirModule {
           this._advanceToward(u, hx + (2 * dot * axn - vx), u.y, hz + (2 * dot * azn - vz), dt);
         }
       }
-      this._fire(u, env, dist, 1);
+      this._fire(u, env, dist, 1, visible);   // 本帧位移 ≤SPEED·dt，与 dist 同口径沿用帧首视线
       // 转移：受损超阈/被持续锁定 → 规避；弹药耗尽或重损 → 撤出
       if (u.dmg >= C.WITHDRAW_DMG || (u.gunN <= 0 && u.rkN <= 0)) {
         u.phase = 'withdraw'; u.pt = 0; this.withdrawN++;
@@ -461,11 +464,14 @@ class EnemyAirModule {
   }
 
   // 开火（rateMul：attack=1 / evade=0.5）：先检查地形/城镇建筑视线遮挡，避免穿山透射
-  _fire(u, env, dist, rateMul) {
+  _fire(u, env, dist, rateMul, visible) {
     if (env.safe) return;   // 若玩家在地面或处于安全期，敌机不得开火或消耗弹药
-    if (env.occluded && env.occluded(u.x, u.y, u.z, env.heli.x, env.heli.y, env.heli.z)) return;
     const C = ENEMYCFG;
     if (dist > C.VISION_LOSE) return;
+    // 视线：attack 传入帧首判定（与 dist 同口径）；evade 横移幅度大，未传则按当前位置重测。
+    const vis = (visible === true || visible === false) ? visible
+      : !(env.occluded && env.occluded(u.x, u.y, u.z, env.heli.x, env.heli.y, env.heli.z));
+    if (!vis) return;
     const aaRate = env.aaRate || 1;
     // 本地修补 2026-10-30：距离衰减方向调正：贴脸 1.0 → P_DIST0 外 0.5
     const pDist = 1 - 0.5 * Math.min(1, dist / C.P_DIST0);
@@ -516,6 +522,15 @@ class EnemyAirModule {
       if (u.hp <= 0) {
         u.phase = 'down'; u.on = false;
         this.killEvent = { i: u.i, type: 'enemy', label: '敌方武装直升机', x: u.x, y: u.y, z: u.z };
+      } else if (u.phase === 'patrol') {
+        // v5-g3：巡逻机被视锥外/掩体后的火力命中时不能继续若无其事地绕圈——
+        // 以中弹时刻的玩家位置作为接触记忆转入记忆搜索（飞向火力来向）；
+        // 真正开火仍要等 search 分支重新目视确认，掩体脱战语义不变。
+        const e = this._env;
+        if (e && e.heli && !e.safe) {
+          u.phase = 'search'; u.pt = 0; u.memSearch = true; u.memPt = 0;
+          this._remember(u, e.heli.x, e.heli.y, e.heli.z, e);
+        }
       }
       return u;
     }
