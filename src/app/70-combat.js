@@ -231,7 +231,11 @@ function _tickSamwar(dt) {
       || (targets && targets.town && targets.town.active && targets.town.occluded(ax, ay, az, bx, by, bz))
       || (targets && targets.canyon && targets.canyon.active && targets.canyon.occluded(ax, ay, az, bx, by, bz)));
     E.requireSiteValidation = true;
-    E.aaOn = !inCut && targets && targets.enabled && !targets.passive
+    // v5-g2：任务已结算（done/failed 冻结）后防空停火——旧实现失败/超时结算后
+    // 残存 SAM 仍持续建锁发射，结算面板与精彩回放期间反复「MISSILE LAUNCH」
+    // 告警并继续累计机体损伤。在飞导弹仍按 84 的物理轨迹飞完（不悬空）。
+    const settled = !!(S._mission && S._mission.frozen);
+    E.aaOn = !inCut && !settled && targets && targets.enabled && !targets.passive
       && hp.y - E.groundHeightAt(hp.x, hp.z) > 2;
     E.heli.x = hp.x; E.heli.y = hp.y; E.heli.z = hp.z;
     if (_swPrev.has && dt > 1e-5) {
@@ -270,11 +274,15 @@ function _tickSamwar(dt) {
     // 发射事件 → toast + Betty 播报（RWR 告警链的听觉端）
     if (samwar.launchN !== S._swSeen) {
       S._swSeen = samwar.launchN;
-      toast('导弹来袭——转向规避或按 J 投放干扰弹');
-      if (betty) betty.warn('MISSILE LAUNCH', 4);
+      if (!settled) {
+        toast('导弹来袭——转向规避或按 J 投放干扰弹');
+        if (betty) betty.warn('MISSILE LAUNCH', 4);
+      }
     }
     // 命中事件 → 走 P8 既有损伤链（_heliDmg 累计 / onHeliHit 散布惩罚 /
     // 受损烟 / ≥12 强制返航全部复用，不建第二套状态）
+    // 结算后的余弹命中只消费不入账（战报已冻结，不再闪屏/震屏/累计损伤）
+    if (settled && samwar.hitPending) samwar.hitPending = null;
     if (targets && samwar.hitPending) {
       const h = samwar.hitPending;
       samwar.hitPending = null;

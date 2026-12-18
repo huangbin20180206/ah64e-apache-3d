@@ -773,7 +773,7 @@ function completeMission() {
   UI('mission').classList.remove('briefing');   // 结算阶段恢复纯只读（pointer-events:none）
   UI('mission').classList.add('fin');   // game3：战报可滚动
   UI('mission').classList.add('result');        // 结算态标记（窄屏字号等）
-  if (betty) betty.speak('GOOD EFFECT');
+  if (betty) { if (betty.settle) betty.settle(); betty.speak('GOOD EFFECT'); }
   if (music) music.setMode('victory');                       // Phase 13-S4：胜利旋律
   const rb = UI('btn-mission-retry'); if (rb) rb.style.display = '';   // 结算后显示重试
   // Phase 18：结算奖励 + 成就判定（唯一结算入口；得分/最高分随结果面板展示）。
@@ -1098,11 +1098,14 @@ function _presentMissionResult(m, options) {
   if (options.reason) summary.appendChild(node('p', 'mission-result-reason', options.reason));
   const actions = body.querySelector('.mact');
   const share = body.querySelector('.mission-share');
+  // v5-g2：「精彩回放」入口必须留在折叠战报之外——旧实现把 .rp-btn 一并塞进
+  // 默认收起的 <details>，结算后看不到回放按钮（只能先展开完整战报才找得到）。
+  const replay = body.querySelector('.rp-btn');
   const report = node('details', 'mission-report');
   report.appendChild(node('summary', '', '展开完整战报与行动后果'));
   // 移动原节点以保留星级、附加目标、战报和所有既有回归选择器。
   for (const child of [...body.children]) {
-    if (child === actions || child === share) continue;
+    if (child === actions || child === share || child === replay) continue;
     if ((m.phase === 'failed' && child.classList.contains('mission-failure-review'))
       || child.classList.contains('mstars') || child.classList.contains('mobj')
       || child.classList.contains('mstar-gap') || child.classList.contains('mcareer-summary')
@@ -1113,6 +1116,7 @@ function _presentMissionResult(m, options) {
   if (actions) body.appendChild(actions);
   body.appendChild(summary);
   if (share) body.appendChild(share);
+  if (replay) body.appendChild(replay);
   body.appendChild(report);
   body.scrollTop = 0;
   // 结果正文为实际滚动容器；仍归零外壳以兼容简报遗留滚动。
@@ -1216,7 +1220,7 @@ function failMission(reason) {
   UI('mission').classList.remove('briefing');
   UI('mission').classList.add('fin');   // game3：战报可滚动
   UI('mission').classList.add('result');
-  if (betty) betty.speak('MISSION FAILED');
+  if (betty) { if (betty.settle) betty.settle(); betty.speak('MISSION FAILED'); }
   if (music) music.setMode('ambient');                       // Phase 13-S4：失败回落氛围
   const rb = UI('btn-mission-retry'); if (rb) rb.style.display = '';   // 结算后显示重试
   // Phase 18：失败不得分（结算奖励 0），连击清零；本局已得击毁分保留在 HUD

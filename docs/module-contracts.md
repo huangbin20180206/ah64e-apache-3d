@@ -3162,3 +3162,4 @@
 
 ## 70-replay.js（结算精彩回放）
 - 记录任务内击毁轻量快照，结算时按评分选 1~3 段回放（复用 `killcamPose`/`killcamEnd`），`navigator.webdriver` 下不自动开播。
+- v5-g2：遮幅样式在模块加载时注入（`#replay-ov` 默认 `display:none` + `aria-hidden`）；只在 `appState.mode==='play'` 且任务 `done/failed` 时开播；结算面板 `_presentMissionResult` 把 `.rp-btn` 留在折叠战报 `<details>` 之外。跳过：按钮 / Esc / 手柄 Start 或 B——`70-battlefield.js` 的 `applyGamepad` 在 `HOST.replay.on` 时把 `sensor`/`back` 意图改为 `HOST.replay.stop()`（95-gamepad 不合成 Esc）。

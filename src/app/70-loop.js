@@ -392,7 +392,15 @@ function _frame(dt, doRender, renderDt = null) {
     if (scenery) scenery.updateTrees(dt);   // 树木受爆：摇晃/倒下/火与烟
     // 靶场：油桶殉爆 / 残骸燃烧烟柱
     _tickMissionMaps(dt);
-    if (targets) targets.update(dt, apache.root.position, S._mission);   // P8：传 heliPos——否则反击/威胁/受损全链（aaActive）恒不触发
+    if (targets) {
+      // v5-g2：任务结算（frozen）后地面火力停火——旧实现失败/超时结算后残存基地
+      // 仍持续还击，结算面板与精彩回放里反复中弹音效/震屏/WARNING。仅本次调用临时
+      // 置 passive，调用后原样恢复（不改 75-routes 等其他持有方的语义）。
+      const _pasHold = targets.passive;
+      if (S._mission && S._mission.frozen) targets.passive = true;
+      targets.update(dt, apache.root.position, S._mission);   // P8：传 heliPos——否则反击/威胁/受损全链（aaActive）恒不触发
+      targets.passive = _pasHold;
+    }
 
     _tickPersistentBattlefield(dt);
     _tickSamwar(dt);

@@ -524,7 +524,9 @@ class WeaponRig {
     for (const sh of this._shells) {
       if (sh.m.visible) continue;
       sh.m.visible = true;
-      sh.m.position.copy(from).addScaledVector(new THREE.Vector3(0.08, -0.12, -0.15).applyQuaternion(this.apache.root.quaternion), 1);
+      // v5-g2：抛壳偏移复用 scratch（机炮约 10 发/s，旧实现每发 new Vector3）
+      const off = this._shellOff || (this._shellOff = new THREE.Vector3());
+      sh.m.position.copy(from).add(off.set(0.08, -0.12, -0.15).applyQuaternion(this.apache.root.quaternion));
       sh.v.set(1.6 + rnd() * 1.4, -0.6 - rnd() * 0.6, -0.5 + (rnd() - 0.5) * 0.8).applyQuaternion(this.apache.root.quaternion);
       sh.w.set(rnd(-18, 18), rnd(-18, 18), rnd(-18, 18));
       sh.t = 0; sh.life = 1.3;
