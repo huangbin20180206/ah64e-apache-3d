@@ -105,3 +105,9 @@
 - **测试**：新增 `tools/tests_pure/test_v5_drone_behavior.py`（17）+ `test_v5_drone_wiring.py`（7），驱动 `v5_drone_drive.js`；pytest 631 → **655 passed**。门禁全绿（build 拓扑 0 违规 / id 死引用 0 / app-check / 两个 selftest / manifest 122 项 1:1）。
 - **冒烟**：headless Chromium 进 4-2，2 架生成，锁定→俯冲→近炸起爆实测走通（威胁条目 drone_lock/drone_dive、受损 2.25），结算冻结期间锁定增量 0，重置靶场后单元与视觉全部清空，pageerror 0。截图 `work/shots/v5_drone_warn.png`、`v5_drone_dive.png`。
 - **需真机试玩确认（难度手感）**：发现距离 45u 与预警 2s 是否够反应；26u/s + 1.0rad/s 下"距离 10–18u 时以 ≥12u/s 急转横移可甩开、过早急转或直线逃跑会被追上"的窗口是否合适；满伤 4 对标准难度是否过重；3-x 关 1 架是否偏少/4-5 章 2 架是否偏多；夜战 4-2/5-5 能否看清无人机（红灯与尾烟是否足够）。
+
+## 顶栏 RWR 接入自杀无人机（2026-12-18）
+
+- `src/app/70-hud.js` `_syncThreatHud`：顶栏 `#hud-rwr` 此前只读 SAM 状态，无人机预警/俯冲时仍显示「安全」。现读威胁反馈 `top.id`：`drone_dive` 显示「来袭」（警示色），`drone_lock` 显示「锁定」。优先级 SAM 来袭 > 无人机俯冲 > SAM 锁定 > 无人机锁定 > 扫描/压制/安全；结算冻结后不显示无人机；航电失效仍显示 `---`。颜色变化也纳入脏检查。
+- 测试：`tools/tests_pure/test_v5_drone_rwr.py`（4 项，node 仿真提取源码块）。pytest 659 passed。
+- 人工验收：4-2 等有无人机的关卡，预警时顶栏 RWR 应变「锁定」，俯冲时变红色「来袭」。
