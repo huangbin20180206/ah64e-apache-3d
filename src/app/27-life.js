@@ -48,6 +48,7 @@ class BattleLife {
   constructor(scene) {
     this.scene = scene;
     this.fx = null;
+    this.range = null;             // v5-g1：BaseRange（16-targets，70-start 注入）——只读其部署偏移
     this.onKill = null;            // (label, key) 击毁摩托（计分）
     this.onCivilian = null;        // () 误伤平民
     this.allow = !(typeof navigator !== 'undefined' && navigator.webdriver);
@@ -404,7 +405,7 @@ class BattleLife {
         if (a.wait > 0) { a.wait -= dt; a.st = 'graze'; }
         else if (ed < 0.05) { a.dir = -a.dir; a.wait = 3; }
         // 外环有车正开过路口 → 驴车在路口外停下等；已经上了路口（横街 ±1.4u）就不停，免得和让路的车互相干等
-        else if (Math.abs(a.z - TOWN_CENTER.z) > 1.4 && this._carNear(a)) a.st = 'graze';
+        else if (Math.abs(a.z - (TOWN_CENTER.z + (this._off ? this._off.tz : 0))) > 1.4 && this._carNear(a)) a.st = 'graze';   // v5-g1：十字路口判定跟随城镇偏移
         else {
           const v = Math.min(ed, (a.flee > 0 ? D.run : D.walk) * dt);
           a.x += ex / ed * v; a.z += ez / ed * v; a.wheel += v;
@@ -515,8 +516,47 @@ class BattleLife {
     return { x: sg.a[0] + (sg.b[0] - sg.a[0]) * u, z: sg.a[1] + (sg.b[1] - sg.a[1]) * u, tx, tz };
   }
 
+  // v5-g1：战区部署偏移同步。基地摩托跟 range._operationOffset，城镇平民/牲口/民用车跟
+  // range.town._operationOffset（16-town setOffset 维护）。原先全部钉死在原点布局：战役关
+  // 基地/城镇平移到 ~900u 外后，平民在起飞坪北边空地上散步，误伤即判"平民伤亡"。
+  _syncOffset() {
+    const R = this.range;
+    if (!R || !R._operationOffset) return;
+    const tw = (R.town && R.town._operationOffset) || R._operationOffset;
+    const off = this._off || (this._off = { bx: 0, bz: 0, tx: 0, tz: 0 });
+    const bdx = R._operationOffset.x - off.bx, bdz = R._operationOffset.z - off.bz;
+    const tdx = tw.x - off.tx, tdz = tw.z - off.tz;
+    if (!bdx && !bdz && !tdx && !tdz) return;
+    const shiftPath = (list, zone, dx, dz) => {
+      if (!dx && !dz) return;
+      const pts = new Set();   // 同一路线数组被多辆车共享，逐点只平移一次
+      for (const m of list) {
+        if (m.zone !== zone) continue;
+        for (const sg of m.seg) { pts.add(sg.a); pts.add(sg.b); }
+        m.x += dx; m.z += dz;
+      }
+      for (const q of pts) { q[0] += dx; q[1] += dz; }
+    };
+    shiftPath(this.motos, 'base', bdx, bdz);
+    shiftPath(this.motos.concat(this.cars || []), 'town', tdx, tdz);
+    if (tdx || tdz) {
+      const pts = new Set();
+      for (const p of this.civs) { pts.add(p.a); pts.add(p.b); p.x += tdx; p.z += tdz; }
+      for (const a of this.animals || []) {
+        a.hx += tdx; a.hz += tdz; a.x += tdx; a.z += tdz;
+        if (a.x0 !== undefined) { a.x0 += tdx; a.z0 += tdz; }
+        if (a.a) pts.add(a.a);
+        if (a.b) pts.add(a.b);
+        if (a.tx !== undefined) { a.tx += tdx; a.tz += tdz; }
+      }
+      for (const q of pts) { q[0] += tdx; q[1] += tdz; }
+    }
+    off.bx = R._operationOffset.x; off.bz = R._operationOffset.z; off.tx = tw.x; off.tz = tw.z;
+  }
+
   // env = { dt, heli: Vector3, alt, base: 基地步兵同条件, town: 城镇关激活 }
   update(env) {
+    this._syncOffset();
     const base = !!(env.base && this.allow), town = !!(env.town && this.allow);
     this.baseOn = base; this.townOn = town;
     const dt = env.dt, H = env.heli;

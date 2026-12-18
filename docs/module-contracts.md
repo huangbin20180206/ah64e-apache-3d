@@ -260,7 +260,8 @@
    "_loadPropModels",
    "placeRangeProps",
    "placeTownProps",
-   "skinTownBuilding"
+   "skinTownBuilding",
+   "townSkinDamageTint"
   ],
   "depends": {
    "05-config.js": [
@@ -385,7 +386,8 @@
    ],
    "16-targetprops.js": [
     "placeTownProps",
-    "skinTownBuilding"
+    "skinTownBuilding",
+    "townSkinDamageTint"
    ],
    "01-host.js": [
     "HOST"
@@ -609,6 +611,9 @@
    ],
    "05-config.js": [
     "BASE_C"
+   ],
+   "01-host.js": [
+    "HOST"
    ]
   }
  },

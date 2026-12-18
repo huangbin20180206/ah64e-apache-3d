@@ -14,6 +14,7 @@
 // Phase 19 性能审计 A6：nearest() 每次调用复用模块级 scratch（原每次 new，
 // 机炮对空连发时 ~10 次/s 短命对象）——单线程同步顺序使用无重入
 const _atV = new THREE.Vector3();
+const _atBurnCol = new THREE.Color(0x1c1512);   // v5-g1：热气球焦黑目标色（原逐帧 new Color）
 
 // 热气球蒙皮条纹贴图（红黄竖条，球面 UV 沿经线展开）
 function makeStripeTex() {
@@ -358,7 +359,7 @@ class AirTargets {
         }
       } else if (t.mode === 'burn') {
         // 热气球：蒙皮起火变焦 + 泄气下沉（1.6s 后进入 balloonFall）
-        t.envMat.color.lerp(new THREE.Color(0x1c1512), Math.min(1, dt * 1.2));
+        t.envMat.color.lerp(_atBurnCol, Math.min(1, dt * 1.2));
         if (t.env) t.env.scale.y = Math.max(0.55, t.env.scale.y - dt * 0.35);
         g.position.y += t.vy * dt;
         t.vy = Math.max(t.vy, -1.2);

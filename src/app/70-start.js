@@ -303,7 +303,7 @@ function finish() {
   // 2026-10-18 ASSETS4 战场活物（27-life）：城镇平民（误伤扣分）+ 摩托侦察兵（计分）
   life = new BattleLife(W.scene);
   if (HOST.mergeStatics) life.mergeStatics = HOST.mergeStatics;
-  life.fx = rig;
+  life.fx = rig; life.range = targets;   // v5-g1：平民/摩托跟随战区部署偏移（27-life _syncOffset 只读）
   life.onKill = (label, key) => {
     killFeed(label);
     if (arcade && S._mission && S._mission.phase === 'active') arcade.onKill(key, S._mission);

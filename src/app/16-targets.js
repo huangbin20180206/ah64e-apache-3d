@@ -8,6 +8,9 @@
 // Phase 19 性能审计 A5：nearestAhead 每次调用复用模块级 scratch（被机炮每发
 // 与火箭/地狱火发射路径调用，连发时 ~10 次/s）——单线程同步顺序使用无重入
 const _naTo = new THREE.Vector3();
+// v5-g1：update() 曳光/RPG 逐帧推进复用的 scratch（原先每发每帧 clone/new，连发时 GC 抖动）
+const _tgPrev = new THREE.Vector3(), _tgA = new THREE.Vector3(), _tgB = new THREE.Vector3();
+const _tgZ = new THREE.Vector3(0, 0, 1);
 
 class TargetRange {
   constructor(scene) {
@@ -606,17 +609,6 @@ class TargetRange {
           this._aaCool = (1.6 + rnd() * 1.4) / (rateMul * this.aaRateMul);
         }
       }
-      // 受损烟：损伤 ≥4 后从机体尾部冒出，随损伤加深变浓变大
-      if (this._heliDmg >= 4) {
-        this._dmgSmoke.visible = true;
-        this._dmgSmoke.position.set(heliPos.x, heliPos.y + 1.4, heliPos.z);
-        const dv = this._heliDmg - 3;
-        this._dmgSmoke.material.opacity = Math.min(0.55, 0.12 + dv * 0.06);
-        const sc = 1.2 + dv * 0.18;
-        this._dmgSmoke.scale.set(sc, sc, 1);
-      } else {
-        this._dmgSmoke.visible = false;
-      }
       // P8：威胁状态更新（0-3）——由反击活跃度与最近命中派生：
       //   aaActive=0 → 无威胁；开火中 → 低；命中等候 → 中；最近被击中 → 高（3s 衰减）
       this._threat = aaActive ? (this._threatHitFlash > 0 ? 3 : 2) : (this._threatHitFlash > 0 ? 1 : 0);
@@ -626,6 +618,10 @@ class TargetRange {
     // P8：AA 曳光飞行/命中结算（P2-1 断点补全——此前发射后冻结无更新，tr.hit 无消费方，
     // _heliDmg 恒 0，受损烟/分级/后果全链失效）。命中后累加损伤、升级威胁、受击闪白。
     if (heliPos) {
+      // 受损烟：损伤 ≥4 后从机体尾部冒出，随损伤加深变浓变大。
+      // v5-g1：原先只在"高炮交战距离内"分支更新——飞出射程后烟团冻结在
+      // 最后位置悬空不动，抢修/补给把损伤降到 4 以下也不熄灭。改为只要有机位就逐帧跟随。
+      this._syncDamageSmoke(heliPos);
       // 连发点射弹丸逐发推进
       if (this._burstN > 0) {
         if (this._burstShooter && !this.canEngageTarget(this._burstShooter, heliPos)) this._burstN = 0;
@@ -636,7 +632,7 @@ class TargetRange {
           this._burstN--;
           const tr = this._aaTracers.find(t => !t.m.visible);
           if (tr && heliPos) {
-            const d = this._burstDir.clone();
+            const d = _tgA.copy(this._burstDir);
             d.x += (rnd() - 0.5) * 0.04; d.y += (rnd() - 0.5) * 0.035; d.z += (rnd() - 0.5) * 0.04;
             d.normalize();
             tr.m.visible = true;
@@ -652,7 +648,7 @@ class TargetRange {
       for (const tr of this._aaTracers) {
         if (!tr.m.visible) continue;
         tr.t += dt;
-        const prev = tr.m.position.clone();
+        const prev = _tgPrev.copy(tr.m.position);
         tr.m.position.addScaledVector(tr.dir, tr.v * dt);
         if (this._terrainSegmentBlocked(prev, tr.m.position) || tr.m.position.y <= this._groundAt(tr.m.position.x, tr.m.position.z) + 0.03) { tr.m.visible = false; continue; }
         const curDist = tr.m.position.distanceTo(heliPos);
@@ -692,7 +688,7 @@ class TargetRange {
             const dir = heliPos.clone().sub(from).normalize();
             rpg.group.position.copy(from);
             rpg.dir.copy(dir);
-            rpg.group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
+            rpg.group.quaternion.setFromUnitVectors(_tgZ, dir);
             rpg.group.visible = true;
             rpg.t = 0; rpg.life = 4.2; rpg.hit = false; rpg.smokeT = 0;
             rpg.from = from;   // 发射点：受击来向弧与死因分析用（而非爆点）
@@ -704,15 +700,15 @@ class TargetRange {
         if (!rpg.group.visible) continue;
         rpg.t += dt; rpg.smokeT += dt;
         // 导引追踪（干扰弹起效时被诱骗）
-        const toHeli = heliPos.clone().sub(rpg.group.position).normalize();
+        const toHeli = _tgA.copy(heliPos).sub(rpg.group.position).normalize();
         if (this.activeFlarePos) {
-          const toFlare = this.activeFlarePos.clone().sub(rpg.group.position).normalize();
+          const toFlare = _tgB.copy(this.activeFlarePos).sub(rpg.group.position).normalize();
           if (toFlare.dot(rpg.dir) > 0.5) rpg.dir.lerp(toFlare, dt * 3.8).normalize();
         } else {
           rpg.dir.lerp(toHeli, dt * 1.6).normalize();
         }
-        rpg.group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), rpg.dir);
-        const previous = rpg.group.position.clone();
+        rpg.group.quaternion.setFromUnitVectors(_tgZ, rpg.dir);
+        const previous = _tgPrev.copy(rpg.group.position);
         rpg.group.position.addScaledVector(rpg.dir, rpg.v * dt);
         if (this._terrainSegmentBlocked(previous, rpg.group.position) || rpg.group.position.y <= this._groundAt(rpg.group.position.x, rpg.group.position.z) + 0.05) {
           rpg.group.visible = false;
@@ -721,7 +717,7 @@ class TargetRange {
         }
         if (rpg.smokeT > 0.05 && this.onRpgSmoke) {
           rpg.smokeT = 0;
-          const tail = rpg.group.position.clone().addScaledVector(rpg.dir, -0.6);
+          const tail = _tgB.copy(rpg.group.position).addScaledVector(rpg.dir, -0.6);
           this.onRpgSmoke(tail.x, tail.y, tail.z);
         }
         const d = rpg.group.position.distanceTo(heliPos);
@@ -896,6 +892,22 @@ class TargetRange {
       let da = mv.head - t.group.rotation.y;
       da = Math.atan2(Math.sin(da), Math.cos(da));
       t.group.rotation.y += da * Math.min(1, dt * 3);
+    }
+  }
+
+  // 机体受损烟：位置/浓度纯由 _heliDmg 派生（hp 唯一真源，无独立状态）
+  _syncDamageSmoke(heliPos) {
+    const sm = this._dmgSmoke;
+    if (!sm) return;
+    if (this._heliDmg >= 4 && heliPos) {
+      sm.visible = true;
+      sm.position.set(heliPos.x, heliPos.y + 1.4, heliPos.z);
+      const dv = this._heliDmg - 3;
+      sm.material.opacity = Math.min(0.55, 0.12 + dv * 0.06);
+      const sc = 1.2 + dv * 0.18;
+      sm.scale.set(sc, sc, 1);
+    } else {
+      sm.visible = false;
     }
   }
 
