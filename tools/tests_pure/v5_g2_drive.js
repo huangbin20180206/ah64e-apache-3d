@@ -74,6 +74,17 @@ function loadReplay(opts = {}) {
   const manual = E.M.replayStart();
   out.menu = { everOn, manual, owner: E.HOST.camSeq.owner };
 }
+{
+  // 回放中打开战役地图等模态 → 回放收起并归还相机序列
+  const E = loadReplay();
+  E.kill(20, 0); E.S._mission.phase = 'done';
+  let blocked = false;
+  E.HOST.isGameplayInputBlocked = () => blocked;
+  const s0 = E.M.replayStart();
+  E.M.replayUpdate(1 / 30); const stillOn = E.M.RP.on;
+  blocked = true; E.M.replayUpdate(1 / 30);
+  out.modal = { s0, stillOn, after: E.M.RP.on, owner: E.HOST.camSeq.owner };
+}
 
 // ---------- 47-betty：结算后不再告警、结算瞬间清空语音队列 ----------
 {

@@ -247,6 +247,9 @@ function replayUpdate(rawDt) {
   if (!RP.on) return;
   const m = S._mission;
   if (appState.mode !== 'play' || !m || m.phase === 'active' || m.phase === 'idle' || m.phase === 'briefing') { replayStop(); return; }
+  // 战役地图 / 武器库 / 设键 / 暂停等模态接管时收起回放（v5-g2：旧实现在地图
+  // 之下继续占用相机序列并隐藏 HUD，关掉地图后才看到遮幅还在播）
+  if (HOST.isGameplayInputBlocked && HOST.isGameplayInputBlocked()) { replayStop(); return; }
   RP.t += rawDt;
   const s = RP.segs[RP.i];
   const far = s.dist >= RP_FAR ? 0.9 : 0;

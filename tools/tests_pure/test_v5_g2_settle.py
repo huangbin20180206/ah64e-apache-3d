@@ -48,6 +48,11 @@ def test_replay_never_starts_outside_play_mode():
     assert m["everOn"] is False and m["manual"] is False and m["owner"] is None
 
 
+def test_replay_yields_to_modal():
+    m = _out()["modal"]
+    assert m["s0"] and m["stillOn"] and m["after"] is False and m["owner"] is None
+
+
 def test_replay_button_outside_collapsed_report():
     """结算面板把旧节点移进默认收起的 <details> 战报；回放入口必须留在外面。"""
     script = r"""
