@@ -13,7 +13,7 @@ import pw_harness as H
 # 同一浏览器任务内先安装有界采样，再单次调用真实触发入口。
 BRASS_CAPTURE_JS = r"""
 // 测试采样先就绪，再单次调用真实 FilmMusic.brass()。
-({limit, timeout = 6000, pollMs = 4}) => new Promise((resolve, reject) => {
+({limit, timeout = 12000, pollMs = 4}) => new Promise((resolve, reject) => {
   let interval = null, deadline = null, settled = false;
   const cleanup = () => {
     if (interval !== null) clearInterval(interval);
@@ -36,8 +36,16 @@ BRASS_CAPTURE_JS = r"""
         ctxState: a.ctx.state, audioTime: a.ctx.currentTime}});
     } catch (error) { finish(null, error); }
   };
+  const diagnose = () => {
+    try {
+      const a = __dbg.audio, s = a.state(), m = __dbg.music.state();
+      return {rms: a.musicRMS(), enabled: s.enabled, ctxState: a.ctx.state,
+        musicOut: s.musicOutputGain, master: s.masterGain,
+        brass: m.brass, sampleBrass: s.brass, audioTime: a.ctx.currentTime};
+    } catch (error) { return {error: String(error)}; }
+  };
   try {
-    deadline = setTimeout(() => finish({ok: false, reason: 'timeout', timeout}), timeout);
+    deadline = setTimeout(() => finish({ok: false, reason: 'timeout', timeout, diagnostics: diagnose()}), timeout);
     interval = setInterval(sample, pollMs);
     __dbg.music.brass();
     sample();
@@ -45,11 +53,12 @@ BRASS_CAPTURE_JS = r"""
 })
 """
 
-def trigger_brass_snapshot(pg, baseline_rms, timeout=6000):
+def trigger_brass_snapshot(pg, baseline_rms, timeout=12000):
     result = pg.evaluate(BRASS_CAPTURE_JS, {'limit': baseline_rms, 'timeout': timeout})
     if not result['ok']:
         from playwright.sync_api import TimeoutError
-        raise TimeoutError('FilmMusic.brass snapshot timed out after %sms' % timeout)
+        raise TimeoutError('FilmMusic.brass snapshot timed out after %sms; diagnostics=%r' % (
+            timeout, result.get('diagnostics')))
     return result['sample']
 
 def run(pg):

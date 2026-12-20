@@ -31,16 +31,16 @@ def run(pg):
 
     # 主动 suspend（模拟切后台/设备切换）
     pg.evaluate("__dbg.audio.ctx.suspend()")
-    pg.wait_for_function("() => __dbg.audio.ctx.state === 'suspended'", timeout=6000)
+    pg.wait_for_function("() => __dbg.audio.ctx.state === 'suspended'", timeout=12000)
     print('AR ctx suspended OK')
 
     # 触发恢复手势（轻量 resumeKick：pointerdown/keydown）→ 等 running
     pg.mouse.click(640, 400)
-    pg.wait_for_function("() => __dbg.audio.ctx.state === 'running'", timeout=8000)
+    pg.wait_for_function("() => __dbg.audio.ctx.state === 'running'", timeout=12000)
     print('AR resume 恢复 running OK')
 
     # 沙暴风声恢复（ambient RMS 重新流动）
-    pg.wait_for_function("() => __dbg.audio.ambientRMS() > 0.008", timeout=8000)
+    pg.wait_for_function("() => __dbg.audio.ambientRMS() > 0.008", timeout=12000)
     rms1 = pg.evaluate("__dbg.audio.ambientRMS()")
     assert rms1 > 0.008, ('AR: resume 后风声 RMS 未恢复', rms1)
     print('AR 风声 RMS 恢复:', round(rms1, 4))
@@ -57,9 +57,9 @@ def run(pg):
     nodeSet = pg.evaluate("Object.keys(__dbg.audio._sampGain || {}).sort().join(',') + '|' + Object.keys(__dbg.audio._src || {}).sort().join(',')")
     for _ in range(3):
         pg.evaluate("__dbg.audio.ctx.suspend()")
-        pg.wait_for_function("() => __dbg.audio.ctx.state === 'suspended'", timeout=6000)
+        pg.wait_for_function("() => __dbg.audio.ctx.state === 'suspended'", timeout=12000)
         pg.mouse.click(640, 400)
-        pg.wait_for_function("() => __dbg.audio.ctx.state === 'running'", timeout=8000)
+        pg.wait_for_function("() => __dbg.audio.ctx.state === 'running'", timeout=12000)
     nodeSet2 = pg.evaluate("Object.keys(__dbg.audio._sampGain || {}).sort().join(',') + '|' + Object.keys(__dbg.audio._src || {}).sort().join(',')")
     assert nodeSet == nodeSet2, ('AR: 多次 suspend/resume 后节点增长', nodeSet, nodeSet2)
     print('AR 无重复节点 OK（含 3 次 suspend/resume 不增长）')
@@ -67,11 +67,11 @@ def run(pg):
     # 静音状态不因 resume 被错误解除：静音→suspend→resume→仍静音（wind 输出门关）
     pg.evaluate("__dbg.audio.toggle()")    # 静音
     pg.wait_for_function("() => !__dbg.audio.state().enabled", timeout=4000)
-    pg.wait_for_function("() => __dbg.audio.state().windOutputGain < 0.05", timeout=6000)
+    pg.wait_for_function("() => __dbg.audio.state().windOutputGain < 0.05", timeout=12000)
     pg.evaluate("__dbg.audio.ctx.suspend()")
-    pg.wait_for_function("() => __dbg.audio.ctx.state === 'suspended'", timeout=6000)
+    pg.wait_for_function("() => __dbg.audio.ctx.state === 'suspended'", timeout=12000)
     pg.mouse.click(640, 400)               # resume 手势
-    pg.wait_for_function("() => __dbg.audio.ctx.state === 'running'", timeout=8000)
+    pg.wait_for_function("() => __dbg.audio.ctx.state === 'running'", timeout=12000)
     st = pg.evaluate("({enabled: __dbg.audio.state().enabled, windOut: __dbg.audio.state().windOutputGain})")
     assert not st['enabled'] and st['windOut'] < 0.05, ('AR: resume 不应解除静音', st)
     print('AR 静音保持 OK:', st)

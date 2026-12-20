@@ -38,7 +38,16 @@ def run(_pg):
           const b=document.getElementById('radial-btn');
           b.dispatchEvent(new PointerEvent('pointerdown', {bubbles:true,cancelable:true,pointerId:71,pointerType:'touch',clientX:p.x,clientY:p.y}));
         }""", touch['rect'])
-        pg.wait_for_timeout(420)
+        # The long-press timer is 350 ms, but a fixed 420 ms sleep leaves only
+        # 70 ms of scheduling margin. Under the full regression suite the
+        # emulated mobile renderer can be delayed beyond that margin, making
+        # the test assert before the timer callback has run. Wait for the
+        # observable state transition instead of assuming timer punctuality.
+        pg.wait_for_function(
+            "() => { const s=__dbg.HOST.radialWheel.state(); return s.open && s.source === 'touch'; }",
+            polling=50,
+            timeout=5000,
+        )
         state = pg.evaluate("__dbg.HOST.radialWheel.state()")
         assert state['open'] is True and state['source'] == 'touch', ('长按未打开触控轮盘', state)
         # The button is near the lower screen edge, so wheel center is clamped; drag relative to its actual center.
