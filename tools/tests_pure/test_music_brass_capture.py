@@ -10,7 +10,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 CASES = [
     'captures short pulse before simulated late CDP/rAF; one trigger and same-window fields',
-    'timeout remains bounded at original 6000ms without retrigger',
+    'timeout remains bounded at configured timeout with diagnostics and one trigger',
     'read exception cleans both timers and propagates',
     'real trigger exception cleans both timers and propagates',
     'sampler installation exception cleans previously installed deadline before trigger',
@@ -80,9 +80,13 @@ test('captures short pulse before simulated late CDP/rAF; one trigger and same-w
   assert.equal(result.sample.master,0);assert.equal(result.sample.musicOut,1);assert.equal(result.sample.enabled,true);
   assert.equal(f.audio.musicRMS(),0.005);assert.equal(f.triggers,1);assert.equal(f.timers.size,0);
 });
-test('timeout remains bounded at original 6000ms without retrigger',async()=>{
-  const f=fixture({rms:()=>0});const promise=f.capture({limit:0.005});f.advance(6000);const result=await promise;
-  assert.equal(result.ok,false);assert.equal(result.timeout,6000);assert.equal(f.triggers,1);assert.equal(f.timers.size,0);
+test('timeout remains bounded at configured timeout with diagnostics and one trigger',async()=>{
+  const f=fixture({rms:()=>0});const promise=f.capture({limit:0.005,timeout:12000});f.advance(12000);const result=await promise;
+  assert.equal(result.ok,false);assert.equal(result.timeout,12000);
+  assert.deepEqual(JSON.parse(JSON.stringify(result.diagnostics)),
+    {rms:0,enabled:true,ctxState:'running',musicOut:1,master:0,
+      brass:1,sampleBrass:1,audioTime:12});
+  assert.equal(f.triggers,1);assert.equal(f.timers.size,0);
 });
 test('read exception cleans both timers and propagates',async()=>{
   const f=fixture({readError:true});await assert.rejects(f.capture({limit:0.005}),/read failed/);
