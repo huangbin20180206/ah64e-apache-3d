@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """Sprint 1 性能地基与门禁提速纯逻辑回归测试。"""
 import importlib.util
+import os
 import subprocess
 from pathlib import Path
 
@@ -242,5 +243,10 @@ def test_shard_gate_ports_lpt_and_pinned_playwright():
         Path(p1).mkdir(); Path(p2).mkdir()
         Path(p1, 'gate_result.json').write_text('{}', encoding='utf-8')
         Path(p2, 'gate_result.json').write_text('{}', encoding='utf-8')
+        # 不依赖文件系统的目录 mtime 精度或 pytest 执行间隔，明确设置顺序。
+        # FAT/网络盘等低精度时间戳可能让连续 mkdir/write 得到相同 mtime。
+        first_ns = 1_700_000_000_000_000_000
+        os.utime(p1, ns=(first_ns, first_ns))
+        os.utime(p2, ns=(first_ns + 10_000_000_000, first_ns + 10_000_000_000))
         assert mod.resolve_output_dir(tmp, resume=True) == (p2, r2)
         assert mod.resolve_output_dir(tmp, resume=True, requested_run=r1) == (p1, r1)

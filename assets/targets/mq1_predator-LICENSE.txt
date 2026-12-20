@@ -1,0 +1,10 @@
+文件：assets/targets/mq1_predator.glb
+原作：mq 1 predator uav
+作者：Chenzoss（https://sketchfab.com/Chenzoss）
+来源：https://sketchfab.com/3d-models/mq-1-predator-uav-9ee45d9d52dd4ae58bdb23b09bbcb27c
+许可：Creative Commons Attribution 4.0 International（CC BY 4.0）
+许可文本：https://creativecommons.org/licenses/by/4.0/
+
+出处和许可信息取自该 GLB 内嵌的 asset.extras（author、source、license、title）。仓库记录的处理包括 meshopt 压缩/优化；模型来源页的现行状态尚未独立归档。
+
+署名：mq 1 predator uav，作者 Chenzoss，来源 Sketchfab，CC BY 4.0；模型经 meshopt 优化处理。

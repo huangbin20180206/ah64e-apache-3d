@@ -1,6 +1,47 @@
-soldier_rifle.glb, soldier_rpg.glb, civilian.glb, technical.glb, moto_scout.glb, warehouse.glb, house_2f.glb
-Batch 2 (2026-10-19): soldier_pkm.glb, soldier_officer.glb, civilian_woman.glb, civilian_old.glb, bm21_grad.glb, zsu234_shilka.glb, technical_zu23.glb, civ_sedan.glb, civ_minibus.glb, civ_cargo.glb, zu23_emplacement.glb, dshk_nest.glb, mortar_pit.glb, comms_tower.glb, mosque.glb, house_1f.glb, shop_row.glb, market_stall.glb, water_tower.glb, bunker.glb, palm_tree.glb, car_wreck.glb, container.glb, generator.glb, tent_military.glb
-  (batch 2 non-character models: triangle count reduced with meshoptimizer simplify, textures 1024/512 px)
-AI-generated content (AIGC): created 2026-10-18 with Unity China Tuanjie AI Generator (Rodin Gen-2.5 mesh, UniRig rigging).
-Per Tuanjie Codely Terms of Service (sections 4 and 8.4), copyright of generated content is maintained by the user; public posts must disclose AI generation.
-Platform AIGC marks kept in asset.extras (author=unity, copyright=tjai). Modifications by Hark: textures downscaled (1024 / 512 px JPEG); no geometry changes.
+# AI 生成内容披露（AIGC）
+
+下列模型由项目方使用 Unity 中国「团结 AI」生成器制作。项目留存记录称其流程使用 Rodin 出模，并对部分角色使用 UniRig；GLB 内嵌 `asset.extras` 保留 `author=unity`、`copyright=tjai` 标记。模型清单共 39 个，以仓库当前 GLB 文件和元数据为准。
+
+项目已有记录引用《Tuanjie Codely 服务条款》第 4、8.4 条，称生成内容权利由使用者维护、公开发布需披露 AIGC。仓库当前未归档当时适用的条款副本/快照；发行归档应保存版本、日期及条款凭证。具体模型的贴图缩小、减面、拆件及动作处理等变更，见对应 `CHANGES-*.md` 记录。
+
+## AIGC 模型文件
+
+- `assets/targets/bm21_grad.glb`
+- `assets/targets/bunker.glb`
+- `assets/targets/camel.glb`
+- `assets/targets/car_wreck.glb`
+- `assets/targets/civ_cargo.glb`
+- `assets/targets/civ_minibus.glb`
+- `assets/targets/civ_sedan.glb`
+- `assets/targets/civilian.glb`
+- `assets/targets/civilian_old.glb`
+- `assets/targets/civilian_woman.glb`
+- `assets/targets/comms_tower.glb`
+- `assets/targets/container.glb`
+- `assets/targets/donkey_cart.glb`
+- `assets/targets/dshk_nest.glb`
+- `assets/targets/generator.glb`
+- `assets/targets/goat.glb`
+- `assets/targets/heli_wreck.glb`
+- `assets/targets/house_1f.glb`
+- `assets/targets/house_2f.glb`
+- `assets/targets/market_stall.glb`
+- `assets/targets/mortar_pit.glb`
+- `assets/targets/mosque.glb`
+- `assets/targets/moto_scout.glb`
+- `assets/targets/oil_pumpjack.glb`
+- `assets/targets/palm_tree_v2.glb`
+- `assets/targets/rubble_pile.glb`
+- `assets/targets/shop_row.glb`
+- `assets/targets/soldier_officer.glb`
+- `assets/targets/soldier_pkm.glb`
+- `assets/targets/soldier_rifle.glb`
+- `assets/targets/soldier_rpg.glb`
+- `assets/targets/technical.glb`
+- `assets/targets/technical_zu23.glb`
+- `assets/targets/tent_military.glb`
+- `assets/targets/warehouse.glb`
+- `assets/targets/water_tower.glb`
+- `assets/targets/zsu234_shilka.glb`
+- `assets/targets/zu23_emplacement.glb`
+- `assets/targets/zu23_towed.glb`

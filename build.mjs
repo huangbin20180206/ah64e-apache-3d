@@ -246,6 +246,8 @@ html = html.replace(/<\/body>\s*<\/html>\s*$/, `${buildIdJs}</body>\n</html>`);
 fs.rmSync(DIST, { recursive: true, force: true });
 fs.mkdirSync(DIST, { recursive: true });
 fs.writeFileSync(path.join(DIST, 'index.html'), html);
+// 公开 Preview 必须把可读署名清单随静态产物一起发布，不能只留在仓库根目录。
+fs.copyFileSync(path.join(ROOT, 'CREDITS.md'), path.join(DIST, 'CREDITS.md'));
 console.log('buildId git_sha=%s bundle_sha256=%s', gitSha, bundleSha);
 
 // GLB 已 meshopt 压缩（4.7MB→2.9MB），仍保持外部文件由浏览器流式下载
@@ -280,17 +282,24 @@ fs.copyFileSync(path.join(ROOT, 'assets', 'audio', 'radio', 'NOTE.txt'),
 // AI 生成的高质量靶标模型（FBX 原始产物体积大，不入库不复制）
 fs.mkdirSync(path.join(DIST, 'assets', 'targets'), { recursive: true });
 let _tgtN = 0;
+let _tgtNoteN = 0;
 for (const f of fs.readdirSync(path.join(ROOT, 'assets', 'targets'))) {
   if (f.endsWith('.glb') && !f.includes('_raw')) {   // _raw 原始件不入 dist
     fs.copyFileSync(path.join(ROOT, 'assets', 'targets', f), path.join(DIST, 'assets', 'targets', f));
     _tgtN++;
+  } else if (f.endsWith('.txt')) {
+    // AIGC 披露与逐模型许可记录随对应 GLB 一并发布。
+    fs.copyFileSync(path.join(ROOT, 'assets', 'targets', f), path.join(DIST, 'assets', 'targets', f));
+    _tgtNoteN++;
   }
 }
 // P10 重点部件细节件（Blender 受控低模，仅独立小 GLB；高模/源资产绝不复制）
 // 远景树线贴图图集（31-scenery，CC0 Poly Haven 渲染图拼合）
 fs.mkdirSync(path.join(DIST, 'assets', 'scenery'), { recursive: true });
 for (const f of fs.readdirSync(path.join(ROOT, 'assets', 'scenery'))) {
-  if (f.endsWith('.webp')) fs.copyFileSync(path.join(ROOT, 'assets', 'scenery', f), path.join(DIST, 'assets', 'scenery', f));
+  if (f.endsWith('.webp') || f.endsWith('.txt')) {
+    fs.copyFileSync(path.join(ROOT, 'assets', 'scenery', f), path.join(DIST, 'assets', 'scenery', f));
+  }
 }
 // 装备图鉴（71-armory）：Wikimedia Commons 照片 assets/armory/*.webp + LICENSE.txt
 fs.mkdirSync(path.join(DIST, 'assets', 'armory'), { recursive: true });
@@ -318,7 +327,7 @@ console.log('dist/index.html  ' + kb(Buffer.byteLength(html)));
 console.log('  three          ' + kb(Buffer.byteLength(three.js)));
 console.log('  loader         ' + kb(Buffer.byteLength(loaderJs)) + '（解构 ' + needs.length + ' 个符号）');
 console.log('  app            ' + kb(Buffer.byteLength(appJs)));
-console.log('dist/assets/     apache_v2.glb + skin_army.jpg + targets/' + _tgtN + ' glb + details/' + _detN + ' glb + audio/' + _audioN + ' wav + sfx/' + _sfxN + ' mp3 + radio/NOTE.txt（仅字幕） + scenery/trees.webp');
+console.log('dist/            CREDITS.md + assets/targets/' + _tgtN + ' glb + ' + _tgtNoteN + ' attribution txt + details/' + _detN + ' glb + audio/' + _audioN + ' wav + sfx/' + _sfxN + ' mp3 + radio/NOTE.txt（仅字幕） + scenery/*');
 
 // 2026-11-08 P2-1 选项 A：报告部署侧压缩后的真实传输量。线上 GitHub Pages
 // 由 CDN 自动 gzip/brotli，本地 tools/serve_dist.py 复现同一效果。只算体积、
