@@ -33,7 +33,7 @@
 | 6 | `cdcfab3` | `test: align low-radar mission deployment assertions` |
 | 7 | `a6d1ce3` | `qa: harden preview smoke launcher and low-power evidence` |
 
-合并前的远端基线为 `origin/main=e6eaf8ded5f088b241a5de1668e1733e3d94cf93`。本文件提交后，应执行 `git merge --no-ff feat/preview-p2-p4`，再将 `main` 推送到 `origin/main`。最终合并 SHA 和最终门禁 run ID 由合并后补写本文件并提交。
+合并前的远端基线为 `origin/main=e6eaf8ded5f088b241a5de1668e1733e3d94cf93`。当前主线已通过 `--no-ff` 合入功能分支（merge commit `a0da2fe`），并包含 handoff 初始提交 `c07d020`。正式门禁发现当前宿主的 Windows PowerShell 5.1 会被注入的 PowerShell 7 模块路径污染；修复已单独提交为 `37b1f352f8ef316f9951e32a0e0b5a88a5685b1d`。该 SHA 上的全量门禁结果见下节。handoff 后续仅有文档状态补记，不改动被认证源码集合。
 
 ## 3. 改动范围
 
@@ -83,6 +83,18 @@
 
 - run ID：`20261221-211540-7208`
 - evidence：`scratch/final-gate-p2-p4-r4/evidence-20261221-211540-7208.json`
+
+合并后正式主线门禁（Windows PowerShell 5.1）：
+
+- run ID：`20261221-234141-2982`
+- 被认证 SHA / expected SHA：`37b1f352f8ef316f9951e32a0e0b5a88a5685b1d`
+- 结果：`122/122 PASS`、`all_pass=true`、`certification_valid=true`、`gate_exit_code=0`、`dirty_before=false`、`post_consistency_ok=true`。
+- manifest SHA-256：`b17f112534b92373ca786e1fdc305d72f0a80c398d0243443702edee83fbaa85`
+- source-set SHA-256：`c24ffd5ed29482b510c17f21151ff70b42efc1b6414ffecdd84e942a7960f1a3`
+- 本机原始 evidence：`C:\Users\huang\AppData\Local\Temp\apache_pw\20261221-234141\evidence-20261221-234141-2982.json`（临时验收目录不随仓库推送）。
+- `test_failure_mission_debrief`、`test_fail_paths`、`test_operations`、`test_sprint6_tactical`、`test_sprint9_tactical_hud` 均通过。
+
+合并后重新运行的 smoke 子集 ID：`20261221-233633-4415`，`test_ci_smoke` 为 `1/1 PASS` 且 `post consistency: True`；该子集不是正式认证，正式认证以 run `20261221-234141-2982` 为准。
 
 上述 `scratch/` 是本地验收现场目录，按 `.gitignore` 不入库；GitHub 可复核的测试代码、交付说明和矩阵位于 `tools/`、`docs/` 与本 handoff。
 
@@ -204,9 +216,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/run_tests.ps1
 
 只有同时满足以下条件，才可以把本次 P2–P4 交付标为完成：
 
-1. `main` 已包含全部代码提交、本 handoff 和最终合并提交，并已推送到 `origin/main`。
+1. `main` 已包含全部代码提交、本 handoff 和 PowerShell 门禁修复，并已推送到 `origin/main`。
 2. `git status -sb` 干净，远端 `main` SHA 与本地 `main` 一致。
-3. `node build.mjs`、`node --check dist/app-check.mjs`、`npm test` 和 `npm run test:browser` 全部通过。
+3. `node build.mjs`、`node --check dist/app-check.mjs`、`npm test` 和 `npm run test:browser` 全部通过；主线构建/纯逻辑复测为 601 passed，正式全量门禁见上述 run ID。
 4. 正式门禁报告显示 `122/122 PASS`、`certification_valid=true`、`post_consistency_ok=true`。
 5. P1、人工听感和独立低配 PC 仍明确标为未执行，而不是被错误标成通过。
 
