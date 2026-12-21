@@ -24,6 +24,23 @@ const HOST = {};
 const ctx = vm.createContext({ HOST, Math, Number, Object, Array, isFinite });
 vm.runInContext(fs.readFileSync('src/app/10-tactical.js', 'utf8'), ctx);
 const t = HOST.makeTactical('convoy_escort', { offset: { x: 0, z: 0 } });
+// 远处存活目标不应凭全局存活数隔空伤害车队；近距伏兵仍按既有 DPS 造成损伤。
+const remote = HOST.makeTactical('convoy_escort', { offset: null });
+let remoteState = remote.update(2, { enemyTargets: [
+  { alive: true, pos: { x: 200, z: 200 } },
+  { alive: true, hidden: true, pos: { x: -10, z: 40 } },
+  { alive: true, benched: true, pos: { x: -10, z: 40 } },
+] });
+assert.equal(remoteState.convoy.hp, 100, '远处/隐藏/未部署目标不应攻击车队');
+assert.equal(remoteState.convoy.underFire, false);
+const nearby = HOST.makeTactical('convoy_escort', { offset: null });
+const nearState = nearby.update(2, { enemyTargets: [
+  { alive: true, pos: { x: -10, z: 44 } },
+  { alive: true, pos: { x: 200, z: 200 } },
+  { alive: false, pos: { x: -10, z: 40 } },
+] });
+assert.equal(nearState.convoy.hp, 92, '仅一名近距存活伏兵应造成 2 秒伤害');
+assert.equal(nearState.convoy.underFire, true);
 // 无敌军：车队推进，完好度 100，约 50 秒到终点，三星
 let st = t.update(1, { aliveEnemies: 0 });
 assert.equal(st.convoy.pct, 100);
@@ -141,6 +158,23 @@ t3.update(1, { heli: { x: 0, z: 82 }, agl: 25 });   // exposure≈0.42
 t3.update(1, { heli: { x: 0, z: 124 }, agl: 4 });
 assert.equal(t3.state().lowRadar.reached, true);
 assert.equal(t3.stars().stars, 2, '最大暴露 0.42 应降为 2★');
+// 战役航线必须先进入显式入口；从基地的转场线段或直接到终点不能偷过检查点。
+const route = HOST.makeTactical('low_radar_run', { offset:{x:120,z:940}, tactical:{
+  routeStart:{x:0,z:0},routeStartRadius:12,checkpoints:[{x:0,z:34},{x:14,z:76}] } });
+route.update(.1,{heli:{x:0,z:0},agl:4});
+assert.equal(route.state().lowRadar.routeStarted,false,'友军基地与战区偏移不能自动开启突防航线');
+route.update(.1,{heli:{x:120,z:1064},agl:4});
+assert.equal(route.state().lowRadar.checkpoint,0,'直达终点不能跳过全部低空航点');
+assert.equal(route.goalMet(),false);
+route.update(.1,{heli:{x:120,z:940},agl:4});
+assert.equal(route.state().lowRadar.routeStarted,true,'进入部署区航线入口后开始顺序计数');
+assert.equal(route.state().lowRadar.checkpoint,0,'航线入口不能自动算作第一个检查点');
+route.update(.1,{heli:{x:120,z:974},agl:4});
+assert.equal(route.state().lowRadar.checkpoint,1);
+route.update(.1,{heli:{x:134,z:1016},agl:4});
+assert.equal(route.state().lowRadar.checkpoint,2);
+route.update(.1,{heli:{x:120,z:1064},agl:4});
+assert.equal(route.goalMet(),true,'按序通过入口和两个航点后允许抵达终点');
 // reset 清零
 t3.reset();
 assert.equal(t3.state().lowRadar.exposure, 0);
@@ -162,6 +196,7 @@ def test_sprint6_source_contracts():
     assert "reason === 'convoy'" in m and "reason === 'detected'" in m
     tk = read("70-missiontick.js")
     assert "tact.update(dt, env)" in tk
+    assert "env.enemyTargets = targets ? targets.targets : null" in tk, '护航伤害应使用敌方目标位置，而非全局存活数'
     assert "tact.rescueDelivered()" in tk
     assert "tactM.failed" in tk
     assert "!S._mission._tact" in tk, '全歼分支应排除新玩法'
@@ -179,3 +214,43 @@ def test_sprint6_source_contracts():
     block = m[m.index("const MISSION_VARIANTS = {"):]
     block = block[:block.index("\n};")]
     assert "convoy_escort" not in block and "multi_rescue" not in block and "low_radar_run" not in block
+
+
+def test_campaign_tactical_staging_and_route():
+    _run_node(r"""
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const HOST={},ctx=vm.createContext({HOST,Math,Number,Object,Array,isFinite});
+vm.runInContext(fs.readFileSync('src/app/10-tactical.js','utf8'),ctx);
+const escort=HOST.makeTactical('convoy_escort',{offset:{x:180,z:1000},tactical:{waitForEscort:true}});
+const enemy={alive:true,type:'tank',pos:{x:170,z:1040}};
+escort.update(35,{heli:{x:0,z:0},enemyTargets:[enemy]});
+assert.equal(escort.state().convoy.hp,100,'未接应前不得在远方偷偷损失车队');
+assert.equal(escort.state().convoy.progress,0);
+assert.equal(escort.state().convoy.started,false);
+escort.update(1,{heli:{x:170,z:1000},enemyTargets:[enemy]});
+assert.equal(escort.state().convoy.started,true);
+assert.ok(escort.state().convoy.hp<100);
+const barrel={alive:true,type:'barrel',pos:{x:170,z:1040}};
+const hp=escort.state().convoy.hp;
+escort.update(1,{heli:{x:170,z:1000},enemyTargets:[barrel]});
+assert.equal(escort.state().convoy.hp,hp,'油桶不是可开火伏兵');
+escort.update(60,{heli:{x:170,z:1000},enemyTargets:[]});
+assert.equal(escort.goalMet(),true);
+escort.update(30,{enemyTargets:[{...enemy,pos:{x:170,z:1150}}]});
+assert.equal(escort.state().convoy.hp,hp,'已抵达的车队应退出交火');
+escort.reset();assert.equal(escort.state().convoy.started,false);
+const route=HOST.makeTactical('low_radar_run',{offset:{x:120,z:940},tactical:{checkpoints:[{x:0,z:34},{x:14,z:76}]}});
+route.lowRadar.center={x:120,z:1022};
+route.update(1,{heli:{x:120,z:1064},agl:4});
+assert.equal(route.goalMet(),false,'不能绕过整条航路直接触发终点');
+route.update(0.1,{heli:{x:120,z:974},agl:12});
+assert.equal(route.state().lowRadar.checkpoint,0,'高空掠过不计安全航点');
+route.update(0.1,{heli:{x:120,z:974},agl:4});
+route.update(0.1,{heli:{x:134,z:1016},agl:4});
+assert.equal(route.state().lowRadar.checkpoint,2);
+route.update(0.1,{heli:{x:120,z:1064},agl:12});assert.equal(route.goalMet(),false);
+route.update(0.1,{heli:{x:120,z:1064},agl:4});assert.equal(route.goalMet(),true);
+const rescue=HOST.makeTactical('multi_rescue',{offset:{x:-150,z:1020},tactical:{rescuePoints:[{x:0,z:42},{x:-8,z:34},{x:8,z:48}]}});
+assert.equal(rescue.currentHostage().x,-150);assert.equal(rescue.currentHostage().z,1062);
+rescue.rescueDelivered();assert.equal(rescue.currentHostage().x,-158);
+""")

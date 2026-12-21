@@ -8,6 +8,7 @@ new Function('HOST', fs.readFileSync(path.join(APP, '91-levels.js'), 'utf8') + '
   fs.readFileSync(path.join(APP, '92-progress.js'), 'utf8'))(HOST);
 const MV = fs.readFileSync(path.join(APP, '70-mission.js'), 'utf8').match(/const MISSION_VARIANTS = \{([\s\S]*?)\n\};/)[1];
 const VARIANTS = [...MV.matchAll(/^\s{2}(\w+):\s*\{/gm)].map(m => m[1]);
+const TACTICAL_VARIANTS = ['convoy_escort', 'multi_rescue', 'low_radar_run'];
 const continuitySource = fs.readFileSync(path.join(APP, '70-mission.js'), 'utf8')
   .match(/function missionContinuityResult\(m\) \{[\s\S]*?\n\}/)[0];
 const confirmedState = { radarAlive: false, strikes: [{ key: 'sam', alive: false }] };
@@ -51,7 +52,7 @@ out.continuityCollector = [
 ].map(([name, mission, observer]) => ({ name, result: new Function('narrative', continuitySource +
   ';return missionContinuityResult;')(observer)(mission) }));
 out.table = LV.list.map(L => ({ id: L.id, ch: L.chapter, ready: L.ready, variant: L.variant || null,
-  okVariant: !L.ready || VARIANTS.includes(L.variant), nObj: (L.objectives || []).length, nBonus: (L.bonus || []).length }));
+  okVariant: !L.ready || VARIANTS.includes(L.variant) || TACTICAL_VARIANTS.includes(L.variant), nObj: (L.objectives || []).length, nBonus: (L.bonus || []).length }));
 out.variants = VARIANTS;
 out.coveredVariants = [...new Set(LV.ready().map(L => L.variant))].sort();
 const L21 = LV.byId('2-1'), L41 = LV.byId('4-1');
@@ -59,13 +60,19 @@ out.stars = [LV.stars(L21, 'C', true), LV.stars(L21, 'B', true), LV.stars(L21, '
   LV.stars(L21, 'S', true), LV.stars(L41, 'A', true), LV.stars(L41, 'S', true), LV.stars(L21, '', true)];
 out.bonus = LV.bonus(L21, { damage: 3 }).map(b => b.ok).concat(LV.bonus(L21, { damage: 4 }).map(b => b.ok),
   LV.bonus(LV.byId('2-2'), { elapsed: 179 }).map(b => b.ok), LV.bonus(LV.byId('2-2'), { elapsed: 180 }).map(b => b.ok),
-  LV.bonus(LV.byId('4-1'), { wallStrikes: 1 }).map(b => b.ok), LV.bonus(LV.byId('4-2'), { airKills: 2 }).map(b => b.ok));
+  LV.bonus(LV.byId('4-1'), { wallStrikes: 1 }).map(b => b.ok), LV.bonus(LV.byId('4-2'), { elapsed: 179 }).map(b => b.ok));
 out.bonus2 = LV.bonus(LV.byId('1-3'), { gunUsed: 0, rkUsed: 0 }).map(b => b.ok).concat(LV.bonus(LV.byId('1-3'), { gunUsed: 5 }).map(b => b.ok));
 out.course = LV.objectives(LV.byId('1-1'), { course: { stage: 3, hoverT: 4.2 } }).map(o => [o.ok, o.prog])
   .concat(LV.objectives(LV.byId('1-1'), { course: { stage: 5, hoverT: 0 } }).map(o => [o.ok, o.prog]));
 out.fin = [1, 2, 3, 4].map(st => LV.objectives(LV.byId('4-3'), { finStage: st, alive: 7, finAir: 2 }).map(o => [o.ok, o.prog]));
 out.obj = LV.objectives(LV.byId('3-1'), { alive: 0, total: 10, seadDone: false }).map(o => o.ok)
   .concat(LV.objectives(LV.byId('3-2'), { airKills: 7 }).map(o => o.prog));
+out.escort = LV.objectives(LV.byId('5-5'), { convoyDone: false, convoyPct: 42.4 })
+  .concat(LV.objectives(LV.byId('5-5'), { convoyDone: true, convoyPct: 100 }));
+out.rescueChain = LV.objectives(LV.byId('5-2'), { rescueDelivered: 2 })
+  .concat(LV.objectives(LV.byId('5-2'), { rescueDelivered: 3 }));
+out.lowRadarLevel = LV.objectives(LV.byId('4-2'), { lowRadarReached: false, lowRadarFailed: false, lowRadarExposure: 0.32 })
+  .concat(LV.objectives(LV.byId('4-2'), { lowRadarReached: true, lowRadarFailed: false, lowRadarExposure: 0.32 }));
 // 新档解锁链
 let s = mem(); let P = HOST.makeProgress({ storage: s, levels: LV });
 out.fresh = LV.list.map(L => P.isUnlocked(L.id));

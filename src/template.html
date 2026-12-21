@@ -1577,7 +1577,12 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
         <p class="session-tip">暂停时停止飞行、交战与任务计时。继续后由你重新接管操纵。</p>
         <fieldset class="session-settings"><legend>画面与声音</legend>
           <label for="session-quality">显示画质<select id="session-quality"><option value="auto">自动 · 推荐</option><option value="0.75">流畅</option><option value="1">标准</option><option value="1.5">精细</option></select></label>
-          <label class="session-check" for="session-audio"><span>环境与战斗音效</span><input id="session-audio" type="checkbox" checked></label>
+          <div class="session-fullscreen-row"><span>屏幕显示</span><button id="session-fullscreen" type="button" aria-pressed="false">进入全屏</button></div>
+          <label class="session-check" for="session-audio"><span>总音量开关</span><input id="session-audio" type="checkbox" checked></label>
+          <label class="session-mix" for="session-mix-effects"><span>旋翼与战斗音效</span><input id="session-mix-effects" type="range" min="0" max="100" step="1"><output id="session-mix-effects-value">80%</output></label>
+          <label class="session-mix" for="session-mix-ambient"><span>环境声</span><input id="session-mix-ambient" type="range" min="0" max="100" step="1"><output id="session-mix-ambient-value">75%</output></label>
+          <label class="session-mix" for="session-mix-music"><span>配乐</span><input id="session-mix-music" type="range" min="0" max="100" step="1"><output id="session-mix-music-value">58%</output></label>
+          <label class="session-mix" for="session-mix-voice"><span>机载语音</span><input id="session-mix-voice" type="range" min="0" max="100" step="1"><output id="session-mix-voice-value">90%</output></label>
           <label class="session-check" for="session-motion"><span>降低动态效果<small>减少震屏、闪光与镜头晃动</small></span><input id="session-motion" type="checkbox"></label>
         </fieldset>
         <nav class="session-actions" aria-label="暂停操作"><button id="session-help" type="button">操作说明 <span>?</span></button><button id="session-map" type="button">战役地图 <span>↗</span></button><button id="session-home" type="button">返回主菜单 <span>⌂</span></button></nav>

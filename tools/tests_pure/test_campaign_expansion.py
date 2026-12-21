@@ -25,7 +25,7 @@ const read = p => fs.readFileSync(p, 'utf8');
   const expected = {
     '2-1': { tanks: 2, unguidedRk: 42 },
     '3-1': { tanks: 3, unguidedRk: 44 },
-    '4-2': { tanks: 3, unguidedRk: 44 },
+    '4-2': { tanks: 0, unguidedRk: 38 },
     '5-2': { tanks: 2, unguidedRk: 42 },
     '5-4': { tanks: 3, unguidedRk: 44 },
   };

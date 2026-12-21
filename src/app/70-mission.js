@@ -308,7 +308,9 @@ function setMissionVariant(k) {
   // Sprint 6：切换变体时重建/清除新玩法状态机
   if (typeof HOST !== 'undefined' && typeof HOST.makeTactical === 'function'
       && (k === 'convoy_escort' || k === 'multi_rescue' || k === 'low_radar_run')) {
-    tactFx = HOST.makeTactical(k, { offset: m.deployment ? m.deployment.offset : null });
+    const tacticalLevel = _missionLevel();
+    tactFx = HOST.makeTactical(k, { offset: m.deployment ? m.deployment.offset : null,
+      tactical: tacticalLevel && tacticalLevel.layout && tacticalLevel.layout.tactical });
     m._tact = tactFx;
     if (k === 'multi_rescue' && rescue && m._tact.currentHostage()) {
       const h0 = m._tact.currentHostage(); _placeRescue(h0.x, h0.z);
@@ -533,8 +535,18 @@ function _levelListHtml(title, arr) {
 function _levelProgressHtml() {
   const LV = _missionLevel(); const m = S._mission;
   if (!LV || !m || !targets) return '';
+  const tactState = m._tact ? m._tact.state() : null;
+  const convoy = tactState && tactState.variant === 'convoy_escort' ? tactState.convoy : null;
+  const rescueCount = tactState && tactState.variant === 'multi_rescue' ? tactState.delivered : 0;
+  const lowRadar = tactState && tactState.variant === 'low_radar_run' ? tactState.lowRadar : null;
   const snap = { alive: targets.aliveCount, total: targets.totalCount,
     rescued: !!(rescue && rescue.state === 'delivered'), seadDone: _seadObjectiveDone(), airKills: m._airKills || m._airDowns || 0,
+    rescueDelivered: rescueCount,
+    lowRadarReached: !!(lowRadar && lowRadar.reached),
+    lowRadarFailed: !!(tactState && tactState.variant === 'low_radar_run' && tactState.failed),
+    lowRadarExposure: lowRadar ? lowRadar.maxExposure : 0,
+    convoyDone: !!(m._tact && m._tact.variant === 'convoy_escort' && m._tact.goalMet()),
+    convoyPct: convoy ? convoy.progress * 100 : 0,
     finStage: m.variant === 'finale' ? (m._fin || 1) : 0,
     finAir: m.variant === 'finale' && enemyAir ? enemyAir.units.filter(u => u.on).length : 0,
     course: course && course.active ? { stage: course.stage, hoverT: course.hoverT } : null };
@@ -1342,6 +1354,7 @@ function startMission(variant, levelIdx, levelId, choice) {
   // 清任务相关状态：靶场/空中目标复位、武器瞬态清空、救援重生成、HUD/击毁计数清零
   // 审核 2026-10-25：改调公共 resetScenarioState()（与"重置靶场"共用同一份清理逻辑）
   resetScenarioState();
+  if (HOST.tacticalVisuals) HOST.tacticalVisuals.clear();
   // 最终闭环修复（救援状态跨任务泄漏）：用 resetRound 清 delivered/aboard 等
   // 终态并重新生成幸存者——setTerrain 会保留 delivered（同局切地形语义），
   // 但新任务轮次必须真正重置，否则 timed_rescue 上一局 delivered 泄漏使
@@ -1384,7 +1397,8 @@ function startMission(variant, levelIdx, levelId, choice) {
   // Sprint 6：三大新玩法状态机（10-tactical；enemyAir 先重置，避免对空敌机干扰低空突防）
   if (typeof HOST !== 'undefined' && typeof HOST.makeTactical === 'function'
       && (nextVariant === 'convoy_escort' || nextVariant === 'multi_rescue' || nextVariant === 'low_radar_run')) {
-    tactFx = HOST.makeTactical(nextVariant, { offset: deployment ? deployment.offset : null });
+    tactFx = HOST.makeTactical(nextVariant, { offset: deployment ? deployment.offset : null,
+      tactical: operationLevel && operationLevel.layout && operationLevel.layout.tactical });
     S._mission._tact = tactFx;
   }
   if (typeof samwar !== 'undefined' && samwar && samwar.setCareerMods) samwar.setCareerMods(careerMods);

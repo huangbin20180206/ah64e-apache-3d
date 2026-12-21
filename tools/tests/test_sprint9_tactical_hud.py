@@ -36,6 +36,12 @@ def run(pg):
                          "main: document.getElementById('tactical-hud-main').textContent, "
                          "sub: document.getElementById('tactical-hud-sub').textContent})")
     assert convoy['title'] == '车队护航' and '完好度' in convoy['main'] and '行进' in convoy['main'], convoy
+    convoy_marker_pixels = pg.evaluate("""() => {
+      const c = document.getElementById('tac-radar-cv'), d = c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+      let n = 0; for (let i=0; i<d.length; i+=4) if (d[i]===255 && d[i+1]===184 && d[i+2]===77 && d[i+3]===255) n++;
+      return n;
+    }""")
+    assert convoy_marker_pixels >= 2, ('TSD 应显示可见的车队实时标记', convoy_marker_pixels)
     _screenshot(pg, 'shot_sprint9_convoy.jpg')
     pg.evaluate("__dbg.targets.targets.forEach(t => { if (t.alive) __dbg.targets.destroy(t, 3); })")
     H.step(pg, 0.8)

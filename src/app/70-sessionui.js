@@ -152,7 +152,20 @@ const sessionUI = (() => {
     const selected = document.querySelector('#qual-row .chip.on');
     if (quality && selected) quality.value = selected.dataset.q;
     if (audio) audio.checked = !!document.querySelector('#sfx-row [data-sfx="on"].on');
+    const mix = HOST.audio && HOST.audio.mix || { effects: 0.8, ambient: 0.75, music: 0.58, voice: 0.9 };
+    for (const key of ['effects', 'ambient', 'music', 'voice']) {
+      const input = UI('session-mix-' + key), output = UI('session-mix-' + key + '-value');
+      const value = Math.round((Number(mix[key]) || 0) * 100);
+      if (input && Number(input.value) !== value) input.value = String(value);
+      if (output && output.value !== value + '%') output.value = value + '%';
+    }
     if (motion) motion.checked = !!(HOST.S && HOST.S._reducedMotion);
+    const fullscreen = UI('session-fullscreen');
+    if (fullscreen) {
+      const active = !!document.fullscreenElement;
+      fullscreen.textContent = active ? '退出全屏' : '进入全屏';
+      fullscreen.setAttribute('aria-pressed', String(active));
+    }
   }
   function open() {
     const dialog = UI('pause-dialog');
@@ -188,6 +201,20 @@ const sessionUI = (() => {
       }
     });
     bind('session-home', () => { resume(); if (HOST.appMode) HOST.appMode.set('menu'); });
+    bind('session-fullscreen', async () => {
+      try {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else {
+          const root = document.documentElement;
+          if (!root || typeof root.requestFullscreen !== 'function') throw new Error('fullscreen unavailable');
+          await root.requestFullscreen({ navigationUI: 'hide' });
+        }
+      } catch (_) {
+        toast('当前浏览器或系统未允许全屏；可用 F11 切换浏览器全屏');
+      }
+      syncSettings();
+    });
+    document.addEventListener('fullscreenchange', syncSettings);
     const quality = UI('session-quality');
     if (quality) quality.addEventListener('change', () => {
       const pick = Array.from(document.querySelectorAll('#qual-row .chip')).find(el => el.dataset.q === quality.value);
@@ -198,6 +225,14 @@ const sessionUI = (() => {
       const pick = document.querySelector('#sfx-row [data-sfx="' + (sound.checked ? 'on' : 'off') + '"]');
       if (pick) pick.click();
     });
+    for (const key of ['effects', 'ambient', 'music', 'voice']) {
+      const input = UI('session-mix-' + key), output = UI('session-mix-' + key + '-value');
+      if (input) input.addEventListener('input', () => {
+        const value = Number(input.value);
+        if (HOST.audio) HOST.audio.setMix(key, value / 100);
+        if (output) output.value = value + '%';
+      });
+    }
     const motion = UI('session-motion');
     if (motion) motion.addEventListener('change', () => {
       const on = motion.checked;

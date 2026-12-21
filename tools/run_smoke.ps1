@@ -45,9 +45,13 @@ try {
   $prevModPath = $env:PSModulePath
   try {
     if ($PSVersionTable.PSVersion.Major -lt 6 -and $env:PSModulePath) {
-      # 从 pwsh 7 拉起 Windows PowerShell 5.1 时清理 PS7 模块路径，避免 Get-FileHash 加载失败
+      # Windows PowerShell 5.1 不能混载 PowerShell 7 的模块；Codex 运行时会把
+      # 这些路径注入父进程，必须在拉起门禁子进程前移除，否则 Get-FileHash 可能
+      # 被错误模块遮蔽，造成“测试通过但一致性哈希全是空值”的污染输出。
       $env:PSModulePath = (($env:PSModulePath -split ';') | Where-Object {
-        $_ -and ($_ -notlike '*\PowerShell\7*') -and ($_ -notlike '*\Program Files\PowerShell\Modules*')
+        $_ -and ($_ -notlike '*\PowerShell\7*') -and
+          ($_ -notlike '*\Program Files\PowerShell\Modules*') -and
+          ($_ -notlike '*codex-runtimes*\dependencies\native\powershell*')
       }) -join ';'
     }
     $env:GATE_EXPECT_SHA = $head
@@ -57,7 +61,19 @@ try {
 
     Write-Host "===== CORE SMOKE ($($selected.Count) browser tests + pure suite) ====="
     Write-Host "tests: $env:APACHE_TEST_ONLY"
-    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $scriptDir 'run_tests.ps1')
+    # 不再依赖 PATH 中名为 powershell 的可执行文件：该名字在 Codex/PowerShell
+    # 嵌套环境里可能解析到不同宿主。固定使用当前宿主同族的绝对路径，保证
+    # run_tests 的 Get-FileHash、模块加载和 dist-tree 指纹逻辑一致。
+    $childShell = if ($PSVersionTable.PSEdition -eq 'Core') {
+      Join-Path $PSHOME 'pwsh.exe'
+    } else {
+      Join-Path $PSHOME 'powershell.exe'
+    }
+    if (-not (Test-Path $childShell)) {
+      $childName = if ($PSVersionTable.PSEdition -eq 'Core') { 'pwsh' } else { 'powershell' }
+      $childShell = (Get-Command $childName -ErrorAction Stop).Source
+    }
+    & $childShell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $scriptDir 'run_tests.ps1')
     exit $LASTEXITCODE
   } finally {
     $env:GATE_EXPECT_SHA = $prevExpect

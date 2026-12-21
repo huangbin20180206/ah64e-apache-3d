@@ -21,6 +21,14 @@ class RotorAudio {
     this.ctx = null;
     this.started = false;      // AudioContext 是否已启动
     this.enabled = true;       // 用户开关（面板静音键）
+    // 分总线混音（百分比线性增益）；只在修改时写本地存储，不在帧循环触盘。
+    this.mix = { effects: 0.8, ambient: 0.75, music: 0.58, voice: 0.9 };
+    try {
+      const saved = JSON.parse(localStorage.getItem('ah64_audio_mix_v1') || 'null');
+      if (saved && typeof saved === 'object') for (const key of Object.keys(this.mix)) {
+        if (Number.isFinite(saved[key])) this.mix[key] = Math.max(0, Math.min(1, saved[key]));
+      }
+    } catch (_) { /* 私密模式/禁用存储：本局继续使用默认混音 */ }
     this.medium = 'dust';
     this.spin = 0;             // 当前转速比（外部每帧更新）
     // 音频噪声独立使用固定种子，既可复现又不扰动视觉效果的 PRNG。
@@ -281,6 +289,29 @@ class RotorAudio {
   setWind(level) {
     this.windLevel = Math.max(0, Math.min(1.2, level));
   }
+  setMix(channel, value) {
+    if (!Object.prototype.hasOwnProperty.call(this.mix, channel) || !Number.isFinite(+value)) return false;
+    this.mix[channel] = Math.max(0, Math.min(1, +value));
+    // 滑杆拖动必须立刻作用于已启动的分轨总线；帧更新之后仍会持续以此值驱动。
+    if (this.ctx) {
+      const at = this.ctx.currentTime;
+      const enabled = this.enabled ? 1 : 0;
+      if (channel === 'effects') {
+        if (this.sfxBus) this.sfxBus.gain.setTargetAtTime(enabled * this.mix.effects, at, 0.03);
+        const spin = Number.isFinite(this.spin) ? this.spin : 0;
+        const wash = Number.isFinite(this._lastWash) ? this._lastWash : 0;
+        const rotor = enabled && spin > 0.015 ? 0.16 + 0.5 * spin * spin + wash * 0.1 : 0;
+        if (this.master) this.master.gain.setTargetAtTime(rotor * this.mix.effects, at, 0.03);
+      } else if (channel === 'ambient' && this.ambient) {
+        this.ambient.gain.setTargetAtTime(enabled * this.mix.ambient, at, 0.03);
+      } else if (channel === 'music' && this.musicBus) {
+        this.musicBus.gain.setTargetAtTime(enabled * this.mix.music, at, 0.03);
+      }
+    }
+    try { localStorage.setItem('ah64_audio_mix_v1', JSON.stringify(this.mix)); }
+    catch (_) { /* 配置不能持久化时仍应用本局即时混音 */ }
+    return true;
+  }
   // 只读遥测（测试/调试出口）——双总线语义（可闻性修复后）：
   //   windGain       风样本支路增益（强度语义：沙暴≈0.30/微风 0.02/静音 0）
   //   windOutputGain 环境总线增益（wind 实际通往 destination 的可听路径门，
@@ -293,6 +324,7 @@ class RotorAudio {
       started: !!this.started,
       enabled: this.enabled,
       medium: this.medium,
+      mix: { ...this.mix },
       samples: this._sampLoaded || 0,
       sampFailed: this.sampFailed || 0,
       brass: this['sampPlay_brass'] || 0,
@@ -304,6 +336,7 @@ class RotorAudio {
       // 音乐总线遥测（路由语义修复）：musicOutputGain=配乐可听路径门（仅 enabled）、
       // padBus=pad 接线事实（'music'=音乐总线）、masterGain=旋翼总线（spin 门控）
       musicOutputGain: this.musicBus ? this.musicBus.gain.value : 0,
+      effectsOutputGain: this.sfxBus ? this.sfxBus.gain.value : 0,
       padBus: (this._sampBus && this._sampBus.pad) || '',
       masterGain: this.master ? this.master.gain.value : 0,
       windLevel: this.windLevel || 0,
@@ -398,16 +431,18 @@ class RotorAudio {
   // 每帧更新：spin=转速比 0..1，wash=下洗强度（贴地轰鸣加重低频）
   update(spin, wash, dt) {
     if (!this.started || !this.ctx) return;
+    this.spin = spin;
+    this._lastWash = wash;
     const t = this.ctx.currentTime;
     const on = this.enabled && spin > 0.015;
     const target = on ? 0.16 + 0.5 * spin * spin + wash * 0.1 : 0;
-    this.master.gain.setTargetAtTime(target, t, 0.08);
-    if (this.sfxBus) this.sfxBus.gain.setTargetAtTime(this.enabled ? 1 : 0, t, 0.05);
+    this.master.gain.setTargetAtTime(target * this.mix.effects, t, 0.08);
+    if (this.sfxBus) this.sfxBus.gain.setTargetAtTime(this.enabled ? this.mix.effects : 0, t, 0.05);
     // 环境总线（可闻性修复）：仅受全局静音控制，不受旋翼转速门控——
     // 停机+未静音时环境风声路径保持开放；静音后所有最终可听输出归零
-    this.ambient.gain.setTargetAtTime(this.enabled ? 1 : 0, t, 0.08);
+    this.ambient.gain.setTargetAtTime(this.enabled ? this.mix.ambient : 0, t, 0.08);
     // 音乐总线（路由语义修复）：同环境总线，仅受 enabled 门控，不受 spin 门控
-    this.musicBus.gain.setTargetAtTime(this.enabled ? 1 : 0, t, 0.08);
+    this.musicBus.gain.setTargetAtTime(this.enabled ? this.mix.music : 0, t, 0.08);
 
     // 桨叶拍击频率：4 叶 × (289 × spin) / 60 ≈ 19.3×spin Hz；保留基频与 2 次谐波范围
     const bpf = 19.3 * spin;

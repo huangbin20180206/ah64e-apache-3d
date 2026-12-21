@@ -129,6 +129,79 @@ def run(pg):
     pg.wait_for_function("() => __dbg.audio.ambientRMS() < 0.02", timeout=8000)
     print('B-F 停机沙暴可听闭环 PASS: 信号真实流动→静音归零→解除恢复→无残留')
 
+    # ---- 分轨混音：滑杆即时生效，并跨页面重载持久化 ----
+    mix_diag = pg.evaluate("""(() => { const a=__dbg.audio; try {
+      return {ok:[a.setMix('effects',0.42),a.setMix('ambient',0.33),a.setMix('music',0.25),a.setMix('voice',0.55)], mix:a.mix};
+    } catch(e) { return {error:String(e),stack:e.stack,mix:a.mix,method:typeof a.setMix}; } })()""")
+    print('混音写入诊断:', mix_diag)
+    assert 'error' not in mix_diag, mix_diag
+    # 先验证刚写入的四轨配置；限值测试会故意把 music 改到 1，不能提前执行。
+    mix = pg.evaluate("__dbg.audio.state().mix")
+    assert mix == {'effects': 0.42, 'ambient': 0.33, 'music': 0.25, 'voice': 0.55}, mix
+    bounds = pg.evaluate("__dbg.audio.setMix('unknown', 1) === false && __dbg.audio.setMix('music', 2) === true")
+    print('混音限值:', bounds, pg.evaluate("__dbg.audio.mix"))
+    assert bounds, ('非法轨道应拒绝、超范围音量应被夹取', pg.evaluate("__dbg.audio.mix"))
+    assert pg.evaluate("__dbg.audio.mix.music === 1"), ('混音值必须夹在 0..1', pg.evaluate("__dbg.audio.mix"))
+    pg.evaluate("__dbg.audio.setMix('music', 0.25)")
+    pg.wait_for_timeout(800)
+    buses = pg.evaluate("({effects:__dbg.audio.state().effectsOutputGain,ambient:__dbg.audio.state().windOutputGain,music:__dbg.audio.state().musicOutputGain})")
+    assert all(abs(buses[k]-v) < .02 for k, v in {'effects': .42, 'ambient': .33, 'music': .25}.items()), ('分轨滑杆应控制真实 Web Audio 总线', buses)
+    voice = pg.evaluate("""(() => {
+      window.__voiceVolume=null;
+      class FakeUtterance { constructor(text){this.text=text;} }
+      window.SpeechSynthesisUtterance=FakeUtterance;
+      Object.defineProperty(window,'speechSynthesis',{value:{speak:u=>{window.__voiceVolume=u.volume;},cancel(){}},configurable:true});
+      __dbg.betty.speak('MIX TEST'); return window.__voiceVolume;
+    })()""")
+    assert abs(voice - 0.495) < 0.001, ('语音滑杆应作用于 Betty 播报音量', voice)
+    print('分轨输出实测:', buses, 'Betty volume=', voice)
+    print('重载前配置:', pg.evaluate("localStorage.getItem('ah64_audio_mix_v1')"))
+    pg.reload(wait_until='domcontentloaded')
+    pg.wait_for_function("() => !!window.__dbg && __dbg.audio.state().mix.effects === 0.42", timeout=60000)
+    print('重载后配置:', pg.evaluate("({mix:__dbg.audio.state().mix,app:__dbg.S.app,pause:document.getElementById('pause-dialog').hidden})"))
+    pg.evaluate("__dbg.HOST.appMode.set('play'); document.getElementById('btn-pause').click()")
+    pg.wait_for_function("() => !document.getElementById('pause-dialog').hidden", timeout=5000)
+    print('暂停滑杆:', pg.evaluate("({effects:document.getElementById('session-mix-effects').value,music:document.getElementById('session-mix-music-value').textContent,mix:__dbg.audio.mix})"))
+    assert pg.locator('#session-mix-effects').input_value() == '42', ('音效滑杆应从持久配置初始化', pg.locator('#session-mix-effects').input_value())
+    music_output = pg.locator('#session-mix-music-value')
+    assert music_output.evaluate('e => e.value') == '25%', ('配乐读数应同步持久配置', music_output.evaluate('e => ({value:e.value,text:e.textContent})'))
+    fullscreen = pg.locator('#session-fullscreen')
+    assert fullscreen.is_visible() and fullscreen.get_attribute('aria-pressed') == 'false'
+    fullscreen.click()
+    pg.wait_for_function("() => !!document.fullscreenElement", timeout=5000)
+    assert fullscreen.get_attribute('aria-pressed') == 'true' and fullscreen.text_content() == '退出全屏'
+    fullscreen.click()
+    pg.wait_for_function("() => !document.fullscreenElement", timeout=5000)
+    assert fullscreen.get_attribute('aria-pressed') == 'false' and fullscreen.text_content() == '进入全屏'
+    print('暂停设置全屏入口：实际进入/退出均完成')
+    # 桌面常见视口：面板与四条混音控件保持在对话框内、互不重叠；留存真实运行截图。
+    for width, height in [(1280, 720), (1366, 768), (1920, 1080)]:
+        pg.set_viewport_size({'width': width, 'height': height})
+        geometry = pg.evaluate("""() => {
+          const box=e=>{const r=e.getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom,w:r.width,h:r.height}};
+          const dialog=box(document.getElementById('pause-dialog')),
+            shell=box(document.querySelector('.session-shell')),
+            settings=box(document.querySelector('.session-settings')),
+            rows=[...document.querySelectorAll('.session-settings>label,.session-fullscreen-row')].map(box),
+            controls=[...document.querySelectorAll('.session-mix input,.session-mix output')].map(box);
+          return {viewport:[innerWidth,innerHeight],dialog,shell,settings,rows,controls,
+            overflow:document.querySelector('.session-main').scrollWidth>document.querySelector('.session-main').clientWidth+1};
+        }""")
+        assert geometry['shell']['l'] >= 0 and geometry['shell']['r'] <= width + 1 \
+            and geometry['shell']['t'] >= 0 and geometry['shell']['b'] <= height + 1, ('暂停面板超出桌面视口', geometry)
+        assert not geometry['overflow'] and all(r['w'] > 0 and r['h'] > 0 for r in geometry['controls']), ('设置行或混音控件不可见/溢出', geometry)
+        assert all(geometry['rows'][i]['b'] <= geometry['rows'][i+1]['t'] + 1 for i in range(len(geometry['rows'])-1)), ('暂停设置行发生遮挡', geometry)
+        pg.screenshot(path=H.output_path(f'p3-pause-{width}x{height}.png'))
+        print(f'暂停面板视口检查 {width}x{height}: no overflow/overlap')
+    pg.locator('#session-mix-effects').evaluate("e=>{e.value='37';e.dispatchEvent(new Event('input',{bubbles:true}))}")
+    pg.wait_for_function("() => __dbg.audio.state().mix.effects === 0.37")
+    effects_output = pg.locator('#session-mix-effects-value')
+    assert effects_output.evaluate('e => e.value') == '37%'
+    pg.evaluate("document.getElementById('session-resume').click()")
+    pg.reload(wait_until='domcontentloaded')
+    pg.wait_for_function("() => !!window.__dbg && __dbg.audio.state().mix.effects === 0.37", timeout=60000)
+    print('分轨混音通过：设置页即时生效、范围限制与重载持久化')
+
 import pw_harness as H2
 H2.guarded_main(run, hard_timeout=180)
 print('PASS')

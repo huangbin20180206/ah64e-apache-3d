@@ -535,7 +535,8 @@ function _tickTacticalHud() {
     const c = st.convoy;
     title = '车队护航';
     main = '完好度 ' + c.pct + '% · 行进 ' + Math.round(c.progress * 100) + '%';
-    sub = c.underFire ? '⚠ 车队遭受攻击 · 优先清除伏兵' : (c.arrived ? '车队已抵达终点' : '沿补给线护送车队');
+    sub = !c.started ? '车队等待接应 · 接近至 110u 后出发'
+      : c.underFire ? '⚠ 车队遭受攻击 · 优先清除伏兵' : (c.arrived ? '车队已抵达终点' : '沿补给线护送车队');
     sev = c.underFire ? 'warn' : '';
   } else if (st.variant === 'multi_rescue') {
     const current = st.delivered + 1;
@@ -547,6 +548,7 @@ function _tickTacticalHud() {
     title = '低空盲区突防';
     main = '暴露 ' + r.exposure.toFixed(2) + ' / 1.00 · 最高 ' + r.maxExposure.toFixed(2);
     sub = r.inZone ? (r.exposure > 0.65 ? '⚠ 立即下降至安全高度 ≤ 8u' : '保持离地 ≤ 8u') : '接近雷达覆盖圈';
+    if (r.checkpointTotal) sub += ' · 航点 ' + r.checkpoint + '/' + r.checkpointTotal;
     sev = r.exposure > 0.65 ? 'warn' : '';
   }
   const mainEl = UI('tactical-hud-main'), subEl = UI('tactical-hud-sub'), titleEl = UI('tactical-hud-title');
@@ -819,6 +821,31 @@ function updateTacticalRadar(dt) {
         ctx.beginPath(); ctx.moveTo(gx, gy - 5); ctx.lineTo(gx + 5, gy); ctx.lineTo(gx, gy + 5); ctx.lineTo(gx - 5, gy); ctx.closePath(); ctx.stroke();
       }
     }
+  }
+
+  // P2：护航任务在既有 TSD 上显示车队路线、实时位置和终点，不只靠侧栏百分比。
+  if (tactical && tactical.variant === 'convoy_escort' && tactical.convoy) {
+    const convoy = tactical.convoy;
+    // toRadar 复用 scratch，先取数值再请求下一点，不能保存三个同址引用。
+    const start = toRadar(convoy.start.x, convoy.start.z), sx = start.px, sy = start.py;
+    const end = toRadar(convoy.end.x, convoy.end.z), endX = end.px, endY = end.py;
+    const pos = toRadar(convoy.x, convoy.z), posX = pos.px, posY = pos.py;
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx, cy, cr - 1, 0, Math.PI * 2); ctx.clip();
+    ctx.strokeStyle = 'rgba(255,184,77,.72)'; ctx.lineWidth = 1.2; ctx.setLineDash([3, 3]);
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(endX, endY); ctx.stroke();
+    ctx.setLineDash([]);
+    const ex = clamp(endX, cx - cr + 3, cx + cr - 3);
+    const ey = clamp(endY, cy - cr + 3, cy + cr - 3);
+    ctx.strokeStyle = '#ffe0a3'; ctx.lineWidth = 1;
+    ctx.strokeRect(ex - 2, ey - 2, 4, 4);
+    const px = clamp(posX, cx - cr + 4, cx + cr - 4);
+    const py = clamp(posY, cy - cr + 4, cy + cr - 4);
+    ctx.fillStyle = '#ffb84d';
+    ctx.strokeStyle = convoy.underFire ? '#ff4d4f' : '#fff4d6'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(px, py - 4); ctx.lineTo(px + 4, py + 3);
+    ctx.lineTo(px - 4, py + 3); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.restore();
   }
 
   // 1. 标绘 FARP 真实前线停机坪（取当前部署 home，不再写死原点）

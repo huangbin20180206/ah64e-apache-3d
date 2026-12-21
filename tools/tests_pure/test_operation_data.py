@@ -27,8 +27,8 @@ def test_profiles_and_compatible_identity(levels):
     assert [l['variant'] for l in levels] == [
         'train_flight', 'train_weapons', 'train_hellfire', 'train_rescue',
         'standard', 'timed_rescue', 'limited_ammo', 'sead_strike',
-        'air_superiority', 'urban_strike', 'canyon_run', 'standard', 'finale',
-        'standard', 'timed_rescue', 'limited_ammo', 'sead_strike', 'standard']
+        'air_superiority', 'urban_strike', 'canyon_run', 'low_radar_run', 'finale',
+        'standard', 'multi_rescue', 'limited_ammo', 'sead_strike', 'convoy_escort']
 
 
 def test_story_is_complete_and_only_last_level_ends_operation(levels):

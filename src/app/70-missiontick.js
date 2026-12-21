@@ -52,9 +52,10 @@ function _tickMission(dt) {
     if (apache) {
       const hx = apache.root.position.x, hz = apache.root.position.z;
       const agl = HOST.groundHeightAt ? Math.max(0, apache.root.position.y - HOST.groundHeightAt(hx, hz)) : FLY.alt;
-      const env = _tactEnv || (_tactEnv = { heli: { x: 0, y: 0, z: 0 }, agl: 0, aliveEnemies: 0 });
+      const env = _tactEnv || (_tactEnv = { heli: { x: 0, y: 0, z: 0 }, agl: 0, aliveEnemies: 0, enemyTargets: null });
       env.heli.x = hx; env.heli.y = apache.root.position.y; env.heli.z = hz; env.agl = agl;
       env.aliveEnemies = targets ? targets.aliveCount : 0;
+      env.enemyTargets = targets ? targets.targets : null;
       tact.update(dt, env);
     }
     // 多人质：绞车送抵一名 → 记数并移到下一名人质位置

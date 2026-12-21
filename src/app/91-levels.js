@@ -305,14 +305,14 @@ const LEVELS = [
     objectives: [{ type: 'destroy_all', label: '摧毁峡谷 6 辆伏兵与基地 10 目标' }],
     bonus: [{ type: 'no_wall_strike', label: '旋翼零擦碰岩壁' }],
     stars: { two: 'A', three: 'S' } },
-  { id: '4-2', threat: 1.6, chapter: 4, name: '夜幕雷暴', ready: true, variant: 'standard', mech: '夜战 · 复合威胁',
+  { id: '4-2', threat: 1.6, chapter: 4, name: '雷暴低空突防', ready: true, variant: 'low_radar_run', mech: '夜战 · 雷达盲区',
     scene: { env: 'night', weather: 'storm', terrain: 'grass', profile: 'rail' }, timeout: 450,
-    intro: "回防纵队正穿过编组场。从后方起飞，沿信号塔集结，在雨幕中截断装甲纵队和营地，再沿友军灯列归队。",
+    intro: "雷达覆盖废弃铁路编组场。先抵达战区航线入口，再利用夜色与雷暴贴地依次通过两个标记点；完成突防后沿友军灯列归队。",
     story: {
       operation: "晨星走廊",
-      situation: "回防纵队正穿过编组场。从后方起飞，沿信号塔集结，在雨幕中截断装甲纵队和营地，再沿友军灯列归队。",
-      outcome: "区域总部的回防力量被截断。",
-      handoff: "增援被截断后，总部外围将逐步暴露；待次日侦察确认后突入并救出机组。",
+      situation: "雷达覆盖废弃铁路编组场。先抵达战区航线入口，再利用夜色与雷暴贴地依次通过两个标记点；完成突防后沿友军灯列归队。",
+      outcome: "绕过雷达覆盖，确认进入区域总部外围的低空航路。",
+      handoff: "总部外围入口已确认；次日突入指挥区，压制防空并救出机组。",
       location: "废弃铁路编组场",
       time: "第五日·雷暴夜",
     },
@@ -322,18 +322,12 @@ const LEVELS = [
       returnRequired: true,
       cruiseSpeed: 36,
     },
-    objectives: [{ type: 'destroy_all', label: '摧毁装甲纵队与宿营地' }],
-    // P3c：夜战关——3 辆坦克沿东侧环线成纵队机动（同一条路、错开入口）；西侧宿营地卡车 4 + 油桶 3
-    layout: { brief: '移动装甲纵队 3（东侧环线）· 宿营地卡车 4 · 油桶 3 · 巡逻敌机', goal: '摧毁纵队与宿营地全部 10 个目标',
-      hint: '纵队一直在动，用地狱火锁定最稳；营地油桶会殉爆，闪电亮起时最好找目标', units: [
-      { type: 'tank', x: 10, z: 10, mov: { kind: 'path', loop: [[25, 14], [21, 27], [5, 25], [10, 10]], vmax: 1.5 } },
-      { type: 'tank', x: 25, z: 14, mov: { kind: 'path', loop: [[21, 27], [5, 25], [10, 10], [25, 14]], vmax: 1.5 } },
-      { type: 'tank', x: 21, z: 27, mov: { kind: 'path', loop: [[5, 25], [10, 10], [25, 14], [21, 27]], vmax: 1.5 } },
-      { type: 'truck', x: -22, z: 12, ry: 0.3 }, { type: 'truck', x: -18, z: 15, ry: 1.1 },
-      { type: 'truck', x: -24, z: 17, ry: 2.0 }, { type: 'truck', x: -16, z: 10, ry: -0.4 },
-      { type: 'barrel', x: -20, z: 13.5 }, { type: 'barrel', x: -21.5, z: 15 }, { type: 'barrel', x: -19, z: 11.5 },
-    ] },
-    bonus: [{ type: 'shoot_down', v: 2, label: '顺手击落 2 架巡逻敌机' }],
+    objectives: [{ type: 'low_radar', label: '保持离地高度不超过 8u，穿越雷达区并抵达北侧标记点' }],
+    layout: { noAir: true, brief: '航线入口 · 两段低空航路 · 北侧接力标记 · 夜间雷暴', goal: '先到战区航线入口，再依次通过两个低空航点并抵达终点',
+      tactical: { routeStart: { x: 0, z: 0 }, routeStartRadius: 12,
+        checkpoints: [{ x: 0, z: 34 }, { x: 14, z: 76 }] },
+      hint: '先抵达 TSD 青色航线入口，再按琥珀色 1→2 航点和青色菱形终点飞行；PgDn 下降至离地 ≤ 8u，暴露值满格会被发现', units: [] },
+    bonus: [{ type: 'time_under', v: 180, label: '3 分钟内完成' }],
     stars: { two: 'A', three: 'S' } },
   { id: '4-3', threat: 1.6, chapter: 4, name: '区域总部突袭', ready: true, variant: 'finale', mech: '多阶段任务',
     scene: { env: 'dusk', weather: 'none', terrain: 'desert', profile: 'headquarters' }, timeout: 810,
@@ -391,12 +385,12 @@ const LEVELS = [
     ] },
     bonus: [{ type: 'max_damage', v: 3, label: '机体损伤不超过 3' }],
     stars: { two: 'B', three: 'A' } },
-  { id: '5-2', threat: 1.0, chapter: 5, name: '黄昏接人', ready: true, variant: 'timed_rescue', mech: '双目标 · 偏侧救援',
+  { id: '5-2', threat: 1.0, chapter: 5, name: '黄昏接人', ready: true, variant: 'multi_rescue', mech: '三人接力 · 绞车救援',
     scene: { env: 'dusk', weather: 'none', terrain: 'grass', profile: 'reservoir' }, timeout: 330,
-    intro: "侦察机组被困在水库泵房。先在坝南集结，沿陆地堤路清除搜捕部队，把机组和封锁线情报带回医疗坪。",
+    intro: "三名侦察组员分散困在水库泵房周边。先在坝南集结，沿陆地堤路压制搜捕部队，再分批接回三人并送抵医疗坪。",
     story: {
       operation: "晨星走廊",
-      situation: "侦察机组被困在水库泵房。先在坝南集结，沿陆地堤路清除搜捕部队，把机组和封锁线情报带回医疗坪。",
+      situation: "三名侦察组员分散困在水库泵房周边。先在坝南集结，沿陆地堤路压制搜捕部队，再分批接回三人并送抵医疗坪。",
       outcome: "确认敌方依托北部高地组织撤退掩护。",
       handoff: "接力点弹药不足，先用有限补给切断高地守军油路。",
       location: "水库泵房半岛",
@@ -408,12 +402,13 @@ const LEVELS = [
       returnRequired: true,
       cruiseSpeed: 36,
     },
-    objectives: [{ type: 'destroy_all', label: '摧毁搜捕部队' },
-                 { type: 'rescue', label: '救起幸存者并送抵停机坪' }],
+    objectives: [{ type: 'multi_rescue', n: 3, label: '分批接回 3 名侦察组员并送抵停机坪' }],
     bonus: [{ type: 'time_under', v: 240, label: '4 分钟内完成' }],
-    // 泵房半岛：幸存者位于陆地中央，三辆卡车沿矩形岸路搜索，坦克封锁堤路和远岸。
-    layout: { noAir: true, brief: '沿岸搜捕卡车 3· 外围坦克 2 · 油桶 1', goal: '摧毁全部 6 个搜捕目标 + 救起幸存者送回停机坪',
-      hint: '卡车沿泵房外围道路搜索，先清威胁再进入陆地救援区放绞车', rescueAt: {"x": 0, "z": 42}, units: [
+    // 泵房半岛：3 个接力救援点沿陆地堤路展开；三辆卡车沿岸搜索，坦克封锁两端。
+    layout: { noAir: true, brief: '三段接力救援 · 沿岸搜捕卡车 3 · 外围坦克 2 · 油桶 1', goal: '三名侦察组员全部送抵停机坪',
+      hint: '每次送抵一人后，TSD 会指向下一处烟柱；先压制沿岸搜捕车辆，再往返完成三次接力',
+      tactical: { rescuePoints: [{ x: 0, z: 42 }, { x: -8, z: 34 }, { x: 8, z: 48 }] },
+      rescueAt: {"x": 0, "z": 42}, units: [
       {"type": "truck", "x": 10, "z": 32, "mov": {"kind": "path", "loop": [[10, 32], [10, 50], [-9, 50], [-9, 32]], "vmax": 1.5}},
       {"type": "truck", "x": 10, "z": 50, "mov": {"kind": "path", "loop": [[10, 50], [-9, 50], [-9, 32], [10, 32]], "vmax": 1.5}},
       {"type": "truck", "x": -9, "z": 50, "mov": {"kind": "path", "loop": [[-9, 50], [-9, 32], [10, 32], [10, 50]], "vmax": 1.5}},
@@ -422,7 +417,7 @@ const LEVELS = [
       {"type": "barrel", "x": 24, "z": 55},
     ] },
     stars: { two: 'B', three: 'A' } },
-  { id: '5-3', threat: 1.1, chapter: 5, name: '断油远征', ready: true, variant: 'limited_ammo', mech: '弹药 · 命中管理',
+  { id: '5-3', threat: 1.1, chapter: 5, name: '断油远征', ready: true, variant: 'limited_ammo', mech: '分区打击 · 弹药管理',
     scene: { env: 'day', weather: 'none', terrain: 'desert', profile: 'mine' }, timeout: 450,
     intro: "敌军利用露天矿维修加油。经运输塔集结，从矿沿观察，用有限弹药摧毁维修坪和分散守军，切断油路后返航。",
     story: {
@@ -442,8 +437,9 @@ const LEVELS = [
     objectives: [{ type: 'destroy_all', label: '弹药减半下摧毁全部目标' }],
     bonus: [{ type: 'min_acc', v: 0.4, label: '命中率不低于 40%' }],
     // 矿区维修坪保留连锁打击；三辆坦克分守矿沿，卡车沿纵长运输道路循环。
-    layout: { brief: '加油点（卡车 2 · 油桶 3，挤在一起）· 分散坦克 3 · 巡逻卡车 2', goal: '弹药减半下摧毁全部 10 个目标',
-      hint: '先用一发火箭打加油点中心，溅射加油桶殉爆能一次清掉一片；地狱火留给三辆坦克', units: [
+    // 与 2-3 同属受限弹药训练，但这里目标横跨维修坪、矿沿与运输线，要求规划转场。
+    layout: { brief: '露天矿维修坪 5（卡车 2 · 油桶 3）· 矿沿坦克 3 · 运输线巡逻卡车 2', goal: '弹药减半下切断矿区油路并清除 10 个目标',
+      hint: '维修坪 5 个目标可用火箭触发连锁；其余坦克分守矿区两侧，巡逻卡车沿东侧长环线移动。先判断距离和威胁，再留弹药完成跨区打击', units: [
       {"type": "barrel", "x": -27, "z": 37},
       {"type": "barrel", "x": -25.5, "z": 38},
       {"type": "barrel", "x": -27, "z": 39},
@@ -493,13 +489,13 @@ const LEVELS = [
     bonus: [{ type: 'max_damage', v: 3, label: '机体损伤不超过 3' },
             { type: 'shoot_down', v: 1, label: '击落 1 架巡逻敌机' }],
     stars: { two: 'B', three: 'A' } },
-  { id: '5-5', threat: 1.6, chapter: 5, name: '最后一条路', ready: true, variant: 'standard', mech: '夜战 · 雷暴决战',
+  { id: '5-5', threat: 1.6, chapter: 5, name: '最后一条路', ready: true, variant: 'convoy_escort', mech: '夜战 · 雷暴护航',
     // 时限包含往返航程；任务入口读取本关配置。
     scene: { env: 'night', weather: 'storm', terrain: 'desert', profile: 'pass' }, timeout: 450,
-    intro: "友军补给与撤离车队即将穿过山口。从后方起飞，经检查站集结，清除路口封锁纵队和营地，守住通道后归队。",
+    intro: "友军补给与撤离车队将在检查站等待接应。从后方起飞，经检查站集结后护送车队穿过山口；沿线近距伏兵会攻击车队，抵达北侧出口后返航。",
     story: {
       operation: "晨星走廊",
-      situation: "友军补给与撤离车队即将穿过山口。从后方起飞，经检查站集结，清除路口封锁纵队和营地，守住通道后归队。",
+      situation: "友军补给与撤离车队将在检查站等待接应。从后方起飞，经检查站集结后护送车队穿过山口；沿线近距伏兵会攻击车队，抵达北侧出口后返航。",
       outcome: "敌方封锁解除，补给与撤离车队通过山口。晨星走廊行动结束。",
       handoff: "返回战役地图，复盘各段行动。",
       location: "终点山口交通枢纽",
@@ -511,10 +507,11 @@ const LEVELS = [
       returnRequired: true,
       cruiseSpeed: 36,
     },
-    objectives: [{ type: 'destroy_all', label: '摧毁装甲纵队与宿营地' }],
-    // 山口两条支路汇入出口，装甲纵队由两侧接近；两处营地分离，不能一次清空。
-    layout: { brief: '山口分支道路装甲纵队 3· 宿营地卡车 4 · 油桶 3 · 巡逻敌机', goal: '摧毁纵队与宿营地全部 10 个目标',
-      hint: '纵队一直在动，用地狱火锁定最稳；营地油桶会殉爆，闪电亮起时最好找目标', units: [
+    objectives: [{ type: 'escort', label: '护送补给与撤离车队通过山口' }],
+    // 山口两条支路汇入车队路线；机动装甲与分散营地构成沿线伏兵。
+    layout: { brief: '山口补给/撤离车队 · 机动装甲 3 · 宿营地卡车 4 · 油桶 3 · 巡逻敌机', goal: '接近车队接应，护送至终点后返航',
+      tactical: { waitForEscort: true },
+      hint: '车队会等你接应。接近 110u 后出发；看 TSD 虚线路线，优先清除 30u 内的近距伏兵，抵达后返航', units: [
       {"type": "tank", "x": -45, "z": 10, "mov": {"kind": "path", "loop": [[-45, 10], [-12, 38], [0, 65], [-5, 22]], "vmax": 1.5}},
       {"type": "tank", "x": 45, "z": 10, "mov": {"kind": "path", "loop": [[45, 10], [12, 38], [0, 65], [5, 22]], "vmax": 1.5}},
       {"type": "tank", "x": 0, "z": 65, "mov": {"kind": "path", "loop": [[0, 65], [-5, 22], [-45, 10], [-12, 38]], "vmax": 1.5}},
@@ -569,7 +566,7 @@ function levelStars(L, grade, bonusAllOk) {
   return n;
 }
 
-// 任务内目标清单快照。snap = { alive, total, rescued, seadDone, airKills }
+// 任务内目标清单快照。snap = { alive, total, rescued, rescueDelivered, seadDone, airKills, convoyDone, convoyPct }
 function levelObjectives(L, snap) {
   const s = snap || {};
   return (L && L.objectives ? L.objectives : []).map(o => {
@@ -586,6 +583,21 @@ function levelObjectives(L, snap) {
     else if (o.type === 'hover') { const st = s.course ? s.course.stage : 0; ok = st >= 4; if (st === 3) prog = s.course.hoverT.toFixed(0) + '/10s'; }
     else if (o.type === 'land') ok = !!(s.course && s.course.stage >= 5);
     else if (o.type === 'shoot_down') { ok = (s.airKills || 0) >= o.v; prog = Math.min(o.v, s.airKills || 0) + '/' + o.v; }
+    else if (o.type === 'escort') {
+      ok = !!s.convoyDone;
+      prog = Math.round(Math.min(100, Math.max(0, Number(s.convoyPct) || 0))) + '%';
+    }
+    else if (o.type === 'multi_rescue') {
+      const n = Math.max(1, Math.floor(Number(o.n) || 1));
+      const delivered = Math.min(n, Math.max(0, Math.floor(Number(s.rescueDelivered) || 0)));
+      ok = delivered >= n;
+      prog = delivered + '/' + n;
+    }
+    else if (o.type === 'low_radar') {
+      const exposure = Math.max(0, Number(s.lowRadarExposure) || 0);
+      ok = !!s.lowRadarReached && !s.lowRadarFailed;
+      prog = '暴露 ' + exposure.toFixed(2) + ' · ' + (s.lowRadarReached ? '已抵达' : '待抵达');
+    }
     return { label: o.label, ok, prog };
   });
 }

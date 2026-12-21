@@ -14,6 +14,7 @@ const TACTICAL_CFG = {
   CONVOY_HP: 100,
   CONVOY_SPEED: 2.2,        // u/s 沿路线推进
   CONVOY_ROUTE: 110,        // 路线长度（u，A→B）
+  CONVOY_THREAT_RADIUS: 30, // 只有车队附近的存活伏兵能持续开火
   CONVOY_ENEMY_DPS: 4.0,    // 每个存活伏兵每秒对车队的消耗（完好度/秒）
   CONVOY_START: { x: -10, z: 40 },
   CONVOY_END: { x: -10, z: 150 },
@@ -35,6 +36,16 @@ class TacticalMission {
     const ox = (opts.offset && opts.offset.x) || 0, oz = (opts.offset && opts.offset.z) || 0;
     this.variant = variant;
     this._ox = ox; this._oz = oz;
+    const data = opts.tactical || {};
+    // 战役可以配置场景点位；自由任务仍保留原始默认值，坐标只平移一次。
+    const points = (list, fallback) => (Array.isArray(list) && list.length && list.every(p =>
+      p && Number.isFinite(p.x) && Number.isFinite(p.z)) ? list : fallback).map(p => ({ x: p.x, z: p.z }));
+    this._data = { waitForEscort: data.waitForEscort === true,
+      rescuePoints: points(data.rescuePoints, TACTICAL_CFG.RESCUE_POINTS),
+      routeStart: data.routeStart && Number.isFinite(data.routeStart.x) && Number.isFinite(data.routeStart.z)
+        ? { x: data.routeStart.x, z: data.routeStart.z } : null,
+      routeStartRadius: Number.isFinite(data.routeStartRadius) ? Math.max(1, Math.min(40, data.routeStartRadius)) : 12,
+      checkpoints: points(data.checkpoints, []) };
     this.reset();
   }
 
@@ -49,9 +60,9 @@ class TacticalMission {
       end: { x: C.CONVOY_END.x + ox, z: C.CONVOY_END.z + oz },
       len: C.CONVOY_ROUTE, dist: 0, progress: 0, arrived: false,
       x: C.CONVOY_START.x + ox, z: C.CONVOY_START.z + oz,
-      underFire: false, star3: false,
+      started: !this._data.waitForEscort, underFire: false, attackers: 0, star3: false,
     };
-    this.hostages = C.RESCUE_POINTS.slice(0, C.RESCUE_COUNT).map((p, i) => ({
+    this.hostages = this._data.rescuePoints.slice(0, C.RESCUE_COUNT).map((p, i) => ({
       i, x: p.x + ox, z: p.z + oz, state: 'waiting', // waiting | delivered
     }));
     this.rescueIndex = 0;
@@ -60,6 +71,11 @@ class TacticalMission {
       center: { x: C.LOWRADAR_CENTER.x + ox, z: C.LOWRADAR_CENTER.z + oz },
       goal: { x: C.LOWRADAR_GOAL.x + ox, z: C.LOWRADAR_GOAL.z + oz },
       exposure: 0, inZone: false, reached: false, detected: false, star3: false,
+      routeStart: this._data.routeStart ? { x: this._data.routeStart.x + ox, z: this._data.routeStart.z + oz } : null,
+      routeStartRadius: this._data.routeStartRadius,
+      routeStarted: !this._data.routeStart || this._data.checkpoints.length === 0,
+      lastX: null, lastZ: null,
+      checkpoints: this._data.checkpoints.map(p => ({ x: p.x + ox, z: p.z + oz })), checkpoint: 0,
     };
   }
 
@@ -77,8 +93,24 @@ class TacticalMission {
   _tickConvoy(dt, env) {
     const C = TACTICAL_CFG, c = this.convoy;
     if (this.done || this.failed) return;
-    const alive = Math.max(0, Math.floor(+env.aliveEnemies || 0));
-    c.underFire = alive > 0;
+    if (!c.started) {
+      const h = env.heli;
+      if (!h || Math.hypot(h.x - c.start.x, h.z - c.start.z) > 110) return;
+      c.started = true;
+    }
+    let alive = 0;
+    if (Array.isArray(env.enemyTargets)) {
+      const r2 = C.CONVOY_THREAT_RADIUS * C.CONVOY_THREAT_RADIUS;
+      for (const t of env.enemyTargets) {
+        if (!t || !t.alive || t.type === 'barrel' || t.hidden || t.benched || (t.group && !t.group.visible) || !t.pos) continue;
+        const dx = t.pos.x - c.x, dz = t.pos.z - c.z;
+        if (dx * dx + dz * dz <= r2) alive++;
+      }
+    } else {
+      // 纯逻辑旧调用兼容；正式任务传目标位置，按车队周边威胁计数。
+      alive = Math.max(0, Math.floor(+env.aliveEnemies || 0));
+    }
+    c.attackers = alive; c.underFire = alive > 0;
     if (c.underFire) c.hp = Math.max(0, c.hp - C.CONVOY_ENEMY_DPS * alive * dt);
     if (c.hp <= 0) { this.failed = true; this.failReason = 'convoy'; return; }
     if (!c.arrived) {
@@ -87,7 +119,7 @@ class TacticalMission {
       const k = c.progress;
       c.x = c.start.x + (c.end.x - c.start.x) * k;
       c.z = c.start.z + (c.end.z - c.start.z) * k;
-      if (c.dist >= c.len) c.arrived = true;
+      if (c.dist >= c.len) { c.arrived = true; c.underFire = false; this.done = true; }
     }
   }
 
@@ -111,7 +143,23 @@ class TacticalMission {
     } else if (L.exposure > 0) {
       L.exposure = Math.max(0, L.exposure - C.LOWRADAR_DECAY * dt);
     }
-    if (Math.hypot(h.x - L.goal.x, h.z - L.goal.z) <= C.LOWRADAR_GOAL_R) { L.reached = true; this.done = true; }
+    // 战役航线由显式入口开启。任务区部署偏移与友军坪相距很远，不能用
+    // “上一帧猜测坐标”把基地至战区的转场线段误算成已通过第一个航点。
+    if (!L.routeStarted) {
+      if (!L.routeStart || Math.hypot(h.x - L.routeStart.x, h.z - L.routeStart.z) > L.routeStartRadius) return;
+      L.routeStarted = true; L.lastX = h.x; L.lastZ = h.z;
+    }
+    const checkpoint = L.checkpoints[L.checkpoint];
+    if (checkpoint && agl <= C.LOWRADAR_SAFE_AGL) {
+      const ax = Number.isFinite(L.lastX) ? L.lastX : h.x, az = Number.isFinite(L.lastZ) ? L.lastZ : h.z, bx = h.x, bz = h.z;
+      const dx = bx - ax, dz = bz - az;
+      const f = Math.max(0, Math.min(1, ((checkpoint.x - ax) * dx + (checkpoint.z - az) * dz)
+        / (dx * dx + dz * dz || 1)));
+      if (Math.hypot(checkpoint.x - ax - dx * f, checkpoint.z - az - dz * f) <= 12) L.checkpoint++;
+    }
+    L.lastX = h.x; L.lastZ = h.z;
+    if (L.checkpoint === L.checkpoints.length && agl <= C.LOWRADAR_SAFE_AGL
+      && Math.hypot(h.x - L.goal.x, h.z - L.goal.z) <= C.LOWRADAR_GOAL_R) { L.reached = true; this.done = true; }
   }
 
   // 多人质：绞车送抵回调（由 70-missiontick 在 rescue.state==='delivered' 时调用）
@@ -168,10 +216,12 @@ class TacticalMission {
     return {
       variant: this.variant, t: +this.t.toFixed(2), done: this.done, failed: this.failed, failReason: this.failReason,
       convoy: { hp: Math.round(c.hp), hp0: c.hp0, pct: Math.round(c.hp / c.hp0 * 100),
-        progress: +c.progress.toFixed(3), arrived: c.arrived, underFire: c.underFire, x: +c.x.toFixed(1), z: +c.z.toFixed(1) },
+        progress: +c.progress.toFixed(3), arrived: c.arrived, started: c.started, attackers: c.attackers,
+        underFire: c.underFire, x: +c.x.toFixed(1), z: +c.z.toFixed(1) },
       hostages: this.hostages.map(h => ({ i: h.i, x: +h.x.toFixed(1), z: +h.z.toFixed(1), state: h.state })),
       rescueIndex: this.rescueIndex, delivered: this.delivered,
       lowRadar: { exposure: +L.exposure.toFixed(3), maxExposure: +this.maxExposure.toFixed(3), inZone: L.inZone,
+        routeStarted: L.routeStarted, checkpoint: L.checkpoint, checkpointTotal: L.checkpoints.length,
         reached: L.reached, detected: L.detected },
     };
   }
