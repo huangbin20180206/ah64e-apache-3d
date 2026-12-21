@@ -168,22 +168,38 @@ def run_operations(pg):
             assert pg.evaluate('__dbg.air.list.every(t=>!t.kamikaze)'), '训练靶机不得自杀攻击'
             continue
         assert math.hypot(d['center']['x'], d['center']['z']) >= 800, (level['id'], d)
-        assert s['targets'], ('战斗目标不能为空', level['id'])
-        remaining = list(s['targets'])
-        for original in (level.get('layout') or {}).get('units', []):
-            mov = original.get('mov') or {}
-            x = (mov.get('cx', original['x']) if mov.get('kind') == 'circle' else original['x']) + d['offset']['x']
-            z = (mov.get('cz', original['z']) if mov.get('kind') == 'circle' else original['z']) + d['offset']['z']
-            match = next((t for t in remaining if t['type']==original['type'] and math.hypot(t['x']-x,t['z']-z)<.05),None)
-            assert match is not None, ('布局未按世界偏移落地', level['id'], original, x, z)
-            remaining.remove(match)
         home = (d['home']['x'], d['home']['z'])
         rally = (d['rally']['x'], d['rally']['z'])
-        ground_clear = min(clearance(t, home) for t in s['targets'])
-        rally_clear = min(clearance(t, rally) for t in s['targets'])
-        assert ground_clear >= 600 and rally_clear >= 180, (level['id'], ground_clear, rally_clear)
-        for t in s['targets']:
-            assert math.hypot(t['px']-home[0], t['pz']-home[1]) >= 600, (level['id'], t)
+        if level['id'] == '4-2':
+            assert level['variant'] == 'low_radar_run' and not level['layout']['units'] \
+                and level['layout']['noAir'] and not s['targets'] and not s['enemy']['units'], s
+            route = pg.evaluate("""() => {const m=__dbg.mission,L=m._tact.lowRadar,s=m._tact.state().lowRadar,o=m.deployment.offset;
+              const relative=p=>({x:p.x-o.x,z:p.z-o.z});
+              return {variant:m._tact.variant,routeStarted:s.routeStarted,checkpoint:s.checkpoint,
+                checkpointTotal:s.checkpointTotal,start:relative(L.routeStart),
+                checkpoints:L.checkpoints.map(relative),markers:__dbg.HOST.tacticalVisuals.state().markers};}""")
+            assert route == {'variant':'low_radar_run','routeStarted':False,'checkpoint':0,
+                'checkpointTotal':2,'start':{'x':0,'z':0},
+                'checkpoints':[{'x':0,'z':34},{'x':14,'z':76}],'markers':3}, route
+            route_clear = math.hypot(route['start']['x'] + d['offset']['x'] - home[0],
+                                     route['start']['z'] + d['offset']['z'] - home[1])
+            assert route_clear >= 600, ('低空航线入口远离基地', route_clear, d)
+            ground_clear = rally_clear = None
+        else:
+            assert s['targets'], ('战斗目标不能为空', level['id'])
+            remaining = list(s['targets'])
+            for original in (level.get('layout') or {}).get('units', []):
+                mov = original.get('mov') or {}
+                x = (mov.get('cx', original['x']) if mov.get('kind') == 'circle' else original['x']) + d['offset']['x']
+                z = (mov.get('cz', original['z']) if mov.get('kind') == 'circle' else original['z']) + d['offset']['z']
+                match = next((t for t in remaining if t['type']==original['type'] and math.hypot(t['x']-x,t['z']-z)<.05),None)
+                assert match is not None, ('布局未按世界偏移落地', level['id'], original, x, z)
+                remaining.remove(match)
+            ground_clear = min(clearance(t, home) for t in s['targets'])
+            rally_clear = min(clearance(t, rally) for t in s['targets'])
+            assert ground_clear >= 600 and rally_clear >= 180, (level['id'], ground_clear, rally_clear)
+            for t in s['targets']:
+                assert math.hypot(t['px']-home[0], t['pz']-home[1]) >= 600, (level['id'], t)
         a = s['enemy']['anchor']
         if s['enemy']['units']:
             with_air += 1
@@ -204,7 +220,11 @@ def run_operations(pg):
             const n=B.air.nearest(from,dir,180),hit=B.air.hitTest(t.pos,1,0);
             return t.off&&!t.g.visible&&!t.kamikaze&&n===null&&hit===null&&t.hp===hp;});}""")
         assert hidden, ('实战训练物必须隐藏并退出锁定和命中', level['id'])
-        print('OPS deployment', level['id'], d['profile'], d['terrain'], round(ground_clear,1), round(rally_clear,1), flush=True)
+        if ground_clear is None:
+            print('OPS deployment', level['id'], d['profile'], d['terrain'],
+                  'low-radar route clear', round(route_clear,1), flush=True)
+        else:
+            print('OPS deployment', level['id'], d['profile'], d['terrain'], round(ground_clear,1), round(rally_clear,1), flush=True)
     assert len(profiles) >= 8 and len(terrains) >= 2 and with_air >= 3, (profiles, terrains, with_air)
 
     # 同关重试及跨场地往返不得将偏移反复累加；地图查询与实际设施坐标一同核对。

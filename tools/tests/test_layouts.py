@@ -4,7 +4,7 @@
 #   Y2 2-2 搜捕：上场 6 个、幸存者在 (22,8)、卡车绕他转圈
 #   Y3 3-1 防空阵地：上场 10 个、雷达活着 aaRateMul=1.45，打掉雷达 → 0.6
 #   Y4 再进 3-3（无布场）：回到基地默认布阵、aaRateMul=1
-#   Y5 2-3 加油点一发打连锁  Y6 3-2 敌机锚点移出基地  Y7 4-2 坦克纵队沿环线机动
+#   Y5 2-3 加油点一发打连锁  Y6 3-2 敌机锚点移出基地  Y7 4-2 低空航线入口与顺序航点
 import pw_harness as H
 
 READY = "() => !!(window.__dbg && __dbg.apache && __dbg.step && __dbg.targets && __dbg.progress)"
@@ -112,16 +112,22 @@ def run(pg):
         return [__dbg.targets.totalCount,{x:a.x-o.x,z:a.z-o.z},__dbg.enemyAir.units.filter(u => u.on).length]; })()""")
     assert g[0] == 2 and g[1] == {'x': -16, 'z': 22} and g[2] >= 1, g
     print('Y6 ok', g)
-    # Y7 4-2 夜战：坦克纵队在环线上动起来，彼此不重叠
+    # Y7 4-2 已是无地面战斗目标的低空突防：验证入口/两航点实际落在部署偏移后，
+    # 而不是继续断言旧版坦克环线。
     enter(pg, '4-2')
-    p0 = pg.evaluate("__dbg.targets.targets.filter(t => t.type === 'tank' && t.alive).map(t => [t.pos.x, t.pos.z])")
-    H.step(pg, 3.0)
-    p1 = pg.evaluate("__dbg.targets.targets.filter(t => t.type === 'tank' && t.alive).map(t => [t.pos.x, t.pos.z])")
-    moved = all(abs(a[0] - b[0]) + abs(a[1] - b[1]) > 1.5 for a, b in zip(p0, p1))
-    sep = min(((p1[i][0] - p1[j][0]) ** 2 + (p1[i][1] - p1[j][1]) ** 2) ** 0.5 for i in range(3) for j in range(i + 1, 3))
-    assert len(p1) == 3 and moved and sep > 5 and pg.evaluate("__dbg.targets.totalCount") == 10, (p0, p1, sep)
+    route = pg.evaluate("""(() => {
+      const m=__dbg.mission,L=m._tact.lowRadar,s=m._tact.state().lowRadar,o=m.deployment.offset;
+      const relative=p=>({x:p.x-o.x,z:p.z-o.z});
+      return {variant:m._tact.variant,total:__dbg.targets.totalCount,
+        routeStarted:s.routeStarted,checkpoint:s.checkpoint,checkpointTotal:s.checkpointTotal,
+        start:relative(L.routeStart),checkpoints:L.checkpoints.map(relative),
+        markers:__dbg.HOST.tacticalVisuals.state().markers};
+    })()""")
+    assert route == {'variant': 'low_radar_run', 'total': 0, 'routeStarted': False,
+        'checkpoint': 0, 'checkpointTotal': 2, 'start': {'x': 0, 'z': 0},
+        'checkpoints': [{'x': 0, 'z': 34}, {'x': 14, 'z': 76}], 'markers': 3}, route
     pg.evaluate("localStorage.removeItem('ah64_progress')")
-    print('Y7 ok', round(sep, 1))
+    print('Y7 ok', route)
 
 
 H.guarded_main(run, hard_timeout=240)
