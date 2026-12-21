@@ -165,6 +165,15 @@ def run(pg):
     assert pg.locator('#session-mix-effects').input_value() == '42', ('音效滑杆应从持久配置初始化', pg.locator('#session-mix-effects').input_value())
     music_output = pg.locator('#session-mix-music-value')
     assert music_output.evaluate('e => e.value') == '25%', ('配乐读数应同步持久配置', music_output.evaluate('e => ({value:e.value,text:e.textContent})'))
+    fullscreen = pg.locator('#session-fullscreen')
+    assert fullscreen.is_visible() and fullscreen.get_attribute('aria-pressed') == 'false'
+    fullscreen.click()
+    pg.wait_for_function("() => !!document.fullscreenElement", timeout=5000)
+    assert fullscreen.get_attribute('aria-pressed') == 'true' and fullscreen.text_content() == '退出全屏'
+    fullscreen.click()
+    pg.wait_for_function("() => !document.fullscreenElement", timeout=5000)
+    assert fullscreen.get_attribute('aria-pressed') == 'false' and fullscreen.text_content() == '进入全屏'
+    print('暂停设置全屏入口：实际进入/退出均完成')
     # 桌面常见视口：面板与四条混音控件保持在对话框内、互不重叠；留存真实运行截图。
     for width, height in [(1280, 720), (1366, 768), (1920, 1080)]:
         pg.set_viewport_size({'width': width, 'height': height})
@@ -173,7 +182,7 @@ def run(pg):
           const dialog=box(document.getElementById('pause-dialog')),
             shell=box(document.querySelector('.session-shell')),
             settings=box(document.querySelector('.session-settings')),
-            rows=[...document.querySelectorAll('.session-settings>label')].map(box),
+            rows=[...document.querySelectorAll('.session-settings>label,.session-fullscreen-row')].map(box),
             controls=[...document.querySelectorAll('.session-mix input,.session-mix output')].map(box);
           return {viewport:[innerWidth,innerHeight],dialog,shell,settings,rows,controls,
             overflow:document.querySelector('.session-main').scrollWidth>document.querySelector('.session-main').clientWidth+1};

@@ -290,7 +290,9 @@ def run(pg):
       ammoText: document.querySelector('.mission-preparation .preparation-ammo')?.textContent || '',
     })""")
     assert prep_42['prep']['routeId'] == 'flank' and prep_42['prep']['loadoutId'] == 'unguided', prep_42
-    assert prep_42['ammo']['hellfire'] == 0 and prep_42['ammo']['gun'] == 1200 and prep_42['ammo']['rocket'] == 44, prep_42
+    # 4-2 是纯低空航路任务，没有坦克目标；无地狱火挂载只保留基础 38 枚火箭。
+    assert prep_42['ammo']['hellfire'] == 0 and prep_42['ammo']['gun'] == 1200 and prep_42['ammo']['rocket'] == 38, prep_42
+    assert '火箭 38' in prep_42['ammoText'] and '地狱火 0' in prep_42['ammoText'], prep_42
     pg.screenshot(path=str(OUT_DIR / 'shot_4_2_prep.png'))
 
     # 验证 5-4 -> 5-5 战役连续性

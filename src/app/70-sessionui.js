@@ -160,6 +160,12 @@ const sessionUI = (() => {
       if (output && output.value !== value + '%') output.value = value + '%';
     }
     if (motion) motion.checked = !!(HOST.S && HOST.S._reducedMotion);
+    const fullscreen = UI('session-fullscreen');
+    if (fullscreen) {
+      const active = !!document.fullscreenElement;
+      fullscreen.textContent = active ? '退出全屏' : '进入全屏';
+      fullscreen.setAttribute('aria-pressed', String(active));
+    }
   }
   function open() {
     const dialog = UI('pause-dialog');
@@ -195,6 +201,20 @@ const sessionUI = (() => {
       }
     });
     bind('session-home', () => { resume(); if (HOST.appMode) HOST.appMode.set('menu'); });
+    bind('session-fullscreen', async () => {
+      try {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else {
+          const root = document.documentElement;
+          if (!root || typeof root.requestFullscreen !== 'function') throw new Error('fullscreen unavailable');
+          await root.requestFullscreen({ navigationUI: 'hide' });
+        }
+      } catch (_) {
+        toast('当前浏览器或系统未允许全屏；可用 F11 切换浏览器全屏');
+      }
+      syncSettings();
+    });
+    document.addEventListener('fullscreenchange', syncSettings);
     const quality = UI('session-quality');
     if (quality) quality.addEventListener('change', () => {
       const pick = Array.from(document.querySelectorAll('#qual-row .chip')).find(el => el.dataset.q === quality.value);
