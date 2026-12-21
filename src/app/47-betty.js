@@ -36,7 +36,8 @@ class Betty {
       return;
     }
     const u = new SpeechSynthesisUtterance(word);
-    u.lang = 'en-US'; u.rate = 1.15; u.pitch = 1.12; u.volume = 0.9;
+    u.lang = 'en-US'; u.rate = 1.15; u.pitch = 1.12;
+    u.volume = 0.9 * ((HOST.audio && HOST.audio.mix && Number.isFinite(HOST.audio.mix.voice)) ? HOST.audio.mix.voice : 1);
     if (this.voice) u.voice = this.voice;
     speechSynthesis.speak(u);
   }

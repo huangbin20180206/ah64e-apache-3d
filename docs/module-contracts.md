@@ -2851,6 +2851,14 @@
     "killcamPose"
    ]
   }
+ },
+ "29-tacticalvis.js": {
+  "provides": [],
+  "depends": {
+   "01-host.js": [
+    "HOST"
+   ]
+  }
  }
 }
 ```
@@ -2956,6 +2964,12 @@
 - **提供**: WashFX
 - **依赖**: 00-utils.js（clamp, damp, lerp, rnd, smoothstep）；21-washground.js（DuneSandFX, GrassDebrisFX, GrassImprint, WashTracks）；20-scene.js（ENV_PRESETS）；23-washmedia.js（GrassField, SpraySurfaceFX, WaterRipples）；17-washfx.js（WASH, WashParticles, makeWashSprite）；22-washdecal.js（WashDecal）；05-config.js（windVec）
 - **调用时机**: 下洗总装（P1-A 自 17-washfx 尾部迁出）：70-app finish 创建 WashFX，loop 每帧 update。
+
+## 29-tacticalvis.js
+
+- **提供**: `HOST.makeTacticalVisuals(scene)` 工厂（状态所有者仍为 10-tactical.js）
+- **依赖**: 01-host.js（HOST, groundHeightAt）；Three.js（Group, InstancedMesh, 网格/材质/矩阵/线条）
+- **调用时机**: 70-start.js finish 创建一次；70-loop.js 每帧镜像当前任务状态。只渲染车队、救援点和低空入口/航点/终点，不持有胜负规则，不加入敌方命中统计；切关由 clear()/实例所有者变化释放临时几何与材质。
 
 ## 30-world.js
 

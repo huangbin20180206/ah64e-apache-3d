@@ -274,6 +274,10 @@ button:active:not(:disabled){filter:brightness(1.13)}
 .session-settings select{width:140px;max-width:55%;padding:8px;border:1px solid #4a606f;background:#182e3c;color:#eaf1f5;border-radius:3px}
 .session-check input{width:20px;height:20px;flex:none;accent-color:var(--ui-ready)}
 .session-check small{display:block;font-size:11px;color:var(--ui-muted);line-height:1.7;margin-top:3px}
+.session-settings>.session-mix{display:grid;grid-template-columns:minmax(94px,1fr) minmax(70px,1.25fr) 42px;gap:12px;
+  align-items:center;min-height:38px;padding:3px 0;font-size:12px;color:#c6d2d9}
+.session-mix input{width:100%;min-width:0;accent-color:var(--ui-ready)}
+.session-mix output{text-align:right;font:11px var(--mono);font-variant-numeric:tabular-nums;color:var(--ui-ready)}
 .session-actions{display:flex;flex-direction:column;gap:0;margin-top:20px}
 .session-actions button{display:flex;align-items:center;justify-content:space-between;min-height:44px;border:0;background:transparent;
   color:#b9d1dc;padding:10px 0;text-align:left;font-size:13px;cursor:pointer}

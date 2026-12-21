@@ -37,6 +37,22 @@ def run(pg):
     assert st and st['variant'] == 'convoy_escort' and st['convoy']['hp'] == 100, st
     _takeoff(pg)
     assert pg.evaluate("__dbg.mission.phase") == 'active', '车队护航应进入 active'
+    assert pg.evaluate("__dbg.HOST.tacticalVisuals.state().vehicles") == 3, '护航应实际生成三辆友军运输车'
+    assert pg.evaluate("__dbg.HOST.tacticalVisuals.state().markers") == 1, '护航终点应有场景标记'
+    # 敌人只有进入车队周边威胁圈才会开火；全局存活数不能让远处单位隔空磨血。
+    remote_hp_before = pg.evaluate("__dbg.mission._tact.state().convoy.hp")
+    pg.evaluate("__dbg.targets.targets.forEach(t => { if (t.alive) { t.mov=null; t.group.position.set(500,0,500); t.pos.copy(t.group.position); } })")
+    H.step(pg, 1)
+    remote = pg.evaluate("__dbg.mission._tact.state().convoy")
+    assert remote['hp'] == remote_hp_before and not remote['underFire'], ('远处伏兵不得继续伤害车队', remote_hp_before, remote)
+    pg.evaluate("const c=__dbg.mission._tact.convoy; const t=__dbg.targets.targets.find(x=>x.alive); "
+                "t.group.position.set(c.x,0,c.z); t.pos.copy(t.group.position)")
+    H.step(pg, 1)
+    nearby = pg.evaluate("__dbg.mission._tact.state().convoy")
+    assert nearby['hp'] < 100 and nearby['underFire'], ('近距存活伏兵应造成车队受击反馈', nearby)
+    pg.screenshot(path=os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..',
+                                                   'shot_sprint6_convoy_local-threat.jpg')),
+                  type='jpeg', quality=86)
     # 清空全部地面敌人 → 车队无伤推进到终点自动结算（同步步进 55 模拟秒）
     pg.evaluate("__dbg.air.enabled = false; __dbg.targets.targets.forEach(t => { if (t.alive) __dbg.targets.destroy(t, 3); })")
     H.step(pg, 55)
@@ -88,6 +104,18 @@ def run(pg):
     assert rs['reason'] == 'detected' and rs['st']['lowRadar']['detected'] is True, rs
     # 重试后状态清零（生命周期 reset）
     pg.evaluate("__dbg.retryMission()")
+    route_center = pg.evaluate("__dbg.mission._tact.lowRadar.center")
+    pg.evaluate("p=>{__dbg.FLY.x=p.x;__dbg.FLY.z=p.z;__dbg.FLY.alt=4;__dbg.S._alt=0}", route_center)
+    H.step(pg, 0.2)
+    goal = pg.evaluate("__dbg.mission._tact.lowRadar.goal")
+    pg.evaluate("p=>{__dbg.FLY.x=p.x;__dbg.FLY.z=p.z;__dbg.FLY.alt=4}", goal)
+    H.step(pg, 0.7)
+    pg.wait_for_function("() => __dbg.mission._tact.goalMet()", timeout=5000)
+    assert pg.evaluate("__dbg.HOST.tacticalVisuals.state().markers") == 1, '自由突防应呈现终点标记'
+    assert pg.evaluate("__dbg.mission.phase === 'done'"), '依次通过低空航点及终点应完成突防'
+    pg.evaluate("__dbg.startMission('multi_rescue')")
+    H.step(pg, 0.2)
+    assert pg.evaluate("__dbg.HOST.tacticalVisuals.state().markers") == 3, '救援应呈现三处接力点'
     _takeoff(pg)
     st = pg.evaluate("__dbg.mission._tact && __dbg.mission._tact.state()")
     assert st and st['failed'] is False and st['lowRadar']['exposure'] == 0 and st['lowRadar']['reached'] is False, ('重试后新玩法状态应清零', st)

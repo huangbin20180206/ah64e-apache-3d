@@ -384,6 +384,7 @@ function _frame(dt, doRender, renderDt = null) {
       }
     }
     _tickMission(dt);
+    if (HOST.tacticalVisuals) HOST.tacticalVisuals.update(S._mission, S.time);
 
     // 接地贴片由渲染前的照明同步统一按地面高度定位与淡出。
 

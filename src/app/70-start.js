@@ -254,6 +254,7 @@ function finish() {
   washfx = new WashFX(W.scene, W);
   audio = new RotorAudio();
   HOST.audio = audio;
+  HOST.tacticalVisuals = HOST.makeTacticalVisuals(W.scene);
   audio.setListener(W.camera.position, W.camera.quaternion, true);   // 空间音效随真实机位/朝向投影（标记相机 -Z 前向）
   // Phase 13-M4：动态天气（沙暴/夜雷暴）——先建 audio（雷声/风声走样本层）。
   // 构造器经 HOST 工厂取用（79 高编号不得被 70 反向引用，拓扑硬规则）

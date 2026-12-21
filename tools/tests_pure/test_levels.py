@@ -62,8 +62,9 @@ def test_table_shape(d):
 
 
 def test_all_existing_variants_reachable_from_table(d):
-    # P2 验收：现有 7 种玩法都能从关卡表启动
-    assert d["coveredVariants"] == sorted(d["variants"])
+    # P2：原有战役玩法保持可达，并将车队护航接入战役终章。
+    assert set(d["variants"]).issubset(d["coveredVariants"])
+    assert d["coveredVariants"] == sorted(set(d["variants"]) | {"convoy_escort", "multi_rescue", "low_radar_run"})
 
 
 def test_stars(d):
@@ -79,6 +80,18 @@ def test_bonus_and_objectives(d):
     assert d["fin"][1] == [[True, ""], [False, "地面 7 · 敌机 2"], [False, "未开始"]]
     assert d["fin"][3] == [[True, ""], [True, ""], [True, ""]]
     assert d["course"] == [[True, "3/3"], [False, "4/10s"], [False, ""], [True, "3/3"], [True, ""], [True, ""]]
+    assert d["escort"] == [
+        {"label": "护送补给与撤离车队通过山口", "ok": False, "prog": "42%"},
+        {"label": "护送补给与撤离车队通过山口", "ok": True, "prog": "100%"},
+    ]
+    assert d["rescueChain"] == [
+        {"label": "分批接回 3 名侦察组员并送抵停机坪", "ok": False, "prog": "2/3"},
+        {"label": "分批接回 3 名侦察组员并送抵停机坪", "ok": True, "prog": "3/3"},
+    ]
+    assert d["lowRadarLevel"] == [
+        {"label": "保持离地高度不超过 8u，穿越雷达区并抵达北侧标记点", "ok": False, "prog": "暴露 0.32 · 待抵达"},
+        {"label": "保持离地高度不超过 8u，穿越雷达区并抵达北侧标记点", "ok": True, "prog": "暴露 0.32 · 已抵达"},
+    ]
 
 
 def test_unlock_chain(d):
