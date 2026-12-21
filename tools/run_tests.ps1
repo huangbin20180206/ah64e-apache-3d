@@ -8,6 +8,17 @@
 # 发布门禁必须设 GATE_EXPECT_SHA=<40位 HEAD>；缺失立即失败（不得可选）。
 $ErrorActionPreference = 'Continue'
 
+# Windows PowerShell 5.1 不能混载 PowerShell 7 的模块。Codex/嵌套运行环境
+# 可能把 pwsh 模块路径注入 PSModulePath，导致内置 Get-FileHash 被错误模块
+# 遮蔽；在计算门禁指纹前先移除这些路径，保证正式门禁和 smoke 使用同一行为。
+if ($PSVersionTable.PSVersion.Major -lt 6 -and $env:PSModulePath) {
+  $env:PSModulePath = (($env:PSModulePath -split ';') | Where-Object {
+    $_ -and ($_ -notlike '*\PowerShell\7*') -and
+      ($_ -notlike '*\Program Files\PowerShell\Modules*') -and
+      ($_ -notlike '*codex-runtimes*\dependencies\native\powershell*')
+  }) -join ';'
+}
+
 # 输出编码：本机 Windows 控制台默认 ANSI（GBK），子进程 stdout 含中文时会触发
 # UnicodeEncodeError 把测试炸成 FAIL（test_gate_harness 的 [dbg] 打印曾因此挂掉），
 # 且日志里的中文全部变成"����"。强制 Python 用 UTF-8 写 stdout，mintty 可正常显示。
