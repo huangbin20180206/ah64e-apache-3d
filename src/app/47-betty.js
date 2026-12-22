@@ -42,12 +42,26 @@ class Betty {
     speechSynthesis.speak(u);
   }
 
+  // 任务已结算（done/failed 冻结）：v5-g2——结算面板 / 精彩回放期间不再播告警
+  _settled() {
+    const m = HOST.S && HOST.S._mission;
+    return !!(m && m.frozen);
+  }
+
+  // 结算瞬间清空语音队列：此前排队未播完的 MISSILE LAUNCH / LOW FUEL 等告警
+  // 不得在结算面板上继续念出来（随后的 GOOD EFFECT / MISSION FAILED 正常播报）
+  settle() {
+    if (!this.ok) return;
+    try { speechSynthesis.cancel(); } catch (_) {}
+  }
+
   // 带冷却的警告触发
   warn(word, cooldown) {
     if (this._mutedOrPaused()) {
       try { speechSynthesis.cancel(); } catch (_) {}
       return;
     }
+    if (this._settled()) return;
     const now = performance.now() / 1000;
     if (now - (this._cool[word] || -99) < cooldown) return;
     this._cool[word] = now;
@@ -60,6 +74,9 @@ class Betty {
       try { speechSynthesis.cancel(); } catch (_) {}
       return;
     }
+    // 结算后不再自查 ALTITUDE / PULL UP / AMMO：旧实现弹药 <20% 收官时
+    // 结算面板上每 14s 念一次 AMMO；高度基准同步，避免回到 active 时误报
+    if (this._settled()) { this._prevAlt = FLY.alt; return; }
     // ALTITUDE：低空（<4u）下降中（下降率 >1.0u/s）——坠地风险警告。
     const alt = FLY.alt;
     if (typeof this._prevAlt === 'number' && !isNaN(alt)) {

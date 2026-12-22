@@ -267,7 +267,12 @@ function _frame(dt, doRender, renderDt = null) {
       if (((targets && targets.canyon && targets.canyon.active) || (S._mission && S._mission.deployment)) && FLY.state === 'hover') {
         const up = (keys['pageup'] ? 1 : 0) - (keys['pagedown'] ? 1 : 0);
         const ground = HOST.groundHeightAt ? HOST.groundHeightAt(FLY.x, FLY.z) : 0;
-        if (up) FLY.userAlt = clamp((FLY.userAlt != null ? FLY.userAlt : FLY.alt) + up * 4 * dt, ground + 2, Math.max(40, ground + 40));
+        if (up) {
+          // 上限常规 40u；当前已高于上限（FPV 退出、航线交还等）时取当前高度——高空只保持或下降，
+          // 不得因轻推 PageUp 瞬间钳回 40u（v5-polish，同 76-mobile _altStep）
+          const base = FLY.userAlt != null ? FLY.userAlt : FLY.alt;
+          FLY.userAlt = clamp(base + up * 4 * dt, ground + 2, Math.max(40, ground + 40, Number.isFinite(base) ? base : 0));
+        }
       }
       let mxF = 0, mzF = 0;                  // 机头系：mz 前+ / mx 右+
       if (keys['arrowup']) mzF += 1;
@@ -389,11 +394,25 @@ function _frame(dt, doRender, renderDt = null) {
     // 接地贴片由渲染前的照明同步统一按地面高度定位与淡出。
 
     // 武器特效：机炮 / 地狱火 / 烟尘 / 起降尘环
-    if (rig) { rig.terrainKey = W.terrainKey; rig.update(dt, W.camera, S.time, s); }
+    if (rig) {
+      // 简报与结算时清除所有武器扳机，避免未开战误耗弹、结算后继续开火。
+      if (S._mission && (S._mission.phase === 'briefing' || S._mission.frozen)) {
+        rig.gunOn = false; rig.rocketOn = false;
+      }
+      rig.terrainKey = W.terrainKey; rig.update(dt, W.camera, S.time, s);
+    }
     if (scenery) scenery.updateTrees(dt);   // 树木受爆：摇晃/倒下/火与烟
     // 靶场：油桶殉爆 / 残骸燃烧烟柱
     _tickMissionMaps(dt);
-    if (targets) targets.update(dt, apache.root.position, S._mission);   // P8：传 heliPos——否则反击/威胁/受损全链（aaActive）恒不触发
+    if (targets) {
+      // v5-g2：任务结算（frozen）后地面火力停火——旧实现失败/超时结算后残存基地
+      // 仍持续还击，结算面板与精彩回放里反复中弹音效/震屏/WARNING。仅本次调用临时
+      // 置 passive，调用后原样恢复（不改 75-routes 等其他持有方的语义）。
+      const _pasHold = targets.passive;
+      if (S._mission && S._mission.frozen) targets.passive = true;
+      targets.update(dt, apache.root.position, S._mission);   // P8：传 heliPos——否则反击/威胁/受损全链（aaActive）恒不触发
+      targets.passive = _pasHold;
+    }
 
     _tickPersistentBattlefield(dt);
     _tickSamwar(dt);

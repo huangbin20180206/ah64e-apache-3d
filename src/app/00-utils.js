@@ -6,7 +6,8 @@ const PI = Math.PI, TAU = PI * 2, DEG = PI / 180, DEG2RAD = DEG, RAD2DEG = 180 /
 const clamp = (v, a, b) => v < a ? a : (v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;
 const invLerp = (a, b, v) => (v - a) / (b - a);
-const smoothstep = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
+// v5-g1：e0 === e1 时退化为阶跃（原式 0/0 = NaN，会把 NaN 灌进不透明度/混合权重）
+const smoothstep = (e0, e1, x) => { if (e0 === e1) return x < e0 ? 0 : 1; const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
 // 多项式 smooth-min：把两条直线在 k 宽度内圆角地相交。用于沙丘剖面——
 // 三角波（真实沙丘的直坡）取 min 会得到尖脊尖谷，smin 给出圆角脊线与坡脚，
 // 同时保持坡面本身是直线（余弦剖面做不到：它把坡角摊在整个波长上）。

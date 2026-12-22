@@ -83,6 +83,8 @@ class MobileFire {
     hold('mf-rk', source => { if (rig) rig.setTrigger(source, 'rocket', true); }, source => { if (rig) rig.setTrigger(source, 'rocket', false); });
     tap('mf-hf', () => {
       if (!rig || rig.launchHf()) return;
+      const mission = HOST.S && HOST.S._mission;
+      if (mission && (mission.phase === 'briefing' || mission.frozen)) return;
       const r = rig.weaponReadiness ? rig.weaponReadiness('hf') : null;
       toast(r && r.state === 'offline' ? (r.reason + '，' + r.action) : '地狱火已打完或未挂载');
     });
@@ -90,6 +92,8 @@ class MobileFire {
     tap('mf-chaff', actChaff);
     tap('mf-flare', () => launchFlare());
     tap('mf-flir', () => { cycleNightVision(); UI('mf-flir').classList.toggle('lit', NIGHT.flir); });
+    // 长按「机炮」「火箭」时不得弹出系统上下文菜单/长按菜单（会送 pointercancel 打断连射）
+    if (this.el) this.el.addEventListener('contextmenu', e => e.preventDefault());
     // 切后台/失焦：触屏不会送达配对 pointerup，主动全部释放
     const all = () => this.reset();
     addEventListener('blur', all);

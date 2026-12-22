@@ -236,6 +236,8 @@ class ProgressModule {
     const r = Object.assign({}, this.rec(id));
     const nxt = this.nextOf(id);
     const wasLocked = nxt ? !this.isUnlocked(nxt.id) : false;
+    // 记档前快照全部未解锁的 ready 关：一关可能同时解锁多关（如 1-1 → 1-2 与 2-1）
+    const lockedBefore = this.L.ready().filter(R0 => !this.isUnlocked(R0.id)).map(R0 => R0.id);
     const prevStars = r.stars;
     r.stars = Math.max(r.stars, stars);
     if (grade in _PG_RANK && (!r.bestGrade || _PG_RANK[grade] < _PG_RANK[r.bestGrade])) r.bestGrade = grade;
@@ -248,8 +250,9 @@ class ProgressModule {
     if (intel) this._mem.campaignIntel[id] = intel;
     this._persist();
     const unlockedNext = !!(nxt && wasLocked && this.isUnlocked(nxt.id));
+    const unlocked = lockedBefore.filter(lid => this.isUnlocked(lid));   // 本次新解锁的全部关卡（按 ready 顺序）
     this.last = { id, stars, bestStars: r.stars, newBest: r.stars > prevStars, bonus, unlockedNext,
-      next: nxt ? nxt.id : null };
+      next: nxt ? nxt.id : null, unlocked };
     return this.last;
   }
   totals() {

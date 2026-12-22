@@ -396,6 +396,8 @@ function bindUI() {
   const rkBtn = UI('btn-rk');
   holdBtn(rkBtn, 'rocket');
   const notifyHfUnavailable = () => {
+    const mission = S._mission;
+    if (mission && (mission.phase === 'briefing' || mission.frozen)) return;
     const r = rig && rig.weaponReadiness ? rig.weaponReadiness('hf') : null;
     if (r && r.state === 'offline') toast(r.reason + '，' + r.action);
     else toast('地狱火已打完或未挂载，' + weaponReloadHint());
@@ -1044,6 +1046,7 @@ function bindUI() {
     get damageSys() { return damageSys; },     // Phase 19：机务损伤遥测（state() 只读）
     get enemyAir() { return enemyAir; },       // Phase 20：A2A 敌机遥测（state() 只读）
     get enemyVis() { return enemyVis; },       // Phase 20：敌机视觉层遥测（state() 只读）
+    get kamikaze() { return kamikaze; },       // v5-drone：自杀无人机遥测（state() 只读）
     get resources() { return resources; },     // Phase 20：燃油/补给遥测（state() 只读）
     get campaign() { return campaign; },       // Phase 20：战役存档/评级遥测（state() 只读）
     get career() { return HOST.career; },      // 飞行员生涯/战区改装/战术协议

@@ -524,7 +524,9 @@ class WeaponRig {
     for (const sh of this._shells) {
       if (sh.m.visible) continue;
       sh.m.visible = true;
-      sh.m.position.copy(from).addScaledVector(new THREE.Vector3(0.08, -0.12, -0.15).applyQuaternion(this.apache.root.quaternion), 1);
+      // v5-g2：抛壳偏移复用 scratch（机炮约 10 发/s，旧实现每发 new Vector3）
+      const off = this._shellOff || (this._shellOff = new THREE.Vector3());
+      sh.m.position.copy(from).add(off.set(0.08, -0.12, -0.15).applyQuaternion(this.apache.root.quaternion));
       sh.v.set(1.6 + rnd() * 1.4, -0.6 - rnd() * 0.6, -0.5 + (rnd() - 0.5) * 0.8).applyQuaternion(this.apache.root.quaternion);
       sh.w.set(rnd(-18, 18), rnd(-18, 18), rnd(-18, 18));
       sh.t = 0; sh.life = 1.3;
@@ -936,6 +938,8 @@ class WeaponRig {
 
   // 发射一枚地狱火（下一枚挂架位），弹体离架后直线飞出
   launchHf() {
+    const mission = HOST.S && HOST.S._mission;
+    if (mission && (mission.phase === 'briefing' || mission.frozen)) return false;
     if (this.hfAmmo <= 0) return false;
     if (this._hfOff) return false;   // Phase 19：武器系统失效（weapons lvl4，经 70-app 写入）
     const a = this.apache;

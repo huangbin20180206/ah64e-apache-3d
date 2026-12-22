@@ -240,7 +240,9 @@ function applyGamepad(st) {
     if (FLY.state === 'hover' && Math.abs(A.collective) > 0.12) {
       if (HOST.sortie) HOST.sortie.stop();
       const ground = HOST.groundHeightAt ? HOST.groundHeightAt(FLY.x, FLY.z) : 0;
-      FLY.userAlt = clamp((FLY.userAlt != null ? FLY.userAlt : FLY.alt) + A.collective * 0.12, ground + 2, Math.max(40, ground + 40));
+      // 上限常规 40u；高于上限时取当前高度——高空只保持或下降，轻推集体杆不得瞬间掉到 40u（v5-polish）
+      const base = FLY.userAlt != null ? FLY.userAlt : FLY.alt;
+      FLY.userAlt = clamp(base + A.collective * 0.12, ground + 2, Math.max(40, ground + 40, Number.isFinite(base) ? base : 0));
     }
   }
   // 模拟量按住由 held 通道负责；边沿只产生最短脉冲，且可被断连清理。
@@ -248,6 +250,13 @@ function applyGamepad(st) {
     const P = rig._padPulseUntil || (rig._padPulseUntil = { cannon: 0, rocket: 0 });
     const epoch = HOST.inputEpoch;
     for (const name of (st.intents || [])) {
+      // v5-g2：结算精彩回放中手柄 Start（sensor）/ B（back）= 跳过回放。
+      // 95-gamepad 不会把 Start 合成为 Esc，旧实现手柄玩家无法跳过，
+      // 且 Start 在回放里误切夜视模式。
+      if ((name === 'sensor' || name === 'back') && HOST.replay && HOST.replay.on) {
+        HOST.replay.stop();
+        continue;
+      }
       _gamepadIntent(name);
       // 退出驾驶或切换界面已经释放输入，不能再消费同一帧的旧按住态。
       if (HOST.inputEpoch !== epoch) return;

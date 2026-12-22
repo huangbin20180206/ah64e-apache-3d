@@ -8,7 +8,8 @@
 //   · 机位复用 70-killcam 的 killcamPose（同一套侧面低机位环绕推近构图）；
 //   · 远距击杀（≥RP_FAR u）段首先给 0.9s「射手视角」：从当时玩家机位长焦看向目标；
 //   · 段首在目标位置补一团火光/烟（场景里目标已是残骸——这不是物理回放）。
-// 跳过：屏上「跳过回放」按钮 / 键盘 Esc / 手柄 Start（93-gamepad 把 Start 合成为 Esc）。
+// 跳过：屏上「跳过回放」按钮 / 键盘 Esc / 手柄 Start 或 B（70-battlefield applyGamepad 在回放中
+// 把 sensor/back 意图改为 HOST.replay.stop()；95-gamepad 并不合成 Esc——v5-g2 更正）。
 // 新一局 / 重置靶场（resetScenarioState → replayClear）清空快照并停掉回放。
 // 局限：不重放物理与敌方行为，只在当前场景状态下以目标残骸/原位置重新构图；
 //      目标若已被清理（重置后）位置仍在但没有残骸；空中目标按击毁时高度构图。
@@ -81,7 +82,7 @@ const RP = {
   list: [], n: 0,           // 快照表 / 本局累计记录数（含被淘汰的）
   on: false, segs: [], i: 0, t: 0, dur: 0, fov0: 0,
   pose: { x: 0, gy: 0, z: 0, r: 2, a0: 0, d: 8, h: 2.5 },
-  autoT: 0, css: false,
+  autoT: 0, css: false, bound: false, _retry: 0,
   allow: !(typeof navigator !== 'undefined' && navigator.webdriver),
 };
 HOST.replay = RP;
@@ -105,8 +106,11 @@ function replayRecord(t, o) {
   replayRecordInto(RP.list, snap, RP_MAX);
 }
 
-function _rpEnsure() {
-  if (RP.css) return !!UI('replay-ov');
+// 遮幅样式在模块加载时就注入（v5-g2 修复）：#replay-ov 是模板里的静态节点，
+// 旧实现到首次结算才惰性注入样式——此前它以 display:block / position:static
+// 停在文档流里，「跳过回放」按钮可被 Tab 聚焦、读屏会读出空「精彩回放」对话框。
+function _rpCss() {
+  if (RP.css || typeof document === 'undefined' || !document.createElement) return;
   RP.css = true;
   const st = document.createElement('style');
   st.textContent =
@@ -114,22 +118,31 @@ function _rpEnsure() {
     '#replay-ov.on{display:block}' +
     '#replay-ov>i{position:absolute;left:0;right:0;height:10vh;background:#000}' +
     '#replay-ov>i:first-child{top:0}#replay-ov>i:nth-child(2){bottom:0}' +
-    '#replay-cap{position:absolute;left:4vw;bottom:calc(10vh + 14px);color:#f1e2bf;font:600 min(18px,3.6vmin)/1.3 sans-serif;' +
+    '#replay-cap{position:absolute;left:4vw;right:calc(3vw + 150px);bottom:calc(10vh + 14px);color:#f1e2bf;font:600 min(18px,3.6vmin)/1.3 sans-serif;' +
     'letter-spacing:.08em;text-shadow:0 1px 4px #000}' +
     '#replay-cap em{display:block;font-style:normal;font-size:.7em;letter-spacing:.3em;opacity:.75;margin-bottom:4px}' +
     '#btn-replay-skip{position:absolute;right:3vw;bottom:calc(10vh + 12px);pointer-events:auto;cursor:pointer;' +
     'background:rgba(0,0,0,.55);color:#f1e2bf;border:1px solid rgba(241,226,191,.5);border-radius:4px;' +
-    'font:13px/1 sans-serif;padding:9px 14px;min-height:36px}' +
+    'font:13px/1 sans-serif;padding:9px 14px;min-height:44px;touch-action:manipulation}' +
     'body.rp-on #fp-hud,body.rp-on #mission,body.rp-on #panel,body.rp-on #hud-top,body.rp-on #views,body.rp-on #guide,' +
-    'body.rp-on #labels,body.rp-on #hitdir,body.rp-on #killfeed,body.rp-on #tac-radar,body.rp-on #farp-hud,' +
+    'body.rp-on #labels,body.rp-on #killfeed,body.rp-on #tac-radar,body.rp-on #farp-hud,body.rp-on #streak,body.rp-on #radio-sub,' +
     'body.rp-on #service-actions,body.rp-on #hud-rwr,body.rp-on #hud-threat-cue,body.rp-on #canyon-hud,' +
     'body.rp-on #sortie-feedback,body.rp-on #mobile-hud,body.rp-on #mobile-fire{opacity:0!important;pointer-events:none!important;transition:opacity .15s}' +
     '.rp-btn{margin-top:8px}';
-  document.head.appendChild(st);
-  const b = UI('btn-replay-skip');
-  if (b) b.addEventListener('click', () => replayStop());
+  (document.head || document.body).appendChild(st);
+  const ov = UI('replay-ov');
+  if (ov && ov.setAttribute) ov.setAttribute('aria-hidden', 'true');
+}
+
+function _rpEnsure() {
+  _rpCss();
+  if (!RP.bound) {
+    const b = UI('btn-replay-skip');
+    if (b) { RP.bound = true; b.addEventListener('click', e => { if (e && e.stopPropagation) e.stopPropagation(); replayStop(); }); }
+  }
   return !!UI('replay-ov');
 }
+_rpCss();
 
 function _rpGround(x, z) {
   return (rig && rig._groundH) ? rig._groundH(x, z) : 0;
@@ -158,25 +171,31 @@ function _rpSeg(i) {
 // 开始回放：返回是否开播（无快照 / 相机被其他序列占用 / 未进入游戏 → false）
 function replayStart() {
   if (RP.on || !apache || !RP.list.length) return false;
+  // 只在游戏模式的结算态开播：菜单 / 展示模式 / 新一局里开播会被 replayUpdate
+  // 下一帧立刻停掉，留下一帧遮幅闪烁与相机跳变（v5-g2）
+  const m = S._mission;
+  if (appState.mode !== 'play' || !m || (m.phase !== 'done' && m.phase !== 'failed')) return false;
   if (HOST.camSeq && !HOST.camSeq.request('replay')) return false;
   if (!_rpEnsure()) { if (HOST.camSeq) HOST.camSeq.release('replay'); return false; }
   killcamEnd();                                          // 结算瞬间可能还在最后一击特写里
   RP.segs = replayPick(RP.list, RP_PICK, RP_GAP);
   RP.on = true; RP.autoT = 0;
   RP.fov0 = W.camera.fov;
-  UI('replay-ov').classList.add('on');
+  const ov = UI('replay-ov');
+  ov.classList.add('on'); if (ov.setAttribute) ov.setAttribute('aria-hidden', 'false');
   document.body.classList.add('rp-on');
   _rpSeg(0);
   return true;
 }
 
 function replayStop() {
-  RP.autoT = 0;
+  RP.autoT = 0; RP._retry = 0;
   if (!RP.on) return;
   RP.on = false;
   const cam = W.camera;
   if (Math.abs(cam.fov - RP.fov0) > 1e-4) { cam.fov = RP.fov0; cam.updateProjectionMatrix(); }
-  const ov = UI('replay-ov'); if (ov) ov.classList.remove('on');
+  const ov = UI('replay-ov');
+  if (ov) { ov.classList.remove('on'); if (ov.setAttribute) ov.setAttribute('aria-hidden', 'true'); }
   document.body.classList.remove('rp-on');
   if (HOST.camSeq) HOST.camSeq.release('replay');
 }
@@ -184,7 +203,7 @@ function replayStop() {
 // 清空本局快照（新一局 / 重置靶场）
 function replayClear() {
   replayStop();
-  RP.list.length = 0; RP.n = 0; RP.segs = [];
+  RP.list.length = 0; RP.n = 0; RP.segs = []; RP.i = 0; RP.t = 0;
 }
 RP.play = replayStart; RP.stop = replayStop; RP.clear = replayClear;
 
@@ -194,6 +213,9 @@ function replayOffer() {
   if (!body || !RP.list.length) return;
   _rpEnsure();
   const n = replayPick(RP.list, RP_PICK, RP_GAP).length;
+  // 同一结算面板只放一个入口（防重复调用叠出多个按钮）
+  const old = body.querySelector ? body.querySelector('.rp-btn') : null;
+  if (old && old.remove) old.remove();
   // 与结算面板既有「保存/复制战绩图」同款 chip（.mhint 行内，可点）
   const row = document.createElement('div'); row.className = 'mhint rp-btn'; row.style.pointerEvents = 'auto';
   const b = document.createElement('span'); b.className = 'chip';
@@ -216,7 +238,7 @@ function replayUpdate(rawDt) {
     if (RP.autoT <= 0) {
       const m = S._mission;
       // 仍停留在结算（未开新局）才播；相机被占用时每 0.5s 重试，最多约 6s
-      if (m && (m.phase === 'done' || m.phase === 'failed') && !replayStart()) {
+      if (appState.mode === 'play' && m && (m.phase === 'done' || m.phase === 'failed') && !replayStart()) {
         RP._retry = (RP._retry || 0) + 1;
         if (RP._retry < 12) RP.autoT = 0.5; else RP._retry = 0;
       } else RP._retry = 0;
@@ -225,6 +247,9 @@ function replayUpdate(rawDt) {
   if (!RP.on) return;
   const m = S._mission;
   if (appState.mode !== 'play' || !m || m.phase === 'active' || m.phase === 'idle' || m.phase === 'briefing') { replayStop(); return; }
+  // 战役地图 / 武器库 / 设键 / 暂停等模态接管时收起回放（v5-g2：旧实现在地图
+  // 之下继续占用相机序列并隐藏 HUD，关掉地图后才看到遮幅还在播）
+  if (HOST.isGameplayInputBlocked && HOST.isGameplayInputBlocked()) { replayStop(); return; }
   RP.t += rawDt;
   const s = RP.segs[RP.i];
   const far = s.dist >= RP_FAR ? 0.9 : 0;
@@ -247,7 +272,7 @@ function replayUpdate(rawDt) {
   }
 }
 
-// Esc / 手柄 Start（合成 Esc）跳过：捕获阶段拦下，不让结算面板等其他 Esc 监听误触
+// Esc 跳过（手柄见文件头）：捕获阶段拦下，不让结算面板等其他 Esc 监听误触
 addEventListener('keydown', e => {
   if (RP.on && (e.key === 'Escape' || e.code === 'Escape')) {
     e.preventDefault(); e.stopImmediatePropagation();

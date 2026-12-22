@@ -168,6 +168,19 @@ function missionContinuityResult(m) {
   return state && state.radarAlive === false && sam && sam.alive === false
     ? { version: 1, radarSuppressed: true } : null;
 }
+// 结算面板「已解锁」提示：列出本次记档新解锁的全部关卡（92-progress record 的 unlocked）；
+// 旧结果对象没有 unlocked 时退回 unlockedNext/next。返回 HTML 片段，无新解锁返回空串。
+function missionUnlockHint(r) {
+  if (!r) return '';
+  const ids = Array.isArray(r.unlocked) ? r.unlocked.slice()
+    : (r.unlockedNext && r.next ? [r.next] : []);
+  const names = [];
+  for (const id of ids) {
+    const L = HOST.levels && HOST.levels.byId ? HOST.levels.byId(id) : null;
+    names.push(L ? id + ' ' + L.name : id);
+  }
+  return names.length ? '<div class="mhint">已解锁 ' + names.join('、') + '</div>' : '';
+}
 function missionVariant() {
   const m = S._mission;
   return (m && MISSION_VARIANTS[m.variant]) ? MISSION_VARIANTS[m.variant] : MISSION_VARIANTS.standard;
@@ -327,6 +340,7 @@ function setMissionVariant(k) {
   _applyMissionTheme(m);
   if (VT && VT.train && targets) targets.applyTraining(VT.bench);
   else if (targets && !m.levelId) targets.reset();
+  if (typeof kamikaze !== 'undefined' && kamikaze && !m.levelId) kamikaze.reset();   // v5-drone：自由局切变体不留无人机
   if (enemyAir && targets && targets.baseCenter) {
     if (VT && (VT.train || VT.noAirStart)) {
       enemyAir.reset();
@@ -785,7 +799,7 @@ function completeMission() {
   UI('mission').classList.remove('briefing');   // 结算阶段恢复纯只读（pointer-events:none）
   UI('mission').classList.add('fin');   // game3：战报可滚动
   UI('mission').classList.add('result');        // 结算态标记（窄屏字号等）
-  if (betty) betty.speak('GOOD EFFECT');
+  if (betty) { if (betty.settle) betty.settle(); betty.speak('GOOD EFFECT'); }
   if (music) music.setMode('victory');                       // Phase 13-S4：胜利旋律
   const rb = UI('btn-mission-retry'); if (rb) rb.style.display = '';   // 结算后显示重试
   // Phase 18：结算奖励 + 成就判定（唯一结算入口；得分/最高分随结果面板展示）。
@@ -924,7 +938,7 @@ function completeMission() {
         gapHtml +
         (r.bonus.length ? '<div class="mobj"><em>附加</em>' + r.bonus.map(b =>
           '<i class="' + (b.ok ? 'ok' : '') + '">' + (b.ok ? '■ ' : '□ ') + b.label + '</i>').join('') + '</div>' : '') +
-        (r.unlockedNext ? '<div class="mhint">已解锁 ' + r.next + ' ' + HOST.levels.byId(r.next).name + '</div>' : ''));
+        missionUnlockHint(r));
     }
     if (HOST.onLevelResult) HOST.onLevelResult(r);
   }
@@ -1110,11 +1124,14 @@ function _presentMissionResult(m, options) {
   if (options.reason) summary.appendChild(node('p', 'mission-result-reason', options.reason));
   const actions = body.querySelector('.mact');
   const share = body.querySelector('.mission-share');
+  // v5-g2：「精彩回放」入口必须留在折叠战报之外——旧实现把 .rp-btn 一并塞进
+  // 默认收起的 <details>，结算后看不到回放按钮（只能先展开完整战报才找得到）。
+  const replay = body.querySelector('.rp-btn');
   const report = node('details', 'mission-report');
   report.appendChild(node('summary', '', '展开完整战报与行动后果'));
   // 移动原节点以保留星级、附加目标、战报和所有既有回归选择器。
   for (const child of [...body.children]) {
-    if (child === actions || child === share) continue;
+    if (child === actions || child === share || child === replay) continue;
     if ((m.phase === 'failed' && child.classList.contains('mission-failure-review'))
       || child.classList.contains('mstars') || child.classList.contains('mobj')
       || child.classList.contains('mstar-gap') || child.classList.contains('mcareer-summary')
@@ -1125,6 +1142,7 @@ function _presentMissionResult(m, options) {
   if (actions) body.appendChild(actions);
   body.appendChild(summary);
   if (share) body.appendChild(share);
+  if (replay) body.appendChild(replay);
   body.appendChild(report);
   body.scrollTop = 0;
   // 结果正文为实际滚动容器；仍归零外壳以兼容简报遗留滚动。
@@ -1228,7 +1246,7 @@ function failMission(reason) {
   UI('mission').classList.remove('briefing');
   UI('mission').classList.add('fin');   // game3：战报可滚动
   UI('mission').classList.add('result');
-  if (betty) betty.speak('MISSION FAILED');
+  if (betty) { if (betty.settle) betty.settle(); betty.speak('MISSION FAILED'); }
   if (music) music.setMode('ambient');                       // Phase 13-S4：失败回落氛围
   const rb = UI('btn-mission-retry'); if (rb) rb.style.display = '';   // 结算后显示重试
   // Phase 18：失败不得分（结算奖励 0），连击清零；本局已得击毁分保留在 HUD
@@ -1297,11 +1315,12 @@ function resetScenarioState() {
   if (rig && rig.clearImpacts) rig.clearImpacts();
   if (air) air.reset();
   if (infantry) infantry.reset();   // P5-G2 步兵归位复活
-  if (life) life.reset();             // 2026-10-18 平民/摩托归位
-  resetNightOps();                  // P5-G3 照明弹补满
-  if (samwar) samwar.reset();   // Phase 19：清 SAM 状态（干扰弹补满/导弹清空/相位复位）
-  if (damageSys) damageSys.reset();   // Phase 19：清机务损伤（系统归零/卡壳过热处置全清）
+  if (life) life.reset();   // 2026-10-18 平民/摩托归位
+  resetNightOps();   // P5-G3 照明弹补满
+  if (samwar) samwar.reset();   // Phase 19：清 SAM（干扰弹/导弹/相位）
+  if (damageSys) damageSys.reset();   // Phase 19：清机务损伤（含卡壳/过热处置）
   if (enemyAir) enemyAir.reset();   // Phase 20：清 A2A 状态
+  if (typeof kamikaze !== 'undefined') kamikaze?.reset();   // 自杀无人机
   if (narrative) narrative.resetStrikes();
   if (enemyVis) enemyVis.clearVisual();
   if (resources) resources.start();
@@ -1447,6 +1466,16 @@ function startMission(variant, levelIdx, levelId, choice) {
         : { x: targets.baseCenter.x, z: targets.baseCenter.z };   // P3c：关卡可移出基地
     }
     enemyAir.spawn(S._mission._airAnchor);
+  }
+  // v5-drone：自杀无人机只在关卡表判定的中后期战役关出现（KamikazeModule.countFor：
+  // 第 3 章起、非 noAir、非峡谷突防/限时救援）；1-1 等训练关与自由局恒 0 架。
+  if (typeof kamikaze !== 'undefined' && kamikaze && LVd && !(VT && VT.train)) {
+    const kn = kamikaze.countFor(LVd);
+    if (kn > 0) {
+      const a = S._mission._airAnchor || (deployment && deployment.airAnchor)
+        || (targets && targets.baseCenter ? { x: targets.baseCenter.x, z: targets.baseCenter.z } : null);
+      kamikaze.spawn(kn, a, LVd.id);
+    }
   }
   // 回到地面停放态，简报先出（规范化全部飞行状态——FPV 退出后的残留一并清零）
   FLY.state = 'ground'; FLY.alt = 0; FLY.x = 0; FLY.z = 0; FLY.yaw = deployment ? deployment.home.yaw : 0;

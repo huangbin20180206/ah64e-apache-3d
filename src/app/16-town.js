@@ -670,7 +670,8 @@ class TownDistrict {
       if (b.hp < b.hp0 * 0.5) {
         if (!b._dmgLook) {
           b._dmgLook = true; b.mat.color.setHex(b.tint).multiplyScalar(0.62);
-          if (b.skinMats) for (const m of b.skinMats) m.color.setScalar(0.62);
+          // v5-g1：在原色 c0 上压暗（原 setScalar 丢掉模型本色，深色楼体半毁反而变亮变灰）
+          if (b.skinMats) for (const m of b.skinMats) townSkinDamageTint(m);
         }
         if (fx && (b._smk -= dt) <= 0 && freePuffs() >= 24) {
           b._smk = 0.45; free--;

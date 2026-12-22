@@ -478,14 +478,23 @@ function _syncThreatHud(hudUnavailable) {
   if (samwar) {
     const rEl = UI('hud-rwr');
     const suppressed = samwar.phase === 'idle' && narrative && !narrative.radarAlive();
-    const rTxt = hudUnavailable ? '---' : samwar.phase === 'launch' ? '来袭' : samwar.phase === 'lock' ? '锁定'
-      : samwar.phase === 'track' ? '扫描' : suppressed ? '压制' : '安全';
+    // v5-drone：自杀无人机锁定/俯冲也要反映到顶栏 RWR（此前只读 SAM，预警时仍显示「安全」）。
+    // 优先级：SAM 来袭 > 无人机俯冲 > SAM 锁定 > 无人机锁定 > 扫描/压制/安全；结算冻结后不再显示无人机。
+    const tid0 = tf && tf.top ? tf.top.id : '';
+    const frozen = !!(S._mission && S._mission.frozen);
+    const dDive = !frozen && tid0 === 'drone_dive';
+    const dLock = !frozen && tid0 === 'drone_lock';
+    const sp = samwar.phase;
+    const rTxt = hudUnavailable ? '---' : sp === 'launch' ? '来袭' : dDive ? '来袭' : sp === 'lock' ? '锁定'
+      : dLock ? '锁定' : sp === 'track' ? '扫描' : suppressed ? '压制' : '安全';
+    const rCol = (sp === 'launch' || dDive) ? 'var(--warn)'
+      : (sp !== 'idle' || dLock || suppressed) ? 'var(--accent2)' : '';
     if (rEl) {
-      if (rEl.dataset.v !== rTxt) {
+      if (rEl.dataset.v !== rTxt || rEl.dataset.c !== rCol) {
         rEl.dataset.v = rTxt;
+        rEl.dataset.c = rCol;
         rEl.textContent = rTxt;
-        rEl.style.color = samwar.phase === 'launch' ? 'var(--warn)'
-          : (samwar.phase !== 'idle' || suppressed) ? 'var(--accent2)' : '';
+        rEl.style.color = rCol;
       }
       const tid = tf && tf.top ? tf.top.id : 'clear';
       const ttier = tf && tf.top ? String(tf.top.tier) : '0';

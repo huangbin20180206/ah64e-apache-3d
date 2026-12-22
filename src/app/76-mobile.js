@@ -94,6 +94,8 @@ class MobileSticks {
     base.addEventListener('pointerup', end);
     base.addEventListener('pointercancel', end);
     base.addEventListener('lostpointercapture', end);
+    // 长按摇杆不得弹出系统上下文菜单（菜单弹出会送 pointercancel，摇杆被强制归中）
+    base.addEventListener('contextmenu', e => e.preventDefault());
   }
 
   // 释放：清自己按下的键 + knob/遥测归中（60ms 缓动由 CSS transition 承担）
@@ -154,7 +156,9 @@ class MobileSticks {
 
   // 主模拟帧调用；move 频率不参与速度，松手保留 userAlt。
   update(dt) {
-    if (this._blocked()) { this.reset(); return; }
+    // 暂停/输入封锁期间每帧都会进来：只在确有按住状态时清零一次，
+    // 避免逐帧写 knob style、查询指针捕获（v5-g3）。
+    if (this._blocked()) { if (this._active()) this.reset(); return; }
     if (!(dt > 0) || !Number.isFinite(dt) || FLY.state !== 'hover' || FLY.fp) return;
     const keyboard = Number(this._altKeys.has('ArrowUp')) - Number(this._altKeys.has('ArrowDown'));
     const intent = clamp(this._altIntent + keyboard, -1, 1);
@@ -166,7 +170,16 @@ class MobileSticks {
     if (d && HOST.sortie) HOST.sortie.stop();
     // 从当前高度起算（首次接管不跳变）；下限 2u 保持明显离地
     const ground = HOST.groundHeightAt ? HOST.groundHeightAt(FLY.x, FLY.z) : 0;
-    FLY.userAlt = clamp((FLY.userAlt != null ? FLY.userAlt : FLY.alt) + d, ground + 2, Math.max(40, ground + 40));
+    const base = FLY.userAlt != null ? FLY.userAlt : FLY.alt;
+    // 上限：常规 40u；若当前已高于上限（FPV 退出、航线交还等），上限取当前高度——
+    // 只能保持或下降，不得因轻推摇杆把高度瞬间钳回 40u（v5-g3：旧逻辑「推上反而掉高」）。
+    const hi = Math.max(40, ground + 40, Number.isFinite(base) ? base : 0);
+    FLY.userAlt = clamp(base + d, ground + 2, hi);
+  }
+
+  _active() {
+    return this._pl !== -1 || this._pr !== -1 || this._lOn.length > 0 || this._rOn.length > 0
+      || this._altKeys.size > 0 || this._altIntent !== 0;
   }
 
   // 触控取消/失焦/页面隐藏的总清零

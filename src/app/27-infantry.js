@@ -294,6 +294,9 @@ class Infantry {
 
   // 每帧：env = { dt, heli: Vector3, alt, can: 是否允许出现, fire: 是否允许开火, rate, dmg }
   update(env) {
+    // v5-g1：先跟随战区部署偏移（战役 2-1 起基地平移到 ~900u 外；步兵原先钉死在
+    // 原点基地 BASE_C，离起飞坪仅 75u，出击途中被"看不见的基地"里的步兵开火）
+    this._syncOffset();
     const want = !!(this.ready && env.can && this.allow);
     if (want !== this.active) {
       this.active = want;
@@ -331,7 +334,9 @@ class Infantry {
         let dd = want - p.ry; dd = Math.atan2(Math.sin(dd), Math.cos(dd));
         p.ry += dd * Math.min(1, dt * 3);
         p.cd -= dt * (env.rate || 1);
-        if (p.cd <= 0) {
+        // v5-g1：开火前判视线——山脊/建筑挡住时不开火（原先 42u 内隔山也能命中），稍后再试
+        if (p.cd <= 0 && this._losBlocked(p, H)) p.cd = 0.6;
+        else if (p.cd <= 0) {
           if (p.rpg) { this._fireRpg(p, H, env); p.cd = rnd(9, 14); p.shotT = 0.7; }
           else if (p.k === 'm') {
             // 机枪手：3 发连射（间隔 0.12s），打完一串停 2.4–3.6s
@@ -363,6 +368,33 @@ class Infantry {
     this._updateProjectiles(dt, H, env);
     this._draw();
     void R;
+  }
+
+  // v5-g1：部署偏移同步。偏移唯一真源 = range._operationOffset（16-targets setOffset 维护），
+  // 本类只记已应用的值求差，home 与当前位置一起平移；在飞弹丸全部收回。
+  _syncOffset() {
+    const o = this.range && this.range._operationOffset;
+    if (!o) return;
+    const cur = this._off || (this._off = { x: 0, z: 0 });
+    const dx = o.x - cur.x, dz = o.z - cur.z;
+    if (!dx && !dz) return;
+    for (const p of this.men) { p.home.x += dx; p.home.z += dz; p.x += dx; p.z += dz; }
+    for (const r of this._rpgs) r.g.visible = false;
+    for (const t of this._tracers) t.m.visible = false;
+    this._hp = null;   // 速度估计不跨越平移
+    cur.x = o.x; cur.z = o.z;
+  }
+
+  _groundAt(x, z) { return HOST.groundHeightAt ? (HOST.groundHeightAt(x, z) || 0) : 0; }
+
+  // 步兵 → 直升机视线是否被城镇建筑或战区地形挡住（与 16-targets canEngageTarget 同口径）
+  _losBlocked(p, H) {
+    const ay = Math.max(0, this._groundAt(p.x, p.z)) + INF_H * 0.8;
+    const R = this.range;
+    for (const cover of [R && R.town, R && R.canyon, HOST.theater]) {
+      if (cover && cover.active !== false && cover.occluded && cover.occluded(p.x, ay, p.z, H.x, H.y, H.z)) return true;
+    }
+    return false;
   }
 
   _fireRifle(p, H, env, dist) {
@@ -424,7 +456,16 @@ class Infantry {
     for (const r of this._rpgs) {
       if (!r.g.visible) continue;
       r.t += dt;
+      _ifV2.copy(r.g.position);
       r.g.position.addScaledVector(r.v, dt);
+      // v5-g1：火箭弹撞山脊/地面即炸（原先只判 y<0.05，战区地形里会穿山）
+      const gp = r.g.position;
+      if ((HOST.theater && HOST.theater.occluded && HOST.theater.occluded(_ifV2.x, _ifV2.y, _ifV2.z, gp.x, gp.y, gp.z))
+        || gp.y <= this._groundAt(gp.x, gp.z) + 0.05) {
+        r.g.visible = false;
+        if (this.fx) this.fx.explosion(gp.x, Math.max(gp.y, this._groundAt(gp.x, gp.z) + 0.3), gp.z, 1);
+        continue;
+      }
       r.smk -= dt;
       if (r.smk <= 0 && this.fx) {
         r.smk = 0.05;

@@ -3,14 +3,17 @@
 // ============================================================
 // 纯逻辑、只读派生、零 THREE / DOM 分配（仅依赖 HOST）：
 //   将 84-samwar（地空导弹 RWR 链）与 87-enemyair（武装直升机空战链）
-//   的真实交战状态按固定优先级、去重冷却与电子战失效规则映射为统一快照，
+//   的真实交战状态（v5-drone 起另含 87 KamikazeModule 自杀无人机的锁定/俯冲）
+//   按固定优先级、去重冷却与电子战失效规则映射为统一快照，
 //   供 HUD、IHADSS 平显与去重语音/提示消费。
 //   绝不修改 AI 状态转移、命中判定、规避物理或难度参数。
 // ============================================================
 
 const TF_PRIO = {
   sam_incoming: 90,
+  drone_dive: 88,       // v5-drone：自杀无人机俯冲（与导弹来袭同属 tier 4）
   sam_lock: 80,
+  drone_lock: 78,       // v5-drone：自杀无人机锁定预警
   air_attack: 70,
   air_evade: 60,
   sam_decoyed: 50,
@@ -83,6 +86,7 @@ class ThreatFeedbackModule {
     const time = Number.isFinite(input.time) ? input.time : 0;
     const sam = input.sam || null;
     const air = input.air || null;
+    const drone = input.drone || null;   // v5-drone：{warn, dive, nearest}（KamikazeModule.threatView）
     const hudUnavailable = !!input.hudUnavailable;
     const radarSuppressed = !!input.radarSuppressed;
     const paused = !!input.paused;
@@ -184,6 +188,26 @@ class ThreatFeedbackModule {
         }
       }
 
+      if (drone && drone.dive) {
+        const distM = Number.isFinite(drone.nearest) && drone.nearest >= 0
+          ? ' ' + Math.round(drone.nearest * U2M) + 'm' : '';
+        active.push({
+          tier: 4, kind: 'drone', id: 'drone_dive', severity: 'critical',
+          label: '自杀无人机俯冲' + distM,
+          action: '急转/爬升甩开或机炮拦截',
+          ihadss: 'DRONE DIVE',
+          cue: 'drone_dive',
+        });
+      } else if (drone && drone.warn) {
+        active.push({
+          tier: 3, kind: 'drone', id: 'drone_lock', severity: 'danger',
+          label: '自杀无人机锁定',
+          action: '准备急转规避或机炮拦截',
+          ihadss: 'DRONE LOCK',
+          cue: 'drone_lock',
+        });
+      }
+
       if (radarSuppressed && (!sam || (sam.phase === 'idle' && missiles === 0))) {
         active.push({
           tier: 1, kind: 'sam', id: 'sam_suppressed', severity: 'info',
@@ -229,7 +253,9 @@ class ThreatFeedbackModule {
       seq: this._seq,
       cleared: active.length === 0,
     };
-    return this.state();
+    // v5-g3：每帧热路径（70-combat 每帧调用且不读返回值）不再深拷贝快照；
+    // 返回的是本帧新建、此后不再改写的只读快照——调用方不得修改它（需可写副本请用 state()）。
+    return this._state;
   }
 
   consumeCue() {

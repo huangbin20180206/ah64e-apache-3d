@@ -431,8 +431,14 @@ function skinTownBuilding(b, key, ry) {
     for (const ch of b.group.children) ch.visible = false;   // 程序化墙体 + 屋顶
     b.group.add(holder);
     b.skin = holder;
-    if (b._dmgLook) for (const m of b.skinMats) m.color.setScalar(0.62);
+    if (b._dmgLook) for (const m of b.skinMats) townSkinDamageTint(m);
   });
+}
+
+// v5-g1：城镇建筑 GLB 皮肤半毁压暗——在克隆时记下的原色 c0 上 ×0.62（16-town 半毁派生共用）
+function townSkinDamageTint(m) {
+  if (m.userData && m.userData.c0) m.color.copy(m.userData.c0).multiplyScalar(0.62);
+  else m.color.setScalar(0.62);
 }
 
 // 基地（BC=基地中心）：油料区储油罐 + 油桶、营区弹药箱、进场土路道闸检查站

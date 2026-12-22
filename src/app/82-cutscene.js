@@ -687,8 +687,24 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // 键盘与交互事件监听
+// v5-g3：这些按键不代表「我要跳过」——单独的修饰键、F1~F12（全屏/刷新/开发者
+// 工具）、Ctrl/⌘ 组合（浏览器快捷键）、自动连发（选关时按住回车的余波）一律放行，
+// 不吞事件也不结束过场；准备弹窗内 Tab 保留给焦点导航。
+const _CUT_PASS_KEYS = new Set(['ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'AltLeft', 'AltRight',
+  'MetaLeft', 'MetaRight', 'CapsLock', 'NumLock', 'ScrollLock', 'ContextMenu', 'OSLeft', 'OSRight']);
+function cutKeyIgnored(e, step) {
+  if (!e) return true;
+  if (e.repeat) return true;
+  if (e.ctrlKey || e.metaKey) return true;
+  const code = e.code || '';
+  if (_CUT_PASS_KEYS.has(code) || /^F([1-9]|1[0-2])$/.test(code)) return true;
+  if (code === 'Tab' && step === 'prompt') return true;
+  return false;
+}
+
 addEventListener('keydown', e => {
   if (!cutscene.on || (HOST.uiSession && HOST.uiSession.paused)) return;
+  if (cutKeyIgnored(e, cutscene.step)) return;
 
   // 弹窗状态下：
   if (cutscene.step === 'prompt') {
