@@ -638,9 +638,10 @@ const KAMIKAZECFG = {
   LABEL: '沙赫德-136 自杀无人机',
   // 出现关卡：原死代码意图是"实战关"但未限定范围——按难度只放在第 3 章起的战役关，
   // 第 3 章每关 1 架、第 4/5 章每关 2 架；排除不出敌机的关（layout.noAir）、
-  // 贴地峡谷突防（canyon_run，雷达暴露玩法）与限时救援（timed_rescue，悬停绞车）。
+  // 贴地峡谷突防（canyon_run，雷达暴露玩法）、低空雷达突防（low_radar_run，P2 起的 4-2）
+  // 与限时救援（timed_rescue，悬停绞车）。low_radar_run 现已由 layout.noAir 排除，此处双保险。
   MIN_CHAPTER: 3,
-  EXCLUDE_VARIANTS: ['canyon_run', 'timed_rescue'],
+  EXCLUDE_VARIANTS: ['canyon_run', 'low_radar_run', 'timed_rescue'],
 };
 
 function _kzUnit(i) {

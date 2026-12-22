@@ -139,8 +139,9 @@ def test_level_scope():
     assert m["1-1"] == 0                                    # 新手关不变
     assert all(v == 0 for k, v in m.items() if k[0] in "12")
     on = {k: v for k, v in m.items() if v}
-    assert on == {"3-1": 1, "3-2": 1, "3-3": 1, "4-2": 2, "4-3": 2, "5-3": 2, "5-4": 2, "5-5": 2}
+    assert on == {"3-1": 1, "3-2": 1, "3-3": 1, "4-3": 2, "5-3": 2, "5-4": 2, "5-5": 2}
     assert m["4-1"] == 0 and m["5-1"] == 0 and m["5-2"] == 0   # 峡谷突防 / noAir / 限时救援
+    assert m["4-2"] == 0   # P2 起 4-2 改为雷暴低空突防（layout.noAir），不出自杀无人机
     assert _out()["levels"]["none"] == 0
 
 
