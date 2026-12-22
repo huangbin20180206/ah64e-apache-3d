@@ -395,10 +395,11 @@ function _frame(dt, doRender, renderDt = null) {
 
     // 武器特效：机炮 / 地狱火 / 烟尘 / 起降尘环
     if (rig) {
-      // 简报与结算时清除所有武器扳机，避免未开战误耗弹、结算后继续开火。
-      if (S._mission && (S._mission.phase === 'briefing' || S._mission.frozen)) {
-        rig.gunOn = false; rig.rocketOn = false;
-      }
+      // 简报与结算时禁止实际发射，保留各输入来源的持有状态。
+      // 不能逐帧写 rig.gunOn=false：WeaponRig 的 held-input 合并了键盘/面板/
+      // 触屏/手柄，清除会把真实按压吞掉，导致遮挡层关闭或切换任务后新按压失效。
+      rig._fireBlocked = !!(S._mission
+        && (S._mission.phase === 'briefing' || S._mission.frozen));
       rig.terrainKey = W.terrainKey; rig.update(dt, W.camera, S.time, s);
     }
     if (scenery) scenery.updateTrees(dt);   // 树木受爆：摇晃/倒下/火与烟

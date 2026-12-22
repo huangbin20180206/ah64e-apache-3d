@@ -61,6 +61,9 @@ class WeaponRig {
     this.gunAmmo = GUN.AMMO;
     this.hfAmmo = 8;
     this.rocketAmmo = ROCKET.AMMO;
+    // 任务简报/结算只禁止实际发射，不抹掉键盘、面板、触屏或手柄的持有状态。
+    // 这样遮挡层关闭后同一次物理按压仍能按既有输入语义结束，而不会被逐帧清键。
+    this._fireBlocked = false;
     this._triggers = HOST.makeHeldInputs(['gun', 'rocket']);
     this.gunOn = false;            // 扳机（按住连发）
     this.rocketOn = false;         // 火箭扳机（按住连发，左右巢交替）
@@ -246,6 +249,11 @@ class WeaponRig {
   set rocketOn(on) { if (on) this._triggers.set('direct', 'rocket', true); else this._triggers.clearKey('rocket'); }
   setTrigger(source, weapon, on) { this._triggers.set(source, weapon, on); }
   weaponReadiness(weapon, out) { return weaponReadiness.call(this, weapon, out); }
+  isFireBlocked() {
+    const mission = typeof HOST !== 'undefined' && HOST.S && HOST.S._mission;
+    return !!this._fireBlocked
+      || !!(mission && (mission.phase === 'briefing' || mission.frozen));
+  }
 
   // 弹尽判定必须等仍能造成伤害的弹体落定；烟、碎片与跳弹尾迹不延长任务。
   hasPendingDamage() {
@@ -842,6 +850,7 @@ class WeaponRig {
   }
 
   shoot() {
+    if (this.isFireBlocked()) return false;
     const a = this.apache;
     if (this.gunAmmo <= 0) return;
     if (this._jam) return;   // Phase 19：武器卡壳（86-damage 状态机经 70-app 写入；undefined=falsy 零变化）
@@ -1095,6 +1104,7 @@ class WeaponRig {
 
   // 发射一枚 Hydra 70 火箭（左右巢交替），出巢即加速、带轻微下坠
   launchRocket() {
+    if (this.isFireBlocked()) return false;
     if (this.rocketAmmo <= 0) return false;
     for (const r of this.rockets) {
       if (r.g.visible) continue;
@@ -1191,7 +1201,8 @@ class WeaponRig {
 
     // ---- 机炮连发（625 发/分）----
     const mounted = this.barrel && this.barrel.visible;
-    if (this.gunOn && mounted && this.gunAmmo > 0) {
+    const fireBlocked = this.isFireBlocked();
+    if (!fireBlocked && this.gunOn && mounted && this.gunAmmo > 0) {
       this._gt -= dt;
       while (this._gt <= 0) {
         this.shoot();
@@ -1199,7 +1210,7 @@ class WeaponRig {
         if (this.gunAmmo <= 0) break;
       }
       if (this.gunAmmo <= 0 && this.onToast) this.onToast('M230 弹药耗尽，' + (HOST.weaponReloadHint ? HOST.weaponReloadHint() : '按 V 装填'));
-    } else if (this.gunOn && this.gunAmmo <= 0) {
+    } else if (!fireBlocked && this.gunOn && this.gunAmmo <= 0) {
       this.gunOn = false;
     } else {
       this._gt = Math.min(this._gt, 0);
@@ -1207,7 +1218,7 @@ class WeaponRig {
 
     // ---- 火箭连发（左右巢交替，齐射间隔 RIPPLE_SEC）----
     const rkMounted = this.pod && this.pod.visible;
-    if (this.rocketOn && rkMounted && this.rocketAmmo > 0) {
+    if (!fireBlocked && this.rocketOn && rkMounted && this.rocketAmmo > 0) {
       this._rkT -= dt;
       while (this._rkT <= 0) {
         this.launchRocket();
@@ -1215,7 +1226,7 @@ class WeaponRig {
         if (this.rocketAmmo <= 0) break;
       }
       if (this.rocketAmmo <= 0 && this.onToast) this.onToast('火箭耗尽，' + (HOST.weaponReloadHint ? HOST.weaponReloadHint() : '按 V 装填'));
-    } else if (this.rocketOn && this.rocketAmmo <= 0) {
+    } else if (!fireBlocked && this.rocketOn && this.rocketAmmo <= 0) {
       this.rocketOn = false;
     } else {
       this._rkT = Math.min(this._rkT, 0);

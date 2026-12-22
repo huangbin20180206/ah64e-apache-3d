@@ -136,10 +136,19 @@ def test_player_weapons_stop_during_briefing_and_settlement():
     i = lp.index("// 武器特效：机炮 / 地狱火 / 烟尘 / 起降尘环")
     seg = lp[i:lp.index("if (scenery)", i)]
     gate = "if (S._mission && (S._mission.phase === 'briefing' || S._mission.frozen))"
-    assert gate in seg
-    assert seg.index("rig.gunOn = false;") < seg.index("rig.update(")
-    assert seg.index("rig.rocketOn = false;") < seg.index("rig.update(")
+    # 只拦截实际发射，不清除 held-input；否则键盘/触屏的持有状态会被每帧吞掉。
+    assert "rig._fireBlocked = !!(S._mission" in seg
+    assert "S._mission.phase === 'briefing' || S._mission.frozen" in seg
+    assert "rig.gunOn = false;" not in seg and "rig.rocketOn = false;" not in seg
     w = rd("65-weapons.js")
+    assert "isFireBlocked()" in w
+    update = w[w.index("update(dt, cam, time, spinRatio) {"):w.index("update(dt, cam, time, spinRatio) {") + 1500]
+    assert "const fireBlocked = this.isFireBlocked();" in update
+    assert "if (!fireBlocked && this.gunOn" in update
+    assert "if (!fireBlocked && this.rocketOn" in update
+    assert "if (this.isFireBlocked()) return false;" in w[w.index("shoot() {"):w.index("shoot() {") + 160]
+    rocket = w[w.index("launchRocket() {"):w.index("launchRocket() {") + 140]
+    assert "if (this.isFireBlocked()) return false;" in rocket
     hf = w[w.index("launchHf() {"):w.index("launchHf() {") + 280]
     assert "mission.phase === 'briefing' || mission.frozen" in hf
     assert hf.index("frozen") < hf.index("this.hfAmmo <= 0")
