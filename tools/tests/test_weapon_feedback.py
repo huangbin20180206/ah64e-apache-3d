@@ -39,7 +39,10 @@ def run(pg):
       const enabled=[R.targets,R.airTargets,R.enemyAir,R.narrative].map(x=>x&&x.enabled);
       [R.targets,R.airTargets,R.enemyAir,R.narrative].forEach(x=>{if(x)x.enabled=false;});
       root.position.set(0,H.groundHeightAt(0,0)-12,0); root.quaternion.set(0,0,0,1); root.updateMatrixWorld(true);
-      S._mission.phase='active'; S._mission.hits=0; S._mission.hitsBy={1:0,2:0,3:0}; S._mission.shotsBy={1:0,2:0,3:0};
+      if (S._mission.deployment && D.FLY.state==='ground') D.FLY.state='hover';
+      D.beginMission();
+      if (S._mission.phase !== 'active') throw Error('武器反馈场景未通过任务开始入口');
+      S._mission.hits=0; S._mission.hitsBy={1:0,2:0,3:0}; S._mission.shotsBy={1:0,2:0,3:0};
       const hp=D.targets.targets.map(t=>t.hp), events=[], original=R.onShotOutcome;
       R.onShotOutcome=e=>{events.push({...e}); original(e);};
       const ammo=[R.gunAmmo,R.rocketAmmo,R.hfAmmo];

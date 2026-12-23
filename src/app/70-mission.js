@@ -1504,6 +1504,9 @@ function beginMission() {
   // 三种过场入口统一从实际离地开始，整备/阅读简报不消耗出动时限。
   if (m.deployment && FLY.state === 'ground') return;
   m.phase = 'active'; UI('mission').classList.remove('fin');   // game3
+  // 同步解除上一帧由 briefing 写入的循环闩锁；当前 phase 已切为 active，
+  // 实际发射门控此刻安全解除，无需等下一帧更新循环。
+  if (rig) rig._fireBlocked = false;
   radioSay('start');   // E2 无线电开场
   if (m.t0 == null) m.t0 = S.time;
   if (m.gun0 == null) { m.gun0 = rig ? rig.gunAmmo : 0; m.rk0 = rig ? rig.rocketAmmo : 0; m.hf0 = rig ? rig.hfAmmo : 0; }

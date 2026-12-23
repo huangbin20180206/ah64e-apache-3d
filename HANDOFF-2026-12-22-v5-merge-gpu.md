@@ -12,9 +12,9 @@
 
 1. 合并 `v5-polish-20261218`；
 2. `git am` 应用 `ah64e-v5-merge-fix-2026-12-22.patch`；
-3. 修复 v5 合并引入的两个浏览器回归；
+3. 定位并修复武器火控 held-input 回归及任务开始闩锁回归；
 4. 使用真实 D3D11 GPU 复测 4-3、5-5 自杀无人机，并确认 4-2 为 0 架；
-5. 准备在最终干净 `main` SHA 上执行全量 122 项正式门禁。
+5. 在干净最终 `main` SHA 上执行全量 122 项正式门禁；最终 SHA、run ID 和 evidence JSON 随交接结果一并提供。
 
 本轮没有引入 Tauri/Electron/Windows 包装层，也没有重写 Three.js 引擎。
 
@@ -97,6 +97,14 @@ rig._fireBlocked = !!(S._mission
 
 这不是放宽测试，而是将测试口径改为实际产品需求：**任务阶段禁止开火，但不能吞掉真实输入持有状态。**
 
+### 3.4 `src/app/70-mission.js` 与两项真实入口回归
+
+首轮全量门禁（`a87ae6b`）为 `120/122 PASS`，失败项是 `test_campaign` 与 `test_weapon_feedback`。两项测试先手动将任务 phase 改成 `active`，再调用 `beginMission()`，绕过了真实的 `briefing → active` 转换；同时 v5 火控闩锁仍为 `true`。机炮和火箭因此被拦截，地狱火因单独检查任务 phase 仍能发射。
+
+修复在 `beginMission()` 将 phase 切为 `active` 后同步清除上一帧的 `rig._fireBlocked`。安全边界未放宽：`isFireBlocked()` 仍独立检查当前任务是否处于 briefing/frozen。两个浏览器测试也已改为走真实 `beginMission()`；仅将部署任务夹具置为 hover，以满足正常起飞门槛，不再手动伪造 active phase。
+
+修复后的定向复测结果见第 4.3 节；正式全量结果见第 4.4 节。
+
 ## 4. 已完成的局部证据
 
 ### 4.1 纯逻辑与定向浏览器回归
@@ -160,6 +168,41 @@ Direct3D11 vs_5_0 ps_5_0, D3D11)
 - `kamikaze.active = false`
 - `kamikaze.n = 0`
 - `live = 0`
+
+2026-12-23 在当前火控修复候选上重新执行集成复测，证据目录：
+
+```text
+C:\Users\huang\AppData\Local\Temp\apache_pw\drone-gpu-retest-20261223\
+```
+
+- Chrome headless Playwright 启动参数：`--use-angle=d3d11`；CDP `SystemInfo.getInfo` 确认 `displayType=ANGLE_D3D11`、`glImplementationParts=(gl=egl-angle,angle=d3d11)`、WebGL enabled。
+- 实际 WebGL renderer：`ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x0000A7A0) Direct3D11 vs_5_0 ps_5_0, D3D11-32.0.101.6129)`。机器也枚举到 RTX 4060 Laptop GPU，但本轮实际 ANGLE renderer 是 Iris Xe，不将其记为 RTX 认证。
+- 通过 `startLevel()` 启动真实关卡，并使用该关卡已生成无人机的位置设置玩家初始拦截位置；没有写入或替换无人机状态机状态。任务通过 `beginMission()` 进入 active，随后经真实 `_frame`/`_tickKamikaze` 运行。
+- `4-3`：关卡入口生成 2 架；第一架观测到 `cruise → warn → dive → miss → gone`，`lockN/diveN/blastN` 各增加 1；威胁视图依次出现 warn/dive，统一反馈 top id 为 `drone_lock` / `drone_dive`，HUD 提示锁定 / 俯冲；第二架仍在场巡航。
+- `5-5`：同样生成 2 架；本关基线之后第一架走完 `warn → dive → miss → gone`，本关 `lockN/diveN/blastN` 各增加 1（累计计数从 1 变为 2）；统一威胁反馈和 HUD 均出现对应锁定 / 俯冲信息。
+- `4-2`：`variant=low_radar_run`、`layout.noAir=true`、`kamikaze.active=false`、`n=0`、`live=0`。
+- 原始遥测：`metrics.json`；阶段截图：`4-3-warn.png`、`4-3-dive.png`、`5-5-warn.png`、`5-5-dive.png`，均在上述证据目录。
+
+### 4.3 本轮火控生命周期定向复测
+
+- 根因验证运行 `20261223-211051-9647`：只改两项测试夹具、未修正生产闩锁时，`test_campaign` 与 `test_weapon_feedback` 仍均失败；门禁证据：
+  `C:\Users\huang\AppData\Local\Temp\apache_pw\20261223-211051\evidence-20261223-211051-9647.json`。
+- 修复运行 `20261223-211349-9175`：`test_campaign PASS`、`test_weapon_feedback PASS`，`2/2 PASS`；三种武器均真实扣弹并收到 terrain-blocked 事件；门禁构建阶段的纯逻辑测试为 `663 passed`。
+- 该运行由 `APACHE_TEST_ONLY` 触发，`certification_valid=false`，只作定向证据；不能代替第 4.4 节正式认证。
+- 定向证据：`C:\Users\huang\AppData\Local\Temp\apache_pw\20261223-211349\evidence-20261223-211349-9175.json`。
+
+### 4.4 最终干净 SHA 的全量门禁
+
+在交付前必须于最终 `main` HEAD、干净工作树上执行：
+
+```powershell
+$env:GATE_EXPECT_SHA=(git rev-parse HEAD).Trim()
+npm test
+npm run test:browser
+git status -sb
+```
+
+最终 SHA、run ID、`npm test` 与浏览器门禁结果、`certification_valid` / `dirty_before` / `post_consistency_ok` 以及 evidence JSON 路径，随交接消息提供。门禁结束后不得再修改或提交仓库文件；否则 HEAD 改变，必须在新 SHA 上重新认证。
 
 ## 5. 正式复核命令
 

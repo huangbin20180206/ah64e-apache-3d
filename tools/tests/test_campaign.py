@@ -25,9 +25,10 @@ def run(pg):
     # C——评级场景以真实shoot事件生成30发累计，命中固定15次；不再通过
     # 直接扣库存模拟发射，避免与返场补给后的累计统计口径冲突。
     pg.evaluate("""(() => { __dbg.S.mode = 'mission'; __dbg.startMission('standard');
-        const m = __dbg.S._mission; m.phase='active'; m.t0 = __dbg.S.time;
+        const m = __dbg.S._mission; m.t0 = __dbg.S.time;
         const rig = __dbg.rig; m.gun0 = rig.gunAmmo; m.rk0 = rig.rocketAmmo; m.hf0 = rig.hfAmmo;
-        __dbg.beginMission();
+        if (m.deployment && __dbg.FLY.state === 'ground') __dbg.FLY.state = 'hover';
+        __dbg.beginMission(); if (m.phase !== 'active') throw Error('评级场景未通过任务开始入口');
         __dbg.enemyAir.reset(); __dbg.enemyVis.clearVisual();   // 本用例不测敌机
         __dbg.targets.targets.forEach(t => { if (t.alive) __dbg.targets.destroy(t, 3); });
         for (let i=0;i<30;i++) rig.shoot();
@@ -49,9 +50,10 @@ def run(pg):
     # 的设计行为）——本用例先置位无连击（comboMax=1，与 d.sys.avionics=60 同款
     # 输入置位），隔离 fuel 降档通道。
     pg.evaluate("""(() => { __dbg.startMission('standard');
-        const m = __dbg.S._mission; m.phase='active'; m.t0 = __dbg.S.time;
+        const m = __dbg.S._mission; m.t0 = __dbg.S.time;
         const rig = __dbg.rig; m.gun0 = rig.gunAmmo; m.rk0 = rig.rocketAmmo; m.hf0 = rig.hfAmmo;
-        __dbg.beginMission();
+        if (m.deployment && __dbg.FLY.state === 'ground') __dbg.FLY.state = 'hover';
+        __dbg.beginMission(); if (m.phase !== 'active') throw Error('评级场景未通过任务开始入口');
         const r = __dbg.resources; const env = { dt: 0.05, active: true, strength: 1, homeDist: 50, alt: 14, stability: 1, variant: 'standard' };
         for (let i = 0; i < 1600; i++) r.update(env);   // 同步驱动耗油到 20%（fuel<25 触发降档）
         __dbg.targets.targets.forEach(t => { if (t.alive) __dbg.targets.destroy(t, 3); });
@@ -70,9 +72,10 @@ def run(pg):
 
     # ---- C2b: 连击保档（同 C2 场景但保留全歼连击 comboMax≥5 → 抵消 fuel 降档 → S） ----
     pg.evaluate("""(() => { __dbg.startMission('standard');
-        const m = __dbg.S._mission; m.phase='active'; m.t0 = __dbg.S.time;
+        const m = __dbg.S._mission; m.t0 = __dbg.S.time;
         const rig = __dbg.rig; m.gun0 = rig.gunAmmo; m.rk0 = rig.rocketAmmo; m.hf0 = rig.hfAmmo;
-        __dbg.beginMission();
+        if (m.deployment && __dbg.FLY.state === 'ground') __dbg.FLY.state = 'hover';
+        __dbg.beginMission(); if (m.phase !== 'active') throw Error('评级场景未通过任务开始入口');
         const r = __dbg.resources; const env = { dt: 0.05, active: true, strength: 1, homeDist: 50, alt: 14, stability: 1, variant: 'standard' };
         for (let i = 0; i < 1600; i++) r.update(env);
         __dbg.targets.targets.forEach(t => { if (t.alive) __dbg.targets.destroy(t, 3); });   // 10 杀 → combo≥5
@@ -121,9 +124,10 @@ def run(pg):
     print('C4 PASS: startCampaign(0) → levelIdx=0/standard/standard')
 
     # ---- C5: 关卡完成记档 + 解锁第 2 关（grade B 以上；命中输入同 C1 注入法） ----
-    pg.evaluate("""(() => { const m = __dbg.S._mission; m.phase='active'; m.t0 = __dbg.S.time;
+    pg.evaluate("""(() => { const m = __dbg.S._mission; m.t0 = __dbg.S.time;
         const rig = __dbg.rig; m.gun0 = rig.gunAmmo; m.rk0 = rig.rocketAmmo; m.hf0 = rig.hfAmmo;
-        __dbg.beginMission();
+        if (m.deployment && __dbg.FLY.state === 'ground') __dbg.FLY.state = 'hover';
+        __dbg.beginMission(); if (m.phase !== 'active') throw Error('评级场景未通过任务开始入口');
         __dbg.enemyAir.reset(); __dbg.enemyVis.clearVisual();
         __dbg.targets.targets.forEach(t => { if (t.alive) __dbg.targets.destroy(t, 3); });
         for (let i=0;i<30;i++) rig.shoot();
