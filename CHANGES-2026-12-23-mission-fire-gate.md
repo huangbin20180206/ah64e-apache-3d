@@ -17,6 +17,13 @@ v5 增加的运行循环火控闩锁会在简报期间设为 `true`。两项浏�
 - 定向运行仅用于诊断，`certification_valid=false`，不能代替最终干净 SHA 上的 122 项正式全量门禁。
 - 最终全量 GPU 门禁与 4-3、5-5 无人机复测结果，以 `HANDOFF-2026-12-22-v5-merge-gpu.md` 更新记录和最终回复为准。
 
+## 门禁回归稳定性
+
+- `44e0c7d` 上一次正式 122 项 GPU 门禁为 `119/122 PASS`：`test_navlights`、`test_music_bus`、`test_battlefield_lifecycle` 失败；其中 `test_navlights` 失败点是截图像素差分 `d_red >= 0`，但测试注释已说明截图差分不稳定且只作参考。
+- 在同一 SHA 上随后串行重跑这三个测试，结果 `3/3 PASS`；`test_music_bus` 的 brass RMS 与 `test_battlefield_lifecycle` 的熄灭残骸清理均通过。
+- 移除 `test_navlights` 与自身注释矛盾的截图差分硬断言。beacon/strobe 的峰值遥测断言保留为稳定验收依据，截图差分继续打印并落图供诊断/人工复核。
+- 该测试修正尚需在提交后的新 SHA 上完成正式 `122/122` 全量 GPU 门禁；子集结果不构成发布认证。
+
 ## 范围
 
 没有修改无人机状态机、射击行为本身、输入释放协议或 Browser Preview 发行目标；没有执行 P1 真人试玩。
