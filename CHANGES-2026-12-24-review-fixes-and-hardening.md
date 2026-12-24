@@ -38,3 +38,16 @@
 ## 验证
 
 - 结果将在提交后同步补记至交接单 `E:\ai_test\new_apache\HANDOFF-2026-12-24-post-review-fixes.md`。
+
+## 复核二轮补充修复（2026-12-24）
+
+承接 `HANDOFF-2026-12-24-independent-code-review.md` 对 `382925a` 的独立复核反馈：
+
+1. **修复 `makeArmySkin()` 经 `fbmInto()` → `noiseCanvas()` 泄漏全局 `_rnd` 的问题**（已核实属实：`octaves=4, base=4` 时 `4² + 8² + 16² + 32² = 1360` 次全局 `_rnd` 调用）
+   - `src/app/00-utils.js`：`noiseCanvas(n, mono = true, rand = _rnd)` 与 `fbmInto(..., { ..., rand = _rnd } = {})` 增加可选 `rand` 参数，默认仍为共享 `_rnd`（既有调用零漂移）。
+   - `src/app/06-paint.js`：`makeArmySkin()` 调用 `fbmInto()` 时显式透传局部 `mulberry32(0x41524d59)` 实例 `rand: r`，确保不推进全局 `_rnd` 且噪声输出完全不受运行期随机状态影响。
+
+2. **补强纯逻辑单测覆盖真实调用链**
+   - `tools/tests_pure/test_release_hardening.py`：
+     - 将 `test_uncleared_skin_army_removed_and_procedural_skin_deterministic` 升级为在 Node `vm` 中真实求值 `src/app/00-utils.js` 与 `src/app/06-paint.js`（不再 mock `fbmInto`/`noiseCanvas`/`mulberry32`），校验：① 调用 `makeArmySkin(256)` 后 16 次连续 `rnd()` 与对照组完全一致（0 步泄漏）；② 全局 `rnd()` 预推进 100 次前后，`makeArmySkin(256)` 记录的真实 4 个八度 `ImageData` 像素与绘制指令完全一致；③ 实际生成像素数为 `16 + 64 + 256 + 1024 = 1360` 且非常量；④ `fbmInto` 省略 `rand` 时仍按默认 `_rnd` 推进全局序列。
+     - 新增 `test_flir_kamikaze_glb_swap_and_restore`：真实求值 `src/app/70-nightops.js`，验证自杀无人机程序化机体加热并跳过无 `emissive` 告警灯、`shahed.glb` 异步换壳后 `_flirMaterials` 缓存自动失效并加热全部 GLB 材质、以及 `_flirRestore()` 完整恢复原 `emissive`/`emissiveIntensity`/`emissiveMap` 并清空 `NIGHT.mats`。

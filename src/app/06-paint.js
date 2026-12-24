@@ -269,14 +269,14 @@ const ARMY_OVERRIDE = {
   // 美军绿 CARC 哑光蒙皮（程序化替代未清权第三方 assets/skin_army.jpg）：
   // ARMY_OVERRIDE 颜色 [0.300, 0.310, 0.272] 会与贴图在线性域相乘，
   // 因此贴图基调保持浅中性橄榄灰（#c6cbc0），乘算后得到史实 FS 34031 暗橄榄褐绿。
-  // 使用局部 mulberry32 固定种子，绝不消耗全局 rnd()，避免扰动其他细节哈希。
+  // 使用局部 mulberry32 固定种子并透传给 fbmInto，绝不消耗全局 _rnd/rnd()，避免扰动其他细节哈希。
   function makeArmySkin(size = 1024) {
     const r = mulberry32(0x41524d59);
     const { c, x } = canvas2d(size);
     x.fillStyle = '#c6cbc0';
     x.fillRect(0, 0, size, size);
     // 细粒度 CARC 哑光颗粒与喷涂斑驳
-    fbmInto(x, size, size, { octaves: 4, base: 4, alpha: 0.22, mode: 'overlay' });
+    fbmInto(x, size, size, { octaves: 4, base: 4, alpha: 0.22, mode: 'overlay', rand: r });
     for (let i = 0; i < 28; i++) {
       const px = r() * size, py = r() * size;
       const rad = size * (0.05 + r() * 0.14);

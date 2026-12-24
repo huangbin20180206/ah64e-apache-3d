@@ -41,13 +41,13 @@ function canvas2d(w, h = w) {
   return { c, x };
 }
 
-// 低分辨率白噪声，放大后叠加即得廉价 fBm
-function noiseCanvas(n, mono = true) {
+// 低分辨率白噪声，放大后叠加即得廉价 fBm（rand 默认共享 _rnd，保持现有调用零漂移）
+function noiseCanvas(n, mono = true, rand = _rnd) {
   const { c, x } = canvas2d(n);
   const d = x.createImageData(n, n), p = d.data;
   for (let i = 0; i < n * n; i++) {
-    const v = _rnd() * 255 | 0;
-    const g = mono ? v : _rnd() * 255 | 0, b = mono ? v : _rnd() * 255 | 0;
+    const v = rand() * 255 | 0;
+    const g = mono ? v : rand() * 255 | 0, b = mono ? v : rand() * 255 | 0;
     p[i * 4] = v; p[i * 4 + 1] = g; p[i * 4 + 2] = b; p[i * 4 + 3] = 255;
   }
   x.putImageData(d, 0, 0);
@@ -58,12 +58,12 @@ function noiseCanvas(n, mono = true) {
 // 必须走 createPattern 而不是 drawImage 拉伸：drawImage 把小噪声图放大后，
 // 图块四边无法与自身接续，贴图 repeat 平铺时每块边界都会露出方格接缝
 // （地面俯视像一张拼布）。pattern 天然无限平铺，缩放后跨界采样也连续。
-function fbmInto(x, W, H, { octaves = 5, base = 4, alpha = 0.5, mode = 'overlay' } = {}) {
+function fbmInto(x, W, H, { octaves = 5, base = 4, alpha = 0.5, mode = 'overlay', rand = _rnd } = {}) {
   x.save();
   for (let o = 0; o < octaves; o++) {
     const n = base << o;
     const cell = Math.min(n, 256);
-    const src = noiseCanvas(cell);
+    const src = noiseCanvas(cell, true, rand);
     const pat = x.createPattern(src, 'repeat');
     // 让 cell 个噪声像素铺满 W：缩放因子 = W / (n * cell) * cell = W / n
     const k = W / n;
