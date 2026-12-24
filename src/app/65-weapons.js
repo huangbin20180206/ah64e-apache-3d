@@ -1483,7 +1483,7 @@ class WeaponRig {
         const p = f.tgt.pos;
         const to = (f.air ? _HF_TO.set(p.x, p.y, p.z)
                           : _HF_TO.set(p.x, (p.y || 0) + 0.9, p.z)).sub(f.g.position).normalize();
-        f.dir.lerp(to, 1 - Math.pow(1 - 4.5 / 60, dt * 60)).normalize();   // v6-g2：帧率无关（60fps 等价旧 dt*4.5）   // phys1：弹速提高后导引加快，转弯半径不变大
+        f.dir.lerp(to, 1 - Math.pow(1 - 4.5 / 60, dt * 60)).normalize();   // phys1 导引加快；v6-g2 帧率无关（60fps 等价旧 dt*4.5）
       }
       // phys1：AGM-114 实弹约 425m/s（1.3 倍音速）≈187u/s；取 150u/s（约 340m/s），
       // 离轨后约 1 秒加到巡航。旧值 34u/s（77m/s）像慢悠悠的无人机
