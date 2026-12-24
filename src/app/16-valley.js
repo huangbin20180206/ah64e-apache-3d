@@ -378,29 +378,33 @@ class CanyonRun {
     if (this.onRadarDown) this.onRadarDown(r, this.radarsAlive);
   }
 
+  // 旋翼圈 8 点地形最高值（碰撞判定用）
+  _ringMax(x, z) {
+    let m = 0;
+    for (let k = 0; k < 8; k++) {
+      const a = k * PI / 4;
+      const h = this.heightAt(x + Math.cos(a) * CANYON_ROTOR_R, z + Math.sin(a) * CANYON_ROTOR_R);
+      if (h > m) m = h;
+    }
+    return m;
+  }
+
   // 机体约束（70-app 每帧在写 root.position 前调用；F = FLY）。
   // 返回 'strike'（旋翼擦壁，已退回/抬升并计伤）或 null
   collide(F, dt) {
     if (!this.active) return null;
     let ev = null;
     if (this._hitCd > 0) this._hitCd -= dt;
-    const ringMax = (x, z) => {
-      let m = 0;
-      for (let k = 0; k < 8; k++) {
-        const a = k * PI / 4;
-        const h = this.heightAt(x + Math.cos(a) * CANYON_ROTOR_R, z + Math.sin(a) * CANYON_ROTOR_R);
-        if (h > m) m = h;
-      }
-      return m;
-    };
+    // v6-g1：旋翼圈采样提为实例方法（原每帧新建闭包），当前位置的结果复用一次（原最多算两遍）
     if (F.state !== 'ground') {
       const lim = F.alt + CANYON_ROTOR_Y;
-      if (ringMax(F.x, F.z) > lim) {
+      const here = this._ringMax(F.x, F.z);
+      if (here > lim) {
         ev = 'strike';
-        if (this._px != null && ringMax(this._px, this._pz) <= lim) {
+        if (this._px != null && this._ringMax(this._px, this._pz) <= lim) {
           F.x = this._px; F.z = this._pz;         // 横向撞壁：退回上一帧
         } else {
-          F.alt = ringMax(F.x, F.z) - CANYON_ROTOR_Y + 0.02;   // 垂直压进岩架：抬升
+          F.alt = here - CANYON_ROTOR_Y + 0.02;   // 垂直压进岩架：抬升
         }
         if (this._hitCd <= 0) {
           this._hitCd = 1.0;

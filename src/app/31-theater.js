@@ -35,6 +35,86 @@ HOST.makeTheater = function (W) {
   };
   const materialRoles = { structure: [0.92, 0], routeBase: [0.98, 0], routeTrim: [0.46, 0.28] };
   let live = null, generation = 0, strikeCd = 0, previous = null;
+  // v6-g1：战区地形细节图。地形原本只有顶点色（5u 网格 ±7% 随机明暗），低空看是
+  // 一块块平涂色。这里一次性生成 256² 灰度细节（草土斑驳/碎石/短草划），按均值归一
+  // （只加纹理不改整体明暗），着色器里世界坐标双尺度采样并随视距淡出。
+  // 跨战区共享、clear() 不释放；用独立种子，不消耗全局 _rnd（关卡布置可复现）。
+  let detail = null;
+  function theaterDetail() {
+    if (detail !== null) return detail || null;
+    detail = false;
+    if (typeof document === 'undefined') return null;
+    try {
+      const N = 256, cv = document.createElement('canvas'); cv.width = cv.height = N;
+      const x = cv.getContext('2d');
+      if (!x || !x.getImageData) return null;
+      const r = mulberry32(20261224);
+      x.fillStyle = '#8c8c8c'; x.fillRect(0, 0, N, N);
+      fbmInto(x, N, N, { octaves: 4, base: 8, alpha: 0.42, rand: r });
+      // 跨边界的笔画在对侧补画一份：平铺无缝
+      const wrapDo = (px, py, rr, fn) => {
+        for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) {
+          if (px + ox + rr < 0 || px + ox - rr > N || py + oy + rr < 0 || py + oy - rr > N) continue;
+          fn(px + ox, py + oy);
+        }
+      };
+      x.lineCap = 'round';
+      for (let i = 0; i < 2600; i++) {
+        const px = r() * N, py = r() * N, ln = 1.5 + r() * 4, a = r() * TAU, k = r();
+        x.strokeStyle = k < 0.5 ? 'rgba(40,40,40,0.20)' : 'rgba(230,230,230,0.16)';
+        x.lineWidth = 0.6 + r() * 0.8;
+        wrapDo(px, py, ln, (qx, qy) => { x.beginPath(); x.moveTo(qx, qy); x.lineTo(qx + Math.cos(a) * ln, qy + Math.sin(a) * ln); x.stroke(); });
+      }
+      for (let i = 0; i < 220; i++) {
+        const px = r() * N, py = r() * N, rr = 0.6 + r() * 1.6;
+        wrapDo(px, py, rr + 1, (qx, qy) => {
+          x.fillStyle = 'rgba(30,30,30,0.30)'; x.beginPath(); x.arc(qx + 0.6, qy + 0.7, rr, 0, TAU); x.fill();
+          x.fillStyle = 'rgba(235,235,235,0.40)'; x.beginPath(); x.arc(qx, qy, rr, 0, TAU); x.fill();
+        });
+      }
+      const px = x.getImageData(0, 0, N, N).data;
+      let sum = 0, n = 0;
+      for (let i = 0; i < px.length; i += 16) { sum += px[i] / 255; n++; }
+      const mean = sum / Math.max(1, n);
+      if (!(mean > 0.05)) return null;
+      const t = new THREE.CanvasTexture(cv);
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.anisotropy = 4;
+      t.needsUpdate = true;
+      detail = { tex: t, gain: 1 / mean };
+      return detail;
+    } catch (e) { return null; }
+  }
+  // 链式注入：在 30-world 的地形增强（宏观起伏/岩壁/谷雾）之后追加细节采样；
+  // 锚点缺失时告警并保持原样（three 升级防静默失效）。
+  function attachTerrainDetail(mat) {
+    const D = theaterDetail();
+    if (!D) return false;
+    const baseCompile = mat.onBeforeCompile, baseKey = mat.customProgramCacheKey;
+    mat.onBeforeCompile = function (sh, renderer) {
+      if (baseCompile) baseCompile.call(this, sh, renderer);
+      if (!sh.vertexShader.includes('#include <begin_vertex>') || !sh.fragmentShader.includes('#include <color_fragment>')
+          || !sh.fragmentShader.includes('vViewPosition')) {
+        console.warn('[theater] 地形细节着色器锚点未命中，保留顶点色');
+        return;
+      }
+      sh.uniforms.uThDetail = { value: D.tex };
+      sh.uniforms.uThDetGain = { value: D.gain };
+      sh.vertexShader = 'varying vec2 vThDetW;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\nvThDetW = (modelMatrix * vec4(transformed, 1.0)).xz;');
+      sh.fragmentShader = 'varying vec2 vThDetW;\nuniform sampler2D uThDetail;\nuniform float uThDetGain;\n' +
+        sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' +
+          'float thDetK = 1.0 - smoothstep(25.0, 150.0, length(vViewPosition));\n' +
+          'if (thDetK > 0.002) {\n' +
+          '  float thD1 = texture2D(uThDetail, vThDetW / 4.5).r;\n' +
+          '  float thD2 = texture2D(uThDetail, mat2(0.8, -0.6, 0.6, 0.8) * vThDetW / 17.0 + 0.37).r;\n' +
+          '  diffuseColor.rgb *= mix(1.0, (thD1 * 0.65 + thD2 * 0.35) * uThDetGain, thDetK);\n' +
+          '}');
+    };
+    mat.customProgramCacheKey = () => (baseKey ? baseKey.call(mat) : '') + '|theater-detail-v1';
+    mat.userData.theaterDetail = true;
+    return true;
+  }
   const distanceToSegment = (x, z, a, b) => {
     const dx = b.x - a.x, dz = b.z - a.z;
     const t = clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1);
@@ -166,6 +246,7 @@ HOST.makeTheater = function (W) {
     geo.setAttribute('color', new THREE.BufferAttribute(cols, 3)); geo.computeVertexNormals();
     const terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.98 });
     if (W && W.attachGroundEnhancement) W.attachGroundEnhancement(terrainMat, { theater: true });
+    attachTerrainDetail(terrainMat);
     const mesh = new THREE.Mesh(geo, terrainMat); mesh.receiveShadow = true; root.add(mesh);
     A.geometries.add(geo); A.materials.add(terrainMat); A.batches++;
     A.grid = { x0, z0, nx, nz, cell, heights }; A.terrainTriangles = geo.index.count / 3;
@@ -456,14 +537,16 @@ HOST.makeTheater = function (W) {
     for (let i = 1; i < n; i++) { const t = i / n; if (groundHeightAt(ax + (bx - ax) * t, az + (bz - az) * t) > ay + (by - ay) * t + 0.1) return true; }
     return false;
   }
+  // v6-g1：旋翼圈 8 点采样提到闭包外（原 collide 每帧新建），当前位置结果复用一次
+  function ring(x, z) { let h = 0; for (let i = 0; i < 8; i++) h = Math.max(h, groundHeightAt(x + Math.cos(i * PI / 4) * 3, z + Math.sin(i * PI / 4) * 3)); return h; }
   function collide(F, dt) {
     if (!live) return null;
     strikeCd = Math.max(0, strikeCd - dt);
-    const ring = (x, z) => { let h = 0; for (let i = 0; i < 8; i++) h = Math.max(h, groundHeightAt(x + Math.cos(i * PI / 4) * 3, z + Math.sin(i * PI / 4) * 3)); return h; };
     let ev = null;
-    if (F.state !== 'ground' && ring(F.x, F.z) > F.alt + 1.7) {
+    const here = F.state !== 'ground' ? ring(F.x, F.z) : 0;
+    if (F.state !== 'ground' && here > F.alt + 1.7) {
       if (previous && ring(previous.x, previous.z) <= F.alt + 1.7) { F.x = previous.x; F.z = previous.z; }
-      else F.alt = Math.max(F.alt, ring(F.x, F.z) - 1.68);
+      else F.alt = Math.max(F.alt, here - 1.68);
       ev = strikeCd ? 'scrape' : 'strike'; if (!strikeCd) strikeCd = 1;
     }
     F.alt = Math.max(F.alt, groundHeightAt(F.x, F.z));

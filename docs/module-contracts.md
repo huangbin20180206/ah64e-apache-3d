@@ -753,7 +753,9 @@
    ],
    "00-utils.js": [
     "PI",
+    "TAU",
     "clamp",
+    "fbmInto",
     "mulberry32",
     "smoothstep"
    ],

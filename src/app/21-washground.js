@@ -254,6 +254,10 @@ class GrassDebrisFX {
 // 画布 1024² 铺 30u，直升机活动范围全覆盖；切走草地即清空。
 // 痕迹一律断续弧段，不得整圆径向渐变（防"靶心"观感，同 WashTracks）。
 // ============================================================
+// 消退档：0.25s 一档；每档保留 0.986^15（= 原 60fps 逐帧 0.014 连乘 15 帧）
+const GRASS_IMPRINT_FADE_STEP = 0.25;
+const GRASS_IMPRINT_FADE_KEEP = Math.pow(1 - 0.014, 60 * GRASS_IMPRINT_FADE_STEP);
+const GRASS_IMPRINT_FADE_FILL = 'rgba(0,0,0,' + (1 - GRASS_IMPRINT_FADE_KEEP).toFixed(4) + ')';
 class GrassImprint {
   constructor(scene) {
     this.cv = document.createElement('canvas');
@@ -274,12 +278,19 @@ class GrassImprint {
     this._acc = 1;          // 进场先盖第一章
     this._idle = 99;        // 距最后一次盖章的秒数
     this._stamps = 0;
+    // v6-g1：消退节流。原实现离地 4s 后每帧 destination-out 整张 1024² 并
+    // 上传 4MB 贴图，且 8bit 量化下 α·0.014<0.5 的像素永不再衰减——残痕
+    // 消不干净、上传永不停止、消退速度还随帧率变化。改为 0.25s 一档
+    // （每档等效 60fps 下 15 帧的衰减量），累计系数 <1% 时整图清零并停传。
+    this._fadeT = 0;        // 距上一档消退的秒数
+    this._fadeK = 0;        // 自上次盖章以来的累计残留系数（0 = 画布已空）
   }
   clear() {
     this.cx.clearRect(0, 0, 1024, 1024);
     this.tex.needsUpdate = true;
     this.mesh.visible = false;
     this._acc = 1; this._idle = 99; this._stamps = 0;
+    this._fadeT = 0; this._fadeK = 0;
   }
   // 印章亮度随环境（夜间压痕不发亮）
   setLighting(lum) { this.mat.color.setScalar(clamp(lum * 1.5, 0.16, 1)); }
@@ -308,6 +319,7 @@ class GrassImprint {
     cx.restore();
     this.tex.needsUpdate = true;
     this._stamps++;
+    this._fadeK = 1; this._fadeT = 0;
   }
   update(dt, s, alt, hx, hz) {
     const grounded = alt < 0.45;
@@ -317,12 +329,24 @@ class GrassImprint {
       this._idle = 0;
     } else {
       this._idle += dt;
-      if (this._idle > 4) {           // 离地后超慢消退（草叶回弹观感）
-        this.cx.globalCompositeOperation = 'destination-out';
-        this.cx.fillStyle = 'rgba(0,0,0,0.014)';
-        this.cx.fillRect(0, 0, 1024, 1024);
-        this.cx.globalCompositeOperation = 'source-over';
-        this.tex.needsUpdate = true;
+      // 离地后超慢消退（草叶回弹观感）；画布已空（_fadeK=0）时零绘制零上传
+      if (this._idle > 4 && this._fadeK > 0) {
+        this._fadeT += dt;
+        if (this._fadeT >= GRASS_IMPRINT_FADE_STEP) {
+          this._fadeT = 0;
+          this._fadeK *= GRASS_IMPRINT_FADE_KEEP;
+          if (this._fadeK < 0.01) {
+            // 残留 <1%：8bit 量化下已卡死的低 α 像素一次清零，此后不再上传
+            this.cx.clearRect(0, 0, 1024, 1024);
+            this._fadeK = 0;
+          } else {
+            this.cx.globalCompositeOperation = 'destination-out';
+            this.cx.fillStyle = GRASS_IMPRINT_FADE_FILL;
+            this.cx.fillRect(0, 0, 1024, 1024);
+            this.cx.globalCompositeOperation = 'source-over';
+          }
+          this.tex.needsUpdate = true;
+        }
       }
     }
     this.mesh.visible = true;         // 消退由画布透明度承担，层保持常开

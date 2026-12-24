@@ -71,6 +71,8 @@ const SCN_HILLS = [
 ];
 
 const _scnWarm = new THREE.Color(1.12, 0.94, 0.80);
+// 树木脏段排序比较器（受爆期间每帧用，提为常量免每帧建闭包）
+const _scnNumAsc = (a, b) => a - b;
 
 function buildWorldScenery(W) {
   const scene = W.scene;
@@ -208,6 +210,26 @@ function buildWorldScenery(W) {
       LOC[i * 3] = pos[i * 3] - T.x; LOC[i * 3 + 1] = pos[i * 3 + 1]; LOC[i * 3 + 2] = pos[i * 3 + 2] - T.z;
     }
     trees.forEach(T => { T.yoff = 0; T.lx = 1; T.lz = 0; T.ang = 0; T.fall = 0; T.fallV = 0; T.sway = 0; T.swayT = 0; T.burn = 0; T.fire = 0; T.char = 0; });
+    // v6-g1：脏段记录——受爆/中弹期间只上传活动树的 12 顶点段（three r160 addUpdateRange），
+    // 不再每帧整块上传 position+color（16k 顶点 ×2 ≈ 392KB/帧）。活动树过多时退回整块。
+    const _dirty = [];
+    const SCN_TREE_RANGE_MAX = 64;
+    function _flushTrees() {
+      const pa = geo.attributes.position, ca = geo.attributes.color;
+      if (_dirty.length && _dirty.length <= SCN_TREE_RANGE_MAX && pa.addUpdateRange) {
+        _dirty.sort(_scnNumAsc);
+        let s0 = _dirty[0], e0 = s0;
+        for (let k = 1; k <= _dirty.length; k++) {
+          const ti = _dirty[k];
+          if (ti === e0 + 1) { e0 = ti; continue; }
+          pa.addUpdateRange(s0 * 36, (e0 - s0 + 1) * 36);
+          ca.addUpdateRange(s0 * 36, (e0 - s0 + 1) * 36);
+          s0 = e0 = ti;
+        }
+      } else if (pa.clearUpdateRanges) { pa.clearUpdateRanges(); ca.clearUpdateRanges(); }
+      _dirty.length = 0;
+      pa.needsUpdate = true; ca.needsUpdate = true;
+    }
     function _writeTree(ti) {
       const T = trees[ti], a = T.fall + T.sway, c = Math.cos(a), sn = Math.sin(a), pa = pos;
       const k = 1 - T.char;
@@ -296,7 +318,7 @@ function buildWorldScenery(W) {
         else T.sway = 0;
         const sw = T.sway ? T.sway * Math.cos(T.swayT * 7) : 0;
         const keep = T.sway; T.sway = sw; _writeTree(i); T.sway = keep;
-        dirty = true;
+        dirty = true; _dirty.push(i);
         if (T.fire > 0) {
           T.fire -= dt;
           const top = T.fall > 0.6 ? 0.8 : T.h * 0.55;
@@ -308,7 +330,7 @@ function buildWorldScenery(W) {
         }
         if (!(T.fall > 0 && T.fall < 1.45) && T.sway === 0 && T.fire <= 0 && T.burn <= 0) _active.delete(i);
       }
-      if (dirty) { geo.attributes.position.needsUpdate = true; geo.attributes.color.needsUpdate = true; }
+      if (dirty) _flushTrees();
     };
     // ---- 机炮子弹打进树林：飞叶/树皮屑 + 小幅摇晃；同一棵树挨够子弹会被打断倒下 ----
     // 空间网格（4u 一格）加速：子弹每帧分段判定，只查所在格及邻格
@@ -353,7 +375,7 @@ function buildWorldScenery(W) {
       trees.forEach((T, i) => { T.fall = T.fallV = T.sway = T.fire = T.burn = T.char = 0; T.hp = T.cell === 7 ? 6 : T.cell >= 4 ? 26 : 34; _writeTree(i); });
       _active.clear();
       for (const f of _fx) f.sp.visible = false;
-      geo.attributes.position.needsUpdate = true; geo.attributes.color.needsUpdate = true;
+      _dirty.length = 0; _flushTrees();   // 空脏表 = 清掉局部段，整块上传
     };
     new THREE.TextureLoader().load('assets/scenery/trees.webp', (tex) => {
       tex.colorSpace = THREE.SRGBColorSpace;
@@ -375,7 +397,7 @@ function buildWorldScenery(W) {
       // 与兜底树同一接口：place(meadow) 让树落在草地坡面上
       bb.userData.place = (meadow) => {
         for (let i = 0; i < trees.length; i++) { trees[i].yoff = meadow ? scnMeadowH(trees[i].x, trees[i].z) - 0.2 : 0; _writeTree(i); }
-        geo.attributes.position.needsUpdate = true;
+        _dirty.length = 0; _flushTrees();   // 整块（_writeTree 也重写了颜色，一并上传）
       };
       const old = S.trees;
       bb.visible = old.visible;
@@ -606,8 +628,17 @@ function buildWorldScenery(W) {
   S.sync = function (terrain, env, mission) {
     const operation = !!(HOST.S && HOST.S._mission && HOST.S._mission.deployment);
     // 战役显隐约束在缓存早退前执行，环境切换也不能重显原点展示物。
-    if (operation) for (const name of ['hills', 'trees', 'shore', 'meadow', 'apron', 'lamps', 'padGrass']) if (S[name]) S[name].visible = false;
-    const key = terrain + '|' + env + '|' + (mission ? 1 : 0) + '|' + (operation ? 1 : 0);
+    // 名称表懒建一次挂在 S 上（原每帧新建 7 元素数组字面量）
+    if (operation) {
+      const hide = S._opHide || (S._opHide = ['hills', 'trees', 'shore', 'meadow', 'apron', 'lamps', 'padGrass']);
+      for (let i = 0; i < hide.length; i++) { const o = S[hide[i]]; if (o) o.visible = false; }
+    }
+    // v6-g1：70-loop 每帧调用——逐项标量比较，只在变化时才拼 key 字符串（原先每帧拼接）。
+    // `_key = ''` 仍是外部强制重同步的约定（70-sortie 出击时清空）。
+    const mi = mission ? 1 : 0, op = operation ? 1 : 0;
+    if (S._key !== '' && terrain === S._kT && env === S._kE && mi === S._kM && op === S._kO) return false;
+    S._kT = terrain; S._kE = env; S._kM = mi; S._kO = op;
+    const key = terrain + '|' + env + '|' + mi + '|' + op;
     if (key === S._key) return false;
     S._key = key;
     S.resetTrees();

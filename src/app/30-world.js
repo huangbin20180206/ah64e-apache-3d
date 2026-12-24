@@ -90,6 +90,33 @@ function _installTwoSplitCsmShader() {
   return true;
 }
 
+// 湖面波高函数（顶点位移与片元法线共用同一份，保证几何起伏与光照同源同相）。
+// v6-g1：湖面网格是 CircleGeometry(600,128) 三角扇——只有圆心 + 边缘 128 个顶点，
+// 顶点里求的波浪法线在 600u 大三角内插后≈常量，波浪明暗/菲涅耳随浪变化全被抹平。
+// 片元按世界坐标逐像素有限差分求同一 wave() 的梯度，才是实际生效的波浪法线。
+const WATER_WAVE_GLSL = `
+      // 三组交叉风浪（无径向项）：片元法线只取这一部分——浮台尾流是同心圆波，
+      // 进了逐像素高光会画出一圈圈规整亮环（用户对"靶环"极敏感，见浮台泡沫注释）
+      float waveWind(vec2 p) {
+        float a = sin(dot(p, vec2(0.72, 0.31)) * 1.55 + uTime * 0.72);
+        float b = sin(dot(p, vec2(-0.28, 0.91)) * 2.75 - uTime * 0.51 + 1.7);
+        float c = sin(dot(p, vec2(0.96, -0.18)) * 6.6 + uTime * 1.25);
+        return a * 0.030 + b * 0.018 + c * 0.006;
+      }
+      float wave(vec2 p) {
+        // 近浮台处叠一圈衰减波：下洗能量传到水面后才形成局部波纹。
+        float r = length(p);
+        float wake = sin((r - 7.15) * 7.5 - uTime * 2.4) * exp(-max(r - 7.15, 0.0) * 0.32);
+        float h = waveWind(p) + wake * 0.012;
+        // 平台甲板（顶面 y=0.005）不可被浪峰淹没：近台（r<9）浪峰钳到
+        // -0.006 以下。波浪总幅 ±0.066 + 基面 -0.015 → 波峰最高 +0.051，
+        // 会周期性漫过甲板 4.6cm——不透明水面盖住甲板又退开，就是用户
+        // 实测的"平台一会儿消失一会儿出现"（可见性标志全程未翻转）。
+        h = mix(h, min(h, -0.006), smoothstep(9.0, 6.5, r));
+        return h;
+      }
+`;
+
 function buildWorld(renderer) {
   const scene = new THREE.Scene();
   _installTwoSplitCsmShader();
@@ -196,22 +223,7 @@ function buildWorld(renderer) {
       varying vec3 vNormal;
       varying float vDepth;
 
-      float wave(vec2 p) {
-        float a = sin(dot(p, vec2(0.72, 0.31)) * 1.55 + uTime * 0.72);
-        float b = sin(dot(p, vec2(-0.28, 0.91)) * 2.75 - uTime * 0.51 + 1.7);
-        float c = sin(dot(p, vec2(0.96, -0.18)) * 6.6 + uTime * 1.25);
-        // 近浮台处叠一圈衰减波：下洗能量传到水面后才形成局部波纹。
-        float r = length(p);
-        float wake = sin((r - 7.15) * 7.5 - uTime * 2.4) * exp(-max(r - 7.15, 0.0) * 0.32);
-        float h = a * 0.030 + b * 0.018 + c * 0.006 + wake * 0.012;
-        // 平台甲板（顶面 y=0.005）不可被浪峰淹没：近台（r<9）浪峰钳到
-        // -0.006 以下。波浪总幅 ±0.066 + 基面 -0.015 → 波峰最高 +0.051，
-        // 会周期性漫过甲板 4.6cm——不透明水面盖住甲板又退开，就是用户
-        // 实测的"平台一会儿消失一会儿出现"（可见性标志全程未翻转）。
-        h = mix(h, min(h, -0.006), smoothstep(9.0, 6.5, r));
-        return h;
-      }
-
+      ${WATER_WAVE_GLSL}
       void main() {
         vec3 p = position;
         vec2 q = p.xy;
@@ -236,11 +248,19 @@ function buildWorld(renderer) {
       varying vec3 vWorld;
       varying vec3 vNormal;
       varying float vDepth;
+      ${WATER_WAVE_GLSL}
 
       void main() {
         vec2 p = vWorld.xz;
         float r = length(p);
-        vec3 n = normalize(vNormal);
+        // 逐像素波浪法线（局部 q=(x,-z)，局部法线 (-dx,-dy,1) 绕 x 轴 -90° → 世界 (-dx,1,dy)）；
+        // 视距 40→180u 淡出，远处半像素以下的波长不再闪烁
+        vec2 wq = vec2(vWorld.x, -vWorld.z);
+        float we = 0.035;
+        float wdx = (waveWind(wq + vec2(we, 0.0)) - waveWind(wq - vec2(we, 0.0))) / (2.0 * we);
+        float wdy = (waveWind(wq + vec2(0.0, we)) - waveWind(wq - vec2(0.0, we))) / (2.0 * we);
+        float wK = 1.0 - smoothstep(40.0, 180.0, vDepth);
+        vec3 n = normalize(normalize(vNormal) + vec3(-wdx, 0.0, wdy) * wK);
         vec3 viewDir = normalize(cameraPosition - vWorld);
         float ndv = max(dot(n, viewDir), 0.0);
         float fresnel = pow(1.0 - ndv, 3.0);

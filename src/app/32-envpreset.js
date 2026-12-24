@@ -106,6 +106,29 @@ function scene_fog(W, P) {
   if (W.groundAtmo && W.groundAtmo.uValleyFogCol) W.groundAtmo.uValleyFogCol.value.setHex(c);
 }
 
+// v6-g1：阴影纹素对齐（光空间）。阴影相机由 lookAt(target) 构造，其 X/Y 轴即
+// 下面的 right/up（与 three Matrix4.lookAt 同一套正交基：z=光向，x=up₀×z，y=z×x）。
+// 把目标点在 right/up 上的分量取整到纹素，沿光向分量保持不变（不影响深度范围），
+// 再还原世界坐标：相机平移恒为整数纹素，阴影光栅化相位不变，边缘不再爬行。
+const SHADOW_SPAN_STEP = 4;
+function shadowSpanStep(v) { return Math.ceil(v / SHADOW_SPAN_STEP) * SHADOW_SPAN_STEP; }
+const _swlNear = { x: 0, y: 0, z: 0 }, _swlFar = { x: 0, y: 0, z: 0 };
+function shadowSnapTarget(px, py, pz, lx, ly, lz, texel, out) {
+  if (!(texel > 1e-6)) { out.x = px; out.y = py; out.z = pz; return out; }
+  // right = up₀(0,1,0) × z；光向近竖直时改用 (0,0,1)（与 lookAt 的退化处理一致）
+  let rx = lz, ry = 0, rz = -lx;
+  let rl = Math.hypot(rx, rz);
+  if (rl < 1e-4) { rx = ly; ry = -lx; rz = 0; rl = Math.hypot(rx, ry); }
+  rx /= rl; ry /= rl; rz /= rl;
+  const ux = ly * rz - lz * ry, uy = lz * rx - lx * rz, uz = lx * ry - ly * rx;   // up = z × right
+  const a = px * rx + py * ry + pz * rz, b = px * ux + py * uy + pz * uz, c = px * lx + py * ly + pz * lz;
+  const sa = Math.round(a / texel) * texel, sb = Math.round(b / texel) * texel;
+  out.x = sa * rx + sb * ux + c * lx;
+  out.y = sa * ry + sb * uy + c * ly;
+  out.z = sa * rz + sb * uz + c * lz;
+  return out;
+}
+
 // 战区只平移定向光，不改变光向。缓存每个世界的展示状态，稳态不创建临时对象。
 function syncWorldLighting(W, F, deployment) {
   let L = W._lightingFollow;
@@ -145,17 +168,19 @@ function syncWorldLighting(W, F, deployment) {
   const agl = Math.max(0, F.alt - ground);
   const dx = L.sx - L.tx, dy = L.sy - L.ty, dz = L.sz - L.tz;
   const length = Math.max(.001, Math.hypot(dx, dy, dz));
+  const lx = dx / length, ly = dy / length, lz = dz / length;
   // 低角度阳光也须容纳机体到地面的整段光路，避免高度超过旧42u远裁面。
-  const distance = Math.max(64, agl / Math.max(.04, Math.abs(dy / length)) + 32);
-  const span = Math.max(16, 16 + agl * .5), far = distance * 2 + 64;
-  // 按阴影图世界纹素宽度对齐中心，保持定向光方向不变同时消除低空移动时阴影边缘抖动。
+  const distance = Math.max(64, agl / Math.max(.04, Math.abs(ly)) + 32);
+  // v6-g1：半宽按 SHADOW_SPAN_STEP 向上取整成台阶——原式随高度连续变化，纹素尺寸
+  // 每帧都在变（且每帧重建投影矩阵），任何纹素对齐都失效。远裁面同样取台阶。
+  const span = shadowSpanStep(Math.max(16, 16 + agl * .5));
+  const far = Math.ceil((distance * 2 + 64) / 16) * 16;   // 深度范围取 16u 台阶（只影响深度精度，不影响纹素）
+  // 纹素对齐必须在【光空间】做：阴影相机 X/Y 轴随光向倾斜，旧实现按世界 x/y/z 分别
+  // 取整，投到光空间仍是非整数纹素平移 → 低空平移时阴影边缘每帧"爬行"。
   const mapW = (W.sun.shadow && W.sun.shadow.mapSize && W.sun.shadow.mapSize.x) || 2048;
-  const texel = (span * 2) / mapW;
-  const sx = texel > 1e-6 ? Math.round(F.x / texel) * texel : F.x;
-  const sy = texel > 1e-6 ? Math.round(F.alt / texel) * texel : F.alt;
-  const sz = texel > 1e-6 ? Math.round(F.z / texel) * texel : F.z;
-  W.sun.target.position.set(sx, sy, sz);
-  W.sun.position.set(sx + dx / length * distance, sy + dy / length * distance, sz + dz / length * distance);
+  const st = shadowSnapTarget(F.x, F.alt, F.z, lx, ly, lz, (span * 2) / mapW, _swlNear);
+  W.sun.target.position.set(st.x, st.y, st.z);
+  W.sun.position.set(st.x + lx * distance, st.y + ly * distance, st.z + lz * distance);
   if (sc.right !== span || sc.far !== far) {
     sc.left = -span; sc.right = span; sc.top = span; sc.bottom = -span;
     sc.near = .5; sc.far = far; sc.updateProjectionMatrix();
@@ -165,12 +190,9 @@ function syncWorldLighting(W, F, deployment) {
     const farDist = Math.max(130, distance + 75);
     const farClip = farDist * 2 + 120;
     const farMapW = (W.sunFar.shadow && W.sunFar.shadow.mapSize && W.sunFar.shadow.mapSize.x) || 1024;
-    const farTexel = (farSpan * 2) / farMapW;
-    const fsx = farTexel > 1e-6 ? Math.round(F.x / farTexel) * farTexel : F.x;
-    const fsy = farTexel > 1e-6 ? Math.round(F.alt / farTexel) * farTexel : F.alt;
-    const fsz = farTexel > 1e-6 ? Math.round(F.z / farTexel) * farTexel : F.z;
-    W.sunFar.target.position.set(fsx, fsy, fsz);
-    W.sunFar.position.set(fsx + dx / length * farDist, fsy + dy / length * farDist, fsz + dz / length * farDist);
+    const ft = shadowSnapTarget(F.x, F.alt, F.z, lx, ly, lz, (farSpan * 2) / farMapW, _swlFar);
+    W.sunFar.target.position.set(ft.x, ft.y, ft.z);
+    W.sunFar.position.set(ft.x + lx * farDist, ft.y + ly * farDist, ft.z + lz * farDist);
     const scFar = W.sunFar.shadow.camera;
     if (scFar.right !== farSpan || scFar.far !== farClip) {
       scFar.left = -farSpan; scFar.right = farSpan; scFar.top = farSpan; scFar.bottom = -farSpan;
