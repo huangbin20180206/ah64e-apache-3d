@@ -4,6 +4,9 @@
 // 2026-11-08 P2-2：贴图工厂与常量已拆到 64-weapontex.js（见模块契约）。
 // ============================================================
 
+// v6-g2：空中锁定类型（每发机炮/地狱火判定用；旧实现每发新建数组字面量）
+const _W_AIR_TYPES = new Set(['drone', 'balloon', 'plane', 'enemy']);
+
 function weaponReadiness(weapon, out) {
   const result = out || {};
   result.weapon = weapon;
@@ -80,6 +83,9 @@ class WeaponRig {
     this.onEffectiveHit = null;    // 非地面目标直接命中（地面沿 targets.onHitFx 统计）
     this.onExplosionImpact = null; // 2026-12-15：分级震屏/近爆气浪/受控顿帧回调
 
+    // v6-g2：机炮弹速唯一真源（曳光推进与 46-fpview IHADSS 提前量环共用；
+    // phys1：M230 炮口初速 805m/s ≈ 355u/s）
+    this.gunVel = 355;
     this._gt = 0;                  // 机炮发射计时
     this._kick = 0;                // 炮管后坐量
     this.glow = makeGlowTex();
@@ -353,7 +359,7 @@ class WeaponRig {
       t.dir.copy(dir)
         .add(_W_SPREAD.set((rnd() - 0.5) * sp, (rnd() - 0.5) * sp, 0))
         .normalize();
-      t.vel = 355;   // phys1：M230 炮口初速 805m/s ≈ 355u/s（旧 260 偏慢）；射程 213u
+      t.vel = this.gunVel || 355;   // phys1：M230 炮口初速 805m/s ≈ 355u/s（旧 260 偏慢）；射程 213u
       // 【射程修正（2026-09-15，用户反馈"空中飞行目标永远打不到"）】
       // 旧值 vel=95 / life=0.55 ⇒ 射程硬上限 ≈52u，曳光到点即消失——
       // 实测（精确瞄准、3s 连发）：30u 与 45u 稳定击落；60u 与 75u **0 命中**。
@@ -554,11 +560,20 @@ class WeaponRig {
   }
 
   // 每个弹道切片先判山体，再判目标，避免山坡另一侧的目标先吃到伤害。
+  // v6-g2：本切片终点的地面高度记入 _advGy/_advX/_advZ，随后同一点的触地判定
+  // 直接复用（旧实现同一切片对同一点采样两次 groundHeightAt：网格三角查找 +
+  // 战区 + 峡谷三源取 max，连发时每帧上百次冗余）。
   _terrainAdvanceBlocked(position, dir, distance) {
     const x = position.x, y = position.y, z = position.z;
     position.addScaledVector(dir, distance);
-    return position.y <= this._groundH(position.x, position.z) + 0.03
+    const gy = this._groundH(position.x, position.z);
+    this._advGy = gy; this._advX = position.x; this._advZ = position.z;
+    return position.y <= gy + 0.03
       || !!(HOST.theater && HOST.theater.occluded(x, y, z, position.x, position.y, position.z));
+  }
+  // 取切片终点地面高度：坐标未变则复用推进时的采样，否则重新采样（防御性兜底）
+  _sliceGround(p) {
+    return (p.x === this._advX && p.z === this._advZ) ? this._advGy : this._groundH(p.x, p.z);
   }
   _crater(x, z, size, tier = 2) {
     if (this.terrainKey === 'water') return;
@@ -630,7 +645,8 @@ class WeaponRig {
   }
   _updateImpactFx(dt) {
     if (this._mzlLight && this._mzlLight.intensity > 0.02) {
-      this._mzlLight.intensity *= Math.max(0, 1 - dt * 26);
+      // v6-g2：帧率无关衰减（60fps 与旧式 1-dt*26 等价；旧式 30fps 一帧衰减 87%）
+      this._mzlLight.intensity *= Math.pow(1 - 26 / 60, dt * 60);
       if (this._mzlLight.intensity <= 0.05) this._mzlLight.intensity = 0;
     }
     if (this._shells) {
@@ -739,7 +755,9 @@ class WeaponRig {
     const spl = tier >= 3 ? 10 : tier <= 1 ? 4 : 8;
     for (let i = 0; i < spl; i++) {
       const a = rnd(TAU), r = rnd(1.2, 3.5);
-      this._puff(x + Math.cos(a) * r, 0.15, z + Math.sin(a) * r,
+      // v6-g2：飞溅尘贴当地地面（旧写死世界 y=0.15，高地爆炸时埋在地下看不见）
+      const sx = x + Math.cos(a) * r, sz = z + Math.sin(a) * r;
+      this._puff(sx, this._groundH(sx, sz) + 0.15, sz,
         { color: 0x8a8175, s0: 0.2, s1: 0.9, life: 0.6, base: 0.4, rise: 0.3 });
     }
     this.spawnFrags(x, y, z, tier >= 3 ? 10 : tier <= 1 ? 2 : 5);
@@ -869,7 +887,7 @@ class WeaponRig {
     const locked = fpOn ? HOST.fp.lockedTarget : null;
     if (locked && locked.alive && !locked.crashed && !locked.off && (locked.pos || (locked.group && locked.group.position))) {
       const lp = locked.pos || locked.group.position;
-      const isAirLock = ['drone', 'balloon', 'plane', 'enemy'].includes(locked.type || '');
+      const isAirLock = _W_AIR_TYPES.has(locked.type || '');
       const lPos = _W_AIM.set(lp.x, isAirLock ? lp.y : (lp.y || 0) + 0.9, lp.z);
       const lTo = _W_TO.copy(lPos).sub(from);
       const ld = lTo.length();
@@ -977,7 +995,7 @@ class WeaponRig {
     const fpLocked = (typeof HOST !== 'undefined' && HOST.fp && HOST.fp.active) ? HOST.fp.lockedTarget : null;
     if (fpLocked && fpLocked.alive && !fpLocked.crashed && !fpLocked.off && (fpLocked.pos || (fpLocked.group && fpLocked.group.position))) {
       const lp = fpLocked.pos || fpLocked.group.position;
-      const isAirLock = ['drone', 'balloon', 'plane', 'enemy'].includes(fpLocked.type || fpLocked.key || '');
+      const isAirLock = _W_AIR_TYPES.has(fpLocked.type || fpLocked.key || '');
       const candPos = new THREE.Vector3(lp.x, isAirLock ? lp.y : (lp.y || 0) + 0.9, lp.z);
       if (this._clearTerrainSight(c, candPos)) {
         const ang = Math.acos(Math.max(-1, Math.min(1, candPos.clone().sub(c).normalize().dot(lockDir))));
@@ -1129,10 +1147,14 @@ class WeaponRig {
       // 改为「低空 或 机头已下俯」：dir0 是机头朝向单位向量，下俯时 dir0.y<0。
       // 阈值 -0.12（约下俯 7°）——悬停平飞（dir0.y≈0）不误触向下扎，压机头
       // 进入攻击航线时火箭才咬地面目标（符合"压坡度进入射击航线"观感）。
-      if (this.targets && this.targets.enabled && (a.root.position.y <= 4 || dir0.y < -0.12)) {
-        const tgt = this.targets.nearestAhead(a.root.position, dir0, 45, ['barrel', 'truck']);
+      // v6-g2：低空门限与瞄点都以地面为基准（旧实现用世界 y≤4 与写死 y=0.9，
+      // 山地/远征关卡地面抬高后瞄点钻进地下，整巢火箭被拽向地面提前触地）
+      const rp = a.root.position;
+      if (this.targets && this.targets.enabled
+        && (dir0.y < -0.12 || rp.y - this._groundH(rp.x, rp.z) <= 4)) {
+        const tgt = this.targets.nearestAhead(rp, dir0, 45, ['barrel', 'truck']);
         if (tgt) {
-          const to = _W_TO.set(tgt.pos.x, 0.9, tgt.pos.z).sub(m).normalize();
+          const to = _W_TO.set(tgt.pos.x, (tgt.pos.y || 0) + 0.9, tgt.pos.z).sub(m).normalize();
           dir0 = dir0.lerp(to, 0.6).normalize();
         }
       }
@@ -1246,7 +1268,7 @@ class WeaponRig {
       for (let _k = 0; _k < _rkN && !_rkHit; _k++) {
       if (this._terrainAdvanceBlocked(r.g.position, r.dir, _rkLen / _rkN)) {
         emitTerrainOutcome.call(this, 'rk', HOST.S ? HOST.S.time : 0);
-        this.explosion(r.g.position.x, this._groundH(r.g.position.x, r.g.position.z) + 0.1, r.g.position.z, 2);
+        this.explosion(r.g.position.x, this._sliceGround(r.g.position) + 0.1, r.g.position.z, 2);
         if (this.targets && this.targets.splash) this.targets.splash(r.g.position.x, r.g.position.z, 4.5, 2, null, true, r.dir);
         if (this.narrative && this.narrative.enabled && this.narrative.hitTest) this.narrative.hitTest(r.g.position, 2);
         r.g.visible = false; _rkHit = true; break;
@@ -1281,7 +1303,7 @@ class WeaponRig {
         r.g.visible = false; _rkHit = true; break;
       }
       // 触地：扬起尘土后消失（不用等到 life 耗尽；适配沙丘与峡谷地形高程）
-      const gy = this._groundH(r.g.position.x, r.g.position.z);
+      const gy = this._sliceGround(r.g.position);
       if (r.g.position.y <= gy + 0.03) {
         emitTerrainOutcome.call(this, 'rk', HOST.S ? HOST.S.time : 0);
         const p = r.g.position;
@@ -1425,7 +1447,7 @@ class WeaponRig {
           break;
         }
         // 触地（适配沙丘与峡谷地形高程）
-        const gy = this._groundH(t.m.position.x, t.m.position.z);
+        const gy = this._sliceGround(t.m.position);
         if (t.m.position.y <= gy + 0.05) {
           emitTerrainOutcome.call(this, 'gun', HOST.S ? HOST.S.time : 0);
           this._puff(t.m.position.x, gy + 0.06, t.m.position.z,
@@ -1461,17 +1483,17 @@ class WeaponRig {
         const p = f.tgt.pos;
         const to = (f.air ? _HF_TO.set(p.x, p.y, p.z)
                           : _HF_TO.set(p.x, (p.y || 0) + 0.9, p.z)).sub(f.g.position).normalize();
-        f.dir.lerp(to, Math.min(1, dt * 4.5)).normalize();   // phys1：弹速提高后导引加快，转弯半径不变大
+        f.dir.lerp(to, 1 - Math.pow(1 - 4.5 / 60, dt * 60)).normalize();   // v6-g2：帧率无关（60fps 等价旧 dt*4.5）   // phys1：弹速提高后导引加快，转弯半径不变大
       }
       // phys1：AGM-114 实弹约 425m/s（1.3 倍音速）≈187u/s；取 150u/s（约 340m/s），
       // 离轨后约 1 秒加到巡航。旧值 34u/s（77m/s）像慢悠悠的无人机
-      f.v += (150 - f.v) * dt * 2.6;
+      f.v += (150 - f.v) * (1 - Math.pow(1 - 2.6 / 60, dt * 60));   // v6-g2：帧率无关（60fps 等价旧 dt*2.6）
       const _hfLen = f.v * dt, _hfN = Math.max(1, Math.ceil(_hfLen / 1.5));
       let _hfHit = false;
       for (let _k = 0; _k < _hfN && !_hfHit; _k++) {
       if (this._terrainAdvanceBlocked(f.g.position, f.dir, _hfLen / _hfN)) {
         emitTerrainOutcome.call(this, 'hf', HOST.S ? HOST.S.time : 0);
-        this.explosion(f.g.position.x, this._groundH(f.g.position.x, f.g.position.z) + 0.1, f.g.position.z, 3);
+        this.explosion(f.g.position.x, this._sliceGround(f.g.position) + 0.1, f.g.position.z, 3);
         if (this.targets && this.targets.splash) this.targets.splash(f.g.position.x, f.g.position.z, 5.5, 3, null, true, f.dir);
         if (this.narrative && this.narrative.enabled && this.narrative.hitTest) this.narrative.hitTest(f.g.position, 3);
         this.scene.remove(f.g); this.flying.splice(i, 1); _hfHit = true; break;
@@ -1515,7 +1537,7 @@ class WeaponRig {
         _hfHit = true; break;
       }
       // 触地爆炸：未锁定或丢失目标的地狱火撞地时引爆，不钻入地下
-      const gy = this._groundH(f.g.position.x, f.g.position.z);
+      const gy = this._sliceGround(f.g.position);
       if (f.g.position.y <= gy + 0.1) {
         emitTerrainOutcome.call(this, 'hf', HOST.S ? HOST.S.time : 0);
         this.explosion(f.g.position.x, gy + 0.2, f.g.position.z, 3);

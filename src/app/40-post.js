@@ -711,7 +711,10 @@ class Composer {
     f.uChroma.value = this.chroma;
     f.uGrain.value = this.grain;
     f.uVign.value = this.vignette;
-    f.uTime.value = time;
+    // v6-g2：uTime 只喂颗粒/震屏/热噪的 hash(sin(dot)) 噪声，无连续动画依赖。
+    // 单调增长的时间让 sin 自变量越来越大，fp32 精度崩坏后颗粒出现条纹/块状图案
+    //（长局、移动 GPU 更明显）；回绕到 [0,1000) 保持噪声均匀，回绕瞬间噪声跳变不可见。
+    f.uTime.value = Number.isFinite(time) ? time % 1000 : 0;
     // 电影镜头包 S2/S3：光晕 / 白闪 / 震屏（值由 70-app 每帧驱动）
     f.uSunPos.value.copy(this.sunPos);
     f.uFlare.value = this.flare;

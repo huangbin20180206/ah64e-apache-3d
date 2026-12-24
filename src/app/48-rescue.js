@@ -225,9 +225,11 @@ class Rescue {
   }
 
   // 设定手臂骨骼姿态并（限频）重算顶点
+  // v6-g2：qs 为 null 表示骨骼四元数已就地写好（挥手 slerp），跳过自拷贝；
+  // 旧调用每帧 bones.map 生成新数组 + forEach 闭包，只为把四元数拷回自身
   _setPose(qs, force) {
     const k = this._sk;
-    k.bones.forEach((b, i) => b.quaternion.copy(qs[i]));
+    if (qs) for (let i = 0; i < k.bones.length; i++) k.bones[i].quaternion.copy(qs[i]);
     const now = performance.now();
     if (!force && now - k.last < 66) return;
     k.last = now;
@@ -449,7 +451,10 @@ class Rescue {
       } else {
         this.g.rotation.y = Math.atan2(heliPos.x - this.g.position.x, heliPos.z - this.g.position.z);
         const t = 0.5 + 0.5 * Math.sin(this._sway * 5);
-        if (sk) { sk.bones.forEach((b, i) => b.quaternion.slerpQuaternions(sk.P.waveA[i], sk.P.waveB[i], t)); this._setPose(sk.bones.map(b => b.quaternion)); }
+        if (sk) {
+          for (let i = 0; i < sk.bones.length; i++) sk.bones[i].quaternion.slerpQuaternions(sk.P.waveA[i], sk.P.waveB[i], t);
+          this._setPose(null);
+        }
         else { this.armL.rotation.set(0, 0, -0.12); this.armR.rotation.set(0, 0, 2.55 + 0.4 * Math.sin(this._sway * 5)); }
       }
     }

@@ -96,9 +96,12 @@ class Orbit {
     if (typeof addEventListener === 'function') addEventListener('blur', () => this.releaseInput());
   }
 
+  // v6-g2：双指缩放每个 pointermove 都会调用，直接取迭代器前两项（旧实现每次展开新数组）
   _pinchDist() {
-    const v = [...this._ptr.values()];
-    return Math.hypot(v[0].x - v[1].x, v[0].y - v[1].y);
+    const it = this._ptr.values();
+    const a = it.next().value, b = it.next().value;
+    if (!a || !b) return 0;
+    return Math.hypot(a.x - b.x, a.y - b.y);
   }
 
   zoom(f) { this.tDist = clamp(this.tDist * f, this.minDist, this.maxDist); }
@@ -171,8 +174,12 @@ class Orbit {
       this.target.y + this.dist * cp,
       this.target.z + this.dist * sp * Math.cos(this.theta)
     );
-    // 别钻到地面下面去
-    if (this.cam.position.y < 0.35) this.cam.position.y = 0.35;
+    // 别钻到地面下面去。v6-g2：以相机脚下实际地面为基准（旧实现只钳世界 y=0.35，
+    // 远征/山地关卡地面抬高后低俯角或拉远会钻进山体）；groundHeightAt ≥ 0，平地行为不变
+    const cp0 = this.cam.position;
+    const gH = HOST.groundHeightAt ? HOST.groundHeightAt(cp0.x, cp0.z) : 0;
+    const floorY = (Number.isFinite(gH) ? Math.max(0, gH) : 0) + 0.35;
+    if (cp0.y < floorY) cp0.y = floorY;
     this.cam.lookAt(this.target);
   }
 }

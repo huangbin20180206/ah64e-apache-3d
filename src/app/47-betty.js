@@ -58,7 +58,7 @@ class Betty {
   // 带冷却的警告触发
   warn(word, cooldown) {
     if (this._mutedOrPaused()) {
-      try { speechSynthesis.cancel(); } catch (_) {}
+      this._silence();
       return;
     }
     if (this._settled()) return;
@@ -68,20 +68,55 @@ class Betty {
     this.speak(word);
   }
 
+  // v6-g2：静音/暂停期间只在确有语音排队或在播时才 cancel（旧实现每帧调用一次语音 API）
+  _silence() {
+    try {
+      if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
+    } catch (_) {}
+  }
+
+  // v6-g2：离地高度（与 IHADSS 雷达高度同源）；无采样器时退回世界高度
+  _agl() {
+    const alt = FLY.alt;
+    const g = HOST.groundHeightAt ? HOST.groundHeightAt(FLY.x || 0, FLY.z || 0) : 0;
+    return alt - (Number.isFinite(g) ? g : 0);
+  }
+
+  // v6-g2：本任务弹药基数。准备快照的键是 {gun, rocket, hellfire}（69-operations /
+  // 70-mission missionPreparationAmmo），旧实现读 cap.hf → undefined → NaN，
+  // 准备型关卡 AMMO 告警永远不响。按 (任务, 准备快照, 变体) 引用缓存，
+  // 避免 ammo() 内部的对象展开每帧分配。
+  _ammoMax() {
+    const m = HOST.S && HOST.S._mission;
+    const mp = HOST.missionPreparation;
+    if (!m || !mp || !mp.ammo) return 1246;
+    const c = this._capCache || (this._capCache = { m: null, prep: null, variant: null, total: 1246 });
+    if (c.m !== m || c.prep !== m.preparation || c.variant !== m.variant) {
+      const cap = mp.ammo(m);
+      const n = v => (Number.isFinite(v) ? v : 0);
+      c.total = cap ? n(cap.gun) + n(cap.rocket) + n(cap.hellfire != null ? cap.hellfire : cap.hf) : 1246;
+      c.m = m; c.prep = m.preparation; c.variant = m.variant;
+    }
+    return c.total;
+  }
+
   update(dt) {
     if (!this.ok) return;
     if (this._mutedOrPaused()) {
-      try { speechSynthesis.cancel(); } catch (_) {}
+      this._silence();
+      // 静音期间同步高度基准：解除静音首帧不得用陈旧高度算出巨大下降率误报 ALTITUDE
+      this._prevAlt = FLY.alt;
       return;
     }
     // 结算后不再自查 ALTITUDE / PULL UP / AMMO：旧实现弹药 <20% 收官时
     // 结算面板上每 14s 念一次 AMMO；高度基准同步，避免回到 active 时误报
     if (this._settled()) { this._prevAlt = FLY.alt; return; }
-    // ALTITUDE：低空（<4u）下降中（下降率 >1.0u/s）——坠地风险警告。
+    // ALTITUDE：离地低空（AGL<4u）下降中（下降率 >1.0u/s）——坠地风险警告。
+    // v6-g2：旧判据用世界高度，远征/山地关卡地面抬高后永远不报
     const alt = FLY.alt;
     if (typeof this._prevAlt === 'number' && !isNaN(alt)) {
       const vy = (alt - this._prevAlt) / Math.max(dt, 1e-4);
-      if (alt < 4 && vy < -1.0 && HOST.S.running && FLY.state !== 'ground') this.warn('ALTITUDE', 8);
+      if (vy < -1.0 && HOST.S.running && FLY.state !== 'ground' && this._agl() < 4) this.warn('ALTITUDE', 8);
     }
     this._prevAlt = alt;
     // VRS / 坠落特情：涡环失速告警（PULL UP，间隔 3 秒）
@@ -91,10 +126,7 @@ class Betty {
 
     // AMMO：按当前任务实际可用弹药基数计算低弹药阈值（兼容减半装填任务）
     if (HOST.rig && HOST.rig.gunAmmo !== undefined) {
-      const m = HOST.S && HOST.S._mission;
-      const cap = (HOST.missionPreparation && HOST.missionPreparation.ammo && m)
-        ? HOST.missionPreparation.ammo(m) : null;
-      const totalMax = cap ? (cap.gun + cap.rocket + cap.hf) : 1246;
+      const totalMax = this._ammoMax();
       const totalCur = (HOST.rig.gunAmmo || 0) + (HOST.rig.rocketAmmo || 0) + (HOST.rig.hfAmmo || 0);
       if (totalMax > 0 && totalCur < totalMax * 0.2) this.warn('AMMO', 14);
     }
