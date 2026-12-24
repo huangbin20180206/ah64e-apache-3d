@@ -34,6 +34,7 @@ class MobileSticks {
     this._rk = { x: 0, y: 0 };
     this._lOn = []; this._rOn = [];  // 因摇杆而按下的键（释放只清自己的）
     this._altIntent = 0; this._altKeys = new Set();
+    this._rects = new Map();     // v6-g4：拖动期间缓存底座矩形（底座不动，move 不再逐事件强制重排）
     this._bind(this.l, this.lk, '_pl', this._lk, this._lOn, e => this._lMove(e));
     this._bind(this.r, this.rk, '_pr', this._rk, this._rOn, e => this._rMove(e));
     // 键盘降级入口：右摇杆聚焦时 ↑↓=升降（拦截冒泡，防全局键表误记平移）
@@ -78,6 +79,7 @@ class MobileSticks {
       // 后续 move/up 事件照常处理，只是没有系统级捕获兜底）
       try { base.setPointerCapture(e.pointerId); } catch (err) { /* 见上 */ }
       base.classList.add('on');
+      this._rects.set(base, base.getBoundingClientRect());   // 按下时量一次（此前尚未写 knob 样式）
       knob.style.transition = 'none';    // 拖动中不做归中缓动
       move(e);                            // 按下即从指下位置起控
     });
@@ -105,6 +107,7 @@ class MobileSticks {
     if (pid === '_pr') this._altIntent = 0;
     try { if (pointer !== -1 && base.hasPointerCapture(pointer)) base.releasePointerCapture(pointer); } catch (_) {}
     base.classList.remove('on');
+    this._rects.delete(base);
     knob.style.transition = '';
     knob.style.transform = '';
     st.x = 0; st.y = 0;
@@ -114,7 +117,7 @@ class MobileSticks {
 
   // 通用：指下偏移（越界钳制到 R）+ knob 跟随（拖动期间才有 DOM 写入）
   _off(base, knob, st, e) {
-    const r = base.getBoundingClientRect();
+    const r = this._rects.get(base) || base.getBoundingClientRect();
     let dx = e.clientX - (r.left + r.width / 2);
     let dy = e.clientY - (r.top + r.height / 2);
     const m = Math.hypot(dx, dy);
@@ -147,7 +150,10 @@ class MobileSticks {
     const T = this.R * 0.35;
     this._key(this._rOn, 'a', dx < -T);
     this._key(this._rOn, 'd', dx > T);
-    this._altIntent = -dy / this.R;
+    // v6-g4：升降意图加 15% 死区并线性重标定（满偏仍为 ±1）——横推转向时手指的
+    // 微小纵向分量不再持续改变悬停高度
+    const v = -dy / this.R, DZ = 0.15, av = Math.abs(v);
+    this._altIntent = av <= DZ ? 0 : Math.sign(v) * Math.min(1, (av - DZ) / (1 - DZ));
   }
 
   _blocked() {

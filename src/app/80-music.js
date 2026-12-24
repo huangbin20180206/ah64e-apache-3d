@@ -46,6 +46,9 @@ class FilmMusic {
 
   setMode(m) {
     this.mode = m;
+    // v6-g4：只有 victory 态才允许 update() 的 1.6s 回落；其它切换必须清掉残留的
+    // 胜利标记——否则胜利后 1.6s 内重开任务，update 会把新开的 battle 强行打回 ambient。
+    if (m !== 'victory') this._victory = 0;
     if (m === 'ambient') {
       this._battleOn = false;
       if (this.audio) this.audio.setLoopGain('pad', 0.16, 0.8);

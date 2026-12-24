@@ -173,7 +173,11 @@ class SamWarModule {
         if (this._phaseT <= 0) {
           // v5-g3：发射瞬间视线被地形/建筑遮断时不出弹——旧逻辑仍切 launch，
           // HUD 闪一帧「来袭」后立即回 track；改为直接退回重新跟踪（锁定中断）。
-          if (this._fireFrom(this.site, env) !== 'los') { this.phase = 'launch'; this._phaseT = SAMCFG.RELAUNCH; }
+          // v6-g4：锁定源已失效（被毁/离场）时不得空转进 launch——否则 launch↔track
+          // 循环让 RWR 持续告警却永不出弹（幽灵锁定）；按锁定中断回 idle 重新扫描。
+          const fired = this.site ? this._fireFrom(this.site, env) : null;
+          if (fired === null) { this.phase = 'idle'; this._scanT = 1.5; this.lockBrokenN++; }
+          else if (fired !== 'los') { this.phase = 'launch'; this._phaseT = SAMCFG.RELAUNCH; }
           else { this.phase = 'track'; this._phaseT = SAMCFG.TRACK; this.lockBrokenN++; }
         }
       }
@@ -181,6 +185,13 @@ class SamWarModule {
       let live = 0;
       for (const m of this.missiles) if (m.on) live++;
       if (live === 0) {
+        // v6-g4：原锁定源在导弹飞行期间被校验剔除（site=null）时，从当前合法发射位
+        // 重新抽取再进跟踪；不得带着空 site 进 track（见 lock 分支幽灵锁定注释）。
+        if (engage && !this.site) {
+          const i = (this._rng() * env.siteN) | 0;
+          const s = env.sites[Math.min(i, env.siteN - 1)];
+          this.site = { x: s.x, y: s.y, z: s.z, id: s.id };
+        }
         if (engage) { this.phase = 'track'; this._phaseT = SAMCFG.TRACK; }
         else { this.phase = 'idle'; this._scanT = SAMCFG.SCAN_MIN + this._rng() * SAMCFG.SCAN_RANGE; this.site = null; }
       } else if (engage && live < SAMCFG.MAX_MSL) {

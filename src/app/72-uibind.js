@@ -134,17 +134,23 @@ HOST.serviceActions = (() => {
     }
     if (toggle.getAttribute('aria-expanded') !== String(expanded)) toggle.setAttribute('aria-expanded', String(expanded));
     if (panel.hidden === expanded) panel.hidden = !expanded;
-    if (b.power) { b.power.textContent = (s.mitigate ? '恢复功率 · ' : '降功率 · ') + displayKey('power', 'U'); b.power.setAttribute('aria-pressed', String(s.mitigate)); }
-    if (b.cycle) b.cycle.textContent = s.jamBusy ? '重新上膛中…' : s.jamCool > 0 ? '上膛冷却 ' + Math.ceil(s.jamCool) + '秒' : '重新上膛 · ' + displayKey('cycle', 'N');
-    if (b.reboot) b.reboot.textContent = s.hudDead ? '航电重启中…' : s.rebootCool > 0 ? '重启冷却 ' + Math.ceil(s.rebootCool) + '秒' : '航电重启 · ' + displayKey('reboot', 'I');
-    if (b.reload) b.reload.textContent = (s.reloadAllowed ? '装填弹药 · ' : s.limitedAmmo ? '补弹受限 · ' : '返场补给 · ') + displayKey('reload', 'V');
+    // v6-g4：HUD 2Hz 调用——文本/属性无变化时不写 DOM（原实现每次重写 4 个按钮与 title）
+    const setText = (el, t) => { if (el && el.textContent !== t) el.textContent = t; };
+    if (b.power) {
+      setText(b.power, (s.mitigate ? '恢复功率 · ' : '降功率 · ') + displayKey('power', 'U'));
+      if (b.power.getAttribute('aria-pressed') !== String(s.mitigate)) b.power.setAttribute('aria-pressed', String(s.mitigate));
+    }
+    setText(b.cycle, s.jamBusy ? '重新上膛中…' : s.jamCool > 0 ? '上膛冷却 ' + Math.ceil(s.jamCool) + '秒' : '重新上膛 · ' + displayKey('cycle', 'N'));
+    setText(b.reboot, s.hudDead ? '航电重启中…' : s.rebootCool > 0 ? '重启冷却 ' + Math.ceil(s.rebootCool) + '秒' : '航电重启 · ' + displayKey('reboot', 'I'));
+    setText(b.reload, (s.reloadAllowed ? '装填弹药 · ' : s.limitedAmmo ? '补弹受限 · ' : '返场补给 · ') + displayKey('reload', 'V'));
     for (const key of ['cycle', 'reboot', 'power', 'reload']) {
-      if (b[key]) b[key].disabled = !s.available || (key === 'cycle' && s.jamBusy)
-        || (key === 'reboot' && s.rebootBusy);
+      const dis = !s.available || (key === 'cycle' && s.jamBusy) || (key === 'reboot' && s.rebootBusy);
+      if (b[key] && b[key].disabled !== dis) b[key].disabled = dis;
     }
     const note = UI('service-status');
     if (note && note.textContent !== s.guidance) note.textContent = s.guidance;
-    toggle.title = expanded ? '收起机务处置' : '展开机务处置';
+    const tt = expanded ? '收起机务处置' : '展开机务处置';
+    if (toggle.title !== tt) toggle.title = tt;
     return s;
   };
   const syncBlock = () => {
@@ -655,21 +661,31 @@ function bindUI() {
   // 顶栏按钮
   const hint = UI('hint');
   const arcadeEl = UI('arcade');
+  // v6-g4：抽屉关闭时若焦点仍在抽屉内（关闭按钮/「再看」按钮），回焦到顶栏触发按钮，
+  // 不让焦点随隐藏元素掉回 body（读屏与键盘用户会丢失位置）
+  const returnFocus = (drawer, opener) => {
+    const a = document.activeElement;
+    if (drawer && opener && a && a !== document.body && drawer.contains(a)) {
+      try { opener.focus({ preventScroll: true }); } catch (_) { /* 旧浏览器忽略 */ }
+    }
+  };
   const closeHint = () => {
     hint.classList.remove('show');
     UI('btn-help').classList.remove('on');
     UI('btn-help').setAttribute('aria-expanded', 'false');
+    returnFocus(hint, UI('btn-help'));
   };
   const closeArcade = () => {
     if (!arcadeEl) return;
     arcadeEl.classList.remove('show');
     UI('btn-arcade').classList.remove('on');
     UI('btn-arcade').setAttribute('aria-expanded', 'false');
+    returnFocus(arcadeEl, UI('btn-arcade'));
   };
   const toggleHint = () => {
     hint.classList.toggle('show');
     const on = hint.classList.contains('show');
-    if (on) closeArcade();
+    if (on) closeArcade(); else returnFocus(hint, UI('btn-help'));
     UI('btn-help').classList.toggle('on', on);
     UI('btn-help').setAttribute('aria-expanded', on ? 'true' : 'false');
   };
@@ -705,6 +721,7 @@ function bindUI() {
     arcadeEl.classList.toggle('show');
     const on = arcadeEl.classList.contains('show');
     if (on) { closeHint(); renderArcade(); setTimeout(() => UI('arcade-close').focus(), 0); }
+    else returnFocus(arcadeEl, UI('btn-arcade'));
     UI('btn-arcade').classList.toggle('on', on);
     UI('btn-arcade').setAttribute('aria-expanded', on ? 'true' : 'false');
   };

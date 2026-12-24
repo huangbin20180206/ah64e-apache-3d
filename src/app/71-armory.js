@@ -507,7 +507,14 @@ addEventListener('keydown', e => {
   else if (k === 'Home') { e.preventDefault(); armGo(0); }
   else if (k === 'End') { e.preventDefault(); armGo(ARM_N - 1); }
   else if (k === ' ' || k === 'Enter') { if (e.target === ARM.el.querySelector('.arm-x')) return; e.preventDefault(); _armTypeFinish(); }
-  else if (k !== 'Tab') e.preventDefault();
+  else if (k === 'Tab') {
+    // v6-g4：aria-modal 全屏层的焦点圈定——只在「图鉴容器 ↔ 关闭按钮」间循环，
+    // 不再 Tab 到被遮住的面板按钮（原实现放行 Tab 的默认行为）
+    e.preventDefault();
+    const x = ARM.el.querySelector('.arm-x');
+    (document.activeElement === x ? ARM.el : x).focus();
+  }
+  else e.preventDefault();
 }, true);
 // 松键必须继续交给输入层，避免关闭图鉴后留下驾驶或扳机状态。
 

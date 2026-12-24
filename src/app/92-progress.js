@@ -16,6 +16,7 @@
 
 const PROGRESS_KEY = 'ah64_progress';
 const PROGRESS_SCHEMA = 3;
+const PROGRESS_BACKUP_KEY = 'ah64_progress_unreadable';   // v6-g4：不可读存档原串备份键
 const PROGRESS_V1_MAP = ['2-1', '2-2', '2-3', '2-1', '2-2', '3-1'];
 const CAMPAIGN_INTEL_SOURCES = ['3-1', '5-4'];
 const _PG_RANK = { S: 0, A: 1, B: 2, C: 3 };
@@ -125,7 +126,12 @@ class ProgressModule {
         if (migrate) this._persist();
         else this._storageState = { state: 'saved', message: '已读取本地存档；战果将自动保存' };
       } else if (this._storageState.state !== 'error') {
-        this._storageState = { state: 'session', message: '旧存档无法读取；当前为新会话，首次战果后自动保存' };
+        // v6-g4：损坏或来自更新版本的存档在首次结算时会被新档覆盖——先把原串一次性
+        // 备份到独立键（已有备份不覆盖），切回新版本或人工恢复时进度不至于永久丢失
+        this._backupUnreadable(s);
+        this._storageState = { state: 'session', message: this._unreadableBacked
+          ? '旧存档无法读取（已另存备份）；当前为新会话，首次战果后自动保存'
+          : '旧存档无法读取；当前为新会话，首次战果后自动保存' };
       }
       return;
     }
@@ -134,6 +140,15 @@ class ProgressModule {
     try { const t = this._get('ah64_campaign'); if (t) v1 = JSON.parse(t); } catch (e) { v1 = null; }
     this._mem = v1 ? this.migrateV1(v1) : this._fresh();
     if (v1) this._persist();
+  }
+  _backupUnreadable(raw) {
+    this._unreadableBacked = false;
+    try {
+      if (!this.storage || typeof this.storage.setItem !== 'function' || !raw) return;
+      if (this.storage.getItem && this.storage.getItem(PROGRESS_BACKUP_KEY)) { this._unreadableBacked = true; return; }
+      this.storage.setItem(PROGRESS_BACKUP_KEY, String(raw));
+      this._unreadableBacked = true;
+    } catch (e) { /* 配额满/隐私模式：保持原行为 */ }
   }
   _persist() {
     try {

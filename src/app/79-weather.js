@@ -193,6 +193,7 @@ class WeatherFX {
     const W = this.W;
     if (!W.skyMat) return;
     const u = W.skyMat.uniforms;
+    // v6-g4：风向量每帧只取一次（windVec 每次返回新数组），沙尘/雨丝共用
     // 天气强度：沙暴渐变按调用时长线性推进；直接切换仍沿用原来的阻尼过渡。
     const tr = S5_WX_TRANS.target;
     const transActive = !!(tr && this.mode === S5_WX_TRANS.from);
@@ -236,13 +237,14 @@ class WeatherFX {
       this._dustMat.opacity = transActive || this.mode === 'sand' ? 0.42 * this._sand : 0;
       if (transActive || this.mode === 'sand') {
         this.dust.visible = this._sand > 0.001;
-        this._updateDust(dt, time);
+        const wv = windVec(time);
+        this._updateDust(dt, time, wv[0], wv[1]);
       }
     } else {
       u.uSand.value = 0;
       this._dustMat.opacity = 0;
     }
-    if (this.mode === 'rain') this._updateRain(dt, time);
+    if (this.mode === 'rain') { const wv = windVec(time); this._updateRain(dt, time, wv[0], wv[1]); }
     // 雷暴调度
     if (this.mode === 'storm') {
       this._nextFlash -= dt;
@@ -289,9 +291,9 @@ class WeatherFX {
   }
 
   // Sprint 5 雨丝：相机周围盒内竖直下落 + 风向斜移，出界/落地回卷（固定池，零分配）
-  _updateRain(dt, time) {
+  _updateRain(dt, time, wx, wz) {
     const cam = this.W.camera.position;
-    const [wx, wz] = windVec(time);
+    if (wx === undefined) [wx, wz] = windVec(time);
     const wl = Math.hypot(wx, wz) || 1;
     const k = 3.0 / wl;
     const N = this._rainN;
@@ -310,17 +312,27 @@ class WeatherFX {
         this._rl[i] = 0.8 + (h2 - Math.floor(h2)) * 0.8;
       }
     }
-    // 写矩阵：竖直长条 + 沿风向倾斜
-    const ang = Math.atan2(wx * k, 24);
-    const ca = Math.cos(ang), sa = Math.sin(ang);
+    // 写矩阵（v6-g4 修正）：局部 Y（雨丝长 1.35）→ 沿下落速度方向的单位轴（随风斜落）；
+    // 局部 X（宽 0.03）→ 水平面内垂直于该轴与视线的宽度轴（柱面公告板，从任何水平视角
+    // 都能看到完整雨丝）；局部 Z → 两者叉积。旧实现把两列写反，雨丝竖直高度只剩 ~0.04u。
+    const fx = wx * k, fy = -24, fz = wz * k;
+    const fl = Math.hypot(fx, fy, fz) || 1;
+    const ax = -fx / fl, ay = -fy / fl, az = -fz / fl;   // 长轴（指向上方来雨方向）
     for (let i = 0; i < N; i++) {
       const m = i * 16;
-      this._rd[m] = 0; this._rd[m + 1] = 1.35 * ca; this._rd[m + 2] = 0;
-      this._rd[m + 4] = sa; this._rd[m + 5] = 0; this._rd[m + 6] = 0;
-      this._rd[m + 8] = 0; this._rd[m + 9] = 0; this._rd[m + 10] = -1;
-      this._rd[m + 12] = this._rp[3 * i];
-      this._rd[m + 13] = this._rp[3 * i + 1];
-      this._rd[m + 14] = this._rp[3 * i + 2];
+      const px = this._rp[3 * i], py = this._rp[3 * i + 1], pz = this._rp[3 * i + 2];
+      const vx = px - cam.x, vy = py - cam.y, vz = pz - cam.z;
+      // 宽度轴 = 长轴 × 视线（归一）；视线与长轴近平行时退化为水平横风向
+      let bx = ay * vz - az * vy, by = az * vx - ax * vz, bz = ax * vy - ay * vx;
+      let bl = Math.hypot(bx, by, bz);
+      if (bl < 1e-5) { bx = 1; by = 0; bz = 0; bl = 1; }
+      bx /= bl; by /= bl; bz /= bl;
+      this._rd[m] = bx; this._rd[m + 1] = by; this._rd[m + 2] = bz; this._rd[m + 3] = 0;
+      this._rd[m + 4] = ax; this._rd[m + 5] = ay; this._rd[m + 6] = az; this._rd[m + 7] = 0;
+      this._rd[m + 8] = by * az - bz * ay; this._rd[m + 9] = bz * ax - bx * az; this._rd[m + 10] = bx * ay - by * ax; this._rd[m + 11] = 0;
+      this._rd[m + 12] = px;
+      this._rd[m + 13] = py;
+      this._rd[m + 14] = pz;
       this._rd[m + 15] = 1;
     }
     const attr = this.rain.instanceMatrix;
@@ -334,8 +346,8 @@ class WeatherFX {
 
   // 沙尘粒子：相机周围盒内高速漂移，出界回卷（风速方向由 windVec 强放大，
   // 与草浪/水沫/粒子同源风向——天气是环境风的极端形态而非独立风场）
-  _updateDust(dt, time) {
-    const [wx, wz] = windVec(time);
+  _updateDust(dt, time, wx, wz) {
+    if (wx === undefined) [wx, wz] = windVec(time);
     const wl = Math.hypot(wx, wz) || 1;
     const gustBreath = 1 + 0.18 * Math.sin(time * 0.45) * Math.cos(time * 0.19);
     const k = (6.0 * gustBreath) / wl;                     // 放大到狂风（~6× 平均风速）并叠加阵风呼吸
@@ -348,14 +360,14 @@ class WeatherFX {
       this._dp[3 * i + 2] += (wz * k + this._dv[3 * i + 2]) * dt;
       if (this._dl[i] <= 0) this._spawn(i, false);
     }
-    this._writeDust(0, N, time);
+    this._writeDust(0, N, time, wx, wz);
     this._uploadDust(N);
   }
 
   // 矩阵生成不推进寿命或随机源；逐帧和升档初始化共用。
-  _writeDust(start, end, time) {
+  _writeDust(start, end, time, wx, wz) {
     const cam = this.W.camera.position;
-    const [wx, wz] = windVec(time);
+    if (wx === undefined) [wx, wz] = windVec(time);
     const k = 6.0 / (Math.hypot(wx, wz) || 1);
     for (let i = start; i < end; i++) {
       // 世界位置 = 相机 + 盒内偏移（尘随镜头，永在视野内）

@@ -23,6 +23,8 @@ const _evV = new THREE.Vector3();   // 求解 scratch
 const _evF = new THREE.Vector3();   // 曳光朝向 scratch（与 _evV 分开——同对象两用会互相覆盖）
 const _EV_PUFF_HIT = { color: 0xffd28a, s0: 0.15, s1: 0.5, life: 0.18, base: 0.9, add: true };
 const _EV_PUFF_SMK = { color: 0x2f2f2f, s0: 0.14, s1: 0.6, life: 0.5, base: 0.5 };
+// v6-g4：坠毁尾梁火焰 puff 参数常量化（原每 0.04s 新建对象字面量）
+const _EV_PUFF_FIRE = { color: 0xff5511, s0: 0.25, s1: 0.9, life: 0.28, base: 0.95, add: true, hdr: 2.2 };
 
 // 程序化敌机部件 → 合并几何（2026-10-15 真实化，参照"雌鹿"系列重型武装直升机）
 // 真实尺寸 1u≈2.27m：机身长 17.5m≈7.7u、旋翼直径 17.3m≈7.6u（旧版旋翼 4.6u，比阿帕奇
@@ -113,6 +115,9 @@ class EnemyVis {
     this.units = [];
     for (let i = 0; i < 2; i++) {
       const g = new THREE.Group();
+      // v6-g4：先偏航后俯仰（与 70-loop 机体、16-targetmodels 同为 YXZ）——默认 XYZ 会让
+      // 俯仰绕世界 X 轴，航向沿 ±X 时机头不俯仰、朝 −Z 时俯仰反号
+      g.rotation.order = 'YXZ';
       const body = new THREE.Mesh(bodyGeo, bodyMat);
       const rotor = new THREE.Mesh(rotorGeo, rotorMat);
       rotor.position.set(0, 1.0, -0.15);
@@ -238,6 +243,7 @@ class EnemyVis {
     this.kzWraps = [];
     for (let i = 0; i < km.units.length; i++) {
       const g = new THREE.Group();
+      g.rotation.order = 'YXZ';   // v6-g4：同上，俯冲无人机机头须真实下压
       const body = new THREE.Mesh(geo, mat);
       const lamp = new THREE.Mesh(lampGeo, lampMat);
       lamp.position.set(0, 0.16, 0.2);
@@ -400,15 +406,17 @@ class EnemyVis {
       if (this.fx && c.smokeT >= 0.04) {
         c.smokeT = 0;
         const rx = (rnd() - 0.5) * 0.5, rz = (rnd() - 0.5) * 0.5;
-        this.fx._puff(c.g.position.x + rx, c.g.position.y + 0.3, c.g.position.z + rz,
-          { color: 0xff5511, s0: 0.25, s1: 0.9, life: 0.28, base: 0.95, add: true, hdr: 2.2 });
+        this.fx._puff(c.g.position.x + rx, c.g.position.y + 0.3, c.g.position.z + rz, _EV_PUFF_FIRE);
         this.fx._puff(c.g.position.x + rx * 1.5, c.g.position.y + 0.5, c.g.position.z + rz * 1.5,
           _EV_PUFF_SMK);
       }
-      if (c.g.position.y <= 0.4) {
+      // v6-g4：触地按真实地形高度判定（山地/峡谷不再穿山或半空爆炸；与无人机坠落同口径）
+      const gh = HOST.groundHeightAt ? HOST.groundHeightAt(c.g.position.x, c.g.position.z) : 0;
+      const gy = Number.isFinite(gh) ? gh : 0;
+      if (c.g.position.y <= gy + 0.4) {
         c.on = false;
         c.g.visible = false;
-        if (this.fx) this.fx.explosion(c.g.position.x, 0.5, c.g.position.z, 3);
+        if (this.fx) this.fx.explosion(c.g.position.x, gy + 0.5, c.g.position.z, 3);
       }
     }
     this._kzTime = (this._kzTime || 0) + dt;

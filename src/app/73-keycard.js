@@ -55,6 +55,7 @@ function _kcBindingLayout() {
 }
 
 let _kcEl = null, _kcSeenInSession = false, _kcLevelId = null;
+let _kcOpener = null;   // v6-g4：打开前的焦点元素（关闭后回焦）
 function _kcCss() {
   if (document.getElementById('kc-css')) return;
   const s = document.createElement('style');
@@ -159,6 +160,14 @@ function _kcClose() {
   setTimeout(() => el.remove(), 260);
   _kcSeenInSession = true;
   try { localStorage.setItem(_KC_KEY, '1'); } catch (e) { /* 隐私模式：本次关掉即可 */ }
+  // v6-g4：aria-modal 说明卡关闭后焦点回到打开前的元素（如帮助抽屉里的「再看」按钮），
+  // 不随即将删除的节点掉回 body；打开者已隐藏/移除时不强行聚焦
+  const o = _kcOpener;
+  _kcOpener = null;
+  if (o && o !== document.body && o.isConnected && typeof o.focus === 'function'
+    && (!o.getClientRects || o.getClientRects().length)) {
+    try { o.focus({ preventScroll: true }); } catch (e) { /* 忽略 */ }
+  }
 }
 
 function showKeycard(levelId, force) {
@@ -248,6 +257,9 @@ function showKeycard(levelId, force) {
   dismiss.type = 'button'; dismiss.className = 'kc-dismiss'; dismiss.textContent = '开始行动';
   box.appendChild(dismiss);
   el.appendChild(box);
+  // 只在用户主动「再看」时记录回焦目标：任务开场自动弹出时打开者多为已隐藏的启动按钮
+  // 或会被空格误触发的面板按钮，保持原行为（不回焦）
+  _kcOpener = force ? document.activeElement : null;
   document.body.appendChild(el);
   _kcEl = el;
   box.focus({ preventScroll: true });
