@@ -201,9 +201,3 @@ class MobileSticks {
 
 const mobileSticks = new MobileSticks();
 HOST.mobileSticks = mobileSticks;
-
-// __dbg 在 72-uibind 的 bindUI（GLB 载入完成）时才创建——轻量轮询挂上
-// 遥测后自清（页面正常启动必然命中；挂不上也不影响摇杆功能本身）
-const _msIv = setInterval(() => {
-  if (window.__dbg) { window.__dbg.mobile = mobileSticks; clearInterval(_msIv); }
-}, 250);

@@ -171,7 +171,7 @@ addEventListener('pointerdown', e => {
   if (!pending) return;
   const iv = setInterval(() => {
     const ld = document.getElementById('loading');
-    if (!(ld && ld.classList.contains('done') && window.__dbg)) return;
+    if (!(ld && ld.classList.contains('done') && HOST.uiReady)) return;
     // P1：主菜单期间不播（等用户选入口）；直接进游戏则跳过开场——只在进入展示时播一次
     const bc = document.body.classList;
     if (bc.contains('app-menu')) return;
@@ -180,9 +180,3 @@ addEventListener('pointerdown', e => {
     cineStart();
   }, 200);
 })();
-
-// __dbg 在 72-uibind 的 bindUI（GLB 载入完）时才创建——轻量轮询挂上遥测后自清
-// （76-mobile.mobileSticks 挂载同款先例；72 低编号不可反向引用 78 的符号）
-const _cineIv = setInterval(() => {
-  if (window.__dbg) { window.__dbg.cinema = cinema; clearInterval(_cineIv); }
-}, 250);

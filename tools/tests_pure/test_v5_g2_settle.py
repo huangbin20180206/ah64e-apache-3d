@@ -149,9 +149,12 @@ def test_player_weapons_stop_during_briefing_and_settlement():
     assert "if (this.isFireBlocked()) return false;" in w[w.index("shoot() {"):w.index("shoot() {") + 160]
     rocket = w[w.index("launchRocket() {"):w.index("launchRocket() {") + 140]
     assert "if (this.isFireBlocked()) return false;" in rocket
-    hf = w[w.index("launchHf() {"):w.index("launchHf() {") + 280]
-    assert "mission.phase === 'briefing' || mission.frozen" in hf
-    assert hf.index("frozen") < hf.index("this.hfAmmo <= 0")
+    gate_fn = w[w.index("isFireBlocked() {"):w.index("isFireBlocked() {") + 220]
+    assert "!!this._fireBlocked" in gate_fn
+    assert "mission.phase === 'briefing' || mission.frozen" in gate_fn
+    hf = w[w.index("launchHf() {"):w.index("launchHf() {") + 240]
+    assert "if (this.isFireBlocked()) return false;" in hf
+    assert hf.index("this.isFireBlocked()") < hf.index("this.hfAmmo <= 0")
     mobile = rd("77-mobilefire.js")
     mi = mobile.index("tap('mf-hf'")
     mseg = mobile[mi:mi + 500]

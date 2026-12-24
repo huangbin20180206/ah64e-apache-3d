@@ -83,6 +83,7 @@ class MobileFire {
     hold('mf-rk', source => { if (rig) rig.setTrigger(source, 'rocket', true); }, source => { if (rig) rig.setTrigger(source, 'rocket', false); });
     tap('mf-hf', () => {
       if (!rig || rig.launchHf()) return;
+      if (rig.isFireBlocked && rig.isFireBlocked()) return;
       const mission = HOST.S && HOST.S._mission;
       if (mission && (mission.phase === 'briefing' || mission.frozen)) return;
       const r = rig.weaponReadiness ? rig.weaponReadiness('hf') : null;
@@ -110,6 +111,3 @@ class MobileFire {
 
 const mobileFire = new MobileFire();
 HOST.mobileFire = mobileFire;
-const _mfIv = setInterval(() => {
-  if (window.__dbg) { window.__dbg.mobileFire = mobileFire; clearInterval(_mfIv); }
-}, 250);

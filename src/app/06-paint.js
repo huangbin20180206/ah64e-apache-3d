@@ -265,3 +265,64 @@ const ARMY_OVERRIDE = {
     x.beginPath(); x.arc(hx, hy, hr, 0, TAU); x.fill();
     return c;
   }
+
+  // 美军绿 CARC 哑光蒙皮（程序化替代未清权第三方 assets/skin_army.jpg）：
+  // ARMY_OVERRIDE 颜色 [0.300, 0.310, 0.272] 会与贴图在线性域相乘，
+  // 因此贴图基调保持浅中性橄榄灰（#c6cbc0），乘算后得到史实 FS 34031 暗橄榄褐绿。
+  // 使用局部 mulberry32 固定种子，绝不消耗全局 rnd()，避免扰动其他细节哈希。
+  function makeArmySkin(size = 1024) {
+    const r = mulberry32(0x41524d59);
+    const { c, x } = canvas2d(size);
+    x.fillStyle = '#c6cbc0';
+    x.fillRect(0, 0, size, size);
+    // 细粒度 CARC 哑光颗粒与喷涂斑驳
+    fbmInto(x, size, size, { octaves: 4, base: 4, alpha: 0.22, mode: 'overlay' });
+    for (let i = 0; i < 28; i++) {
+      const px = r() * size, py = r() * size;
+      const rad = size * (0.05 + r() * 0.14);
+      const bright = r() > 0.48;
+      const g = x.createRadialGradient(px, py, 0, px, py, rad);
+      const rgb = bright ? '224,228,214' : '116,124,108';
+      g.addColorStop(0, `rgba(${rgb},${(0.08 + r() * 0.10).toFixed(3)})`);
+      g.addColorStop(1, `rgba(${rgb},0)`);
+      x.fillStyle = g;
+      x.beginPath(); x.arc(px, py, rad, 0, TAU); x.fill();
+    }
+    // 面板接缝（克制的暗线 + 邻侧微亮棱）
+    const step = size / 8;
+    x.lineWidth = Math.max(2, size * 0.0028);
+    for (let i = 1; i < 8; i++) {
+      const p = i * step + (r() - 0.5) * size * 0.012;
+      x.strokeStyle = 'rgba(58,64,54,0.34)';
+      x.beginPath(); x.moveTo(p, 0); x.lineTo(p, size); x.stroke();
+      x.strokeStyle = 'rgba(222,226,214,0.16)';
+      x.beginPath(); x.moveTo(p + x.lineWidth, 0); x.lineTo(p + x.lineWidth, size); x.stroke();
+    }
+    for (let j = 1; j < 8; j++) {
+      const q = j * step + (r() - 0.5) * size * 0.012;
+      x.strokeStyle = 'rgba(58,64,54,0.28)';
+      x.beginPath(); x.moveTo(0, q); x.lineTo(size, q); x.stroke();
+    }
+    // 沿缝铆钉点阵
+    const rivR = Math.max(1.4, size * 0.0024);
+    for (let i = 1; i < 8; i++) {
+      const p = i * step;
+      for (let k = 0; k < 24; k++) {
+        const y = (k + 0.5) * (size / 24);
+        x.fillStyle = 'rgba(52,58,48,0.42)';
+        x.beginPath(); x.arc(p - rivR * 2.2, y, rivR, 0, TAU); x.fill();
+        x.beginPath(); x.arc(p + rivR * 2.2, y, rivR, 0, TAU); x.fill();
+      }
+    }
+    // 局部轻微磨损与油渍（保持哑光军事质感）
+    for (let i = 0; i < 14; i++) {
+      const sx = r() * size, sy = r() * size;
+      const sr = size * (0.025 + r() * 0.065);
+      const g = x.createRadialGradient(sx, sy, 0, sx, sy, sr);
+      g.addColorStop(0, `rgba(74,68,58,${(0.14 + r() * 0.12).toFixed(3)})`);
+      g.addColorStop(1, 'rgba(74,68,58,0)');
+      x.fillStyle = g;
+      x.beginPath(); x.arc(sx, sy, sr, 0, TAU); x.fill();
+    }
+    return c;
+  }

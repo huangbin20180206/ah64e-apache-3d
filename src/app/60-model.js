@@ -517,6 +517,18 @@ class Apache {
     o.geometry = ng;
   }
 
+  _ensureArmySkin() {
+    if (this.armySkin) return this.armySkin;
+    const t = new THREE.CanvasTexture(makeArmySkin(1024));
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.flipY = false;                   // 与 glTF 的 UV 约定一致
+    t.anisotropy = 8;
+    t.needsUpdate = true;
+    this.armySkin = t;
+    return t;
+  }
+
   setArmySkin(t) {
     t.colorSpace = THREE.SRGBColorSpace;
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -531,6 +543,7 @@ class Apache {
     if (key === this.scheme && !force) return;
     this.scheme = key;
     const army = key === 'army';
+    if (army && !this.armySkin) this._ensureArmySkin();
 
     for (const [name, matList] of this.mats) {
       const ov = ARMY_OVERRIDE[name];

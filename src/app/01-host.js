@@ -69,6 +69,9 @@ const HOST = {
                        //   72-uibind 的"重置靶场"与 70-mission 的 startMission 共用，保证两条重开路径一致）
   levels: null,     // P2：关卡表（91-levels 注册；70 层只经此取用）
   appMode: null,    // P1：产品层模式（70-appmode 注册；menu/show/play/all 只读状态 + 测试出口）
+  uiReady: false,   // UI 绑定完成标志（72-uibind bindUI 置 true；78-cinematic 替代轮询 window.__dbg）
+  mobileSticks: null, // 触屏双摇杆实例（76-mobile 注册；72-uibind 经 HOST 暴露诊断入口）
+  mobileFire: null,   // 触屏武备栏实例（77-mobilefire 注册；72-uibind 经 HOST 暴露诊断入口）
   tourState: null,  // 导览状态对象（74-tour 声明后注册；72-uibind __dbg 经此读取，P2-B4）
   fp: null,         // FPV 控制器实例（70-app finish 创建 fp 后注册；Phase 14-A modeState 取用）
   cinemaState: null,// 开场电影状态对象（78-cinematic 声明后注册；Phase 14-A modeState 取用）

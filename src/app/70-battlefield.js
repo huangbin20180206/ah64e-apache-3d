@@ -159,6 +159,9 @@ function _tickNightVision(dt) {
   if (nvSrc && nvSrc.enemyVis && nvSrc.enemyVis.units) {
     for (const u of nvSrc.enemyVis.units) if (u.g && u.g.visible) _flirHeat(u.g, 2.05, seen);
   }
+  if (nvSrc && nvSrc.enemyVis && nvSrc.enemyVis.kzUnits) {
+    for (const u of nvSrc.enemyVis.kzUnits) if (u.g && u.g.visible) _flirHeat(u.g, 1.95, seen);
+  }
   if (nvSrc && nvSrc.narrative && nvSrc.narrative.group && nvSrc.narrative.group.visible) {
     _flirHeat(nvSrc.narrative.group, 0.55, seen);
   }

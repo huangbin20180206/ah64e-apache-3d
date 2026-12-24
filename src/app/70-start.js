@@ -171,12 +171,6 @@ function boot() {
   applyQuality(S.quality);          // washfx 尚未创建，特效档位在 finish() 里补齐
   prog(0.18, '载入机体模型…');
 
-  // roundA2（2026-10-23）：蒙皮图和机体模型同时下载（以前等模型解析完才开始下蒙皮，白等一轮）
-  let _skinTex, _skinDone = false, _skinCb = null;
-  new THREE.TextureLoader().load('assets/skin_army.jpg',
-    t => { _skinTex = t; _skinDone = true; if (_skinCb) _skinCb(); },
-    undefined,
-    () => { _skinDone = true; if (_skinCb) _skinCb(); });
   const loader = new THREE.GLTFLoader();
   loader.load('assets/apache_v2.glb',
     gltf => {
@@ -198,12 +192,8 @@ function boot() {
       UI('hud-tri').textContent = fmtK(STATS.tris);
       UI('hud-mesh').textContent = String(STATS.meshes);
 
-      prog(0.9, '载入美军绿蒙皮…');
-      _skinCb = () => {
-        if (_skinTex) apache.setArmySkin(_skinTex); else prog(0.9, '蒙皮缺失，仅低可视灰可用');
-        finish();
-      };
-      if (_skinDone) _skinCb();
+      prog(0.9, '准备渲染管线…');
+      finish();
     },
     e => {
       if (e && e.total) prog(0.18 + 0.62 * (e.loaded / e.total), '载入机体模型…');

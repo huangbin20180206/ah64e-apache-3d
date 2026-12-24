@@ -128,6 +128,7 @@ function _flirScan() {
   }
   if (air) for (const a of air.list) if (a.alive && a.g.visible) _flirHeat(a.g, 1.8, seen);
   if (enemyVis && enemyVis.units) for (const u of enemyVis.units) if (u.g.visible) _flirHeat(u.g, 2.0, seen);
+  if (enemyVis && enemyVis.kzUnits) for (const u of enemyVis.kzUnits) if (u.g && u.g.visible) _flirHeat(u.g, 1.95, seen);
   if (narrative && narrative.group && narrative.group.visible) _flirHeat(narrative.group, 0.45, seen);
   _flirRestore(seen);    // 本轮不再"热"的（被击毁/隐藏）还原
 }

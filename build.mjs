@@ -237,22 +237,30 @@ try {
 } catch {
   gitSha = 'unknown';
 }
+const publicBuild = process.env.APACHE_PUBLIC_BUILD === '1';
 const appBundle = three.js + '\n' + loaderJs + '\n' + appJs;
 const bundleSha = crypto.createHash('sha256').update(appBundle, 'utf8').digest('hex');
+// 默认构建保持 __BUILD_ID 仅含 git_sha 与 bundle_sha256，避免破坏 package_web.py 全等校验；
+// 仅 APACHE_PUBLIC_BUILD=1 时写入 public_build=true 以关闭 window.__dbg 诊断出口。
 const buildIdJs = `\n<script>\n;(function(){ try { var __b = window.__BUILD_ID = window.__BUILD_ID || {}; ` +
   `__b.git_sha = ${JSON.stringify(gitSha)}; ` +
-  `__b.bundle_sha256 = '${bundleSha}'; } catch(e){} })();\n</script>\n`;
+  `__b.bundle_sha256 = '${bundleSha}'; ` +
+  (publicBuild ? `__b.public_build = true; ` : '') +
+  `} catch(e){} })();\n</script>\n`;
 html = html.replace(/<\/body>\s*<\/html>\s*$/, `${buildIdJs}</body>\n</html>`);
 fs.rmSync(DIST, { recursive: true, force: true });
 fs.mkdirSync(DIST, { recursive: true });
 fs.writeFileSync(path.join(DIST, 'index.html'), html);
 // 公开 Preview 必须把可读署名清单随静态产物一起发布，不能只留在仓库根目录。
 fs.copyFileSync(path.join(ROOT, 'CREDITS.md'), path.join(DIST, 'CREDITS.md'));
+console.log(publicBuild
+  ? '构建模式：公开构建（APACHE_PUBLIC_BUILD=1，已关闭 window.__dbg 诊断出口）'
+  : '构建模式：默认预览构建（保留 window.__dbg；设 APACHE_PUBLIC_BUILD=1 可关闭）');
 console.log('buildId git_sha=%s bundle_sha256=%s', gitSha, bundleSha);
 
 // GLB 已 meshopt 压缩（4.7MB→2.9MB），仍保持外部文件由浏览器流式下载
 fs.mkdirSync(path.join(DIST, 'assets'), { recursive: true });
-for (const f of ['apache_v2.glb', 'skin_army.jpg']) {
+for (const f of ['apache_v2.glb']) {
   fs.copyFileSync(path.join(ROOT, 'assets', f), path.join(DIST, 'assets', f));
 }
 // Phase 13-A1：真实音频样本（自合成 WAV，≤1.5MB 预算）——18-audio fetch

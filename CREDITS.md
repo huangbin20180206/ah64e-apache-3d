@@ -66,7 +66,7 @@
 - 装备图鉴照片：Wikimedia Commons；14 张照片的逐张作者、来源和许可见 [assets/armory/LICENSE.txt](assets/armory/LICENSE.txt)，图鉴界面也显示照片署名。
 - 远景树木贴图：Poly Haven 的素材渲染拼合，CC0 1.0；来源和资产名见 [trees-LICENSE.txt](assets/scenery/trees-LICENSE.txt)。
 - `assets/scenery/cover.webp`：项目内游戏场景截图，不是独立第三方照片；场景中的模型/贴图按本清单及其 sidecar 记录。
-- `assets/skin_army.jpg`：项目方确认是第三方素材，但作者、原始来源和许可证尚未补齐。该贴图目前仍由构建复制到 Preview；**来源核验完成或从发布包移除前，不应公开发布候选包**。
+- 美军绿涂装贴图：原第三方 `assets/skin_army.jpg`（作者、来源和许可缺失）已于 2026-12-24 从仓库和构建产物中移除；当前改由 `src/app/06-paint.js` 的 `makeArmySkin()` 程序化生成 CARC 哑光迷彩贴图，不再依赖该外部文件。
 
 ## 音频
 

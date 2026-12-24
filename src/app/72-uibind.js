@@ -396,6 +396,7 @@ function bindUI() {
   const rkBtn = UI('btn-rk');
   holdBtn(rkBtn, 'rocket');
   const notifyHfUnavailable = () => {
+    if (rig && rig.isFireBlocked && rig.isFireBlocked()) return;
     const mission = S._mission;
     if (mission && (mission.phase === 'briefing' || mission.frozen)) return;
     const r = rig && rig.weaponReadiness ? rig.weaponReadiness('hf') : null;
@@ -432,6 +433,7 @@ function bindUI() {
     if (rescue && W) rescue.setTerrain(W.terrainKey);
     syncTargetsVis(); toast('靶场已重置');
     S._mission = null; S._baseFound = false; tactFx = null;
+    if (rig) rig._fireBlocked = false;
     HOST.missionPreparation.restoreWeapons(oldMission);
     if (battlefield) battlefield.reset(0, '');
     if (nightVision) { nightVision.reset(); resetNightOps(); }
@@ -1016,8 +1018,12 @@ function bindUI() {
 
   buildLabels();
   enhanceA11y();               // .chip 伪按钮补 role/tabindex/键盘触发（须在机位条建好后）
-  // 暴露给浏览器控制台，方便排查（不参与渲染逻辑）
-  window.__dbg = { S, W, HOST, orbit, composer, renderer, FLY, VIEWS, LABELS, toast,
+  HOST.uiReady = true;         // UI 与运行期入口绑定完成，供 78-cinematic 等模块安全检测就绪
+  // 暴露给浏览器控制台，方便排查（不参与渲染逻辑）；APACHE_PUBLIC_BUILD=1 公开构建关闭此出口
+  if (!(window.__BUILD_ID && window.__BUILD_ID.public_build)) window.__dbg = { S, W, HOST, orbit, composer, renderer, FLY, VIEWS, LABELS, toast,
+    get mobile() { return HOST.mobileSticks; },
+    get mobileFire() { return HOST.mobileFire; },
+    get cinema() { return HOST.cinemaState; },
     step: stepFrames,            // 批 E：测试同步步进游戏时间（70-loop.js），正常运行不调用
     get apache() { return apache; }, get rig() { return rig; }, get targets() { return targets; },
     get washfx() { return washfx; },

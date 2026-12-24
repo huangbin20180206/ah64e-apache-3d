@@ -1324,7 +1324,7 @@ function resetScenarioState() {
   if (narrative) narrative.resetStrikes();
   if (enemyVis) enemyVis.clearVisual();
   if (resources) resources.start();
-  if (rig) { rig.clearTransient(); rig._dmgPenalty = 0; }
+  if (rig) { rig.clearTransient(); rig._dmgPenalty = 0; rig._fireBlocked = false; }
   _kills = 0; updateTargetHUD(null);
   if (typeof chainFx !== 'undefined') chainFx?.reset?.();
   if (HOST.replay) replayClear();

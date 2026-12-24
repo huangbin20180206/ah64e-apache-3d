@@ -224,7 +224,7 @@ def test_reset_scenario_state_exists_and_exported():
 def test_reset_scenario_covers_all_previously_missing_items():
     """曾漏掉的四项必须都在公共清理函数里。"""
     js = _read("70-mission.js")
-    m = re.search(r"function resetScenarioState\(\)\s*\{([\s\S]{0,1400}?)\n\}", js)
+    m = re.search(r"function resetScenarioState\(\)\s*\{([\s\S]*?)\n\}", js)
     assert m, "未找到 resetScenarioState 定义"
     body = m.group(1)
     for item, why in [
@@ -249,7 +249,7 @@ def test_start_mission_uses_shared_cleanup():
 def test_reset_range_uses_host_slot():
     """72-uibind 的 resetRange 必须经 HOST.resetScenario 走公共清理。"""
     js = _read("72-uibind.js")
-    m = re.search(r"const resetRange\s*=\s*\(\)\s*=>\s*\{([\s\S]{0,900}?)\n  \};", js)
+    m = re.search(r"const resetRange\s*=\s*\(\)\s*=>\s*\{([\s\S]*?)\n  \};", js)
     assert m, "未找到 resetRange 定义"
     body = m.group(1)
     assert "HOST.resetScenario" in body, (

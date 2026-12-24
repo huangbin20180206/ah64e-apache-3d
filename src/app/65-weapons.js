@@ -947,8 +947,7 @@ class WeaponRig {
 
   // 发射一枚地狱火（下一枚挂架位），弹体离架后直线飞出
   launchHf() {
-    const mission = HOST.S && HOST.S._mission;
-    if (mission && (mission.phase === 'briefing' || mission.frozen)) return false;
+    if (this.isFireBlocked()) return false;
     if (this.hfAmmo <= 0) return false;
     if (this._hfOff) return false;   // Phase 19：武器系统失效（weapons lvl4，经 70-app 写入）
     const a = this.apache;
