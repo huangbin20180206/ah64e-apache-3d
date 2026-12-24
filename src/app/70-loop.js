@@ -126,6 +126,27 @@ function _panelWant(w) {
   return want;
 }
 
+// v6-g3（F2）：NaN !== NaN 恒真，廉价自检。旧兜底只复位 FLY.x/z/alt/yaw，但同帧
+// 「跟随高度」已把 orbit.tTarget.y 与 S._alt 写成 NaN；复位后下一帧 0 !== NaN 再次
+// 写入 NaN，相机永久失效（黑屏不可恢复）。这里连同派生缓存与相机目标一起复位；
+// pitch/roll/userAlt 为 NaN 同样会让机体变换失效，一并纳入检测。返回是否触发。
+function _recoverFlightNaN() {
+  const fin = Number.isFinite;
+  if (fin(FLY.alt) && fin(FLY.x) && fin(FLY.z) && fin(FLY.yaw) && fin(FLY.pitch) && fin(FLY.roll)
+    && (FLY.userAlt == null || fin(FLY.userAlt))) return false;
+  console.error('FLY 状态出现 NaN，已强制复位');
+  FLY.alt = 0; FLY.x = 0; FLY.z = 0; FLY.yaw = 0; FLY.pitch = 0; FLY.roll = 0;
+  FLY.userAlt = null; FLY.state = 'ground'; FLY.fp = false;
+  S._alt = 0; S._fx = 0; S._fz = 0; S._leanP = 0; S._leanR = 0; S._bankR = 0; S._sink = 0;
+  if (orbit) {
+    for (const v of [orbit.tTarget, orbit.target]) {
+      if (v && !(fin(v.x) && fin(v.y) && fin(v.z))) v.set(0, 1.1, 0);   // 50-controls 初始目标点
+    }
+  }
+  if (fp && fp.active) fp.exit();
+  return true;
+}
+
 function _frame(dt, doRender, renderDt = null) {
   if (HOST.uiSession && HOST.uiSession.paused) return;
   const rawDt = dt;                 // 慢动作会缩放 dt，白闪/震屏衰减用原始值
@@ -583,14 +604,8 @@ function _frame(dt, doRender, renderDt = null) {
     }
   }
 
-  // NaN 兜底：任何一环算出 NaN 都会污染 FLY 状态并静默黑屏。
-  // NaN !== NaN 恒真，用这个特性廉价自检；触发即复位（外部系统写坏状态时的最后防线）
-  if (!(FLY.alt === FLY.alt) || !(FLY.x === FLY.x) || !(FLY.z === FLY.z) || !(FLY.yaw === FLY.yaw)) {
-    console.error('FLY 状态出现 NaN，已强制复位');
-    FLY.alt = 0; FLY.x = 0; FLY.z = 0; FLY.yaw = 0; FLY.pitch = 0; FLY.roll = 0;
-    FLY.state = 'ground'; FLY.fp = false;
-    if (fp && fp.active) fp.exit();
-  }
+  // NaN 兜底：任何一环算出 NaN 都会污染 FLY 状态并静默黑屏（外部系统写坏状态时的最后防线）
+  _recoverFlightNaN();
 
   if (doRender && shotPending) { shotPending = false; saveShot(); }
 }

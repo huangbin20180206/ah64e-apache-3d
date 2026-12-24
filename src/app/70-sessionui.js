@@ -87,8 +87,12 @@ HOST.readingHint = (() => {
 const sessionUI = (() => {
   let paused = false, initialized = false;
   const roots = new Map();
-  const shown = el => !!(el && !el.hidden && getComputedStyle(el).display !== 'none'
-    && getComputedStyle(el).visibility !== 'hidden');
+  // v6-g3（F11）：一次样式查询读两个属性（旧实现每元素调两次 getComputedStyle）
+  function shown(node) {
+    if (!node || node.hidden) return false;
+    const cs = getComputedStyle(node);
+    return cs.display !== 'none' && cs.visibility !== 'hidden';
+  }
   const mission = () => HOST.S && HOST.S._mission;
   const register = (id, onClose, initialFocus) => {
     const el = UI(id);
@@ -121,8 +125,9 @@ const sessionUI = (() => {
     const text = m && !m.frozen ? '行动已暂停 · 飞行、交战与任务计时停止' : '已暂停 · 调整设置后继续';
     if (status && status.textContent !== text) status.textContent = text;
     const pause = UI('btn-pause');
-    if (pause) pause.setAttribute('aria-expanded', String(shown(UI('pause-dialog'))));
-    if (shown(UI('pause-dialog'))) syncSettings();
+    const pauseShown = shown(UI('pause-dialog'));
+    if (pause) pause.setAttribute('aria-expanded', String(pauseShown));
+    if (pauseShown) syncSettings();
     HOST.readingHint.sync();
   }
   function renderMessages() {
@@ -186,7 +191,7 @@ const sessionUI = (() => {
     register('hint', () => UI('hint-close')?.click(), 'hint-close');
     register('arcade', () => UI('arcade-close')?.click(), 'arcade-close');
     const observer = new MutationObserver(sync);
-    for (const { el } of roots.values()) observer.observe(el, { attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+    for (const entry of roots.values()) observer.observe(entry.el, { attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
     observer.observe(document.body, { attributes: true, attributeFilter: ['class'] });
     const panel = UI('mission');
     if (panel) observer.observe(panel, { attributes: true, attributeFilter: ['class', 'style'] });

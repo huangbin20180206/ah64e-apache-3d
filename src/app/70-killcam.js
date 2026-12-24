@@ -87,6 +87,7 @@ function killcamEnd() {
   if (Math.abs(W.camera.fov - KC.fov0) > 1e-4) { W.camera.fov = KC.fov0; W.camera.updateProjectionMatrix(); }
   _kcBars(false);
 }
+KC.end = killcamEnd;   // v6-g3：任务复位经 HOST.killcam.end() 收起残留特写
 
 // 每帧在 orbit/FPView 写完相机之后调用（真实时钟 rawDt）
 function killcamUpdate(rawDt) {

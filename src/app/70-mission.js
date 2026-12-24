@@ -502,12 +502,17 @@ function updateMissionPreparation(routeId, loadoutId) {
   return true;
 }
 function missionPreparationAmmo(m) {
+  return missionPreparationAmmoInto(m, {});
+}
+// v6-g3（F4）：写入调用方对象的同义版本——_tickResources 每帧调用，旧实现每次展开新对象。
+function missionPreparationAmmoInto(m, out) {
   if (!m || !m.preparation) return null;
-  const ammo = { ...m.preparation.ammo };
+  const src = m.preparation.ammo;
+  for (const k in src) out[k] = src[k];
   if (m.variant === 'limited_ammo') {
-    ammo.gun = Math.floor(ammo.gun / 2); ammo.rocket = Math.floor(ammo.rocket / 2);
+    out.gun = Math.floor(out.gun / 2); out.rocket = Math.floor(out.rocket / 2);
   }
-  return ammo;
+  return out;
 }
 function syncMissionPreparationWeapons() {
   const m = S._mission;
@@ -540,7 +545,7 @@ function restoreMissionPreparationWeapons(m = S._mission) {
   delete m._preparationWeaponPreference;
 }
 HOST.missionPreparation = { locked: missionPreparationLocked, update: updateMissionPreparation,
-  ammo: missionPreparationAmmo, syncWeapons: syncMissionPreparationWeapons, restoreWeapons: restoreMissionPreparationWeapons };
+  ammo: missionPreparationAmmo, ammoInto: missionPreparationAmmoInto, syncWeapons: syncMissionPreparationWeapons, restoreWeapons: restoreMissionPreparationWeapons };
 function _levelListHtml(title, arr) {
   if (!arr || !arr.length) return '';
   return '<div class="mobj"><em>' + title + '</em>' + arr.map(o => '<i>□ ' + o.label + '</i>').join('') + '</div>';
@@ -1295,6 +1300,27 @@ function failMission(reason) {
 // 抽出后此处为唯一事实来源，两条路径行为一致。
 // 由 72-uibind 经 HOST.resetScenario 调用（守拓扑：72 高编号可直接引用 70-* 的同级函数，
 // 但走 HOST 更稳，避免将来 70-mission 重命名时静默失联）。
+// v6-g3：resetScenarioState 体长受回归正则窗口约束，威胁/资源复位搬到此处（顺序不变）。
+// 注意 kamikaze 复位仍留在主函数内（test_v5_drone_wiring 断言），调用位置夹在两者之间。
+function _resetScenarioThreats() {
+  if (samwar) samwar.reset();   // Phase 19：清 SAM（干扰弹/导弹/相位）
+  if (damageSys) damageSys.reset();   // Phase 19：清机务损伤（含卡壳/过热处置）
+  if (enemyAir) enemyAir.reset();   // Phase 20：清 A2A 状态
+  if (narrative) narrative.resetStrikes();
+  if (enemyVis) enemyVis.clearVisual();
+  if (resources) resources.start();
+}
+// v6-g3（F1）：跨局瞬态。旧实现只在补给/空投抢修时清座舱裂纹，重试或重置靶场后
+// 新局 FPV 仍是裂屏；备用雷达窗口按连续的 S.time 计，新局开场仍显示"备用雷达开机"；
+// 上一局最后一击的特写（遮幅+慢动作）会带进新简报。
+function _resetScenarioTransientFx() {
+  S._crack = 0; S._redStrobe = 0; S._emi = 0;
+  S._backupRadarUntil = 0; S._battlefieldEvent = '';
+  if (narrative) narrative.backupRadar = false;
+  const kc = HOST.killcam;   // 经宿主槽位（70-killcam 注册），不新增跨文件符号
+  if (kc && kc.on && kc.end) kc.end();
+  S._hitstop = 0;
+}
 function resetScenarioState() {
   const hadDeployment = !!(S._mission && S._mission.deployment);
   resetSortie();
@@ -1317,13 +1343,9 @@ function resetScenarioState() {
   if (infantry) infantry.reset();   // P5-G2 步兵归位复活
   if (life) life.reset();   // 2026-10-18 平民/摩托归位
   resetNightOps();   // P5-G3 照明弹补满
-  if (samwar) samwar.reset();   // Phase 19：清 SAM（干扰弹/导弹/相位）
-  if (damageSys) damageSys.reset();   // Phase 19：清机务损伤（含卡壳/过热处置）
-  if (enemyAir) enemyAir.reset();   // Phase 20：清 A2A 状态
+  _resetScenarioThreats();   // SAM/机务/敌机/叙事/资源（顺序同旧内联）
   if (typeof kamikaze !== 'undefined') kamikaze?.reset();   // 自杀无人机
-  if (narrative) narrative.resetStrikes();
-  if (enemyVis) enemyVis.clearVisual();
-  if (resources) resources.start();
+  _resetScenarioTransientFx();   // v6-g3：座舱裂纹/备用雷达/特写等跨局瞬态
   if (rig) { rig.clearTransient(); rig._dmgPenalty = 0; rig._fireBlocked = false; }
   _kills = 0; updateTargetHUD(null);
   if (typeof chainFx !== 'undefined') chainFx?.reset?.();

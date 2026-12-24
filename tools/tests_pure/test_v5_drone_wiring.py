@@ -49,7 +49,8 @@ def test_combat_tick_damage_path_and_ceasefire():
     assert re.search(r"if \(!ready \|\| !targets \|\| !\(b\.dmg > 0\)\) continue;", body)   # 结算后只消费不计伤
     assert "arcade.onKill('drone', m)" in body and "replayRecord(" in body and "type: 'drone'" in body
     assert "_tickKamikaze(dt);\n  _tickThreatFeedback();" in s
-    assert "drone: typeof kamikaze !== 'undefined' && kamikaze ? kamikaze.threatView() : null" in s
+    # v6-g3：威胁评估入参改为复用 scratch（I.drone = …），接线语义不变，属性赋值与字面量两种写法都认
+    assert re.search(r"drone\s*[:=]\s*typeof kamikaze !== 'undefined' && kamikaze \? kamikaze\.threatView\(\) : null", s)
     assert "cue.cue === 'drone_lock'" in s and "cue.cue === 'drone_dive'" in s
 
 

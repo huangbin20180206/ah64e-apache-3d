@@ -22,7 +22,30 @@ const _kzEnv = { dt: 0, heli: { x: 0, y: 0, z: 0 }, safe: true, aaRate: 1, aaDmg
 // 每帧 set() 跟随下落，避免「一枚干扰弹同时诱骗 SAM 与地面 RPG」的玩法因类型
 // 不符抛 pageerror。零每帧分配纪律不变。
 const _swFlareV = new THREE.Vector3();
+const _rsAmmo = { gun: 0, rocket: 0, hellfire: 0 };   // v6-g3：补给判定弹药基准 scratch
 const _rsEnv = { dt: 0, active: false, strength: 0, homeDist: 0, alt: 0, stability: 1, variant: 'standard' };
+
+// v6-g3（F3）：SAM/敌机/无人机共用的视线遮挡与阵位收集——提为模块级函数，
+// 旧实现在 _tickSamwar 内每帧新建两个闭包（E.occluded / addSite）。
+function _swFlatGround() { return 0; }
+function _swOccluded(ax, ay, az, bx, by, bz) {
+  return !!((HOST.theater && HOST.theater.occluded(ax, ay, az, bx, by, bz))
+    || (targets && targets.town && targets.town.active && targets.town.occluded(ax, ay, az, bx, by, bz))
+    || (targets && targets.canyon && targets.canyon.active && targets.canyon.occluded(ax, ay, az, bx, by, bz)));
+}
+function _swAddSite(E, hp, t) {
+  if (!t.alive || t.hidden || t.benched || (t.group && !t.group.visible) || E.siteN >= E.sites.length) return;
+  const p = t.pos || (t.group && t.group.position);
+  if (!p) return;
+  const y = Math.max(Number.isFinite(p.y) ? p.y : 0, E.groundHeightAt(p.x, p.z)) + 0.8;
+  const d = Math.hypot(hp.x - p.x, hp.z - p.z);
+  if (d <= 8 || d >= 55 || E.occluded(p.x, y, p.z, hp.x, hp.y, hp.z)) return;
+  const s = E.sites[E.siteN++]; s.id = t; s.x = p.x; s.y = y; s.z = p.z;
+}
+// 机务演化与威胁评估的入参 scratch（86-damage.update / 97 evaluate 均只读不持有，已核对源码）
+const _dmgCtx = { dt: 0, airborne: false, alt: 0, firing: false };
+const _tfIn = { time: 0, sam: null, air: null, drone: null, radarSuppressed: false,
+  hudUnavailable: false, paused: false, frozen: false };
 
 // Phase 19：命中方位换算到机体系并喂给 86-damage（确定性扇区分配）。
 // 世界向量 → 机体系：绕 Y 反旋 yaw（机头 +Z 为前）；无命中位（测试直调
@@ -227,11 +250,8 @@ function _tickSamwar(dt) {
     const E = _swEnv, hp = apache.root.position;
     E.dt = dt;
     const inCut = !!(HOST.cutsceneState && HOST.cutsceneState.isOn && HOST.cutsceneState.isOn());
-    E.groundHeightAt = HOST.groundHeightAt || (() => 0);
-    E.occluded = (ax, ay, az, bx, by, bz) => !!(
-      (HOST.theater && HOST.theater.occluded(ax, ay, az, bx, by, bz))
-      || (targets && targets.town && targets.town.active && targets.town.occluded(ax, ay, az, bx, by, bz))
-      || (targets && targets.canyon && targets.canyon.active && targets.canyon.occluded(ax, ay, az, bx, by, bz)));
+    E.groundHeightAt = HOST.groundHeightAt || _swFlatGround;
+    E.occluded = _swOccluded;   // v6-g3：模块级函数（旧实现每帧新建闭包，敌机/无人机共用同一引用）
     E.requireSiteValidation = true;
     // v5-g2：任务已结算（done/failed 冻结）后防空停火——旧实现失败/超时结算后
     // 残存 SAM 仍持续建锁发射，结算面板与精彩回放期间反复「MISSILE LAUNCH」
@@ -245,18 +265,9 @@ function _tickSamwar(dt) {
     } else { E.heli.vx = 0; E.heli.vy = 0; E.heli.vz = 0; }
     _swPrev.x = hp.x; _swPrev.y = hp.y; _swPrev.z = hp.z; _swPrev.has = true;
     E.siteN = 0;
-    const addSite = (t, id) => {
-      if (!t.alive || t.hidden || t.benched || (t.group && !t.group.visible) || E.siteN >= E.sites.length) return;
-      const p = t.pos || (t.group && t.group.position);
-      if (!p) return;
-      const y = Math.max(Number.isFinite(p.y) ? p.y : 0, E.groundHeightAt(p.x, p.z)) + 0.8;
-      const d = Math.hypot(hp.x - p.x, hp.z - p.z);
-      if (d <= 8 || d >= 55 || E.occluded(p.x, y, p.z, hp.x, hp.y, hp.z)) return;
-      const s = E.sites[E.siteN++]; s.id = id; s.x = p.x; s.y = y; s.z = p.z;
-    };
-    if (targets) for (const t of targets.targets) if (t.samCapable || t.weapon === 'sam') addSite(t, t);
+    if (targets) for (const t of targets.targets) if (t.samCapable || t.weapon === 'sam') _swAddSite(E, hp, t);
     if (narrative && narrative.enabled && narrative.strikes) {
-      for (const t of narrative.strikes) if (t.key === 'sam') addSite(t, t);
+      for (const t of narrative.strikes) if (t.key === 'sam') _swAddSite(E, hp, t);
     }
     // Phase 21 SEAD：雷达 = 防空搜索/发射机。摧毁雷达 → 致盲防空 → siteN 置 0
     // → samwar 交战门（84:134 engage=aaOn&&siteN>0）断开，转 idle（RWR 静默、
@@ -317,8 +328,10 @@ function _tickDamage(dt) {
   if (damageSys) {
     // Phase 19-补二：firing = 本帧确在开火（机炮/火箭扳机按住——弹药耗尽
     // 自清；或地狱火在飞）——86-damage 按持续开火时长掷卡壳风险
-    damageSys.update({ dt, airborne: FLY.state !== 'ground', alt: FLY.alt,
-      firing: !!(rig && (rig.gunOn || rig.rocketOn || rig.flying.length > 0)) });
+    const C = _dmgCtx;   // v6-g3：复用入参对象（旧实现每帧字面量）
+    C.dt = dt; C.airborne = FLY.state !== 'ground'; C.alt = FLY.alt;
+    C.firing = !!(rig && (rig.gunOn || rig.rocketOn || rig.flying.length > 0));
+    damageSys.update(C);
     const fx = damageSys.fx();
     S._dmgFx = fx;
     if (rig) { rig._jam = fx.jammed; rig._hfOff = !fx.hfOnline; }
@@ -504,17 +517,17 @@ function _tickKamikaze(dt) {
 
 function _tickThreatFeedback() {
   if (!HOST.threatFeedback) return;
-  const tf = HOST.threatFeedback.evaluate({
-    time: S.time,
-    // v5-polish：每帧只取轻量视图（复用对象、无 toFixed/新数组），旧模块无 threatView 时退回 state()
-    sam: samwar ? (samwar.threatView ? samwar.threatView() : samwar.state()) : null,
-    air: enemyAir ? (enemyAir.threatView ? enemyAir.threatView() : enemyAir.state()) : null,
-    drone: typeof kamikaze !== 'undefined' && kamikaze ? kamikaze.threatView() : null,
-    radarSuppressed: !!(narrative && !narrative.radarAlive()),
-    hudUnavailable: !!(S._dmgFx && (S._dmgFx.hudFail || S._dmgFx.hudDead)),
-    paused: !!(HOST.uiSession && HOST.uiSession.paused),
-    frozen: !!(S._mission && S._mission.frozen),
-  });
+  const I = _tfIn;   // v6-g3：入参 scratch（旧实现每帧 8 字段字面量）
+  I.time = S.time;
+  // v5-polish：每帧只取轻量视图（复用对象、无 toFixed/新数组），旧模块无 threatView 时退回 state()
+  I.sam = samwar ? (samwar.threatView ? samwar.threatView() : samwar.state()) : null;
+  I.air = enemyAir ? (enemyAir.threatView ? enemyAir.threatView() : enemyAir.state()) : null;
+  I.drone = typeof kamikaze !== 'undefined' && kamikaze ? kamikaze.threatView() : null;
+  I.radarSuppressed = !!(narrative && !narrative.radarAlive());
+  I.hudUnavailable = !!(S._dmgFx && (S._dmgFx.hudFail || S._dmgFx.hudDead));
+  I.paused = !!(HOST.uiSession && HOST.uiSession.paused);
+  I.frozen = !!(S._mission && S._mission.frozen);
+  const tf = HOST.threatFeedback.evaluate(I);
   const cue = HOST.threatFeedback.consumeCue();
   if (cue) {
     if (cue.cue === 'sam_lock') {
@@ -554,7 +567,8 @@ function _tickResources(dt, preview = false) {
       sortie.motion / deployment.cruiseSpeed + (fp && fp.active ? Math.abs(fp.vy) / 8 : FLY.state === 'up' ? .5 : 0));
     const home = S._mission && S._mission.deployment && S._mission.deployment.home;
     R.homeDist = Math.hypot(hp.x - (home ? home.x : 0), hp.z - (home ? home.z : 0));
-    const ammo = HOST.missionPreparation ? HOST.missionPreparation.ammo(S._mission) : null;
+    const MP = HOST.missionPreparation;   // v6-g3：写入 scratch，不再每帧展开新对象
+    const ammo = MP ? (MP.ammoInto ? MP.ammoInto(S._mission, _rsAmmo) : MP.ammo(S._mission)) : null;
     const needRtb = resources.fuel < 99.5 || (targets && targets._heliDmg > 0)
       || (rig && (rig.gunAmmo < (ammo ? ammo.gun : 1200) || rig.rocketAmmo < (ammo ? ammo.rocket : 38)
         || rig.hfAmmo < (ammo ? ammo.hellfire : 8)));

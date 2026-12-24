@@ -206,7 +206,10 @@ function _tickNightOps(dt) {
     F.sp.scale.setScalar(1.6 + 0.8 * k);
     F.smk -= dt;
     if (F.smk <= 0 && rig) { F.smk = 0.35; rig._puff(F.p.x, F.p.y + 0.2, F.p.z, { color: 0xb8b2a8, s0: 0.25, s1: 1.1, life: 3.5, base: 0.25, rise: 0.15 }); }
-    if (F.t > life || F.p.y < 0.5) {
+    // v6-g3（F9）：按真实地面高度熄灭——战役地图有地形起伏，旧判据 y<0.5（世界绝对高度）
+    // 让伞降照明弹钻进山体后仍在地下燃烧到 25s（光源被地形挡住、地面突然变暗）。
+    const gy = HOST.groundHeightAt ? HOST.groundHeightAt(F.p.x, F.p.z) : 0;
+    if (F.t > life || F.p.y < (Number.isFinite(gy) ? gy : 0) + 0.5) {
       F.on = false; F.light.intensity = 0; F.sp.visible = false; F.chute.visible = false;
     }
   }

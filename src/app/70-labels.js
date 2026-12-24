@@ -78,7 +78,9 @@ function updateLabels() {
   for (const L of labelNodes) {
     _v.copy(L.p).applyMatrix4(L.node.matrixWorld);
     _v.project(W.camera);
-    const vis = _v.z > -1 && _v.z < 1;
+    // v6-g3（F12）：锚点投影远在视口外（NDC 超出 ±1.2，约 10% 边距）同样隐藏——旧判据只看
+    // 深度，机位转动时屏外标签仍逐帧写 left/top/width/transform。
+    const vis = _v.z > -1 && _v.z < 1 && _v.x > -1.2 && _v.x < 1.2 && _v.y > -1.2 && _v.y < 1.2;
     // Phase 19 性能审计 B1：显隐/坐标/引线全部取整量化后与上次值比较，
     // 变化才写——静止相机时 style 写从每标签每帧 6 次降到 0 次
     //（46-fpview _lk 锁定框同款既有模式；1px/0.01rad 量化肉眼不可分辨）

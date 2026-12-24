@@ -29,10 +29,11 @@ function _tickWeaponFeedback() {
   if (!rig || S.app === 'menu') { _weaponFeedbackClear(); return; }
   for (const weapon of _weaponHudWeapons) {
     const r = rig.weaponReadiness(weapon, _weaponHud.out);
-    const key = r.state + '|' + r.reason + '|' + r.action;
-    if (_weaponHud.states[weapon] === key) continue;
-    const hadState = _weaponHud.states[weapon] !== undefined;
-    _weaponHud.states[weapon] = key;
+    // v6-g3（F10）：分字段比较，旧实现每帧每武器拼一次 state|reason|action 字符串
+    const prev = _weaponHud.states[weapon];
+    if (prev && prev.state === r.state && prev.reason === r.reason && prev.action === r.action) continue;
+    const hadState = prev !== undefined;
+    _weaponHud.states[weapon] = { state: r.state, reason: r.reason, action: r.action };
     const node = _weaponHud.nodes[weapon] || (_weaponHud.nodes[weapon] = UI('ready-' + weapon));
     if (node) { node.textContent = r.reason; node.title = r.action; node.dataset.state = r.state; }
     if (hadState && r.state !== 'ready') {
@@ -201,15 +202,26 @@ function _ckEl() {
   _ckEl.el = el;
   return el;
 }
+// v6-g3（F5）：样式值缓存——同值不写。旧实现每帧无条件写准星 translate，且座舱裂纹
+// 在补给前持久存在，裂纹期间 #cockpit-fx 6 个样式整局逐帧重写。
+const _ckStyle = { reticle: null, display: null, fr: null, ck: null, rd: null, em: null, emT: null };
+function _ckSet(node, prop, key, v) {
+  if (_ckStyle[key] === v) return;
+  _ckStyle[key] = v;
+  node.style[prop] = v;
+}
 function _tickCockpitFx(rawDt) {
   const dt = Math.min(0.1, rawDt || 0);
   if (S._recoil > 0) S._recoil = Math.max(0, S._recoil - dt * 60);
   const r = UI('fp-reticle');
-  if (r) r.style.translate = S._recoil > 0.05 ? '0 ' + (-S._recoil).toFixed(1) + 'px' : '';   // 准星上跳回落
+  if (r) _ckSet(r, 'translate', 'reticle', S._recoil > 0.05 ? '0 ' + (-S._recoil).toFixed(1) + 'px' : '');   // 准星上跳回落
   // 垂直过载（平滑后的竖直加速度）：驱动座舱边框惯性位移 + Blade Slap 强度
   let g = 0;
   if (apache && dt > 0) {
     const y = apache.root.position.y;
+    // v6-g3（F6）：复位/落位等瞬移（单帧 >3u）不是真实过载，重置差分基准，
+    // 避免座舱边框跳动与桨拍声误升
+    if (S._ckY !== undefined && Math.abs(y - S._ckY) > 3) { S._ckVy = undefined; S._ckAy = 0; S._ckY = y; }
     const vy = S._ckY === undefined ? 0 : (y - S._ckY) / dt;
     S._ckY = y;
     const ay = S._ckVy === undefined ? 0 : (vy - S._ckVy) / dt;
@@ -239,15 +251,17 @@ function _tickCockpitFx(rawDt) {
   if (!active && _ckEl.el === undefined) return;
   const el = _ckEl();
   if (!el) return;
-  el.style.display = active || Math.abs(g) > 3 ? 'block' : 'none';
+  _ckSet(el, 'display', 'display', active || Math.abs(g) > 3 ? 'block' : 'none');
   const rm = !!S._reducedMotion;
   const fr = el.children[0], ck = el.children[1], rd = el.children[2], em = el.children[3];
-  fr.style.transform = rm ? '' : 'translateY(' + clamp(g * 0.35, -14, 14).toFixed(1) + 'px)';
-  ck.style.opacity = (S._crack || 0).toFixed(2);
+  _ckSet(fr, 'transform', 'fr', rm ? '' : 'translateY(' + clamp(g * 0.35, -14, 14).toFixed(1) + 'px)');
+  _ckSet(ck, 'opacity', 'ck', (S._crack || 0).toFixed(2));
   // 红灯频闪 ~6Hz（降低动态时改恒定低透明度，不闪烁）
-  rd.style.opacity = S._redStrobe > 0 ? (rm ? 0.12 : (Math.floor(S._redStrobe * 12) % 2 ? 0.35 : 0.05)).toFixed(2) : '0';
-  em.style.opacity = rm ? '0' : Math.min(0.6, (S._emi || 0) * 0.6).toFixed(2);
-  em.style.transform = rm ? '' : 'translateX(' + ((Math.random() - 0.5) * 10 * (S._emi || 0)).toFixed(1) + 'px)';
+  _ckSet(rd, 'opacity', 'rd', S._redStrobe > 0 ? (rm ? 0.12 : (Math.floor(S._redStrobe * 12) % 2 ? 0.35 : 0.05)).toFixed(2) : '0');
+  const emi = S._emi || 0;
+  _ckSet(em, 'opacity', 'em', rm ? '0' : Math.min(0.6, emi * 0.6).toFixed(2));
+  // EMI 横向抖动只在干扰期间随机；干扰结束写一次空值后保持
+  _ckSet(em, 'transform', 'emT', rm || emi <= 0 ? '' : 'translateX(' + ((Math.random() - 0.5) * 10 * emi).toFixed(1) + 'px)');
 }
 
 function _tickPostFx(rawDt) {
@@ -1102,7 +1116,7 @@ function updateTacticalRadar(dt) {
 
 // 2026-11-07：本函数由 _frame 每帧调用，原先无条件写 textContent 与布局属性
 // style.width（每次都触发样式重算）。改为值变化才写，零视觉变化。
-const _farpCache = { txt: '', pct: -1 };
+const _farpCache = { txt: '', pct: -1, rtb: null };
 function _farpWrite(txt, pct) {
   if (_farpCache.txt !== txt) {
     const el = UI('farp-hud-txt');
@@ -1138,14 +1152,19 @@ function updateFarpHud() {
   const dx = farpHome.x - (FLY.x || 0), dz = farpHome.z - (FLY.z || 0);
   const distToPad = Math.hypot(dx, dz);
 
+  // v6-g3（F7）：rtb 态变化才切 class——classList.add 已有 token 仍会重写 class 属性
+  //（DOM 规范 update steps，排 MutationRecord），旧实现任务局每帧一次。
+  const rtbOn = !!rs.rtbOn;
+  if (_farpCache.rtb !== rtbOn) {
+    _farpCache.rtb = rtbOn;
+    if (rtbOn) fEl.classList.add('rtb-active'); else fEl.classList.remove('rtb-active');
+  }
   if (rs.rtbOn) {
     if (fEl.style.display !== 'block') fEl.style.display = 'block';
-    fEl.classList.add('rtb-active');
     const pct = Math.round(rs.rtbP * 100);
     _farpWrite(`FARP 战地抢修与弹药再装填... ${pct}%`, pct);
     return;
   }
-  fEl.classList.remove('rtb-active');
 
   if (needSupply || distToPad < 14) {
     if (fEl.style.display !== 'block') fEl.style.display = 'block';
