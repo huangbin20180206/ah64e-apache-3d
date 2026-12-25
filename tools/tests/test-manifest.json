@@ -609,6 +609,21 @@
       "name": "test_sprint10_device_simulation",
       "pillow": false,
       "mobile": true
+    },
+    {
+      "name": "test_v7_focus_save",
+      "pillow": false,
+      "mobile": false
+    },
+    {
+      "name": "test_v7_sortie_farp",
+      "pillow": false,
+      "mobile": false
+    },
+    {
+      "name": "test_v7_retry_residue",
+      "pillow": false,
+      "mobile": false
     }
   ]
 }
