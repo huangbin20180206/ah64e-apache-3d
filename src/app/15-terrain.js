@@ -434,10 +434,11 @@ function duneFarH(wx, wz) {
   const edge = 1 + 0.30 * Math.sin(ang * 3 + 0.8) + 0.22 * Math.sin(ang * 5 - 1.3);
   // v6-g1：外缘淡出必须在 r=48 内归零。旧式 smoothstep(44.5+3·edge, 49.5) 到 49.5
   // 才归零，而本函数在 r>48 直接返回 0 —— 外缘一圈留下最高 7.1u 的竖直断崖。
-  // 起点 40.5+1.5·edge ∈ [41.2, 42.8]，淡出宽 ≥5.2u（坡度不陡于环内沙丘本身），
-  // 终点 48 与截断半径一致，"r>48 恒为 0"契约不变。
+  // 淡出起点在 42u 左右随方位角缓动，保留环内沙丘实体高度，同时把外缘
+  // 过渡宽度保持在足以限制径向坡度的范围；终点 48 与截断半径一致，
+  // "r>48 恒为 0"契约不变。
   const grow = smoothstep(31.5, 34.5 + 3.5 * edge, r)
-             * (1.0 - smoothstep(40.5 + 1.5 * edge, 48.0, r));
+             * (1.0 - smoothstep(42.0 + 1.2 * edge, 48.0, r));
   const amp = 3.2 + 4.2 * smoothstep(36, 44, r);
   const swell = 0.5 + 0.5 * Math.sin(u / 18 * TAU + 0.9 * Math.sin(v * 0.08));
   return (amp * prof + 0.4 * swell) * grow * smoothstep(0.62, 0.82, az);
