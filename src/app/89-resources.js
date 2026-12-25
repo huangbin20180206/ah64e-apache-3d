@@ -157,10 +157,11 @@ class ResourcesModule {
   // 对象 + events.map 数组（~120 分配/s），fast() 复用同一持久缓存对象。
   // 测试断言/__dbg 仍走 state()（含 toFixed 归一与 events 快照），语义不变。
   fast() {
-    const c = this._fast || (this._fast = { fuel: 0, warn1: false, warn2: false, out: false, rtbOn: false, rtbP: 0 });
+    const c = this._fast || (this._fast = { fuel: 0, warn1: false, warn2: false, out: false, rtbOn: false, rtbP: 0, rtbLatch: false });
     c.fuel = this.fuel;
     c.warn1 = this._warn1; c.warn2 = this._warn2; c.out = this._out;
     c.rtbOn = this.rtbOn; c.rtbP = Math.min(1, this.rtbT / (this._rtbNeed || this.cfg.RTB_TIME));
+    c.rtbLatch = this._rtbLatch;   // v7-final：HUD 区分「待补给」与「本次已补满、仍停在坪上」
     return c;
   }
 

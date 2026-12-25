@@ -56,6 +56,11 @@ function _kcBindingLayout() {
 
 let _kcEl = null, _kcSeenInSession = false, _kcLevelId = null;
 let _kcOpener = null;   // v6-g4：打开前的焦点元素（关闭后回焦）
+// v7-final：用户主动「再看」（多从帮助抽屉内打开）时说明卡入 HOST.dialogs 栈。
+// 旧实现不入栈：#hint 仍在栈顶，01-host 捕获 Esc 后去点 #hint-close，该点击又被本文件的
+// 捕获 click 吞掉，Esc 两个都关不掉；01-host 的 Tab 圈定也把焦点拉回抽屉，.kc-box 无法 Tab 到。
+// 任务开场自动弹出时不入栈，保持原行为（不回焦、不改栈）。
+let _kcInStack = false;
 function _kcCss() {
   if (document.getElementById('kc-css')) return;
   const s = document.createElement('style');
@@ -164,6 +169,9 @@ function _kcClose() {
   // 不随即将删除的节点掉回 body；打开者已隐藏/移除时不强行聚焦
   const o = _kcOpener;
   _kcOpener = null;
+  // v7-final：从帮助抽屉「再看」打开时说明卡入了 HOST.dialogs 栈，关闭时出栈，
+  // 栈顶回到 #hint（焦点由对话框管理器回到「再看」按钮，下一次 Esc 才关抽屉）
+  if (_kcInStack) { _kcInStack = false; if (HOST.dialogs) HOST.dialogs.close(el); }
   if (o && o !== document.body && o.isConnected && typeof o.focus === 'function'
     && (!o.getClientRects || o.getClientRects().length)) {
     try { o.focus({ preventScroll: true }); } catch (e) { /* 忽略 */ }
@@ -262,6 +270,11 @@ function showKeycard(levelId, force) {
   _kcOpener = force ? document.activeElement : null;
   document.body.appendChild(el);
   _kcEl = el;
+  if (force && HOST.dialogs) {
+    // 入栈须在 box.focus 之前：对话框管理器把此刻焦点（「再看」按钮）记为关闭后的回焦目标
+    HOST.dialogs.open(el, { onClose: _kcClose, initialFocus: box });
+    _kcInStack = true;
+  }
   box.focus({ preventScroll: true });
   requestAnimationFrame(() => el.classList.add('show'));
   return true;
@@ -273,6 +286,8 @@ addEventListener('keydown', e => {
   e.stopImmediatePropagation();
   if (e.key === 'Shift' || e.key === 'Control' || e.key === 'Alt' || e.key === 'Meta') return;
   if (e.key === 'Tab') {
+    // v7-final：入栈时 01-host 先处理 Tab（循环边界已 preventDefault 并挪好焦点），不再二次切换
+    if (e.defaultPrevented) return;
     e.preventDefault();
     const box = _kcEl.querySelector('.kc-box'), button = _kcEl.querySelector('.kc-dismiss');
     (document.activeElement === button ? box : button).focus({ preventScroll: true });

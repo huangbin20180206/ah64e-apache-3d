@@ -33,6 +33,9 @@ function stopSortieCruise(reason) {
   if (!sortie.on) return;
   sortie.on = false; sortie.speed = 0; FLY.auto = false;
   _sortieUiInvalidate();
+  // v7-final：断开当帧即刷新航线面板（同帧 70-loop 随后调用 updateSortieNav），
+  // 旧实现按钮文案要等 0.15s 节流才从「接管驾驶」回到「航线巡航」，与已复位的 aria-pressed 不一致
+  sortie._uiT = 0.15;
   const button = UI('sortie-cruise'); if (button) button.setAttribute('aria-pressed', 'false');
   FLY.userAlt = FLY.alt; FLY.pitch = 0; FLY.roll = 0;
   if (reason) toast(reason);

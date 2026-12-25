@@ -1172,7 +1172,9 @@ function updateFarpHud() {
     let txt;
     if (distToPad < 6) {
       const duration = Math.round(30 * (S._mission._careerMods?.rtbTimeMul || 1)) / 10;
-      txt = FLY.state === 'hover' ? `已抵达 FARP · 降落或悬停 ${duration} 秒完成补给` : 'FARP 准备补给中';
+      // v7-final：补给完成锁存（离开补给窗口才解除）期间不再提示「悬停 3 秒完成补给」
+      txt = rs.rtbLatch ? '补给完成 · 油弹已满，可起飞'
+        : FLY.state === 'hover' ? `已抵达 FARP · 降落或悬停 ${duration} 秒完成补给` : 'FARP 准备补给中';
     } else {
       const yaw = FLY.yaw || 0;
       const rx = dx * Math.cos(yaw) - dz * Math.sin(yaw);

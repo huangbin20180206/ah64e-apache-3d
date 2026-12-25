@@ -90,7 +90,13 @@ def u5b_farp_resupply(pg):
     assert done['gun'] >= 1000, ('U5b: 补给后应满弹', done)
     assert not done['active'] and done['bar'] == 'none', ('U5b: 补给到 100% 后进度条应隐藏', done)
     assert '再装填' not in done['text'], ('U5b: 补给完成后不应残留进度文案', done)
-    print('U5b PASS: 补给进度条出现→完成后隐藏', flush=True)
+    # v7-final：仍停在坪上悬停时提示条改写「补给完成」，不再提示「悬停 3 秒完成补给」
+    assert done['display'] == 'block' and '补给完成' in done['text'], ('U5b: 满油满弹悬停时应提示补给完成', done)
+    assert '悬停' not in done['text'] and '秒完成补给' not in done['text'], ('U5b: 补给完成后不应再提示悬停补给', done)
+    H.step(pg, 1.5)
+    later = pg.evaluate(FARP)
+    assert '补给完成' in later['text'] and not later['active'], ('U5b: 继续悬停不应重复补给或回退文案', later)
+    print('U5b PASS: 补给进度条出现→完成后隐藏，文案改为补给完成', flush=True)
 
 
 def run(pg):

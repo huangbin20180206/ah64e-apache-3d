@@ -10,10 +10,9 @@ U1 焦点：
    · 成就抽屉（★）用键盘打开后焦点进入关闭按钮，Esc 关闭后回到 #btn-arcade；
    · 帮助抽屉里「再看 30 秒出动说明」打开说明卡，Tab 只在说明卡两个停靠点循环，
      Esc 关闭后回到「再看」按钮；再按 Esc 关帮助抽屉，回到 #btn-help。
-全部为真实 keyboard.press；不改 src。
+全部为真实 keyboard.press。v7-final 修复说明卡入栈后，说明卡 Tab/Esc 两项由告警改为严格断言。
 """
 import json
-import os
 
 import pw_harness as H
 
@@ -117,27 +116,21 @@ def u1_keycard_esc(pg):
     print('U1 keycard Tab seq:', seq, flush=True)
     # 焦点不得逃出说明卡（不得停在被遮住的帮助抽屉/面板上）
     assert set(seq) <= {'box', 'dismiss'}, ('U1: 说明卡 Tab 不得把焦点带出说明卡', seq)
-    # 已知缺陷（v7-auto 发现，2026-12-25，未改 src）：从帮助抽屉「再看」打开时，#hint 已登记在
-    # HOST.dialogs 栈顶，01-host 的对话框 Tab 圈定先于 73-keycard 执行，把焦点挪到 #hint-close，
-    # 说明卡处理器随后总是改焦到「开始行动」——两个停靠点退化为一个（滚动区 .kc-box 无法再 Tab 到）。
-    # 修复前此处只告警；修复后把 V7_STRICT_KEYCARD_TAB=1 设为默认即可收紧为严格断言。
-    if set(seq) != {'box', 'dismiss'}:
-        msg = 'KNOWN-ISSUE U1: 说明卡 Tab 未在两个停靠点循环（帮助抽屉对话框圈定抢先）: %s' % seq
-        if os.environ.get('V7_STRICT_KEYCARD_TAB') == '1':
-            raise AssertionError(msg)
-        print('WARN', msg, flush=True)
+    # v7-final 起为严格断言（原 V7_STRICT_KEYCARD_TAB/ESC 开关已并入默认）：说明卡入 HOST.dialogs 栈，
+    # Tab 在「滚动区 .kc-box ↔ 开始行动」两个停靠点交替循环，不得退化为一个。
+    assert set(seq) == {'box', 'dismiss'}, ('U1: 说明卡 Tab 应在 .kc-box 与「开始行动」两个停靠点循环', seq)
+    assert all(seq[i] != seq[i + 1] for i in range(len(seq) - 1)), ('U1: 说明卡 Tab 应交替', seq)
+    top = pg.evaluate("() => { const t = __dbg.HOST.dialogs.top(); return t && t.id; }")
+    assert top == 'keycard', ('U1: 从帮助抽屉打开的说明卡应位于对话框栈顶', top)
     pg.keyboard.press('Escape')
     raf2(pg)
-    still = pg.evaluate("() => { const k = document.getElementById('keycard'); return !!(k && k.classList.contains('show')); }")
-    if still:
-        # 已知缺陷（v7-auto 发现）：#hint 在 HOST.dialogs 栈顶，01-host 的 Esc 先调用其 onClose
-        #（点击 #hint-close），该 click 被 73-keycard 的捕获监听吞掉，且 stopImmediatePropagation
-        # 让说明卡自己的 Esc 处理器收不到——Esc 既不关说明卡也不关帮助抽屉。
-        msg = 'KNOWN-ISSUE U1: 从帮助抽屉「再看」打开的说明卡按 Esc 无法关闭'
-        if os.environ.get('V7_STRICT_KEYCARD_ESC') == '1':
-            raise AssertionError(msg)
-        print('WARN', msg, flush=True)
-        pg.locator('#keycard .kc-dismiss').click()
+    st = pg.evaluate("""() => { const k = document.getElementById('keycard');
+      return { card: !!(k && k.classList.contains('show')), hint: document.getElementById('hint').classList.contains('show'),
+               top: (__dbg.HOST.dialogs.top() || {}).id || null }; }""")
+    print('U1 keycard after Esc:', st, flush=True)
+    # 第一次 Esc 只关说明卡：帮助抽屉保持打开并回到栈顶
+    assert not st['card'], ('U1: 从帮助抽屉「再看」打开的说明卡按 Esc 应关闭', st)
+    assert st['hint'] and st['top'] == 'hint', ('U1: 第一次 Esc 不应关闭帮助抽屉', st)
     pg.wait_for_function("() => !document.getElementById('keycard')", timeout=5000)
     a1 = pg.evaluate("() => { const a = document.activeElement; return a && a.classList.contains('kc-reopen') ? 'kc-reopen' : (a && (a.id || a.tagName)); }")
     assert a1 == 'kc-reopen', ('U1: 说明卡关闭后应回到「再看」按钮', a1)
