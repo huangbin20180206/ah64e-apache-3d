@@ -50,7 +50,12 @@ canvas.addEventListener('webglcontextrestored', () => {
   if (!l || l.dataset.error !== _ctxError) return;
   delete l.dataset.error;
   const t = UI('load-txt');
-  if (t) { t.style.color = ''; t.textContent = '恢复画面…'; }
+  if (t) {
+    t.style.color = '';
+    t.textContent = '恢复画面…';
+    t.removeAttribute('role');
+    t.setAttribute('aria-live', 'polite');
+  }
   document.title = _ctxTitle;
   const reload = UI('load-reload');
   if (reload) reload.remove();

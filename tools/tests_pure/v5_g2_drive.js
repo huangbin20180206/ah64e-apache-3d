@@ -22,7 +22,16 @@ function loadReplay(opts = {}) {
   const camSeq = { owner: null,
     request(k) { if (this.owner && this.owner !== k) return false; this.owner = k; return true; },
     release(k) { if (this.owner === k) this.owner = null; } };
-  const HOST = { camSeq };
+  const dialogCalls = [];
+  const HOST = { camSeq,
+    dialogs: {
+      open(root, options) {
+        dialogCalls.push({ kind: 'open', root: root.id, initialFocus: options && options.initialFocus && options.initialFocus.id,
+          hasOnClose: !!(options && options.onClose) });
+      },
+      close(root) { dialogCalls.push({ kind: 'close', root: root.id }); },
+    },
+  };
   const S = { time: 100, _mission: { phase: 'active', t0: 40 } };
   const W = { camera: mkCamera() };
   const apache = { root: { position: { x: 0, y: 12, z: 0 } } };
@@ -39,7 +48,7 @@ function loadReplay(opts = {}) {
     rd('70-replay.js') + '\nreturn { replayRecord, replayStart, replayStop, replayClear, replayOffer, replayUpdate, RP };');
   const M = f(HOST, dom.UI, S, W, apache, rig, { yaw: 0 }, appState, THREE, 2.27, rnd,
     dom.document, addEventListener, localStorage, navigator, () => {}, () => {});
-  return { M, dom, S, HOST, appState, attrs, body, headBefore, listeners,
+  return { M, dom, S, HOST, appState, attrs, body, headBefore, listeners, dialogCalls,
     kill(x, z) { M.replayRecord({ pos: { x, y: 0, z }, type: 'tank', label: '坦克', radius: 2 }, { streak: 1, w: 3 }); } };
 }
 {
@@ -59,7 +68,8 @@ function loadReplay(opts = {}) {
   const ariaOn = E.attrs['aria-hidden'];
   const styles = E.dom.document.head.children.length - E.headBefore;
   E.M.replayStop();
-  out.flow = { activeRefused, rows, started, ariaOn, ariaOff: E.attrs['aria-hidden'], stylesOnce: styles };
+  out.flow = { activeRefused, rows, started, ariaOn, ariaOff: E.attrs['aria-hidden'], stylesOnce: styles,
+    dialogCalls: E.dialogCalls.slice() };
   // 跳过按钮只绑一次：多次 _rpEnsure 不叠加监听
   out.flow.skipListeners = (E.dom.els['btn-replay-skip']._ls.click || []).length;
 }

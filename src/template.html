@@ -1661,7 +1661,7 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
 <div id="killfeed" role="log" aria-live="polite" aria-label="击毁记录"></div>
 <div id="streak" aria-hidden="true"></div>
 <!-- v4：结算精彩回放遮幅 + 字幕 + 跳过（70-replay 驱动） -->
-<div id="replay-ov" role="dialog" aria-label="精彩回放"><i></i><i></i><div id="replay-cap" aria-live="polite"></div><button id="btn-replay-skip" type="button">跳过回放（Esc）</button></div>
+<div id="replay-ov" role="dialog" aria-modal="true" aria-hidden="true" aria-label="精彩回放"><i></i><i></i><div id="replay-cap" aria-live="polite"></div><button id="btn-replay-skip" type="button">跳过回放（Esc）</button></div>
 <div id="canyon-hud" aria-hidden="true"><span>雷达暴露</span><i><b></b></i><em></em></div>
 <div id="hud-hitmarker" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 <div id="hud-threat-cue" class="hud-threat-cue" role="status" aria-live="polite" hidden></div>
@@ -1772,7 +1772,12 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
 // 早期错误捕获：把异常显示在载入层，避免白屏无从下手
 window.__showErr = function (msg) {
   var t = document.getElementById('load-txt');
-  if (t) { t.textContent = '出错：' + msg; t.style.color = '#e0684f'; }
+  if (t) {
+    t.textContent = '出错：' + msg;
+    t.style.color = '#e0684f';
+    t.setAttribute('role', 'alert');
+    t.setAttribute('aria-live', 'assertive');
+  }
   var l = document.getElementById('loading');
   if (l) { l.dataset.error = msg; l.classList.remove('done'); }
   document.title = '错误 · AH-64E';
@@ -1781,6 +1786,7 @@ window.__showErr = function (msg) {
   if (l && !document.getElementById('load-reload')) {
     var b = document.createElement('button');
     b.id = 'load-reload';
+    b.type = 'button';
     b.textContent = '重新载入';
     b.style.cssText = 'display:block;margin:14px auto 0;padding:8px 22px;background:rgba(224,104,79,.16);' +
       'border:1px solid #e0684f;border-radius:4px;color:#e0684f;font:13px/1.4 system-ui,sans-serif;' +

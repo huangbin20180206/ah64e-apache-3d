@@ -43,6 +43,14 @@ def test_replay_start_gate_single_entry_and_aria():
     assert f["stylesOnce"] == 1 and f["skipListeners"] == 1   # 样式与跳过监听都只装一次
 
 
+def test_replay_enters_and_leaves_host_dialog_stack_with_skip_focus():
+    calls = _out()["flow"]["dialogCalls"]
+    assert calls == [
+        {"kind": "open", "root": "replay-ov", "initialFocus": "btn-replay-skip", "hasOnClose": True},
+        {"kind": "close", "root": "replay-ov"},
+    ]
+
+
 def test_replay_never_starts_outside_play_mode():
     m = _out()["menu"]
     assert m["everOn"] is False and m["manual"] is False and m["owner"] is None

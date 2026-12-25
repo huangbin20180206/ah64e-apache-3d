@@ -80,7 +80,7 @@ function replayCaption(s) {
 
 const RP = {
   list: [], n: 0,           // 快照表 / 本局累计记录数（含被淘汰的）
-  on: false, segs: [], i: 0, t: 0, dur: 0, fov0: 0,
+  on: false, dialogOpen: false, segs: [], i: 0, t: 0, dur: 0, fov0: 0,
   pose: { x: 0, gy: 0, z: 0, r: 2, a0: 0, d: 8, h: 2.5 },
   autoT: 0, css: false, bound: false, _retry: 0,
   allow: !(typeof navigator !== 'undefined' && navigator.webdriver),
@@ -184,6 +184,10 @@ function replayStart() {
   const ov = UI('replay-ov');
   ov.classList.add('on'); if (ov.setAttribute) ov.setAttribute('aria-hidden', 'false');
   document.body.classList.add('rp-on');
+  if (HOST.dialogs && HOST.dialogs.open) {
+    HOST.dialogs.open(ov, { initialFocus: UI('btn-replay-skip'), onClose: replayStop });
+    RP.dialogOpen = true;
+  }
   _rpSeg(0);
   return true;
 }
@@ -195,6 +199,10 @@ function replayStop() {
   const cam = W.camera;
   if (Math.abs(cam.fov - RP.fov0) > 1e-4) { cam.fov = RP.fov0; cam.updateProjectionMatrix(); }
   const ov = UI('replay-ov');
+  if (ov && RP.dialogOpen && HOST.dialogs && HOST.dialogs.close) {
+    RP.dialogOpen = false;
+    HOST.dialogs.close(ov);
+  }
   if (ov) { ov.classList.remove('on'); if (ov.setAttribute) ov.setAttribute('aria-hidden', 'true'); }
   document.body.classList.remove('rp-on');
   if (HOST.camSeq) HOST.camSeq.release('replay');

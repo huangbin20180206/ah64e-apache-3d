@@ -19,6 +19,7 @@ def test_context_error_survives_startup_callbacks(loading, phase):
     state = loading[phase]
     assert '显卡上下文丢失' in state['text'], state
     assert not state['done'], state
+    assert state['role'] == 'alert' and state['live'] == 'assertive', state
 
 
 def test_restore_before_start_does_not_hide_loading(loading):
@@ -26,6 +27,7 @@ def test_restore_before_start_does_not_hide_loading(loading):
     state = loading['finish_after_early_restore']
     assert state['done'] and state['text'] == '就绪', state
     assert state['title'] == 'AH-64E APACHE' and not state['color'] and not state['reload'], state
+    assert state['role'] is None and state['live'] == 'polite', state
     assert state['loops'] == 1
 
 
@@ -34,6 +36,7 @@ def test_restore_waits_for_frames_then_finishes(loading):
     state = loading['finish_after_restore']
     assert state['done'] and state['text'] == '就绪', state
     assert state['title'] == 'AH-64E APACHE' and not state['color'] and not state['reload'], state
+    assert state['role'] is None and state['live'] == 'polite', state
     assert state['loops'] == 1
 
 

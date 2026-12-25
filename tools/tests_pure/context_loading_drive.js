@@ -21,9 +21,12 @@ function fixture() {
   let nextTimer = 0, loops = 0, resizes = 0;
   function element(id) {
     const classes = new Set();
-    const el = { id, textContent: '', style: {}, dataset: {},
+    const attrs = {};
+    const el = { id, textContent: '', style: {}, dataset: {}, attrs,
       classList: { add: v => classes.add(v), remove: v => classes.delete(v), contains: v => classes.has(v) },
-      setAttribute() {}, addEventListener: (name, fn) => handlers.set(name, fn),
+      setAttribute: (name, value) => { attrs[name] = String(value); },
+      removeAttribute: name => { delete attrs[name]; },
+      addEventListener: (name, fn) => handlers.set(name, fn),
       appendChild(child) { child.parentNode = el; nodes.set(child.id, child); },
       remove() { nodes.delete(el.id); } };
     if (id) nodes.set(id, el);
@@ -49,7 +52,9 @@ function fixture() {
     progress() { vm.runInContext("prog(.5, '仍在载入')", ctx); },
     fatal() { ctx.window.__showErr('独立资源错误'); },
     snapshot() { return { text: nodes.get('load-txt').textContent, done: nodes.get('loading').classList.contains('done'),
-      title: ctx.document.title, color: nodes.get('load-txt').style.color || '', reload: nodes.has('load-reload'), loops, resizes }; }
+      title: ctx.document.title, color: nodes.get('load-txt').style.color || '', reload: nodes.has('load-reload'),
+      role: nodes.get('load-txt').attrs.role || null, live: nodes.get('load-txt').attrs['aria-live'] || null,
+      loops, resizes }; }
   };
   return api;
 }
