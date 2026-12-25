@@ -134,12 +134,18 @@ const WIND = {
   swayT: 21,        // 风向摆动周期 s
   gustT: 13,        // 阵风起伏周期 s
 };
-// 返回 t 时刻风向量 [x, z]（u/s）
-function windVec(t) {
+// 返回 t 时刻风向量 [x, z]（u/s）。
+// v7-fix：每帧多处调用，不再每次新建数组——默认写入并返回共享暂存 windVec._out，
+// 调用方须当场解构/读取、不得持有引用；需要长期保存时传入自己的 out（[x, z] 两元数组）。
+// 现有调用方（28-washfx、70-loop、79-weather）全部当场解构，语义不变。
+function windVec(t, out) {
+  const o = out || windVec._out;
   const a = WIND.dir + Math.sin(t / WIND.swayT) * WIND.sway;
   const s = WIND.speed * (0.72 + 0.28 * Math.sin(t * TAU / WIND.gustT + 1.7));
-  return [Math.sin(a) * s, Math.cos(a) * s];
+  o[0] = Math.sin(a) * s; o[1] = Math.cos(a) * s;
+  return o;
 }
+windVec._out = [0, 0];
 
 // ---------- 敌方基地位置（2026-10-15 用户反馈"基地离机场太近、贴脸"）----------
 // 唯一真源：16-targets / 16-targetscenery / 16-town / 81-narrative / 82-cutscene /

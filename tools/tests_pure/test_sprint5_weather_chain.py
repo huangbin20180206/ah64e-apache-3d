@@ -99,7 +99,13 @@ assert.equal(w.rain.visible,true);
 w.update(1/60,1);
 assert.equal(w.state().fogMul,2.2);
 assert.ok(Array.from(w.rain.instanceMatrix.array.slice(0,360*16)).every(Number.isFinite));
-assert.equal(w.rain.count,360);
+// v7-fix：雨丝池随画质档缩放（同沙尘按 effects）。本用例在 0.75 档：活跃 = round(360×0.55) = 198。
+// 原断言 count===360 是“不缩放”时的精确值；改为同样精确的按档期望值，并额外锁定池容量仍为 360、
+// 只上传活跃前缀——断言强度不降。
+assert.equal(w.rain.count,198);
+assert.equal(w.rain.count,Math.round(360*ctx.qualityPreset(0.75).effects));
+assert.equal(w.rain.instanceMatrix.count,360,'池容量不变（升档无需重建）');
+assert.equal(w.rain.instanceMatrix.updateRanges[0].count,198*16,'只上传活跃前缀');
 // snow：uSnow 缓变上升 + 雾乘数 1.8
 w.setWeather('snow');
 for(let i=0;i<120;i++) w.update(1/30,i/30);

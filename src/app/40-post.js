@@ -2,7 +2,23 @@
 // 40-post.js — 后处理：亮部提取 -> 高斯 mip 链 -> 叠加 -> ACES + 色散 + 暗角 + 颗粒
 // ============================================================
 
-const BLUR_W = [0.227027, 0.316216, 0.070270];   // 5-tap 可分离高斯
+// 5-tap 可分离模糊核（核形/采样偏移 ±1、±2 texel 保持不变）。
+// v7-fix：原始权重 [±1, 中心, ±2] = [0.227027, 0.316216, 0.070270] 的总和只有 0.910810，
+// 每趟（横或纵）损失约 8.9%，每级（横+纵）只剩 0.8296，级联到第 4 级只剩约 47%。
+// 现按总和归一（总能量 = 1，核形不变 → 辉光半径不变），并由 bloomGainComp 对每个
+// 画质档的辉光总量做补偿：补偿后各档“全屏均匀亮部”的辉光总量与旧实现完全相等，
+// 变化只在于各级之间的占比（宽级不再被逐级衰减）。
+const BLUR_W_RAW = [0.227027, 0.316216, 0.070270];
+const BLUR_W_SUM = BLUR_W_RAW[1] + 2 * BLUR_W_RAW[0] + 2 * BLUR_W_RAW[2];
+const BLUR_W = BLUR_W_RAW.map(w => w / BLUR_W_SUM);
+// top = 参与叠加的级数：旧实现第 i 级（0 起）能量 = (BLUR_W_SUM²)^(i+1)，叠加系数 1/(i+1)；
+// 归一后每级能量 = 1。补偿系数 = 旧总量 / 新总量。
+function bloomGainComp(top) {
+  const g = BLUR_W_SUM * BLUR_W_SUM;
+  let oldE = 0, newE = 0;
+  for (let i = 0; i < top; i++) { oldE += Math.pow(g, i + 1) / (i + 1); newE += 1 / (i + 1); }
+  return newE > 0 ? oldE / newE : 1;
+}
 
 class Composer {
   constructor(renderer, W) {
@@ -29,6 +45,7 @@ class Composer {
     // 电影镜头包第 2 阶段 M3：体积光 God Rays（70-app 每帧驱动）
     this.god = 0.0;                            // 体积光强度（沙暴加成由 70-app 算好传入）
     this.godOn = true;                         // 0.75 画质档关闭（setQuality 门控）
+    this.ditherOn = true;                      // v7-fix：最终输出有序抖动（setQuality 门控，0.75 档关）
     this.godCol = new THREE.Vector3(1.0, 0.85, 0.6);  // 太阳光色（god 光柱着色）
     // 电影镜头包第 3 阶段 M2：景深 DOF（70-app 每帧驱动）
     this.dof = 0.0;                            // 景深强度 0..1（FPV/锁定目标启用）
@@ -359,6 +376,7 @@ class Composer {
         uAoFar: { value: 60.0 },
         uNear: { value: 0.05 },
         uFar: { value: 2000.0 },
+        uDither: { value: 0.0 },                         // v7-fix：最终输出有序抖动开关（热成像/0.75 档为 0）
       },
       vertexShader: Composer.VS,
       fragmentShader: /* glsl */`
@@ -367,7 +385,7 @@ class Composer {
         uniform sampler2D tScene, tBloom, tGod, tDof, tDepth, tAo;
         uniform float uExposure, uBloom, uChroma, uGrain, uVign, uTime;
         uniform vec2 uSunPos;
-        uniform float uFlare, uFlash, uShake, uGod, uDof, uAoOn, uAoFar, uNear, uFar, uThermal, uThermalPolarity, uThermalMode;
+        uniform float uFlare, uFlash, uShake, uGod, uDof, uAoOn, uAoFar, uNear, uFar, uThermal, uThermalPolarity, uThermalMode, uDither;
         uniform vec3 uGodCol;
         ${SAFE_HDR_GLSL}
 
@@ -377,6 +395,9 @@ class Composer {
           return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
         }
         float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+        // v7-fix：4×4 Bayer 有序抖动阈值，取值 {0..15}/16（按屏幕像素坐标，逐像素固定、不闪烁）
+        float bayer2(vec2 a){ a = floor(a); return fract(a.x / 2.0 + a.y * a.y * 0.75); }
+        float bayer4(vec2 a){ return bayer2(0.5 * a) * 0.25 + bayer2(a); }
 
         void main(){
           vec2 uv = vUv;
@@ -466,6 +487,14 @@ class Composer {
           vec3 srgb = mix(col * 12.92,
                           1.055 * pow(max(col, vec3(0.0031308)), vec3(1.0 / 2.4)) - 0.055,
                           step(vec3(0.0031308), col));
+          // v7-fix：8bit 量化前加 ±0.5/255 量级有序抖动，打散天空渐变色带。
+          // 偏移 = (bayer + 1/32 − 0.5)/255 ∈ [−15/32, 15/32]/255，4×4 内 16 值对称、均值严格为 0；
+          // 幅度再乘 k = clamp(2·255·min(c, 1−c), 0, 1)，保证 c±偏移 永不越出 [0,1] 被截断 → 亮度均值无偏。
+          if (uDither > 0.5) {
+            float dq = (bayer4(gl_FragCoord.xy) + 0.03125 - 0.5) / 255.0;
+            vec3 dk = clamp(min(srgb, 1.0 - srgb) * 510.0, 0.0, 1.0);
+            srgb += dq * dk;
+          }
           gl_FragColor = vec4(srgb, 1.0);
         }`,
       depthTest: false, depthWrite: false,
@@ -479,6 +508,7 @@ class Composer {
     this.activeLevels = clamp(P.levels, 1, this.levels);
     // M3 体积光 / M2 景深（0.75 性能档关闭整类后处理）
     this.godOn = P.levels >= 4;
+    this.ditherOn = P.levels >= 4;   // v7-fix：0.75 性能档不加抖动（行为不变）
     const wantDof = P.levels >= 4;
     this.dofOn = wantDof;
     const wantAo = !!P.ssao && wantDof;
@@ -686,7 +716,7 @@ class Composer {
       for (let i = 1; i < top; i++) norm += 1 / (i + 1);
       let full = 1;
       for (let i = 1; i < this.levels; i++) full += 1 / (i + 1);
-      bloomScale = 0.62 * (norm > 1e-6 ? full / norm : 1);
+      bloomScale = 0.62 * (norm > 1e-6 ? full / norm : 1) * bloomGainComp(top);
       for (let i = 1; i < top; i++) {
         cu.tDiffuse.value = this.mips[i].b.texture;
         cu.uAmp.value = 1 / (i + 1);
@@ -723,6 +753,8 @@ class Composer {
     f.uThermalPolarity.value = this.thermalPolarity || 0;
     f.uThermalMode.value = this.thermalMode || 0;
     f.uShake.value = this.shake;
+    // v7-fix：有序抖动只在 ≥1 档（4 级辉光）且非热成像/夜视时开启；0.75 档与夜视输出逐位不变
+    f.uDither.value = this.ditherOn && !this.thermal ? 1.0 : 0.0;
     // 电影镜头包 M3：体积光——太阳屏内 + 强度阈值 + 画质档门控三者同时满足才
     // 渲染光柱 pass（屏外/0.75 档/强度≈0 时跳过，uGod=0 让 final 零开销）
     const sunOn = this.sunPos.x > -0.15 && this.sunPos.x < 1.15

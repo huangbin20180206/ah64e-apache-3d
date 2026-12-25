@@ -3,11 +3,12 @@
 // ============================================================
 // 游戏模式任务进行中击毁车辆（坦克/卡车类，不含油桶）时：镜头切到目标侧面
 // 低机位，绕爆炸点缓慢环绕推近，整个世界放慢到 1/4，上下黑边 + 小字提示；
-// 1.6s（最后一个目标 2.4s）后切回原视角。任意键/点击可提前跳过。
+// 1.6s（最后一个目标 2.4s）后经约 0.35s 平滑过渡回原视角（v7-fix，旧为硬切）。任意键/点击可提前跳过。
 // 频率：最后一个目标必触发；其余同一类击毁之间至少隔 14s 真实时间，
 // 连锁殉爆（t._chain）不触发——避免频繁打断操作。
 // 实现：不改 orbit/FPView 的状态，只在它们写完相机之后覆盖本帧相机位姿；
-// 结束后下一帧由 orbit/FPView 照常重写，相机自然回到原视角。
+// 结束后 orbit/FPView 照常重写相机，回切过渡只在其后做插值覆盖（不改它们的状态）；
+// 复位/重试/结算回放调用 killcamEnd() 立即结束，过渡不残留。
 // 开关：localStorage ah64_killcam='0' 关闭；自动化测试（webdriver）不触发，
 // 世界慢动作在 webdriver 下也不生效（保旧测试的时间推进不变）。
 // ============================================================
@@ -15,11 +16,18 @@
 const KC = {
   on: false, t: 0, dur: 1.6, last: -1e9,
   x: 0, gy: 0, z: 0, r: 2, a0: 0, d: 8, h: 2.5, fov0: 0,
+  // v7-fix：特写结束后的短时回切过渡（旧实现硬切回原视角）。
+  // blending=true 期间每帧在 orbit/FPView 写完相机后，从特写末帧位姿平滑插值到本帧原视角位姿。
+  blending: false, bt: 0, bDur: 0.35,
   bars: null,
   allow: !(typeof navigator !== 'undefined' && navigator.webdriver),
 };
 HOST.killcam = KC;
 const _kcLook = new THREE.Vector3();
+const _kcFromPos = new THREE.Vector3();      // 过渡起点：特写末帧相机位置
+const _kcFromQuat = new THREE.Quaternion();  // 过渡起点：特写末帧相机朝向
+let _kcFromFov = 42;
+const _kcToPos = new THREE.Vector3(), _kcToQuat = new THREE.Quaternion();
 
 function _kcPrefOn() {
   try { return localStorage.getItem('ah64_killcam') !== '0'; } catch (e) { return true; }
@@ -74,28 +82,67 @@ function killcamTry(t, final) {
   KC.a0 = Math.atan2(hp.x - KC.x, hp.z - KC.z) + (KC.last % 2 < 1 ? 1.15 : -1.15);
   KC.d = 4.5 + KC.r * 2.2;
   KC.h = 1.2 + KC.r * 0.55;
-  KC.fov0 = W.camera.fov;
+  // v7-fix：上一段回切过渡未完时又触发新特写——相机 fov 正处于插值中，沿用原视角 fov0
+  const wasBlending = KC.blending;
+  KC.blending = false; KC.bt = 0;
+  if (!wasBlending) KC.fov0 = W.camera.fov;
   S._slowmo = Math.max(S._slowmo || 0, KC.dur);
   _kcBars(true);
   return true;
 }
 
+// 立即结束（复位/重试/结算回放/离开游戏）：特写与回切过渡一并收起，不留任何残留。
 function killcamEnd() {
-  if (!KC.on) return;
+  const blending = KC.blending;
+  KC.blending = false; KC.bt = 0;
+  if (!KC.on && !blending) return;
   KC.on = false;
   S._slowmo = 0;
   if (Math.abs(W.camera.fov - KC.fov0) > 1e-4) { W.camera.fov = KC.fov0; W.camera.updateProjectionMatrix(); }
   _kcBars(false);
 }
-KC.end = killcamEnd;   // v6-g3：任务复位经 HOST.killcam.end() 收起残留特写
+KC.end = killcamEnd;   // v6-g3：任务复位经 HOST.killcam.end() 收起残留特写（v7-fix：含回切过渡）
+
+// v7-fix：自然到时 / 玩家按键跳过——收起慢动作与黑边，进入约 0.35s 的回切过渡
+function _kcFinish() {
+  if (!KC.on) return;
+  const cam = W.camera;
+  _kcFromPos.copy(cam.position);
+  _kcFromQuat.copy(cam.quaternion);
+  _kcFromFov = cam.fov;
+  KC.on = false;
+  S._slowmo = 0;
+  _kcBars(false);
+  KC.blending = true; KC.bt = 0;
+}
+
+// 回切过渡一帧：w=0 为特写末帧位姿，w=1 为本帧 orbit/FPView 写好的原视角位姿
+function _kcBlend(rawDt) {
+  KC.bt += rawDt;
+  const cam = W.camera;
+  const e = Math.min(1, KC.bt / KC.bDur);
+  if (e >= 1) {
+    KC.blending = false; KC.bt = 0;
+    if (Math.abs(cam.fov - KC.fov0) > 1e-4) { cam.fov = KC.fov0; cam.updateProjectionMatrix(); }
+    return;
+  }
+  const w = e * e * (3 - 2 * e);
+  // 目标位姿先拷进暂存（three 的 slerpQuaternions 先 copy(qa)，与 this 同对象会丢目标）
+  _kcToPos.copy(cam.position); _kcToQuat.copy(cam.quaternion);
+  cam.position.copy(_kcFromPos).lerp(_kcToPos, w);
+  cam.quaternion.copy(_kcFromQuat).slerp(_kcToQuat, w);
+  const fov = _kcFromFov + (KC.fov0 - _kcFromFov) * w;
+  if (Math.abs(cam.fov - fov) > 1e-4) { cam.fov = fov; cam.updateProjectionMatrix(); }
+}
 
 // 每帧在 orbit/FPView 写完相机之后调用（真实时钟 rawDt）
 function killcamUpdate(rawDt) {
-  if (!KC.on) return;
+  if (!KC.on && !KC.blending) return;
   if (appState.mode !== 'play' || !S._mission || S._mission.phase === 'idle') { killcamEnd(); return; }
+  if (KC.blending) { _kcBlend(rawDt); return; }
   KC.t += rawDt;
   killcamPose(KC, Math.min(1, KC.t / KC.dur));
-  if (KC.t >= KC.dur) killcamEnd();
+  if (KC.t >= KC.dur) _kcFinish();
 }
 
 // 击毁特写机位（v4 抽出，70-replay 结算回放复用同一套构图）：
@@ -114,5 +161,6 @@ function killcamPose(o, e) {
 }
 
 // 任意键 / 点击提前跳过（消费事件防穿透触发机位/重置/引擎熄火）
-addEventListener('keydown', e => { if (KC.on && KC.t > 0.25) { e.preventDefault(); e.stopImmediatePropagation(); killcamEnd(); } }, true);
-addEventListener('pointerdown', e => { if (KC.on && KC.t > 0.25) { e.preventDefault(); e.stopImmediatePropagation(); killcamEnd(); } }, true);
+// v7-fix：跳过同样走短时回切过渡（不再硬切）
+addEventListener('keydown', e => { if (KC.on && KC.t > 0.25) { e.preventDefault(); e.stopImmediatePropagation(); _kcFinish(); } }, true);
+addEventListener('pointerdown', e => { if (KC.on && KC.t > 0.25) { e.preventDefault(); e.stopImmediatePropagation(); _kcFinish(); } }, true);

@@ -176,17 +176,34 @@ HOST.dialogs = (() => {
   const controls = root => Array.from(root.querySelectorAll(
     'button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex="0"]'
   )).filter(el => visible(el) && el.getAttribute('aria-disabled') !== 'true');
+  // v7-fix：打开时写入的 aria-modal / tabindex 在关闭时还原为打开前的原值
+  //（#hint/#arcade 模板声明 aria-modal="false"，旧实现打开一次后永久变成 true；
+  // 非栈顶关闭也必须还原，不能因提前 return 而残留）。
+  const getAttr = (el, k) => (typeof el.getAttribute === 'function' ? el.getAttribute(k) : null);
+  const putAttr = (el, k, v) => {
+    if (v == null) { if (typeof el.removeAttribute === 'function') el.removeAttribute(k); }
+    else if (typeof el.setAttribute === 'function') el.setAttribute(k, v);
+  };
+  const restore = entry => {
+    putAttr(entry.root, 'aria-modal', entry.prevModal);
+    if (entry.touchedTab) putAttr(entry.root, 'tabindex', entry.prevTab);
+  };
   const focus = (entry, preferred) => {
     const el = visible(preferred) ? preferred : controls(entry.root)[0];
     if (el) el.focus({ preventScroll: true });
-    else { entry.root.tabIndex = -1; entry.root.focus({ preventScroll: true }); }
+    else {
+      // v7-fix：兜底把容器设为可编程聚焦时记下原 tabindex，关闭时还原
+      if (!entry.touchedTab) { entry.touchedTab = true; entry.prevTab = getAttr(entry.root, 'tabindex'); }
+      entry.root.tabIndex = -1; entry.root.focus({ preventScroll: true });
+    }
   };
   const api = {
     open(root, options) {
       if (!root) return;
       const existing = stack.find(entry => entry.root === root);
       if (existing) return;
-      const entry = { root, options: options || {}, previous: document.activeElement };
+      const entry = { root, options: options || {}, previous: document.activeElement,
+        prevModal: getAttr(root, 'aria-modal'), touchedTab: false, prevTab: null };
       stack.push(entry);
       root.setAttribute('aria-modal', 'true');
       if (HOST.releaseGameplayInput) HOST.releaseGameplayInput();
@@ -197,6 +214,7 @@ HOST.dialogs = (() => {
       if (i < 0) return;
       const entry = stack[i], wasTop = i === stack.length - 1;
       stack.splice(i, 1);
+      restore(entry);
       if (!wasTop) return;
       const parent = stack[stack.length - 1];
       const target = entry.previous;

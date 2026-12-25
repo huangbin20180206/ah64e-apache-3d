@@ -1318,7 +1318,7 @@ function _resetScenarioTransientFx() {
   S._backupRadarUntil = 0; S._battlefieldEvent = '';
   if (narrative) narrative.backupRadar = false;
   const kc = HOST.killcam;   // 经宿主槽位（70-killcam 注册），不新增跨文件符号
-  if (kc && kc.on && kc.end) kc.end();
+  if (kc && (kc.on || kc.blending) && kc.end) kc.end();   // v7-fix：回切过渡中重试也立即结束
   S._hitstop = 0;
 }
 function resetScenarioState() {

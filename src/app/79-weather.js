@@ -56,6 +56,7 @@ class WeatherFX {
     // —— Sprint 5 暴雨雨丝池（InstancedMesh 单 draw，仅 rain 态可见；确定性初始化不推进 rnd 序列） ——
     const RN = 360;
     this._rainN = RN;
+    this._rainQ = RN;          // v7-fix：按画质档的活跃雨丝数（≤ RN，setQuality 设定）
     this._rainActive = 0;
     this._rainTime = 0;
     const rgeo = new THREE.PlaneGeometry(0.03, 1.35);
@@ -69,6 +70,7 @@ class WeatherFX {
     this.rain.visible = false;
     this.rain.matrixAutoUpdate = false;
     this._rd = new Float32Array(16 * RN);
+    this._rdView = this._rd;   // v7-fix：活跃前缀视图（切档时重建一次，逐帧不分配）
     this._rp = new Float32Array(3 * RN);
     this._rl = new Float32Array(RN);
     for (let i = 0; i < RN; i++) {
@@ -106,7 +108,9 @@ class WeatherFX {
 
   // 与统一质量表同源；固定容量，只有活跃前缀参与动画和后续 GL 上传。
   setQuality(q) {
-    const next = Math.round(this._dustN * qualityPreset(q).effects);
+    const eff = qualityPreset(q).effects;
+    this._setRainQuality(eff);
+    const next = Math.round(this._dustN * eff);
     if (next === this._dustActive) return;
     if (next > this._dustActive) {
       // 先补完整有限矩阵，再扩大 count，避免升档首帧闪到原点。
@@ -116,6 +120,20 @@ class WeatherFX {
     this._uploadDust(next);
     this._dustActive = next;
     this.dust.count = next;
+  }
+
+  // v7-fix：雨丝池同沙尘一样按 effects 缩放（0.75 档 360→198）。固定容量、零分配；
+  // 升档时新启用的雨丝寿命清零，下一帧在相机周围重生（不会从旧散布位置闪现）。
+  _setRainQuality(eff) {
+    const next = Math.max(1, Math.min(this._rainN, Math.round(this._rainN * eff)));
+    if (next === this._rainQ) return;
+    for (let i = this._rainQ; i < next; i++) this._rl[i] = 0;
+    this._rainQ = next;
+    this._rdView = next === this._rainN ? this._rd : this._rd.subarray(0, next * 16);
+    if (this._rainActive) {
+      // 雨天中切档：count 立即收窄；升档的新实例等下一帧 _updateRain 写好有限矩阵后再计入
+      if (next < this._rainActive) { this.rain.count = next; this._rainActive = next; }
+    }
   }
 
   _uploadDust(count) {
@@ -296,7 +314,7 @@ class WeatherFX {
     if (wx === undefined) [wx, wz] = windVec(time);
     const wl = Math.hypot(wx, wz) || 1;
     const k = 3.0 / wl;
-    const N = this._rainN;
+    const N = this._rainQ;     // v7-fix：只模拟/上传当前画质档的活跃前缀
     this._rainTime = time;
     for (let i = 0; i < N; i++) {
       this._rl[i] -= dt;
@@ -336,7 +354,7 @@ class WeatherFX {
       this._rd[m + 15] = 1;
     }
     const attr = this.rain.instanceMatrix;
-    attr.array.set(this._rd);
+    attr.array.set(this._rdView);
     attr.clearUpdateRanges();
     attr.addUpdateRange(0, N * 16);
     attr.needsUpdate = true;

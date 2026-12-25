@@ -29,6 +29,8 @@ class RotorAudio {
         if (Number.isFinite(saved[key])) this.mix[key] = Math.max(0, Math.min(1, saved[key]));
       }
     } catch (_) { /* 私密模式/禁用存储：本局继续使用默认混音 */ }
+    this._mixTimer = 0;        // v7-fix：混音写盘防抖定时器
+    this._mixDirty = false;    // 有未落盘的混音改动
     this.medium = 'dust';
     this.spin = 0;             // 当前转速比（外部每帧更新）
     // 音频噪声独立使用固定种子，既可复现又不扰动视觉效果的 PRNG。
@@ -308,6 +310,31 @@ class RotorAudio {
         this.musicBus.gain.setTargetAtTime(enabled * this.mix.music, at, 0.03);
       }
     }
+    // v7-fix：滑杆拖动时 input 每秒触发数十次，不再每次同步写 localStorage；
+    // 250ms 防抖合并为一次写盘，页面隐藏/卸载（pagehide/visibilitychange）时立即落盘。
+    this._scheduleMixSave();
+    return true;
+  }
+  _scheduleMixSave() {
+    this._mixDirty = true;
+    if (this._mixTimer) clearTimeout(this._mixTimer);
+    this._mixTimer = setTimeout(() => { this._mixTimer = 0; this.flushMix(); }, 250);
+    if (!this._mixFlushHooked) {
+      this._mixFlushHooked = true;
+      const flush = () => this.flushMix();
+      try {
+        if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('pagehide', flush);
+        if (typeof document !== 'undefined' && document.addEventListener) {
+          document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
+        }
+      } catch (_) { /* 无 DOM 环境：只靠防抖定时器落盘 */ }
+    }
+  }
+  // 立即写入待落盘的混音（无改动时不触盘）；返回是否真的写了
+  flushMix() {
+    if (this._mixTimer) { clearTimeout(this._mixTimer); this._mixTimer = 0; }
+    if (!this._mixDirty) return false;
+    this._mixDirty = false;
     try { localStorage.setItem('ah64_audio_mix_v1', JSON.stringify(this.mix)); }
     catch (_) { /* 配置不能持久化时仍应用本局即时混音 */ }
     return true;
