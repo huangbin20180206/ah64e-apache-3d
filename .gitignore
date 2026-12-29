@@ -51,6 +51,12 @@ docs/phase-*-prompt.md
 /*.png
 docs/ai-reviews/
 
+# 2026-12-29 约定：验收截图一律只留本地、不入库（历史已入库的 docs/evidence/ 截图
+# 也已从索引移除，本地文件保留）；游戏运行时素材 assets/*.webp 是产品资源，不受影响。
+docs/evidence/**/*.png
+docs/evidence/**/*.jpg
+docs/evidence/**/*.jpeg
+
 # 本地交付包、验收现场及临时探针（源码、测试和交付报告正常入库）
 /releases/
 /scratch/

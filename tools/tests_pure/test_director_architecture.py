@@ -106,4 +106,12 @@ def test_intermediate_screenshot_rounds_are_not_accidentally_tracked():
             f"artifacts 截图未被忽略（{suffix}）：{path}")
     evidence = "artifacts/final-evidence.md"
     assert subprocess.run(["git", "check-ignore", "-q", "--", evidence], cwd=ROOT).returncode != 0
+    # 2026-12-29：历史入库截图（docs/evidence）也改为只留本地、不入库。
+    for path in [
+        "docs/evidence/career-fixes-2026-12-13/01-campaign-hangar.jpg",
+        "docs/evidence/director-upgrade-20261211/test_director_upgrade/shot_water_and_rotor.png",
+    ]:
+        assert subprocess.run(["git", "check-ignore", "-q", "--", path], cwd=ROOT).returncode == 0, (
+            f"历史截图未被忽略：{path}")
+
 
