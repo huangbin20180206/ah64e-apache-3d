@@ -22,7 +22,9 @@ const c = { HOST: { cutsceneState: cutscene }, S: { time: 123, _mission: null },
 vm.createContext(c);
 for (const file of ['05-config.js', '91-levels.js', '69-operations.js', '65-weapons.js', '70-mission.js']) vm.runInContext(source(file), c);
 const reload = vm.runInContext('WeaponRig.prototype.reload', c);
+const resetFireCycle = vm.runInContext('WeaponRig.prototype._resetFireCycle', c);
 c.rig = { launched: new Set(), hfList: [{ visible: true }], gunAmmo: 0, rocketAmmo: 0, hfAmmo: 0,
+  _resetFireCycle: resetFireCycle,
   reload(mount) { calls.reload++; reload.call(this, mount); } };
 c.resetScenarioState = () => { calls.reset++; c.S._autoTO = false; };
 c.applyOperationSpace = () => calls.space++;

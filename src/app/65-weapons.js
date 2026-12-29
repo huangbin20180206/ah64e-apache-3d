@@ -6,6 +6,29 @@
 
 // v6-g2：空中锁定类型（每发机炮/地狱火判定用；旧实现每发新建数组字面量）
 const _W_AIR_TYPES = new Set(['drone', 'balloon', 'plane', 'enemy']);
+// v8-g2：弹体尾烟 / 命中火花 / 触地尘的烟团参数常量化。旧实现每次调用 _puff 都新建
+// 选项对象（火箭尾烟每弹每帧 1–4 个，齐射 24 弹时每帧数十个短命对象）；_puff 只读选项，
+// 冻结后共享，参数与旧字面量逐项相同。爆炸等按威力缩放的参数仍按次构造。
+const _WP_RK_SMOKE = Object.freeze({ color: 0xd8dde0, s0: 0.06, s1: 0.55, life: 0.55, base: 0.38 });
+const _WP_RK_FLAME = Object.freeze({ color: 0xffb15a, s0: 0.06, s1: 0.2, life: 0.12, base: 0.8, add: true });
+const _WP_HF_SMOKE = Object.freeze({ color: 0xcfd6da, s0: 0.06, s1: 0.5, life: 0.6, base: 0.30 });
+const _WP_HF_FLAME = Object.freeze({ color: 0xffb15a, s0: 0.10, s1: 0.28, life: 0.18, base: 0.85, add: true });
+const _WP_GUN_AIR_HIT = Object.freeze({ color: 0xffe9a8, s0: 0.12, s1: 0.5, life: 0.16, base: 0.85, add: true });
+const _WP_GUN_ENEMY_HIT = Object.freeze({ color: 0xffe9a8, s0: 0.14, s1: 0.55, life: 0.16, base: 0.85, add: true });
+const _WP_GUN_BARREL_HIT = Object.freeze({ color: 0xffb054, s0: 0.20, s1: 0.85, life: 0.22, base: 0.9, add: true });
+const _WP_GUN_SOFT_FLASH = Object.freeze({ color: 0xffd28a, s0: 0.10, s1: 0.42, life: 0.15, base: 0.85, add: true });
+const _WP_GUN_SOFT_DUST = Object.freeze({ color: 0x9a8f7c, s0: 0.12, s1: 0.45, life: 0.25, base: 0.4 });
+const _WP_GUN_TANK_SMOKE = Object.freeze({ color: 0x5a554e, s0: 0.10, s1: 0.35, life: 0.22, base: 0.45 });
+const _WP_GUN_GROUND_A = Object.freeze({ color: 0xa49277, s0: 0.16, s1: 0.72, life: 0.38, base: 0.42, rise: 0.38 });
+const _WP_GUN_GROUND_B = Object.freeze({ color: 0x86745c, s0: 0.10, s1: 0.48, life: 0.26, base: 0.35, rise: 0.24 });
+const _WP_RK_AIR_HIT = Object.freeze({ color: 0xffe9a8, s0: 0.2, s1: 0.8, life: 0.2, base: 0.9, add: true });
+const _WP_RK_ENEMY_HIT = Object.freeze({ color: 0xffe9a8, s0: 0.25, s1: 0.9, life: 0.22, base: 0.9, add: true });
+const _WP_RK_GROUND_A = Object.freeze({ color: 0x9a8f7c, s0: 0.3, s1: 1.7, life: 0.8, base: 0.55, rise: 0.6 });
+const _WP_RK_GROUND_B = Object.freeze({ color: 0xc9b896, s0: 0.15, s1: 0.6, life: 0.4, base: 0.5, rise: 0.8 });
+const _WP_GUN_TANK_SPARK = Object.freeze({ color: 0xfff0aa, s0: 0.08, s1: 0.38, life: 0.12, base: 0.98, add: true });
+const _WP_GUN_TANK_EMBER = Object.freeze({ color: 0xff8c20, s0: 0.06, s1: 0.28, life: 0.16, base: 0.9, add: true });
+// 地狱火导引每帧的视线终点（旧实现每弹每帧新建 {x,y,z}）
+const _WP_SIGHT = { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } };
 
 function weaponReadiness(weapon, out) {
   const result = out || {};
@@ -761,7 +784,12 @@ class WeaponRig {
         { color: 0x8a8175, s0: 0.2, s1: 0.9, life: 0.6, base: 0.4, rise: 0.3 });
     }
     this.spawnFrags(x, y, z, tier >= 3 ? 10 : tier <= 1 ? 2 : 5);
-    if (tier >= 2) this._shock(x, Math.max(0.06, y * 0.25), z, tier);
+    // v8-g2：贴地气浪环以当地地面为基准（旧式按世界 y·0.25，高地/远征关卡地面抬高后
+    // 环被压到地面以下整圈看不见；平地 gy=0 时与旧值逐位相同）
+    if (tier >= 2) {
+      const sg = this._groundH(x, z), gy = Number.isFinite(sg) ? sg : 0;
+      this._shock(x, gy + Math.max(0.06, (y - gy) * 0.25), z, tier);
+    }
     if (tier >= 3) this._shock(x, Math.max(0.45, y + 0.55), z, 2);
     if (this.onExplosionImpact) this.onExplosionImpact(x, y, z, tier);
   }
@@ -1187,7 +1215,13 @@ class WeaponRig {
     this.hfAmmo = 8;
     this.rocketAmmo = ROCKET.AMMO;
     for (const o of this.hfList) { this.launched.delete(o); o.visible = Boolean(mountOn); }
+    this._resetFireCycle();   // v8-g2：挂位轮转/正射速计时归零
     if (this.onAmmo) { this.onAmmo('gun'); this.onAmmo('hf'); this.onAmmo('rk'); }
+  }
+
+  _resetFireCycle() {
+    this._hfIdx = 0; this._rkSide = 0;
+    this._gt = Math.min(this._gt || 0, 0); this._rkT = Math.min(this._rkT || 0, 0);
   }
 
   // P5-C：场地切换时清空全部瞬时武器视觉（对象池置 invisible，不销毁）。
@@ -1284,7 +1318,7 @@ class WeaponRig {
         if (this.onEffectiveHit) this.onEffectiveHit(2);
         if (this.onHitMark) this.onHitMark();
         this._puff(r.g.position.x, r.g.position.y, r.g.position.z,
-          { color: 0xffe9a8, s0: 0.2, s1: 0.8, life: 0.2, base: 0.9, add: true });
+          _WP_RK_AIR_HIT);
         r.g.visible = false; _rkHit = true; break;
       }
       // Phase 20-A：敌机掠过命中（无控火箭碰上也算——威力 2 足以重创，0.5u 判定余量）
@@ -1292,7 +1326,7 @@ class WeaponRig {
         if (this.onEffectiveHit) this.onEffectiveHit(2);
         if (this.onHitMark) this.onHitMark();
         this._puff(r.g.position.x, r.g.position.y, r.g.position.z,
-          { color: 0xffe9a8, s0: 0.25, s1: 0.9, life: 0.22, base: 0.9, add: true });
+          _WP_RK_ENEMY_HIT);
         r.g.visible = false; _rkHit = true; break;
       }
       // Phase 21：基地设施命中（雷达/防空车/弹药库；hitTest 内按 radius 限域，只在基地扇区生效）
@@ -1307,8 +1341,8 @@ class WeaponRig {
       if (r.g.position.y <= gy + 0.03) {
         emitTerrainOutcome.call(this, 'rk', HOST.S ? HOST.S.time : 0);
         const p = r.g.position;
-        this._puff(p.x, gy + 0.05, p.z, { color: 0x9a8f7c, s0: 0.3, s1: 1.7, life: 0.8, base: 0.55, rise: 0.6 });
-        this._puff(p.x, gy + 0.05, p.z, { color: 0xc9b896, s0: 0.15, s1: 0.6, life: 0.4, base: 0.5, rise: 0.8 });
+        this._puff(p.x, gy + 0.05, p.z, _WP_RK_GROUND_A);
+        this._puff(p.x, gy + 0.05, p.z, _WP_RK_GROUND_B);
         if (this.targets && this.targets.splash) this.targets.splash(p.x, p.z, 4.5, 2, null, true, r.dir);
         if (this.narrative && this.narrative.enabled && this.narrative.hitTest) this.narrative.hitTest(p, 2);
         r.g.visible = false; _rkHit = true; break;
@@ -1326,8 +1360,8 @@ class WeaponRig {
         const back = -r.smoke, p = r.g.position;
         r.smoke += 1.4;
         const px = p.x - r.dir.x * back, py = p.y - r.dir.y * back, pz = p.z - r.dir.z * back;
-        this._puff(px, py, pz, { color: 0xd8dde0, s0: 0.06, s1: 0.55, life: 0.55, base: 0.38 });
-        if (_s === 0) this._puff(p.x, p.y, p.z, { color: 0xffb15a, s0: 0.06, s1: 0.2, life: 0.12, base: 0.8, add: true });
+        this._puff(px, py, pz, _WP_RK_SMOKE);
+        if (_s === 0) this._puff(p.x, p.y, p.z, _WP_RK_FLAME);
       }
       if (r.smoke < 0) r.smoke = 0;
     }
@@ -1366,7 +1400,7 @@ class WeaponRig {
             t.m.visible = false;
             if (this.onHitMark) this.onHitMark();
             this._puff(t.m.position.x, t.m.position.y, t.m.position.z,
-              { color: 0xffe9a8, s0: 0.12, s1: 0.5, life: 0.16, base: 0.85, add: true });
+              _WP_GUN_AIR_HIT);
             consumed = true;
             break;
           }
@@ -1379,7 +1413,7 @@ class WeaponRig {
             t.m.visible = false;
             if (this.onHitMark) this.onHitMark();
             this._puff(t.m.position.x, t.m.position.y, t.m.position.z,
-              { color: 0xffe9a8, s0: 0.14, s1: 0.55, life: 0.16, base: 0.85, add: true });
+              _WP_GUN_ENEMY_HIT);
             consumed = true;
             break;
           }
@@ -1393,7 +1427,7 @@ class WeaponRig {
             t.m.visible = false;
             if (this.onHitMark) this.onHitMark();
             this._puff(t.m.position.x, t.m.position.y, t.m.position.z,
-              { color: 0xffe9a8, s0: 0.14, s1: 0.55, life: 0.16, base: 0.85, add: true });
+              _WP_GUN_ENEMY_HIT);
             consumed = true;
             break;
           }
@@ -1417,17 +1451,15 @@ class WeaponRig {
             }
             this._lastHitKind = hitT._penetrated ? 'penetration' : 'impact';
             if (hitT.type === 'tank') {
-              const spark = 0xfff0aa;
-              this._puff(p.x, p.y, p.z, { color: spark, s0: 0.08, s1: 0.38,
-                life: 0.12, base: 0.98, add: true });
+              this._puff(p.x, p.y, p.z, _WP_GUN_TANK_SPARK);
               this._puff(p.x + (rnd() - 0.5) * 0.2, p.y + (rnd() - 0.5) * 0.2, p.z + (rnd() - 0.5) * 0.2,
-                { color: 0xff8c20, s0: 0.06, s1: 0.28, life: 0.16, base: 0.9, add: true });
-              this._puff(p.x, p.y, p.z, { color: 0x5a554e, s0: 0.10, s1: 0.35, life: 0.22, base: 0.45 });
+                _WP_GUN_TANK_EMBER);
+              this._puff(p.x, p.y, p.z, _WP_GUN_TANK_SMOKE);
             } else if (hitT.type === 'barrel') {
-              this._puff(p.x, p.y, p.z, { color: 0xffb054, s0: 0.20, s1: 0.85, life: 0.22, base: 0.9, add: true });
+              this._puff(p.x, p.y, p.z, _WP_GUN_BARREL_HIT);
             } else {
-              this._puff(p.x, p.y, p.z, { color: 0xffd28a, s0: 0.10, s1: 0.42, life: 0.15, base: 0.85, add: true });
-              this._puff(p.x, p.y, p.z, { color: 0x9a8f7c, s0: 0.12, s1: 0.45, life: 0.25, base: 0.4 });
+              this._puff(p.x, p.y, p.z, _WP_GUN_SOFT_FLASH);
+              this._puff(p.x, p.y, p.z, _WP_GUN_SOFT_DUST);
             }
             consumed = true;
             break;
@@ -1451,9 +1483,9 @@ class WeaponRig {
         if (t.m.position.y <= gy + 0.05) {
           emitTerrainOutcome.call(this, 'gun', HOST.S ? HOST.S.time : 0);
           this._puff(t.m.position.x, gy + 0.06, t.m.position.z,
-            { color: 0xa49277, s0: 0.16, s1: 0.72, life: 0.38, base: 0.42, rise: 0.38 });
+            _WP_GUN_GROUND_A);
           this._puff(t.m.position.x + (rnd() - 0.5) * 0.2, gy + 0.04, t.m.position.z + (rnd() - 0.5) * 0.2,
-            { color: 0x86745c, s0: 0.10, s1: 0.48, life: 0.26, base: 0.35, rise: 0.24 });
+            _WP_GUN_GROUND_B);
           t.m.visible = false;
           consumed = true;
           break;
@@ -1477,7 +1509,7 @@ class WeaponRig {
       // 比例导引：激光/雷达持续修正航向（目标存活时每秒收敛 ~90%，
       // 弹道先直飞后弧线追目标——被其他火力击毁的目标自动转入直飞）
       if (f.tgt && f.tgt.alive && this._clearTerrainSight(f.g.position,
-        { x: f.tgt.pos.x, y: f.air ? f.tgt.pos.y : (f.tgt.pos.y || 0) + 0.9, z: f.tgt.pos.z })) {
+        _WP_SIGHT.set(f.tgt.pos.x, f.air ? f.tgt.pos.y : (f.tgt.pos.y || 0) + 0.9, f.tgt.pos.z))) {
         // 地面靶标的 pos.y 是底座（0），要抬到车体中线 0.9；空中目标的 pos
         // 本身就是实时世界坐标，直接用——照抄 0.9 会把导弹一路压向地面。
         const p = f.tgt.pos;
@@ -1556,9 +1588,9 @@ class WeaponRig {
       if (f.smoke <= 0 && f.t < 2.6) {
         f.smoke = 0.028;
         const r = f.g.position;
-        this._puff(r.x, r.y, r.z, { color: 0xcfd6da, s0: 0.06, s1: 0.5, life: 0.6, base: 0.30 });
+        this._puff(r.x, r.y, r.z, _WP_HF_SMOKE);
         this._puff(r.x - f.dir.x * 0.4, r.y - f.dir.y * 0.4, r.z - f.dir.z * 0.4,
-          { color: 0xffb15a, s0: 0.10, s1: 0.28, life: 0.18, base: 0.85, add: true });
+          _WP_HF_FLAME);
       }
       if (f.t > 5.2) {                         // 飞出视界后回收（模板复用，只移除不销毁）
         // 【射程修正（2026-09-15）】原上限 3.2s、巡航 34u/s ⇒ 航程 ≈100u，

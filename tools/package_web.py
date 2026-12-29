@@ -21,7 +21,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST_NAME = 'PACKAGE-MANIFEST.json'
-CERT_PATHS = ['src/', 'build.mjs', 'tools/']
+CERT_PATHS = ['src/', 'build.mjs', 'tools/', 'package.json', 'LICENSE', 'THIRD-PARTY-NOTICES.md', 'docs/']
 
 
 def require(ok, message):

@@ -195,12 +195,34 @@ class RotorAudio {
     // sfx2（2026-10-21）：再加火箭飞离 ×2、雷声 ×3（同为 Red Library CC0 真实录音）
     for (const n of ['gun1', 'gun2', 'gun3', 'explo_s', 'explo_s2', 'explo_m', 'explo_l',
                      'rocket1', 'rocket2', 'thunder1', 'thunder2', 'thunder3']) {
-      fetch('assets/audio/sfx/' + n + '.mp3')
-        .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
+      this._fetchBuf('assets/audio/sfx/' + n + '.mp3')
         .then(buf => this.ctx.decodeAudioData(buf))
         .then(ab => { if (this.sfxBuf) this.sfxBuf[n] = ab; })
         .catch(() => { this.sfxFailed = (this.sfxFailed || 0) + 1; });
     }
+  }
+  // v8-g1：弱网下载加固——单次请求 15 秒超时（AbortController 可用时，覆盖响应体读取），
+  // 网络类失败（断流/超时/408/429/5xx）1.5 秒后重试 1 次；404 等确定性失败不重试。
+  // 旧实现一次抖动即永久退回合成音，且挂起的请求永不结束（sampFailed 遥测也就不会出现）。
+  _fetchBuf(url, tries = 1) {
+    const ac = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = ac && typeof setTimeout === 'function' ? setTimeout(() => ac.abort(), RotorAudio.FETCH_TIMEOUT_MS) : 0;
+    const clear = () => { if (timer) clearTimeout(timer); };
+    return fetch(url, ac ? { signal: ac.signal } : undefined)
+      .then(r => {
+        if (!r.ok) { const e = new Error('HTTP ' + r.status); e.status = r.status; throw e; }
+        return r.arrayBuffer();
+      })
+      .then(buf => { clear(); return buf; }, e => {
+        clear();
+        const s = e && e.status;
+        const net = !s || s === 408 || s === 429 || s >= 500;
+        if (tries > 0 && net && typeof setTimeout === 'function') {
+          this.fetchRetries = (this.fetchRetries || 0) + 1;
+          return new Promise(res => setTimeout(res, RotorAudio.FETCH_RETRY_MS)).then(() => this._fetchBuf(url, tries - 1));
+        }
+        throw e;
+      });
   }
   // 播一段录音（多变体轮换 + 轻微变速防"复读机"）；成功返回 true
   _playBuf(names, gain, jit, wetMix, rate = 1) {
@@ -221,8 +243,7 @@ class RotorAudio {
   }
   _loadSample(name) {
     const ctx = this.ctx;
-    fetch('assets/audio/' + name + '.wav')
-      .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
+    this._fetchBuf('assets/audio/' + name + '.wav')
       .then(buf => ctx.decodeAudioData(buf))
       .then(ab => {
         if (!this.samples) return;                    // 关闭/重建后忽略迟到加载
@@ -964,3 +985,6 @@ class RotorAudio {
     return this.enabled;
   }
 }
+// v8-g1：音频资源下载超时与重试间隔（静态属性，不新增顶层符号）
+RotorAudio.FETCH_TIMEOUT_MS = 15000;
+RotorAudio.FETCH_RETRY_MS = 1500;

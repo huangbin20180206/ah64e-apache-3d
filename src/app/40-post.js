@@ -518,11 +518,22 @@ class Composer {
     // 新 RT 按档创建带/不带 depth）——JS 字段存在 ≠ framebuffer 已正确重绑；
     // 每代 identity 经 _rtGen 递增暴露（测试据引用变化/代号验证不引用旧对象）
     const hasDepth = !!(this.sceneRT && this.sceneRT.depthTexture);
-    if (hasDepth !== wantDof) this._rebuildSceneRT(wantDof);
+    const rebuilt = hasDepth !== wantDof;
+    if (rebuilt) this._rebuildSceneRT(wantDof);
     if (wantDof) this._ensureDof();
     else this._releaseDof();
     if (wantAo) this._ensureAo();
     else this._releaseAo();
+    // v8-g2：重建的场景 RT 是 2×2 占位，已知画布尺寸时立即按原尺寸分配。旧实现依赖调用方
+    // 随后 resize()（applyQuality 末尾）——任何只调 setQuality 的路径（自动降档未来改动、
+    // 测试、控制台）都会渲染一帧 2×2 放大的糊图，深度纹理也与颜色附件尺寸不符
+    if (rebuilt && this.w && this.h && (this.sceneRT.width !== this.w || this.sceneRT.height !== this.h)) {
+      this.sceneRT.setSize(this.w, this.h);
+      if (this.sceneRT.depthTexture) {
+        this.sceneRT.depthTexture.image.width = this.w;
+        this.sceneRT.depthTexture.image.height = this.h;
+      }
+    }
     this._dropStaleRefs();
   }
 

@@ -89,8 +89,8 @@ def test_bonus_and_objectives(d):
         {"label": "分批接回 3 名侦察组员并送抵停机坪", "ok": True, "prog": "3/3"},
     ]
     assert d["lowRadarLevel"] == [
-        {"label": "保持离地高度不超过 8u，穿越雷达区并抵达北侧标记点", "ok": False, "prog": "暴露 0.32 · 待抵达"},
-        {"label": "保持离地高度不超过 8u，穿越雷达区并抵达北侧标记点", "ok": True, "prog": "暴露 0.32 · 已抵达"},
+        {"label": "保持离地高度不超过 18 米，穿越雷达区并抵达北侧标记点", "ok": False, "prog": "暴露 0.32 · 待抵达"},
+        {"label": "保持离地高度不超过 18 米，穿越雷达区并抵达北侧标记点", "ok": True, "prog": "暴露 0.32 · 已抵达"},
     ]
 
 
@@ -132,6 +132,7 @@ def test_v2_migration_preserves_progress_unlocks_and_defaults_intel_to_unknown(d
     assert m["extraUnlocked"] == ["3-1"] and m["migratedFrom"] == 1 and m["allUnlocked"] is False
     assert m["open31"] and m["open32"]
     assert m["intel"] is None and m["writtenIntel"] == {} and m["writes"] == 1
+    assert m["v2Backup"] and '"schema_version":2' in m["v2Backup"].replace(' ', '')
     assert d["v2AllUnlocked"] == {"value": True, "isAllUnlocked": True, "lastReadyUnlocked": True}
     assert d["freshIntel"] == {"schema": 3, "intel": None, "campaignIntel": {}}
 

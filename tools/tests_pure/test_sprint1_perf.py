@@ -126,7 +126,7 @@ def test_shader_warmup_restores_hidden_and_keeps_compile_contract():
 const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict');
 const startJs = fs.readFileSync('src/app/70-start.js', 'utf8');
 assert.ok(!startJs.includes('renderer.compileAsync(W.scene, W.camera)'), '不得触发 three r160 缺陷 compileAsync');
-const fnStart = startJs.indexOf('function _warmupHiddenShaders(');
+const fnStart = startJs.indexOf('async function _warmupHiddenShaders(');
 const fnEnd = startJs.indexOf('function queueStartupPaint(');
 const seg = startJs.slice(fnStart, fnEnd);
 const hDune = { visible: false }, hWater = { visible: false }, vShown = { visible: true }, hPuff = { visible: false }, hDust = { visible: false };
@@ -149,7 +149,8 @@ const mockRenderer = {
   }
 };
 const mockComp = { bright: { scene: {}, cam: {} }, final: { scene: {}, cam: {} } };
-const info = ctx._warmupHiddenShaders(mockRenderer, {}, {}, mockComp);
+void (async () => {
+const info = await ctx._warmupHiddenShaders(mockRenderer, {}, {}, mockComp);
 assert.equal(seenVisibleInsideCompile, true, '预编译时临时打开隐藏节点以覆盖变体');
 assert.equal(hDune.visible, false, '预编译结束后还原隐藏节点');
 assert.equal(hWater.visible, false);
@@ -159,6 +160,7 @@ assert.equal(vShown.visible, true);
 assert.equal(compiledScenes, 3);
 assert.equal(info.ran, true);
 assert.equal(info.postPasses, 2);
+})().catch(error => { console.error(error); process.exitCode = 1; });
 """)
 
 

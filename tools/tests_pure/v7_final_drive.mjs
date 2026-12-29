@@ -32,12 +32,13 @@ const CASES = {
     resources.start();
     const hud = read('70-hud.js');
     const src = cut(hud, 'const _farpCache = {', '// ---------- 实时连击动量条');
+    const fpHelpers = cut(read('46-fpview.js'), 'function fpAmmoBase(', '\nfunction fpHeadingTapeLayout');
     const FLY = { state: 'hover', x: 1.5, z: 0, yaw: 0 };
     const S = { mode: 'mission', _mission: { frozen: false, variant: 'standard', deployment: { home: { x: 0, z: 0 } } } };
     const rig = { gunAmmo: 1200, rocketAmmo: 38, hfAmmo: 8 };
     const hctx = vm.createContext({ UI: id => els[id] || null, S, HOST: {}, resources, targets: { _heliDmg: 0 }, rig, FLY,
       U2M: 10, Math });
-    vm.runInContext(src + '\n;globalThis.__upd = updateFarpHud;', hctx);
+    vm.runInContext(fpHelpers + '\n' + src + '\n;globalThis.__upd = updateFarpHud;', hctx);
     const env = dt => ({ dt, active: true, strength: 0, homeDist: Math.hypot(FLY.x, FLY.z), alt: 2, stability: 1, variant: 'standard' });
     const texts = [];
     let t = 0, sawProgress = false, doneAt = -1;

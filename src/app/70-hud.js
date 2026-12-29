@@ -558,7 +558,7 @@ function _tickTacticalHud() {
     const c = st.convoy;
     title = '车队护航';
     main = '完好度 ' + c.pct + '% · 行进 ' + Math.round(c.progress * 100) + '%';
-    sub = !c.started ? '车队等待接应 · 接近至 110u 后出发'
+    sub = !c.started ? '车队等待接应 · 接近至 250 米内后出发'
       : c.underFire ? '⚠ 车队遭受攻击 · 优先清除伏兵' : (c.arrived ? '车队已抵达终点' : '沿补给线护送车队');
     sev = c.underFire ? 'warn' : '';
   } else if (st.variant === 'multi_rescue') {
@@ -570,7 +570,7 @@ function _tickTacticalHud() {
     const r = st.lowRadar;
     title = '低空盲区突防';
     main = '暴露 ' + r.exposure.toFixed(2) + ' / 1.00 · 最高 ' + r.maxExposure.toFixed(2);
-    sub = r.inZone ? (r.exposure > 0.65 ? '⚠ 立即下降至安全高度 ≤ 8u' : '保持离地 ≤ 8u') : '接近雷达覆盖圈';
+    sub = r.inZone ? (r.exposure > 0.65 ? '⚠ 立即下降至安全高度：离地 ≤ 18 米' : '保持离地 ≤ 18 米（安全高度）') : '接近雷达覆盖圈';
     if (r.checkpointTotal) sub += ' · 航点 ' + r.checkpoint + '/' + r.checkpointTotal;
     sev = r.exposure > 0.65 ? 'warn' : '';
   }
@@ -1137,6 +1137,14 @@ function updateTacticalRadar(dt) {
 // 2026-11-07：本函数由 _frame 每帧调用，原先无条件写 textContent 与布局属性
 // style.width（每次都触发样式重算）。改为值变化才写，零视觉变化。
 const _farpCache = { txt: '', pct: -1, rtb: null };
+const _farpAmmoBase = { gun: 0, rk: 0, hf: 0 };
+function farpLowAmmo(rig, mission) {
+  if (!rig) return false;
+  const base = fpAmmoBase(mission, _farpAmmoBase);
+  return !!(fpAmmoLowColor(rig.gunAmmo, base.gun)
+    || fpAmmoLowColor(rig.rocketAmmo, base.rk)
+    || fpAmmoLowColor(rig.hfAmmo, base.hf));
+}
 function _farpWrite(txt, pct) {
   if (_farpCache.txt !== txt) {
     const el = UI('farp-hud-txt');
@@ -1163,7 +1171,7 @@ function updateFarpHud() {
   const rs = resources.fast ? resources.fast() : resources.state();
   const heliDmg = targets ? (targets._heliDmg || 0) : 0;
   const lowFuel = rs.fuel < 35;
-  const lowAmmo = rig && (rig.gunAmmo < 200 || (rig.rocketAmmo === 0 && rig.hfAmmo === 0));
+  const lowAmmo = farpLowAmmo(rig, S._mission);
   const damaged = heliDmg >= 4;
   const needSupply = lowFuel || lowAmmo || damaged;
 
@@ -1211,7 +1219,7 @@ function updateFarpHud() {
 }
 
 // ---------- 实时连击动量条（战斗爽感支柱） ----------
-const _comboHud = { el: null, txt: null, fill: null, badge: null, key: '', pct: '' };
+const _comboHud = { el: null, txt: null, fill: null, badge: null, combo: null, mul: null, keep: '', pct: '' };
 function _tickComboMeter() {
   if (typeof document === 'undefined' || !arcade || !arcade.comboStatus) return;
   const st = arcade.comboStatus();
@@ -1234,21 +1242,22 @@ function _tickComboMeter() {
   }
   const el = _comboHud.el;
   if (!show) {
-    if (_comboHud.key !== '0') { el.hidden = true; _comboHud.key = '0'; _comboHud.pct = ''; }
+    if (!el.hidden) el.hidden = true;
     return;
   }
+  if (el.hidden) el.hidden = false;
   const keep = st.comboMax >= 5 ? '1' : '0';
-  const k = st.combo + '|' + st.mul.toFixed(2) + '|' + keep;
-  if (_comboHud.key !== k) {
-    _comboHud.key = k;
-    el.hidden = false;
+  if (_comboHud.keep !== keep) {
+    _comboHud.keep = keep;
     el.dataset.keep = keep;
-    _comboHud.txt.textContent = '×' + st.combo + ' 连击 · 得分 ×' + st.mul.toFixed(2);
-    _comboHud.badge.textContent = keep === '1' ? '保档已激活' : (st.remain.toFixed(1) + 's');
-  } else if (keep === '0') {
-    const tTxt = st.remain.toFixed(1) + 's';
-    if (_comboHud.badge.textContent !== tTxt) _comboHud.badge.textContent = tTxt;
   }
+  if (_comboHud.combo !== st.combo || _comboHud.mul !== st.mul) {
+    _comboHud.combo = st.combo;
+    _comboHud.mul = st.mul;
+    _comboHud.txt.textContent = '×' + st.combo + ' 连击 · 得分 ×' + st.mul.toFixed(2);
+  }
+  const badge = keep === '1' ? '保档已激活' : (st.remain.toFixed(1) + ' 秒');
+  if (_comboHud.badge.textContent !== badge) _comboHud.badge.textContent = badge;
   const frac = Math.max(0, Math.min(1, st.remain / Math.max(0.1, st.dur)));
   const pct = frac.toFixed(3);
   if (_comboHud.pct !== pct) {

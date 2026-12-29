@@ -122,7 +122,7 @@ function _armBuild() {
     '<div class="arm-bg"></div><div class="arm-grid"></div>' +
     '<div class="arm-top"><div class="arm-brand"><i>AH-64E APACHE GUARDIAN</i><b>装备图鉴</b></div>' +
     '<div class="arm-count"></div><button class="arm-x" type="button" aria-label="关闭图鉴（Esc）" title="关闭（Esc）">✕</button></div>' +
-    '<div class="arm-wheel" role="listbox" aria-label="拖动转盘选择部件或武器"><canvas></canvas><div class="arm-items"></div>' +
+    '<div class="arm-wheel" role="listbox" tabindex="0" aria-label="拖动转盘选择部件或武器"><canvas></canvas><div class="arm-items"></div>' +
     '<div class="arm-hub"><b></b><i></i></div><div class="arm-hint">拖动转盘 · 滚轮 / 方向键也能切换</div></div>' +
     '<div class="arm-view"><div class="arm-frame"><img alt=""><img alt=""><div class="arm-scan"></div>' +
     '<span class="arm-cn a"></span><span class="arm-cn b"></span><span class="arm-cn c"></span><span class="arm-cn d"></span>' +
@@ -137,6 +137,10 @@ function _armBuild() {
     const d = document.createElement('div');
     d.className = 'arm-item ' + it.cat;
     d.setAttribute('role', 'option');
+    d.id = 'arm-option-' + (i + 1);
+    d.setAttribute('aria-posinset', String(i + 1));
+    d.setAttribute('aria-setsize', String(ARM_N));
+    d.setAttribute('aria-selected', 'false');
     d.innerHTML = '<i></i><span></span>';
     d.firstChild.textContent = String(i + 1).padStart(2, '0');
     d.lastChild.textContent = it.title;
@@ -266,7 +270,6 @@ function _armDraw() {
   for (let i = 0; i < ARM_N; i++) {
     const d = items[i], v = on[i];
     d.classList.toggle('on', i === ARM.sel);
-    d.setAttribute('aria-selected', i === ARM.sel ? 'true' : 'false');
     if (!v) { d.style.opacity = '0'; d.style.pointerEvents = 'none'; continue; }
     const pop = R * 0.06 * v.near;
     const x = cx + Math.cos(v.a) * (g.ri + pop), y = cy + Math.sin(v.a) * (g.ri + pop);
@@ -364,10 +367,24 @@ function _armSelUpdate() {
   const s = armoryNearest(ARM.rot, ARM_N);
   if (s === ARM.sel) return;
   ARM.sel = s;
+  _armSetActiveOption(s);
   const it = ARMORY_ITEMS[s], c = ARMORY_CATS[it.cat];
   ARM.el.querySelector('.arm-count').textContent = String(s + 1).padStart(2, '0') + ' / ' + String(ARM_N).padStart(2, '0');
   ARM.el.querySelector('.arm-hub b').textContent = c.name;
   ARM.el.querySelector('.arm-hub i').textContent = c.en;
+}
+
+function _armSetActiveOption(index) {
+  if (!ARM.el) return;
+  const wheel = ARM.el.querySelector('.arm-wheel');
+  const items = ARM.el.querySelectorAll('.arm-item');
+  const active = items[index];
+  if (!wheel || !active || !active.id) return;
+  if (wheel.getAttribute('aria-activedescendant') !== active.id) wheel.setAttribute('aria-activedescendant', active.id);
+  for (const item of items) {
+    const selected = item === active ? 'true' : 'false';
+    if (item.getAttribute('aria-selected') !== selected) item.setAttribute('aria-selected', selected);
+  }
 }
 
 function _armShow(i) {
@@ -477,7 +494,7 @@ function armOpen() {
   _armSelUpdate();
   _armDraw();
   _armShow(ARM.sel);
-  setTimeout(() => { if (ARM.open) ARM.el.focus(); }, 0);
+  setTimeout(() => { if (ARM.open) ARM.el.querySelector('.arm-wheel').focus(); }, 0);
 }
 
 function armClose() {
@@ -512,7 +529,8 @@ addEventListener('keydown', e => {
     // 不再 Tab 到被遮住的面板按钮（原实现放行 Tab 的默认行为）
     e.preventDefault();
     const x = ARM.el.querySelector('.arm-x');
-    (document.activeElement === x ? ARM.el : x).focus();
+    const wheel = ARM.el.querySelector('.arm-wheel');
+    (document.activeElement === x ? wheel : x).focus();
   }
   else e.preventDefault();
 }, true);

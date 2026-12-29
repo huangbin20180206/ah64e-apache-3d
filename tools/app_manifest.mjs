@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const DEFAULT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const compareAppNames = (a, b) => (parseInt(a, 10) - parseInt(b, 10)) || a.localeCompare(b);
+const compareAppNames = (a, b) => (parseInt(a, 10) - parseInt(b, 10)) || (a < b ? -1 : a > b ? 1 : 0);   // v8-g4：码点比较，产物顺序可复现
 
 export function loadAppManifest(root = DEFAULT_ROOT) {
   const appDir = path.join(root, 'src', 'app');

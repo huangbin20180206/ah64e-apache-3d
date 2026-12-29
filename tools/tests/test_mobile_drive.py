@@ -30,6 +30,7 @@ try:
         try:
             pg.goto(H.BASE + '/?nocine=1', wait_until='domcontentloaded')
             pg.wait_for_function("() => !!(window.__dbg && __dbg.apache && __dbg.mobile)", timeout=60000)
+            H.wait_startup(pg)
             pg.evaluate("document.querySelector('#hint-close') && document.querySelector('#hint-close').click()")
             pg.wait_for_timeout(500)
 

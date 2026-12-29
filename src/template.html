@@ -1307,14 +1307,14 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
   <div id="mode-chip" role="status" aria-label="当前模式与输入状态" aria-atomic="true"></div>
   <div id="top-right">
     <!-- P1：返回主菜单（展示/游戏两侧共用；legacy 全功能模式隐藏） -->
-    <button class="iconbtn" id="btn-home" title="主菜单" aria-label="返回主菜单">⌂</button>
-    <button class="iconbtn" id="btn-pause" type="button" title="暂停与设置 (Esc)" aria-label="暂停与设置" aria-expanded="false" aria-controls="pause-dialog">Ⅱ</button>
-    <button class="iconbtn" id="btn-help" tabindex="6" title="帮助 (H)" aria-label="帮助与键位说明 (H)" aria-expanded="false">?</button>
+    <button class="iconbtn" id="btn-home" tabindex="6" title="主菜单" aria-label="返回主菜单">⌂</button>
+    <button class="iconbtn" id="btn-pause" tabindex="7" type="button" title="暂停与设置 (Esc)" aria-label="暂停与设置" aria-expanded="false" aria-controls="pause-dialog">Ⅱ</button>
+    <button class="iconbtn" id="btn-help" tabindex="8" title="帮助 (H)" aria-label="帮助与键位说明 (H)" aria-expanded="false">?</button>
     <!-- P18：成就面板按钮（A 键，H 键位不动；动态渲染 #arcade 抽屉） -->
-    <button class="iconbtn g-only" id="btn-arcade" tabindex="7" title="成就 (A)" aria-label="成就面板 (A)" aria-expanded="false">★</button>
-    <button class="iconbtn" id="btn-shot" tabindex="8" title="截图 (P)" aria-label="保存截图 (P)">▣</button>
-    <button class="iconbtn on" id="btn-audio" tabindex="9" title="声音：开" aria-label="关闭声音" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 8v4h3l4 3V5L6 8H3z"/><path class="audio-waves" d="M13 7a4 4 0 0 1 0 6m2-8a7 7 0 0 1 0 10"/><path class="audio-muted" d="m13 8 4 4m0-4-4 4"/></svg></button>
-    <button class="iconbtn on" id="btn-panel" tabindex="10" title="隐藏控制面板" aria-label="隐藏控制面板" aria-expanded="true" aria-controls="panel">☰</button>
+    <button class="iconbtn g-only" id="btn-arcade" tabindex="9" title="成就 (A)" aria-label="成就面板 (A)" aria-expanded="false">★</button>
+    <button class="iconbtn" id="btn-shot" tabindex="10" title="截图 (P)" aria-label="保存截图 (P)">▣</button>
+    <button class="iconbtn on" id="btn-audio" tabindex="11" title="声音：开" aria-label="关闭声音" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 8v4h3l4 3V5L6 8H3z"/><path class="audio-waves" d="M13 7a4 4 0 0 1 0 6m2-8a7 7 0 0 1 0 10"/><path class="audio-muted" d="m13 8 4 4m0-4-4 4"/></svg></button>
+    <button class="iconbtn on" id="btn-panel" tabindex="12" title="隐藏控制面板" aria-label="隐藏控制面板" aria-expanded="true" aria-controls="panel">☰</button>
   </div>
 </div>
 <!-- 机务快捷处置：默认收起；按钮复用现有损伤系统与装填门控。 -->
@@ -1590,25 +1590,25 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
       <section class="session-log" aria-labelledby="session-log-title"><div class="session-log-head"><h3 id="session-log-title">行动消息</h3><span>本次会话 · 最近32条</span></div><ol id="session-messages"></ol></section>
     </div>
     <div id="session-reading" class="reading-hint" hidden><span id="session-reading-text"></span><button type="button" aria-controls="session-content">继续向下阅读</button></div>
-    <footer class="session-footer"><span>ESC 继续 · TAB 切换操作</span><span>AH-64E / 晨星走廊</span></footer>
+    <footer class="session-footer"><span>ESC 继续 · TAB 切换操作</span><span>AH-64E / 晨星走廊 · <span class="app-version">__APP_VERSION__</span></span></footer>
   </div>
 </section>
 
 <!-- 战役存档与演练特权管理弹窗 -->
-<div id="save-modal" class="save-modal" role="dialog" aria-modal="true" aria-label="战役存档管理" style="display:none">
+<div id="save-modal" class="save-modal" role="dialog" aria-modal="true" aria-labelledby="sm-title" aria-describedby="sm-desc" style="display:none">
   <div class="sm-card">
     <div class="sm-head">
       <div id="sm-title" class="sm-title">战役存档管理</div>
-      <button id="sm-close" class="sm-close" aria-label="关闭">×</button>
+      <button id="sm-close" class="sm-close" type="button" aria-label="关闭存档管理">×</button>
     </div>
     <div id="sm-desc" class="sm-desc">导出存档以供备份或换设备导入，也可在此粘贴存档代码导入。</div>
-    <textarea id="sm-text" class="sm-textarea" spellcheck="false" placeholder="在此粘贴存档代码或 JSON 内容..."></textarea>
-    <input type="file" id="sm-file" accept=".json,application/json,text/plain" style="display:none">
+    <textarea id="sm-text" class="sm-textarea" spellcheck="false" aria-labelledby="sm-title" aria-describedby="sm-desc" placeholder="在此粘贴存档代码或 JSON 内容…"></textarea>
+    <input type="file" id="sm-file" accept=".json,application/json,text/plain" style="display:none" aria-label="选择存档文件" tabindex="-1">
     <div class="sm-actions">
-      <button id="sm-btn-copy" class="sm-btn">📋 复制存档代码</button>
-      <button id="sm-btn-download" class="sm-btn">💾 下载存档文件 (.json)</button>
-      <button id="sm-btn-upload" class="sm-btn">📂 从文件导入</button>
-      <button id="sm-btn-confirm" class="sm-btn sm-btn-primary">确认导入</button>
+      <button id="sm-btn-copy" class="sm-btn" type="button"><span aria-hidden="true">📋 </span>复制存档代码</button>
+      <button id="sm-btn-download" class="sm-btn" type="button"><span aria-hidden="true">💾 </span>下载存档文件（.json）</button>
+      <button id="sm-btn-upload" class="sm-btn" type="button"><span aria-hidden="true">📂 </span>从文件导入</button>
+      <button id="sm-btn-confirm" class="sm-btn sm-btn-primary" type="button">确认导入</button>
     </div>
   </div>
 </div>
@@ -1771,15 +1771,54 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
 
 <script>
 // 早期错误捕获：把异常显示在载入层，避免白屏无从下手
-window.__showErr = function (msg) {
+window.__showErr = function (msg, force) {
   var t = document.getElementById('load-txt');
+  var l = document.getElementById('loading');
+  // 启动完成后，运行时异常写日志即可，避免加载层遮住正在进行的任务。
+  // 显卡上下文丢失属于必须阻断的恢复态，由调用方显式 force 展示恢复提示。
+  if (!force && l && l.dataset.startupReady === 'true') {
+    console.error('游戏运行错误：' + msg);
+    // v9：只写控制台的话，帮忙找 bug 的试玩者完全看不到出错。右下角给一条不挡操作的小提示
+    // （累计次数 + 最近一条摘要，可关闭），方便截图反馈；不改加载层、不改标题。
+    try {
+      var body = document.body;
+      // ResizeObserver 循环告警是浏览器良性提示，不算游戏错误
+      if (body && !/ResizeObserver loop/.test(String(msg))) {
+        var n = (window.__rtErrCount = (window.__rtErrCount || 0) + 1);
+        var box = document.getElementById('rt-err');
+        if (!box) {
+          box = document.createElement('div');
+          box.id = 'rt-err';
+          box.setAttribute('role', 'status');
+          box.setAttribute('aria-live', 'polite');
+          box.style.cssText = 'position:fixed;right:10px;bottom:10px;z-index:9999;max-width:min(420px,80vw);' +
+            'padding:6px 28px 6px 10px;background:rgba(40,12,8,.86);border:1px solid #e0684f;border-radius:4px;' +
+            'color:#f1b5a6;font:12px/1.45 system-ui,sans-serif;pointer-events:auto;word-break:break-all';
+          var txt = document.createElement('span');
+          txt.className = 'rt-err-txt';
+          box.appendChild(txt);
+          var x = document.createElement('button');
+          x.type = 'button';
+          x.textContent = '×';
+          x.setAttribute('aria-label', '关闭错误提示');
+          x.style.cssText = 'position:absolute;right:4px;top:2px;background:none;border:0;color:#f1b5a6;font-size:16px;cursor:pointer';
+          x.onclick = function () { box.hidden = true; };
+          box.appendChild(x);
+          body.appendChild(box);
+        }
+        box.hidden = false;
+        var line = box.querySelector ? box.querySelector('.rt-err-txt') : null;
+        if (line) line.textContent = '运行出错 ' + n + ' 次（游戏可继续，欢迎截图反馈）：' + String(msg).slice(0, 160);
+      }
+    } catch (_) { /* 提示本身失败不再上抛，避免递归 */ }
+    return;
+  }
   if (t) {
     t.textContent = '出错：' + msg;
     t.style.color = '#e0684f';
     t.setAttribute('role', 'alert');
     t.setAttribute('aria-live', 'assertive');
   }
-  var l = document.getElementById('loading');
   if (l) { l.dataset.error = msg; l.classList.remove('done'); }
   document.title = '错误 · AH-64E';
   // 本地优化 2026-10-30：错误态补一个"重新载入"按钮——移动端/嵌入预览里

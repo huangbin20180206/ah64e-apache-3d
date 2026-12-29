@@ -208,6 +208,9 @@ class WeatherFX {
 
   // 每帧驱动：沙暴强度缓变 → 雾乘数 / 沙尘动画 / 天空橙化；雷暴调度 → 闪电+雷声
   update(dt, time) {
+    // v8-g4：dt 只收有限非负数——NaN 进入渐变计时会让 S5_WX_TRANS.t 永久 NaN，
+    // 天气卡在半程既不完成也不回落
+    if (!(typeof dt === 'number' && Number.isFinite(dt) && dt > 0)) dt = 0;
     const W = this.W;
     if (!W.skyMat) return;
     const u = W.skyMat.uniforms;

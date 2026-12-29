@@ -291,6 +291,8 @@ button:active:not(:disabled){filter:brightness(1.13)}
 .session-actions button{display:flex;align-items:center;justify-content:space-between;min-height:44px;border:0;background:transparent;
   color:#b9d1dc;padding:10px 0;text-align:left;font-size:13px;cursor:pointer}
 .session-actions button:hover{color:var(--ui-action)}
+.session-actions button.session-confirm{color:#e0684f;font-weight:600}
+.iconbtn.session-confirm{border-color:#e0684f;color:#e0684f;box-shadow:0 0 0 2px rgba(224,104,79,.35)}
 .session-log{border-left:1px solid var(--ui-line);padding:24px;min-width:0}
 .session-log-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 .session-log h3{font-size:14px;margin:0}.session-log-head>span{font-size:10px;color:#90aab8}

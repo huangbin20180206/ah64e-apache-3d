@@ -5,6 +5,7 @@ import pw_harness as H
 
 def run(pg):
     pg.wait_for_function("() => !!(window.__dbg && __dbg.apache && __dbg.fp)", timeout=60000)
+    H.wait_startup(pg)
     pg.evaluate("document.querySelector('#hint-close') && document.querySelector('#hint-close').click()")
     pg.evaluate("document.querySelector('#btn-panel') && document.querySelector('#btn-panel').click()")
 

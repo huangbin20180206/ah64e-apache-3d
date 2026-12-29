@@ -19,6 +19,8 @@
 
 const CAREER_KEY = 'ah64_career_v1';
 const CAREER_SCHEMA = 1;
+// v8-g4：损坏 / 未来版本的生涯档在首次写入前原样备份（与 92-progress 同策略，首份不覆盖）
+const CAREER_BACKUP_KEY = 'ah64_career_unreadable';
 const CAREER_MAX_EQUIP = 2;
 const CAREER_SCORE_CAP = 2.60;
 
@@ -85,7 +87,26 @@ class CareerModule {
       this.storage = null;
     }
     this._mem = this._fresh();
+    this._storageState = { state: this.storage && typeof this.storage.setItem === 'function' ? 'saved' : 'session' };
     this._load();
+  }
+
+  // v8-g4：与 92-progress 对齐的存储状态出口（saved=本地自动保存 / session=仅本次会话 / error=读写失败）
+  storageState() {
+    const st = this.storage ? this._storageState.state : (this._storageState.state === 'error' ? 'error' : 'session');
+    const msg = st === 'saved' ? '生涯数据：本地自动保存'
+      : st === 'error' ? '生涯数据写入失败；本次会话内有效，刷新后可能丢失'
+        : '浏览器存储不可用；生涯数据仅保留在本次会话';
+    return { state: st, message: msg, backedUp: !!this._backedUp };
+  }
+
+  _backupUnreadable(raw) {
+    try {
+      if (!this.storage || typeof this.storage.setItem !== 'function' || !raw) return;
+      if (this.storage.getItem(CAREER_BACKUP_KEY)) { this._backedUp = true; return; }
+      this.storage.setItem(CAREER_BACKUP_KEY, String(raw));
+      this._backedUp = true;
+    } catch (e) { /* 配额满/隐私模式：不影响降级 */ }
   }
 
   _fresh() {
@@ -176,19 +197,29 @@ class CareerModule {
       raw = this.storage.getItem(CAREER_KEY);
     } catch (e) {
       this.storage = null;
+      this._storageState = { state: 'error' };
       return;
     }
     if (raw === this._lastRaw) return;
     this._lastRaw = raw;
+    let parsed;
     try {
-      this._mem = this._sanitize(raw ? JSON.parse(raw) : null);
-    } catch (e) { /* 损坏的存档不覆盖已有的内存数据 */ }
+      parsed = raw ? JSON.parse(raw) : null;
+    } catch (e) {
+      // 损坏的存档不覆盖已有的内存数据；原串先备份，下次写入才会覆盖主键
+      this._backupUnreadable(raw);
+      return;
+    }
+    if (raw && (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)
+      || parsed.schema_version !== CAREER_SCHEMA)) this._backupUnreadable(raw);
+    this._mem = this._sanitize(parsed);
   }
 
   _persist() {
     if (this.storage && typeof this.storage.setItem !== 'function') {
       // 只读存储允许首次载入；首次修改后切到内存模式，避免后续 _load 用旧值覆盖。
       this.storage = null;
+      this._storageState = { state: 'session' };
       return;
     }
     try {
@@ -196,8 +227,9 @@ class CareerModule {
         const raw = JSON.stringify(this._mem);
         this.storage.setItem(CAREER_KEY, raw);
         this._lastRaw = raw;
+        this._storageState = { state: 'saved' };
       }
-    } catch (e) { this.storage = null; } // 写入失败后仅使用内存，避免下次读回旧档。
+    } catch (e) { this.storage = null; this._storageState = { state: 'error' }; } // 写入失败后仅使用内存，避免下次读回旧档。
   }
 
   catalog() {

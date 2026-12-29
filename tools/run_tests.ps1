@@ -87,15 +87,28 @@ function Get-DirtyTree {
   $d = Invoke-GitCheck 'status --porcelain'
   return ($d -join "`n")
 }
-# 被认证集合 = 指纹覆盖的范围（src/ build.mjs tools/ dist/）。只有这些路径上的
+# 被认证集合 = 指纹覆盖的范围（src/ build.mjs tools/ dist/ package.json LICENSE THIRD-PARTY-NOTICES.md docs/）。只有这些路径上的
 # 脏/改动才可能让测试结果失效。范围外的文档（README/CODELY.md/归档 md）在运行期间
 # 被改动**不能**让一轮测试作废——实测事故：CODELY.md 是外部工具（CODely 记忆系统）
 # 的活文件，它在门禁跑完前 17 秒追加了记忆条目，把一轮 71/71 全绿的轮次判成
 # post consistency False。范围外的脏状态仍旧记录进 evidence（不隐瞒），只是不判失败。
-$CERT_PATHS = 'src build.mjs tools dist'
+$CERT_SRC_PATHS = @('src/', 'build.mjs', 'tools/', 'package.json', 'LICENSE', 'THIRD-PARTY-NOTICES.md', 'docs/')
+$CERT_PATHS = ($CERT_SRC_PATHS + @('dist/')) -join ' '
 function Get-CertDirtyTree {
   $d = Invoke-GitCheck "status --porcelain -- $CERT_PATHS"
   return ($d -join "`n")
+}
+function Get-CertSourceFingerprint {
+  # 打包工具按同一组路径及 git ls-files 顺序拼接逐文件哈希。
+  $files = @(git ls-files -- @CERT_SRC_PATHS 2>$null)
+  if ($LASTEXITCODE -ne 0) { throw 'git ls-files 失败' }
+  $builder = [System.Text.StringBuilder]::new()
+  foreach ($file in $files) {
+    [void]$builder.Append((Get-FileHash -LiteralPath (Join-Path $root $file) -Algorithm SHA256 -ErrorAction Stop).Hash.ToLower())
+  }
+  $bytes = [Text.Encoding]::UTF8.GetBytes($builder.ToString())
+  $hash = (Get-FileHash -InputStream ([IO.MemoryStream]::new($bytes)) -Algorithm SHA256).Hash.ToLower()
+  return @{ Hash = $hash; Count = $files.Count }
 }
 # ---- 运行模式判定（2026-09-17 D2/D3/D5：快速迭代通道）----
 # 两种模式：
@@ -131,7 +144,7 @@ $fastMode = ($onlyNames.Count -gt 0)
 # 在证据构造时保持测试启动前的捕获值，不可变。
 $script:GateDirtyBefore = Get-CertDirtyTree          # 认证集合内的脏（判失败用）
 $script:GateDirtyOutOfScope = -join ((Get-DirtyTree -split "`n") |
-  Where-Object { $_ -and ($_ -notmatch '\s(src/|build\.mjs|tools/|dist/)') })
+  Where-Object { $_ -and ($_ -notmatch '\s(src/|build\.mjs|tools/|dist/|package\.json|LICENSE|THIRD-PARTY-NOTICES\.md|docs/)') })
 # 上面这条把范围外的脏单独记下来（CODELY.md 之类的活文档），只记录不判失败
 if ($script:GateDirtyBefore) {
   if (-not $fastMode) {
@@ -147,18 +160,13 @@ if ($script:GateDirtyBefore) {
 $env:GATE_MANIFEST_SHA256 = (Get-FileHash "$root/tools/tests/test-manifest.json" -Algorithm SHA256).Hash.ToLower()
 # 指纹 manifest_sha256 / manifest_count 始终描述仓库里的权威清单本身（描述仓库
 # 状态，不是这次跑了多少条），因此子集运行不会污染指纹的可比性。
-# source-set SHA-256：受控源文件（src/ build.mjs tools/）哈希拼接后整体哈希
-$srcFiles = git ls-files src/ build.mjs tools/ 2>$null
-if ($LASTEXITCODE -ne 0) { Write-Host 'FATAL: git ls-files 失败'; Pop-Location; exit 1 }
-$srcHashBuilder = [System.Text.StringBuilder]::new()
-foreach ($sf in $srcFiles) {
-  $h = (Get-FileHash (Join-Path $root $sf) -Algorithm SHA256).Hash.ToLower()
-  [void]$srcHashBuilder.Append($h)
-}
-$env:GATE_SRC_SET_SHA256 = (Get-FileHash -InputStream ([IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes($srcHashBuilder.ToString()))) -Algorithm SHA256).Hash.ToLower()
+# 跑前与跑后使用同一个指纹函数，避免新增受控文件时只改一边。
+try { $srcBefore = Get-CertSourceFingerprint }
+catch { Write-Host "FATAL: 源码指纹计算失败 $_"; Pop-Location; exit 1 }
+$env:GATE_SRC_SET_SHA256 = $srcBefore.Hash
 # dist-tree SHA-256：整个 dist/ 目录（构建后计算；此处占位=构建前无 dist 基准）
 $env:GATE_DIST_TREE_SHA256 = ''
-$env:GATE_SRC_FILE_COUNT = $srcFiles.Count
+$env:GATE_SRC_FILE_COUNT = $srcBefore.Count
 
 Write-Host "===== ENV ====="
 Write-Host "run_id        : $env:GATE_RUN_ID"
@@ -266,7 +274,9 @@ foreach ($p in $stale) {
 }
 Start-Sleep -Milliseconds 500
 
-$serverProc = Start-Process -FilePath "uv" -ArgumentList "run","python","-m","http.server","$port","--directory","dist" `
+# 与 npm run serve 使用同一静态服务。它为内联 HTML/JS 提供 gzip，避免发布门禁
+# 在原样传输的大包上出现 Chromium 首帧/天气回归长时间无响应。
+$serverProc = Start-Process -FilePath "uv" -ArgumentList "run","python","tools/serve_dist.py","--port","$port","--root","dist" `
   -WorkingDirectory $root -WindowStyle Hidden -PassThru
 Write-Host "server pid=$($serverProc.Id)"
 
@@ -350,12 +360,9 @@ Write-Host "===== [POST] CONSISTENCY RE-CHECK ====="
 $headAfter = (Invoke-GitCheck 'rev-parse HEAD').Trim()
 $dirtyAfter = Get-CertDirtyTree
 $manifestAfter = (Get-FileHash "$root/tools/tests/test-manifest.json" -Algorithm SHA256).Hash.ToLower()
-$srcHashBuilder2 = [System.Text.StringBuilder]::new()
-$srcFiles2 = git ls-files src/ build.mjs tools/ 2>$null
-foreach ($sf in $srcFiles2) {
-  [void]$srcHashBuilder2.Append((Get-FileHash (Join-Path $root $sf) -Algorithm SHA256).Hash.ToLower())
-}
-$srcAfter = (Get-FileHash -InputStream ([IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes($srcHashBuilder2.ToString()))) -Algorithm SHA256).Hash.ToLower()
+$srcAfter = $null
+try { $srcAfter = (Get-CertSourceFingerprint).Hash }
+catch { Write-Host "FATAL: 运行后源码指纹计算失败 $_" }
 $distAfter = $env:GATE_DIST_TREE_SHA256
 $distHashBuilder2 = [System.Text.StringBuilder]::new()
 foreach ($df in (Get-ChildItem "$root/dist" -Recurse -File)) {

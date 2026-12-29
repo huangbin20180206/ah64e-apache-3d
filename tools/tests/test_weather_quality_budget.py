@@ -5,11 +5,16 @@ import pw_harness as H
 
 def run(pg):
     pg.wait_for_function('() => !!(window.__dbg && __dbg.weather)', timeout=60000)
+    print('等待启动装配完成', flush=True)
+    H.wait_startup(pg, timeout=150000)
+    print('启动装配完成', flush=True)
     pg.wait_for_function("() => document.getElementById('loading').classList.contains('done') && getComputedStyle(document.getElementById('loading')).opacity==='0'", timeout=60000)
+    print('加载层淡出完成', flush=True)
     pg.evaluate("document.querySelector('#hint-close')?.click(); __dbg.HOST.appMode.set('all')")
-    pg.evaluate("window.__weatherResources = [__dbg.weather.dust, __dbg.weather.dust.geometry, __dbg.weather.dust.material, __dbg.weather.dust.instanceMatrix, __dbg.weather.dust.instanceMatrix.array]")
+    pg.evaluate("window.__weatherResources = [__dbg.weather.dust, __dbg.weather.dust.geometry, __dbg.weather.dust.material, __dbg.weather.dust.instanceMatrix, __dbg.weather.dust.instanceMatrix.array]; true")
     rows = []
     for key, expected in [('0.75',154),('1',280),('1.5',280),('0.75',154)]:
+        print('质量档切换', key, flush=True)
         pg.locator('#qual-row [data-q="%s"]' % key).click()
         pg.wait_for_function('(n) => __dbg.weather.state().dustActive === n', arg=expected)
         pg.locator('#weather-row [data-weather="sand"]').click()

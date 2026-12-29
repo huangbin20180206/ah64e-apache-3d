@@ -105,6 +105,7 @@ function replayRecord(t, o) {
   RP.n++;
   replayRecordInto(RP.list, snap, RP_MAX);
 }
+HOST.replayRecord = replayRecord;   // v8-g3：供 70-loop 设施击毁入回放
 
 // 遮幅样式在模块加载时就注入（v5-g2 修复）：#replay-ov 是模板里的静态节点，
 // 旧实现到首次结算才惰性注入样式——此前它以 display:block / position:static

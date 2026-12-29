@@ -60,6 +60,20 @@ function syncStorageStatus() {
   status.textContent = storage.message;
 }
 
+function saveImportMessage(progressObj, label) {
+  const persisted = !!(progressObj && progressObj.lastImport && progressObj.lastImport.persisted);
+  return persisted ? '✅ ' + label + '成功并已保存'
+    : '⚠ ' + label + '已导入到本次会话，但浏览器未能保存；可点击“撤销导入”恢复';
+}
+
+function careerStorageStatus(careerObj) {
+  try {
+    const status = careerObj && typeof careerObj.storageState === 'function' ? careerObj.storageState() : null;
+    if (status && typeof status.message === 'string') return { state: String(status.state || 'session'), message: status.message };
+  } catch (_) { /* 状态不可读时仍给玩家一个明确的临时保存提示 */ }
+  return { state: 'session', message: '生涯数据仅保存在本次会话' };
+}
+
 function closeSaveModal(fromDialog) {
   const m = UI('save-modal');
   if (m) m.style.display = 'none';
@@ -147,7 +161,7 @@ function openSaveModal(mode) {
         reader.onload = (e) => {
           const content = e.target.result;
           if (progress && progress.importData && progress.importData(content)) {
-            toast('✅ 存档文件导入成功！');
+            toast(saveImportMessage(progress, '存档文件'));
             closeSaveModal();
             renderLevelMap();
           } else {
@@ -162,7 +176,7 @@ function openSaveModal(mode) {
         const val = text.value.trim();
         if (!val) { toast('请先输入或粘贴存档内容'); return; }
         if (progress && progress.importData && progress.importData(val)) {
-          toast('✅ 战役存档导入成功！');
+          toast(saveImportMessage(progress, '战役存档'));
           closeSaveModal();
           renderLevelMap();
         } else {
@@ -186,7 +200,7 @@ function renderLevelMap() {
   const focusKey = active && { id: active.id, level: active.dataset.level, preview: active.dataset.preview,
     diff: active.dataset.diff, chapter: active.dataset.chapter, cls: active.className,
     upgrade: active.dataset.upgrade, mutator: active.dataset.mutator,
-    saveAction: ['manage', 'unlock', 'export', 'import', 'reset'].find(action => active.classList.contains('lm-sb-' + action)) };
+    saveAction: ['manage', 'unlock', 'export', 'import', 'undo-import', 'reset'].find(action => active.classList.contains('lm-sb-' + action)) };
   const scroll = box.scrollTop;
   const oldCols = box.querySelector('.lm-cols');
   const listScroll = oldCols ? oldCols.scrollTop : 0;
@@ -199,6 +213,7 @@ function renderLevelMap() {
   // 地图预览下一次出击的难度，不借用仍在进行或已结算任务的难度快照。
   const timeoutMul = arcade ? arcade.timeoutMul({ difficulty: curDiff }) : 1;
   const isAllUnlocked = progress.isAllUnlocked ? progress.isAllUnlocked() : false;
+  const undoImportAvailable = !!(progress.hasImportBackup && progress.hasImportBackup());
   const saveBarHtml = '<div class="lm-savebar' + (playState.saveToolsOpen ? ' lm-savebar-expanded' : '') + '">' +
     '<div class="lm-sb-left">' +
     '<span class="lm-sb-status" role="status"></span>' +
@@ -210,10 +225,12 @@ function renderLevelMap() {
     (isAllUnlocked ? '🔓 已解锁全部关卡 (演练中)' : '🔓 解锁全部关卡 (演练特权)') + '</button>' +
     '<button class="lm-sb-btn lm-sb-export" title="导出存档代码或下载JSON存档文件">📤 导出/备份</button>' +
     '<button class="lm-sb-btn lm-sb-import" title="粘贴代码或上传JSON存档恢复进度">📥 导入存档</button>' +
+    (undoImportAvailable ? '<button type="button" class="lm-sb-btn lm-sb-undo-import" title="恢复最近一次导入前的战役存档">↶ 撤销导入</button>' : '') +
     '<button class="lm-sb-btn lm-sb-danger lm-sb-reset" title="清空全部战役关卡进度与星级">🔄 重置进度</button>' +
     '<span class="lm-sb-tip">换浏览器/清除缓存可导出备份；支持一键开启演练特权自由选关</span>' +
     '</div></div>';
   const careerObj = HOST.career;
+  const careerStorage = careerStorageStatus(careerObj);
   const careerSnap = careerObj ? careerObj.state() : null;
   const careerRank = careerObj ? careerObj.rankInfo(tot.stars) : null;
   const careerMods = careerObj ? careerObj.activeModifiers(tot.stars, isAllUnlocked) : null;
@@ -257,6 +274,7 @@ function renderLevelMap() {
       + '<div class="lm-cr-rank"><b>' + summaryTxt + '</b>'
       + '<span class="lm-cr-sub">累计出击 ' + st.sorties + ' · 击毁 ' + st.kills + ' · 最高连击 ×' + st.bestCombo
       + (st.bestEndlessWave > 0 ? ' · 无尽最高第 ' + st.bestEndlessWave + ' 波' : '') + '</span></div>'
+      + '<span class="lm-cr-sub lm-cr-storage" role="status" data-state="' + careerStorage.state + '">' + careerStorage.message + '</span>'
       + '<button type="button" id="lm-career-toggle" class="lm-sb-btn lm-cr-toggle" aria-controls="lm-career-drawer" aria-expanded="' + String(playState.careerOpen) + '">'
       + (playState.careerOpen ? '收起战备与档案 ▲' : '飞行员战备 / 改装 / 协议 ▼') + '</button></div>'
       + '<div id="lm-career-drawer" class="lm-cr-drawer"' + (playState.careerOpen ? '' : ' hidden') + '>'
@@ -399,6 +417,15 @@ function renderLevelMap() {
   const btnImport = box.querySelector('.lm-sb-import');
   if (btnImport) {
     btnImport.onclick = () => openSaveModal('import');
+  }
+  const btnUndoImport = box.querySelector('.lm-sb-undo-import');
+  if (btnUndoImport) {
+    btnUndoImport.onclick = () => {
+      if (progress.restoreBeforeImport && progress.restoreBeforeImport()) {
+        toast('↶ 已恢复导入前的战役存档');
+        renderLevelMap();
+      } else toast('当前没有可撤销的存档导入');
+    };
   }
   const btnReset = box.querySelector('.lm-sb-reset');
   if (btnReset) {

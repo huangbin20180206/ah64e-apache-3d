@@ -349,7 +349,7 @@ class Rescue {
     if (this.state === 'idle') {
       const ground = HOST.groundHeightAt ? HOST.groundHeightAt(heliPos.x, heliPos.z) : 0;
       if (heliPos.y - ground < 2 || heliPos.y - ground > 30) {
-        if (this.onToast) this.onToast('绞车作业高度 2~30u，请调整悬停高度');
+        if (this.onToast) this.onToast('绞车作业高度离地 5~68 米，请调整悬停高度');
         return;
       }
       // speed 由 70-app loop 每帧派生（FPV 前向/侧飞合成；环绕平移 7u/s）

@@ -244,3 +244,160 @@ HOST.dialogs = (() => {
   }, true);
   return api;
 })();
+
+// ---------- v8-g1：资源健康登记 + GLB 弱网重试 + 首屏慢网提示 ----------
+// 发布审核发现：① 几十个 GLB 的失败回调多为空函数，玩家只看到“模型变成方块/少了东西”，
+// 没有任何可见说明；② 一次网络抖动（断流、5xx）就永久失败，没有重试；③ 首屏机体
+// GLB 在弱网下长时间停在同一进度（服务器未给 Content-Length 时进度条完全不动），
+// 用户无法判断是“慢”还是“卡死”。这里在宿主层统一接住，调用方零改动：
+//   · HOST.assets.fail/ok/snapshot —— 失败登记、去重、聚合成一条可见提示（载入层
+//     还在时延后到进入游戏再提示，不与载入错误混淆）；音频等可降级资源只登记不提示。
+//   · THREE.GLTFLoader 再包一层：网络类错误（fetch 断开 / 408 / 429 / 5xx）按
+//     RETRY_MS 退避重试，404 与解析错误不重试；最终失败才回调调用方并登记。
+//   · 首屏关键模型（机体 GLB）超过 SLOW_MS 未完成 → 载入层显示“网络较慢”与已下载量；
+//     超过 STUCK_MS 再给“重新载入”按钮。完成/失败后自动移除。
+HOST.assets = (() => {
+  const failed = new Map();          // url → { kind, count, at }
+  const pending = new Map();         // id → { url, t0, loaded, slowT, stuckT }
+  const QUIET = { audio: true };     // 可降级资源：只登记不弹提示
+  let seq = 0, retried = 0, recovered = 0, notified = 0, notifyT = 0, lastNotifyAt = -1e9, hintEl = null;
+  const st = (fn, ms) => (typeof setTimeout === 'function' ? setTimeout(fn, ms) : 0);
+  const ct = id => { if (id && typeof clearTimeout === 'function') clearTimeout(id); };
+  const now = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
+  const doc = () => (typeof document !== 'undefined' ? document : null);
+  // 载入层仍覆盖画面（未淡出、未进入错误态）
+  const overlayUp = () => {
+    const d = doc(), l = d && d.getElementById && d.getElementById('loading');
+    return !!(l && !(l.classList && l.classList.contains('done')));
+  };
+  const overlayError = () => {
+    const d = doc(), l = d && d.getElementById && d.getElementById('loading');
+    return !!(l && l.dataset && l.dataset.error);
+  };
+  const short = url => String(url || '').replace(/^.*\//, '');
+  const api = {
+    RETRY_MS: [1200, 4000],          // 两次重试的退避间隔
+    SLOW_MS: 12000,                  // 首屏关键模型超过此时长显示“网络较慢”
+    STUCK_MS: 45000,                 // 再久则提供“重新载入”按钮
+    NOTIFY_GAP_MS: 60000,            // 两次失败提示之间的最短间隔
+    CRITICAL: /apache_v2\.glb$/,
+    fail(url, kind, err) {
+      const k = kind || 'model', key = String(url || '?');
+      const rec = failed.get(key) || { kind: k, count: 0, at: 0 };
+      rec.count++; rec.at = now(); rec.msg = err && (err.message || String(err)) || '';
+      failed.set(key, rec);
+      if (!QUIET[k]) api._scheduleNotify(1500);
+    },
+    // 成功：曾失败或经重试才成功的计为“恢复”
+    ok(url, wasRetry) { if (failed.delete(String(url || '?')) || wasRetry) recovered++; },
+    noteRetry() { retried++; },
+    // 可见失败数（不含静默类）
+    visibleFailCount() { let n = 0; for (const r of failed.values()) if (!QUIET[r.kind]) n++; return n; },
+    _scheduleNotify(ms) {
+      if (notifyT) return;
+      notifyT = st(() => { notifyT = 0; api._notify(); }, ms);
+    },
+    _notify() {
+      const n = api.visibleFailCount();
+      if (!n) return;
+      // 载入层还在：等进入画面后再说，避免被遮挡或与载入错误叠在一起
+      if (overlayUp()) { if (!overlayError()) api._scheduleNotify(2000); return; }
+      const t = now();
+      if (t - lastNotifyAt < api.NOTIFY_GAP_MS) { api._scheduleNotify(api.NOTIFY_GAP_MS - (t - lastNotifyAt)); return; }
+      if (n <= notified) return;     // 没有新增失败，不重复打扰
+      notified = n; lastNotifyAt = t;
+      if (typeof toast === 'function') toast('⚠ 网络不稳：' + n + ' 个模型未能下载，已用简化外观代替（网络恢复后刷新页面可补全）', 6000);
+      if (typeof console !== 'undefined') console.warn('[assets] 下载失败：' + [...failed.keys()].join(', '));
+    },
+    // —— 首屏关键模型的慢网提示 ——
+    begin(url) {
+      const id = ++seq;
+      if (!api.CRITICAL.test(String(url))) return id;
+      const p = { url, t0: now(), loaded: 0, slowT: 0, stuckT: 0 };
+      p.slowT = st(() => api._hint(id, 1), api.SLOW_MS);
+      p.stuckT = st(() => api._hint(id, 2), api.STUCK_MS);
+      pending.set(id, p);
+      return id;
+    },
+    progress(id, loaded) { const p = pending.get(id); if (p && loaded > 0) { p.loaded = loaded; if (p.level) api._hint(id, p.level); } },
+    end(id) {
+      const p = pending.get(id);
+      if (!p) return;
+      ct(p.slowT); ct(p.stuckT); pending.delete(id);
+      if (!pending.size && hintEl) { if (hintEl.remove) hintEl.remove(); hintEl = null; }
+    },
+    _hint(id, level) {
+      const p = pending.get(id), d = doc();
+      if (!p || !d || !overlayUp() || overlayError()) return;
+      p.level = Math.max(p.level || 0, level);
+      const l = d.getElementById('loading');
+      if (!hintEl) {
+        hintEl = d.createElement('div');
+        hintEl.className = 'load-net';
+        hintEl.setAttribute('role', 'status');
+        hintEl.style.cssText = 'font:12px/1.5 system-ui,sans-serif;color:#e8c27a;text-align:center;max-width:82vw';
+        l.appendChild(hintEl);
+      }
+      const mb = p.loaded > 0 ? '（已下载 ' + (p.loaded / 1048576).toFixed(1) + ' MB）' : '';
+      if (p.level >= 2) {
+        hintEl.textContent = '下载时间过长' + mb + '——请检查网络，或重新载入';
+        if (!hintEl.querySelector || !hintEl.querySelector('button')) {
+          const b = d.createElement('button');
+          b.textContent = '重新载入';
+          b.style.cssText = 'display:block;margin:8px auto 0;padding:6px 18px;background:rgba(232,194,122,.14);' +
+            'border:1px solid #e8c27a;border-radius:4px;color:#e8c27a;font:12px/1.4 system-ui,sans-serif;cursor:pointer';
+          b.onclick = () => { if (typeof location !== 'undefined') location.reload(); };
+          hintEl.appendChild(b);
+        }
+      } else {
+        hintEl.textContent = '网络较慢，机体模型仍在下载' + mb + '，请稍候…';
+      }
+    },
+    snapshot() {
+      return { failed: [...failed.entries()].map(([url, r]) => ({ url, kind: r.kind, count: r.count })),
+        visibleFailed: api.visibleFailCount(), retried, recovered, notified, slowPending: pending.size, hint: !!hintEl };
+    },
+  };
+  // 网络类错误才值得重试：fetch 断开（TypeError）、408/429/5xx；404 与解析错误重试也没用
+  api.retryable = e => {
+    if (!e) return false;
+    if (e.code === 'GLB_QUEUE_TIMEOUT') return false;
+    const r = e.response;
+    if (r && typeof r.status === 'number') return r.status === 408 || r.status === 429 || r.status >= 500;
+    return e.name === 'TypeError' || /network|failed to fetch|load failed|timeout/i.test(String(e.message || ''));
+  };
+  api.short = short;
+  return api;
+})();
+
+// GLTFLoader 再包一层（build.mjs 注入的下载队列/meshopt 版本之上），全应用 GLB 统一获得
+// 重试、失败登记与首屏慢网提示；幂等，测试环境无 THREE/GLTFLoader 时跳过。
+(() => {
+  try {
+    if (typeof THREE === 'undefined' || !THREE.GLTFLoader || THREE.GLTFLoader.__v8Retry) return;
+    const Base = THREE.GLTFLoader, A = HOST.assets;
+    const Wrapped = class extends Base {
+      load(url, onLoad, onProgress, onError) {
+        const id = A.begin(url);
+        let attempt = 0;
+        const run = () => super.load(url,
+          g => { A.end(id); A.ok(url, attempt > 0); if (onLoad) onLoad(g); },
+          e => { if (e && e.loaded) A.progress(id, e.loaded); if (onProgress) onProgress(e); },
+          e => {
+            const wait = A.RETRY_MS[attempt];
+            if (wait !== undefined && A.retryable(e) && typeof setTimeout === 'function') {
+              attempt++; A.noteRetry();
+              setTimeout(run, wait);
+              return;
+            }
+            A.end(id);
+            A.fail(url, 'model', e);
+            if (onError) onError(e);
+          });
+        run();
+      }
+    };
+    Wrapped.__v8Retry = true;
+    THREE.GLTFLoader = Wrapped;
+  } catch (e) { /* 包装失败保持原加载器（不影响主流程） */ }
+})();

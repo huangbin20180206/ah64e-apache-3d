@@ -55,6 +55,7 @@ WORLDBOX_JS = """(o) => {
 def run(pg):
     pg.goto(H.BASE + '/?nocine=1&nocut=1', wait_until='domcontentloaded')
     pg.wait_for_function("() => !!window.__dbg && __dbg.narrative && __dbg.apache", timeout=60000)
+    H.wait_startup(pg)
     pg.evaluate("document.querySelector('#hint-close') && document.querySelector('#hint-close').click()")
     pg.evaluate("__dbg.targets.enabled = true")
     pg.wait_for_timeout(500)

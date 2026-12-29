@@ -8,11 +8,45 @@
 const loadFill = UI('load-fill'), loadTxt = UI('load-txt'), loading = UI('loading');
 let _startupStarted = false, _startupFadeTimer = 0;
 let _startupPaintEpoch = 0;
-let _startupCompileCancel = null;
+let _startupCompileCancel = null, _startupWarmupTimer = 0;
+const _STARTUP_MAIN_GLB_BYTES = Number('__MAIN_GLB_BYTES__') || 0;
+function _startupModelProgress(loaded, total, expectedBytes) {
+  const n = Number(loaded), t = Number(total), expected = Number(expectedBytes);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  const denominator = Number.isFinite(t) && t > 0 ? t : expected;
+  if (!Number.isFinite(denominator) || denominator <= 0) return null;
+  return 0.18 + 0.62 * Math.max(0, Math.min(1, n / denominator));
+}
+function _yieldStartupStep(percent, label) {
+  return new Promise(resolve => {
+    const advance = () => {
+      if (loading.dataset.error && loading.dataset.error !== _ctxError) { resolve(false); return; }
+      // 丢失期间暂停装配，恢复后从当前阶段继续，避免重复创建子系统。
+      if (_ctxLost) { canvas.addEventListener('webglcontextrestored', advance, { once: true }); return; }
+      prog(percent, label);
+      const epoch = _startupPaintEpoch;
+      let frame = 0, pending = true;
+      const resume = () => {
+        if (!pending) return;
+        pending = false;
+        clearTimeout(fallback);
+        cancelAnimationFrame(frame);
+        if (epoch !== _startupPaintEpoch || _ctxLost) advance();
+        else resolve(!loading.dataset.error);
+      };
+      // 前台先绘制进度再继续，后台标签页 rAF 暂停时仍能完成装配。
+      const fallback = setTimeout(resume, 120);
+      frame = requestAnimationFrame(() => { frame = requestAnimationFrame(resume); });
+    };
+    advance();
+  });
+}
 function invalidateStartupPaint() {
   _startupPaintEpoch++;
   clearTimeout(_startupFadeTimer);
   _startupFadeTimer = 0;
+  clearTimeout(_startupWarmupTimer);
+  _startupWarmupTimer = 0;
   if (_startupCompileCancel) { _startupCompileCancel(); _startupCompileCancel = null; }
 }
 // 持有本次编译的程序引用；异步树贴图替换会 dispose 旧材质，不能再查其空属性。
@@ -72,14 +106,13 @@ function _beginStartupCompile(renderer, scene, camera, onReady) {
   timer = setTimeout(poll, 0);
   return cancel;
 }
-function _warmupHiddenShaders(renderer, scene, camera, comp) {
+async function _warmupHiddenShaders(renderer, scene, camera, comp, yieldStep) {
   const t0 = typeof performance !== 'undefined' && performance.now ? performance.now() : 0;
-  const hiddenRestores = [];
+  const hiddenCandidates = new Set();
   let compiledMaterials = 0, postPasses = 0;
+  const jobs = [];
   const pushHidden = obj => {
-    if (!obj || obj.visible !== false) return;
-    hiddenRestores.push(obj);
-    obj.visible = true;
+    if (obj) hiddenCandidates.add(obj);
   };
   try {
     if (typeof W !== 'undefined' && W) {
@@ -107,23 +140,35 @@ function _warmupHiddenShaders(renderer, scene, camera, comp) {
       pushHidden(weather.dust);
       pushHidden(weather.rain);
     }
-    if (renderer && typeof renderer.compile === 'function' && scene && camera) {
-      const compiled = renderer.compile(scene, camera);
-      if (compiled && typeof compiled.size === 'number') compiledMaterials += compiled.size;
-    }
+    if (renderer && typeof renderer.compile === 'function' && scene && camera) jobs.push({ scene, camera, main: true });
     if (comp && renderer && typeof renderer.compile === 'function') {
       for (const k of ['bright', 'blur', 'copy', 'godRays', 'dofPass', 'final']) {
         const pass = comp[k];
-        if (pass && pass.scene && pass.cam) {
-          renderer.compile(pass.scene, pass.cam);
-          postPasses++;
+        if (pass && pass.scene && pass.cam) jobs.push({ scene: pass.scene, camera: pass.cam, main: false });
+      }
+    }
+    // 每次编译之间把主线程交回浏览器，加载进度与上下文丢失事件都能及时处理。
+    for (let i = 0; i < jobs.length; i++) {
+      if (yieldStep && !await yieldStep(i, jobs.length)) break;
+      const job = jobs[i];
+      const restoreHidden = [];
+      if (job.main) {
+        // 只在同步 compile 调用内临时展开隐藏对象。跨帧等待期间不改场景状态，
+        // 运行时切换地形、天气或特效不会被预热收尾覆盖。
+        for (const obj of hiddenCandidates) {
+          if (obj.visible === false) { obj.visible = true; restoreHidden.push(obj); }
         }
       }
+      let compiled;
+      try { compiled = renderer.compile(job.scene, job.camera); }
+      finally {
+        for (let j = restoreHidden.length - 1; j >= 0; j--) restoreHidden[j].visible = false;
+      }
+      if (job.main && compiled && typeof compiled.size === 'number') compiledMaterials += compiled.size;
+      if (!job.main) postPasses++;
     }
   } catch (e) {
     console.warn('[warmup] 扩展着色器预热跳过（不影响首帧回退）：', e);
-  } finally {
-    for (let i = hiddenRestores.length - 1; i >= 0; i--) hiddenRestores[i].visible = false;
   }
   const dtMs = typeof performance !== 'undefined' && performance.now ? +(performance.now() - t0).toFixed(1) : 0;
   const info = {
@@ -157,7 +202,10 @@ function finishStartupPaint() {
   _startupFadeTimer = setTimeout(() => {
     if (epoch !== _startupPaintEpoch) return;
     _startupFadeTimer = 0;
-    if (!_ctxLost && !loading.dataset.error) loading.classList.add('done');
+    if (!_ctxLost && !loading.dataset.error) {
+      loading.dataset.startupReady = 'true';
+      loading.classList.add('done');
+    }
   }, 260);
 }
 
@@ -173,7 +221,7 @@ function boot() {
 
   const loader = new THREE.GLTFLoader();
   loader.load('assets/apache_v2.glb',
-    gltf => {
+    async gltf => {
       prog(0.82, '绑定动画部件…');
       apache = new Apache().bind(gltf);
       W.scene.add(apache.root);
@@ -193,17 +241,18 @@ function boot() {
       UI('hud-mesh').textContent = String(STATS.meshes);
 
       prog(0.9, '准备渲染管线…');
-      finish();
+      finish().catch(error => window.__showErr('启动装配失败：' + (error && error.message || error)));
     },
     e => {
-      if (e && e.total) prog(0.18 + 0.62 * (e.loaded / e.total), '载入机体模型…');
+      const p = e && _startupModelProgress(e.loaded, e.total, _STARTUP_MAIN_GLB_BYTES);
+      if (p != null) prog(p, '载入机体模型…');
     },
     err => window.__showErr('GLB 载入失败：' + (err && err.message || err))
   );
 }
 
-function finish() {
-  prog(1, '就绪');
+async function finish() {
+  if (!await _yieldStartupStep(0.9, '装配任务系统…')) return;
   rig = new WeaponRig(W.scene, apache);
   HOST.rig = rig;                       // Phase 1-A：47-betty 弹药告警经 HOST 取用
   rig.onToast = toast;
@@ -308,6 +357,7 @@ function finish() {
     toast('误伤' + (what || '平民') + '！−' + CIV_PENALTY + ' 分');
     radioSay('civ');
   };
+  if (!await _yieldStartupStep(0.93, '接入飞行与战术系统…')) return;
   rig.onInfantryHit = (p) => {
     const h = infantry.bulletHit(p) || life.bulletHit(p);
     const m = S._mission;
@@ -333,6 +383,7 @@ function finish() {
       } catch (e) { console.warn('[warmup] 增量预编译跳过：', e); }
     }, 0);
   };
+  if (!await _yieldStartupStep(0.94, '挂载机体与驾驶视角…')) return;
   // 2026-12-15：分级爆炸打击震屏 / 近爆气浪 / 极短受控顿帧（自动化与降低动态偏好自动让位）
   rig.onExplosionImpact = (x, y, z, tier) => {
     if (S.mode !== 'play' && S.mode !== 'mission' && S.mode !== 'train') return;
@@ -523,7 +574,7 @@ function finish() {
   // three r160 的 compileAsync 在定时器里重读材质 currentProgram；图集异步替换
   // 并释放旧树材质后会读到空属性。应用层持有程序并监听材质退休，统一管理轮询。
   // 保留 3 秒探测／12 秒硬兜底：到期转首帧补编译，同时清理旧轮询和监听器。
-  prog(1, '准备画面…');
+  if (!await _yieldStartupStep(0.95, '预热渲染管线…')) return;
   let _go = false;
   let _probeTimer = 0, _hardTimer = 0;   // 先声明再被 _start 引用（避免 TDZ）
   const _start = () => {
@@ -538,12 +589,23 @@ function finish() {
   };
   _hardTimer = setTimeout(_start, 12000);   // 硬兜底：无论如何都要开画
   _probeTimer = setTimeout(_start, 3000);   // 软探测：编译迟迟不就绪就别干等
-  if (typeof _warmupHiddenShaders === 'function' && typeof HOST !== 'undefined' && HOST.composer) {
-    _warmupHiddenShaders(renderer, W.scene, W.camera, HOST.composer);
-  }
-  try {
-    _startupCompileCancel = _beginStartupCompile(renderer, W.scene, W.camera, _start);
-  } catch (error) { console.warn('启动预编译回退至首帧编译：', error); _start(); }
+  // 让浏览器先绘制 95% 与“预热渲染管线…”状态，再开始可能阻塞的着色器预热。
+  _startupWarmupTimer = setTimeout(async () => {
+    _startupWarmupTimer = 0;
+    if (_go || _ctxLost || loading.dataset.error) return;
+    if (typeof _warmupHiddenShaders === 'function' && typeof HOST !== 'undefined' && HOST.composer) {
+      try {
+        await _warmupHiddenShaders(renderer, W.scene, W.camera, HOST.composer,
+          async (index, total) => !_go && await _yieldStartupStep(
+            0.95 + 0.035 * index / Math.max(1, total),
+            '预热渲染管线… ' + (index + 1) + '/' + total));
+      } catch (error) { console.warn('启动着色器预热回退至首帧编译：', error); }
+    }
+    if (_go || _ctxLost || loading.dataset.error) return;
+    try {
+      _startupCompileCancel = _beginStartupCompile(renderer, W.scene, W.camera, _start);
+    } catch (error) { console.warn('启动预编译回退至首帧编译：', error); _start(); }
+  }, 0);
 }
 
 // ---------- UI 绑定 ----------

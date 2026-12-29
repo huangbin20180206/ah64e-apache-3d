@@ -84,8 +84,42 @@ HOST.readingHint = (() => {
 })();
 
 // 会话界面：暂停、设置、消息回读。只读取玩法状态，经既有入口发出操作。
+// v9（Kyle 2026-12-27 定）：任务进行中从暂停菜单离开会直接丢弃本局，先要求确认。
+// 采用同一按钮“再按一次确认”的两段式：不新开对话框、不打乱焦点栈；4 秒不确认自动还原。
+function sessionLeaveNeedsConfirm(S) {
+  const m = S && S._mission;
+  return !!(m && !m.frozen && !m.done && m.phase === 'active');
+}
+function sessionArmLeave(btn, label, state, now, compact) {
+  // 返回 true 表示可以离开；false 表示本次只是进入待确认态。
+  // compact：图标按钮（HUD ⌂）不改按钮文字，只换高亮、aria-label 与 title，提示交给调用方的 toast。
+  if (state.armedBtn === btn && now - state.armedAt <= 4000) { sessionDisarmLeave(state); return true; }
+  sessionDisarmLeave(state);
+  state.armedBtn = btn; state.armedAt = now; state.label = btn.innerHTML; state.compact = !!compact;
+  state.aria = btn.getAttribute ? btn.getAttribute('aria-label') : null;
+  state.title = btn.getAttribute ? btn.getAttribute('title') : null;
+  const tip = '确认放弃本局？' + label + '（再按一次）';
+  if (compact) { btn.setAttribute('aria-label', tip); btn.setAttribute('title', tip); }
+  else { btn.innerHTML = tip; btn.setAttribute('aria-live', 'assertive'); }
+  btn.classList.add('session-confirm');
+  return false;
+}
+function sessionDisarmLeave(state) {
+  const b = state.armedBtn;
+  if (b) {
+    if (state.compact) {
+      if (state.aria != null) b.setAttribute('aria-label', state.aria); else b.removeAttribute('aria-label');
+      if (state.title != null) b.setAttribute('title', state.title); else b.removeAttribute('title');
+    } else { b.innerHTML = state.label; b.removeAttribute('aria-live'); }
+    b.classList.remove('session-confirm');
+  }
+  state.armedBtn = null; state.armedAt = 0; state.label = ''; state.compact = false; state.aria = null; state.title = null;
+}
+
 const sessionUI = (() => {
   let paused = false, initialized = false;
+  const leave = { armedBtn: null, armedAt: 0, label: '' };
+  let leaveTimer = 0;
   const roots = new Map();
   // v6-g3（F11）：一次样式查询读两个属性（旧实现每元素调两次 getComputedStyle）
   function shown(node) {
@@ -172,12 +206,26 @@ const sessionUI = (() => {
       fullscreen.setAttribute('aria-pressed', String(active));
     }
   }
+  // 离开确认：暂停菜单按钮与 HUD ⌂（70-appmode 经 HOST.uiSession.confirmLeave 调用）共用一个待确认态
+  function confirmLeave(id, label, compact) {
+    const btn = UI(id);
+    if (!btn || !sessionLeaveNeedsConfirm(HOST.S)) { sessionDisarmLeave(leave); return true; }
+    const ok = sessionArmLeave(btn, label, leave, Date.now(), compact);
+    clearTimeout(leaveTimer);
+    if (!ok) {
+      leaveTimer = setTimeout(() => sessionDisarmLeave(leave), 4000);
+      if (compact) toast('再按一次 ⌂ 放弃本局并' + label + '（4 秒内有效）');
+    }
+    return ok;
+  }
   function open() {
+    clearTimeout(leaveTimer); sessionDisarmLeave(leave);
     const dialog = UI('pause-dialog');
     if (!dialog || !HOST.S || HOST.S.app === 'menu') return;
     dialog.hidden = false; sync(); renderMessages();
   }
   function resume() {
+    clearTimeout(leaveTimer); sessionDisarmLeave(leave);
     const dialog = UI('pause-dialog');
     if (dialog) dialog.hidden = true;
     sync();
@@ -199,13 +247,14 @@ const sessionUI = (() => {
     bind('btn-pause', open); bind('session-resume', resume); bind('session-close', resume);
     bind('session-help', () => UI('btn-help')?.click());
     bind('session-map', () => {
+      if (!confirmLeave('session-map', '去战役地图')) return;
       resume();
       if (HOST.appMode) {
         HOST.appMode.set('play');
         if (!HOST.appMode.mapOpen) HOST.appMode.showLevelMap();
       }
     });
-    bind('session-home', () => { resume(); if (HOST.appMode) HOST.appMode.set('menu'); });
+    bind('session-home', () => { if (!confirmLeave('session-home', '返回主菜单')) return; resume(); if (HOST.appMode) HOST.appMode.set('menu'); });
     bind('session-fullscreen', async () => {
       try {
         if (document.fullscreenElement) await document.exitFullscreen();
@@ -266,7 +315,7 @@ const sessionUI = (() => {
     });
     sync();
   }
-  return { init, sync, open, resume, get paused() { return paused; } };
+  return { init, sync, open, resume, confirmLeave, get paused() { return paused; } };
 })();
 HOST.uiSession = sessionUI;
 queueMicrotask(() => sessionUI.init());

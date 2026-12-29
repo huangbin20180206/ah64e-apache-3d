@@ -15,6 +15,7 @@ def run(pg):
       Object.defineProperty(window, 'speechSynthesis', { value: fake, configurable: true });
     """)
     pg.wait_for_function("() => !!(window.__dbg && __dbg.apache && __dbg.rig)", timeout=60000)
+    H.wait_startup(pg)
     pg.evaluate("document.querySelector('#hint-close') && document.querySelector('#hint-close').click()")
     # 强制悬停 → 制造低空快速下降（ALTITUDE）+ 弹药告罄（AMMO）
     pg.evaluate("__dbg.FLY.state='hover'; __dbg.FLY.alt=8; __dbg.FLY.pitch=0; __dbg.FLY.comp=0; __dbg.S._alt=0; __dbg.S.running=true")

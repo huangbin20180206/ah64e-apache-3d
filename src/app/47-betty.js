@@ -89,13 +89,17 @@ class Betty {
   _ammoMax() {
     const m = HOST.S && HOST.S._mission;
     const mp = HOST.missionPreparation;
-    if (!m || !mp || !mp.ammo) return 1246;
-    const c = this._capCache || (this._capCache = { m: null, prep: null, variant: null, total: 1246 });
-    if (c.m !== m || c.prep !== m.preparation || c.variant !== m.variant) {
-      const cap = mp.ammo(m);
+    if (!m) return 1246;
+    const c = this._capCache || (this._capCache = { m: null, prep: null, variant: null, g0: null, total: 1246 });
+    if (c.m !== m || c.prep !== m.preparation || c.variant !== m.variant || c.g0 !== m.gun0) {
+      const cap = mp && mp.ammo ? mp.ammo(m) : null;
       const n = v => (Number.isFinite(v) ? v : 0);
-      c.total = cap ? n(cap.gun) + n(cap.rocket) + n(cap.hellfire != null ? cap.hellfire : cap.hf) : 1246;
-      c.m = m; c.prep = m.preparation; c.variant = m.variant;
+      // v8-g2：非准备型关卡退回本局出动弹药基数（70-mission 在任务激活时写 gun0/rk0/hf0）。
+      // 旧实现固定 1246：受限弹药变体实装约 627，弹药还剩 40% 就开始报 AMMO
+      const base = Number.isFinite(m.gun0) ? n(m.gun0) + n(m.rk0) + n(m.hf0) : 0;
+      c.total = cap ? n(cap.gun) + n(cap.rocket) + n(cap.hellfire != null ? cap.hellfire : cap.hf)
+        : (base > 0 ? base : 1246);
+      c.m = m; c.prep = m.preparation; c.variant = m.variant; c.g0 = m.gun0;
     }
     return c.total;
   }
@@ -114,7 +118,8 @@ class Betty {
     // ALTITUDE：离地低空（AGL<4u）下降中（下降率 >1.0u/s）——坠地风险警告。
     // v6-g2：旧判据用世界高度，远征/山地关卡地面抬高后永远不报
     const alt = FLY.alt;
-    if (typeof this._prevAlt === 'number' && !isNaN(alt)) {
+    // v8-g2：单帧高度跳变 >3u 视为复位/落位瞬移（与 70-hud 过载差分同口径），不计下降率
+    if (typeof this._prevAlt === 'number' && !isNaN(alt) && Math.abs(alt - this._prevAlt) <= 3) {
       const vy = (alt - this._prevAlt) / Math.max(dt, 1e-4);
       if (vy < -1.0 && HOST.S.running && FLY.state !== 'ground' && this._agl() < 4) this.warn('ALTITUDE', 8);
     }

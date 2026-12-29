@@ -132,18 +132,31 @@ function _panelWant(w) {
 // pitch/roll/userAlt 为 NaN 同样会让机体变换失效，一并纳入检测。返回是否触发。
 function _recoverFlightNaN() {
   const fin = Number.isFinite;
-  if (fin(FLY.alt) && fin(FLY.x) && fin(FLY.z) && fin(FLY.yaw) && fin(FLY.pitch) && fin(FLY.roll)
-    && (FLY.userAlt == null || fin(FLY.userAlt))) return false;
-  console.error('FLY 状态出现 NaN，已强制复位');
-  FLY.alt = 0; FLY.x = 0; FLY.z = 0; FLY.yaw = 0; FLY.pitch = 0; FLY.roll = 0;
-  FLY.userAlt = null; FLY.state = 'ground'; FLY.fp = false;
-  S._alt = 0; S._fx = 0; S._fz = 0; S._leanP = 0; S._leanR = 0; S._bankR = 0; S._sink = 0;
+  const flightBad = !(fin(FLY.alt) && fin(FLY.x) && fin(FLY.z) && fin(FLY.yaw) && fin(FLY.pitch) && fin(FLY.roll)
+    && (FLY.userAlt == null || fin(FLY.userAlt)));
+  const orbitBad = !!(orbit && (!(fin(orbit.dist) && fin(orbit.theta) && fin(orbit.phi)
+    && fin(orbit.tDist) && fin(orbit.tTheta) && fin(orbit.tPhi))
+    || (orbit.tTarget && !(fin(orbit.tTarget.x) && fin(orbit.tTarget.y) && fin(orbit.tTarget.z)))
+    || (orbit.target && !(fin(orbit.target.x) && fin(orbit.target.y) && fin(orbit.target.z)))));
+  if (!flightBad && !orbitBad) return false;
+  console.error('飞行或环绕机位状态出现 NaN，已强制复位');
+  if (flightBad) {
+    FLY.alt = 0; FLY.x = 0; FLY.z = 0; FLY.yaw = 0; FLY.pitch = 0; FLY.roll = 0;
+    FLY.userAlt = null; FLY.state = 'ground'; FLY.fp = false;
+    S._alt = 0; S._fx = 0; S._fz = 0; S._leanP = 0; S._leanR = 0; S._bankR = 0; S._sink = 0;
+  }
   if (orbit) {
+    if (!(fin(orbit.dist) && fin(orbit.theta) && fin(orbit.phi)
+        && fin(orbit.tDist) && fin(orbit.tTheta) && fin(orbit.tPhi))) {
+      orbit.dist = orbit.tDist = 13.5;
+      orbit.theta = orbit.tTheta = 0.72;
+      orbit.phi = orbit.tPhi = 1.16;
+    }
     for (const v of [orbit.tTarget, orbit.target]) {
       if (v && !(fin(v.x) && fin(v.y) && fin(v.z))) v.set(0, 1.1, 0);   // 50-controls 初始目标点
     }
   }
-  if (fp && fp.active) fp.exit();
+  if (flightBad && fp && fp.active) fp.exit();
   return true;
 }
 
@@ -541,6 +554,10 @@ function _frame(dt, doRender, renderDt = null) {
         if (music) music.brass();
         if (k.key === 'radar' && betty) betty.speak('ENEMY RADAR DESTROYED');   // SEAD 手感：致盲播报
         if (arcade && S._mission && S._mission.phase === 'active') arcade.onKill(k.type, S._mission);
+        // v8-g3：设施击毁也刷新目标 HUD 击毁计数并进精彩回放（雷达/防空/弹药库的回放加分此前永远用不上）。
+        // 走宿主槽位（70-app / 70-replay 注册），不新增同层跨文件依赖
+        if (HOST.replayRecord) HOST.replayRecord({ pos: { x: k.x, y: HOST.groundHeightAt ? HOST.groundHeightAt(k.x, k.z) : 0, z: k.z }, type: k.type, label: k.label, radius: 2.0 }, { streak: 1 });
+        if (HOST.refreshTargetHud) HOST.refreshTargetHud();
       }
     }
 

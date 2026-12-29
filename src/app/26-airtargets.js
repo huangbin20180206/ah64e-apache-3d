@@ -200,7 +200,9 @@ class AirTargets {
     new THREE.GLTFLoader().load('assets/targets/shahed.glb', (gltf) => {
       const p = this.list.find(t => t.type === 'plane');
       if (!p) return;
-      while (p.g.children.length) p.g.remove(p.g.children[0]);
+      // v8-g1：被换下的程序化靶机（独有几何/材质，构建时已上传 GPU）一并释放，
+      // 旧实现只 remove 不 dispose，留下 program/缓冲区直到页面关闭
+      while (p.g.children.length) { const c = p.g.children[0]; p.g.remove(c); disposeObject3D(c); }
       const m = gltf.scene;
       m.traverse(o => { if (o.isMesh) o.castShadow = true; });
       const box = new THREE.Box3().setFromObject(m, true), sz = box.getSize(new THREE.Vector3());

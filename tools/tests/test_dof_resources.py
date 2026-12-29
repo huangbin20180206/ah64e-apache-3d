@@ -11,6 +11,7 @@ import pw_harness as H
 
 def run(pg):
     pg.wait_for_function("() => !!(window.__dbg && __dbg.composer && __dbg.apache)", timeout=60000)
+    H.wait_startup(pg)
 
     # A1) 1 档：DOF 资源存在（dofRT + depthTexture）
     st = pg.evaluate("""() => ({

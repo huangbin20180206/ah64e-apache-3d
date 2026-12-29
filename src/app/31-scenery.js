@@ -407,6 +407,9 @@ function buildWorldScenery(W) {
       old.geometry.dispose(); old.material.dispose();
       scene.add(bb);
       S.trees = bb;
+    }, undefined, (e) => {
+      // v8-g1：远景树图集下载失败——保留程序化兜底树，并登记到资源健康（聚合成一条可见提示）
+      if (HOST.assets) HOST.assets.fail('assets/scenery/trees.webp', 'texture', e);
     });
   }
 
@@ -597,6 +600,9 @@ function buildWorldScenery(W) {
     // M978 HEMTT 油罐车（真车长 10.2m ≈ 4.3u，车头朝模型 +Z，沿原引导线角度 0.7）
     const real = new THREE.Group();
     real.name = 'scn-apron-real';
+    // v8-g1：两件真模型都到齐才整体替换方块占位。旧实现逐件可见、到齐 2 件才隐藏占位——
+    // 弱网下只到一件时，真仓库与占位机库（或真油车与占位油车）叠在一起穿插。
+    real.visible = false;
     S.apron.add(real);
     let got = 0;
     const fit = (url, ry, size, axis, x, z, done) => new THREE.GLTFLoader().load(url, (gl) => {
@@ -609,7 +615,11 @@ function buildWorldScenery(W) {
       const g = new THREE.Group(); g.add(o); g.rotation.y = ry; g.position.set(x, 0, z);
       real.add(g);
       if (done) done(g, sz.clone().multiplyScalar(k));
-      if (++got === 2) fbm.visible = false;
+      if (++got === 2) {
+        real.visible = true;
+        // 占位块此后不再显示：摘下并释放其合并几何（材质与坪面共享，不释放）
+        S.apron.remove(fbm); fbm.geometry.dispose(); fbm.visible = false;
+      }
     }, undefined, () => {});
     // 仓库原贴图是锈透的民用铁皮棚，放在军用停机坪旁不合理 → 材质乘一层军用灰绿（线性值，约等于屏幕上六成亮），锈迹变成旧漆斑
     fit('assets/targets/warehouse.glb', Math.PI / 2, 16, 'x', hx, hz, (g) => g.traverse(q => {

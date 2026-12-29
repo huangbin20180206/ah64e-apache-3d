@@ -27,6 +27,11 @@
 // 拓扑：89 顶层符号不得被低编号模块引用；70-app 经 HOST.makeResources() 取用。
 // ============================================================
 
+// v8-g4：模块边界——dt / 倍率只收有限正数，否则按 0 / 1 处理。单帧 Infinity×0
+// 会让燃油永久变成 NaN（告警、耗尽、补给判定全部失效），上游钳制失守时兜底。
+const _resDt = v => (typeof v === 'number' && Number.isFinite(v) && v > 0) ? v : 0;
+const _resMul = v => (typeof v === 'number' && Number.isFinite(v) && v > 0) ? v : 1;
+
 // 参数表（唯一数值源；纯 pytest 期望值与此表同源）
 const RESCFG = {
   FUEL_MAX: 100,        // 满油 %
@@ -92,9 +97,9 @@ class ResourcesModule {
   _fuelAfterBurn(env) {
     const C = this.cfg;
     const strength = Math.max(0, Math.min(1, env.strength == null ? 0 : Number(env.strength) || 0));
-    const fuelMul = (env.fuelRateMul != null && env.fuelRateMul > 0) ? env.fuelRateMul : 1;
+    const fuelMul = _resMul(env.fuelRateMul);
     const rate = (C.FUEL_HOVER + (C.FUEL_MAXRATE - C.FUEL_HOVER) * strength) * fuelMul;
-    return Math.max(0, this.fuel - rate * (env.dt || 0));
+    return Math.max(0, this.fuel - rate * _resDt(env.dt));
   }
 
   willFuelOut(env = {}) {
@@ -108,8 +113,8 @@ class ResourcesModule {
   //         stability,            // 悬停稳定度 0..1（S._stability 既有派生量）
   //         variant }             // 任务变体（limited_ammo 禁补给窗口）
   update(env) {
-    const dt = env.dt || 0, C = this.cfg;
-    const rtbNeed = C.RTB_TIME * ((env.rtbTimeMul != null && env.rtbTimeMul > 0) ? env.rtbTimeMul : 1);
+    const dt = _resDt(env.dt), C = this.cfg;
+    const rtbNeed = C.RTB_TIME * _resMul(env.rtbTimeMul);
     this._rtbNeed = rtbNeed;
     // 返场补给窗口（active 才可用；limited_ammo 或铁人协议禁补给窗口）
     const canRtb = this._canRtb(env);

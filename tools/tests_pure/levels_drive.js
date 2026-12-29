@@ -113,7 +113,9 @@ out.v2Migration = { schema: P.save_data.schema_version, levels: P.save_data.leve
   extraUnlocked: P.save_data.extraUnlocked, migratedFrom: P.save_data.migratedFrom,
   allUnlocked: P.save_data.allUnlocked, open31: P.isUnlocked('3-1'), open32: P.isUnlocked('3-2'),
   intel: P.campaignIntel('3-1'), writtenSchema: v2Written.schema_version,
-  writtenIntel: v2Written.campaignIntel, writes: v2Store.writes.length };
+  writtenIntel: v2Written.campaignIntel, writes: v2Store.writes.filter(([k]) => k === 'ah64_progress').length,
+  // v8-g4：迁移前原串另存备份键（只写一次）
+  v2Backup: v2Store.m.ah64_progress_v2_backup || null };
 const v2AllUnlocked = HOST.makeProgress({ storage: mem({ ah64_progress: JSON.stringify({ ...oldV2, allUnlocked: true }) }), levels: LV });
 out.v2AllUnlocked = { value: v2AllUnlocked.save_data.allUnlocked, isAllUnlocked: v2AllUnlocked.isAllUnlocked(),
   lastReadyUnlocked: v2AllUnlocked.isUnlocked('5-5') };
@@ -192,7 +194,7 @@ out.invalidVersionImports = [9, 0, null, '1', false].map(version => {
     levels: [{ bestGrade: 'S', bestScore: 99999 }] }));
   return { version, accepted, memoryUnchanged: progress.exportJson() === before,
     persistedUnchanged: storage.m.ah64_progress === persistedBefore,
-    writes: storage.writes.length - writesBefore, intel: progress.campaignIntel('3-1') };
+    writes: storage.writes.slice(writesBefore).filter(([k]) => k === 'ah64_progress').length, intel: progress.campaignIntel('3-1') };
 });
 out.legacyImports = [1, undefined].map(version => {
   const storage = mem(), progress = HOST.makeProgress({ storage, levels: LV });
@@ -200,7 +202,7 @@ out.legacyImports = [1, undefined].map(version => {
     levels: [{ bestGrade: 'A', bestScore: 456 }] }));
   return { kind: version === 1 ? 'schema1' : 'unversioned', accepted, schema: progress.save_data.schema_version,
     score: progress.rec('2-1').bestScore, open22: progress.isUnlocked('2-2'),
-    intel: progress.campaignIntel('3-1'), writes: storage.writes.length };
+    intel: progress.campaignIntel('3-1'), writes: storage.writes.filter(([k]) => k === 'ah64_progress').length };
 });
 // 旧键自动加载也必须校验版本，不能仅凭数组形状把未来档转成战果。
 out.legacyKeyLoads = [9, 0, null, '1', false, 1, undefined].map(version => {

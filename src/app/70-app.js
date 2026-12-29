@@ -36,7 +36,7 @@ canvas.addEventListener('webglcontextlost', e => {
   const l = UI('loading');
   if (l && !l.dataset.error) {
     _ctxTitle = document.title;
-    window.__showErr(_ctxError);
+    window.__showErr(_ctxError, true);
   }
 }, false);
 canvas.addEventListener('webglcontextrestored', () => {
@@ -156,6 +156,7 @@ function updateTargetHUD(hit) {
   UI('v-kills').textContent = String(_kills);
   UI('chk-targets').nextSibling.textContent = `显示攻击靶标 ×${targets.totalCount}`;
 }
+HOST.refreshTargetHud = () => updateTargetHUD(null);   // v8-g3：供 70-loop 设施击毁刷新计数
 
 // 击杀信息流：右侧滑入条目，3s 后淡出移除（FPV/环绕模式都可见）
 function killFeed(label, chain = false) {
@@ -245,7 +246,11 @@ function applyQuality(q) {
   S._drsScale = 1;
   if (S._qSync) S._qSync();
   const P = qualityPreset(q);
+  // 先让 setQuality 原子重建档位专属目标，再按新尺寸分配。若先 resize，
+  // WebGLRenderTarget.setSize 会释放旧对象，随后 setQuality 再次 dispose，
+  // 造成重复释放并让资源审计误判泄漏。
   composer.setQuality(q);
+  resize();
   if (washfx) washfx.setQualityEffects(P.effects);
   if (weather) weather.setQuality(q);
   // P0-② 阴影/2-Split CSM/倒影/各向异性按质量档统一下发
@@ -256,6 +261,5 @@ function applyQuality(q) {
   if (W && W.scene) applySceneAniso(renderer, W.scene, P.aniso);
   // P10：重点部件细节件跟随质量档（低档加载路径降级——不加载；切档联动显隐）
   if (dp) dp.setQuality(q);
-  resize();
   return P;
 }

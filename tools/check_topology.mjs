@@ -366,7 +366,7 @@ export function checkTopology(opts = {}) {
   const fnum = f => parseInt(f, 10);
   // 反向引用：低编号文件读高编号文件声明的符号（from < to），或同编号内先加载文件在模块顶层求值期读后加载文件（TDZ 风险）
   for (const e of edges) {
-    if (fnum(e.from) < fnum(e.to) || (fnum(e.from) === fnum(e.to) && e.topLevel && e.from.localeCompare(e.to) < 0)) {
+    if (fnum(e.from) < fnum(e.to) || (fnum(e.from) === fnum(e.to) && e.topLevel && e.from < e.to)) {
       violations.push({ type: 'reverse-ref', from: e.from, to: e.to, symbol: e.symbol, line: e.line,
         msg: `${e.from} L${e.line} 反向引用 ${e.to} 的顶层符号 "${e.symbol}"（低编号不得依赖高编号）` });
     }

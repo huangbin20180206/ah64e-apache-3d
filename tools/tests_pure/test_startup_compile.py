@@ -45,7 +45,8 @@ vm.runInContext(part(app,'let _ctxLost = false;','\nconst W =')+'\n'+
   part(source,'const loadFill =','\nfunction boot()'),ctx);
 const run=js=>vm.runInContext(js,ctx);
 function begin(){run('_startupCompileCancel = _beginStartupCompile(renderer,W.scene,W.camera,()=>{_startupStarted=true});');}
-function start(){run('(function(){'+part(source,'let _go = false;','\n}\n\n// ---------- UI 绑定')+'\n})()');}
+function start(){run('(function(){'+part(source,'let _go = false;','\n}\n\n// ---------- UI 绑定')+'\n})()');
+  const entry=[...timers].find(([id,t])=>t.ms===0);if(entry){timers.delete(entry[0]);entry[1].fn();}}
 function tick(ms){const entry=[...timers].find(([id,t])=>t.ms===ms);if(!entry)throw Error('定时器缺失: '+ms);
   timers.delete(entry[0]);entry[1].fn();}
 function frame(){const list=frames.splice(0);for(const fn of list)fn();}
@@ -230,3 +231,16 @@ console.log(JSON.stringify(state()));
     assert data["started"] and data["loops"] == 1 and not data["done"]
     assert data["error"] == "独立资源错误" and data["timers"] == []
     assert data["listeners"] == [0] and data["cancelCleared"] and not data["warnings"]
+
+
+def test_shader_warmup_preserves_visibility_changed_while_yielding():
+    data = node(r"""
+const scene={},camera={},dune={visible:false};ctx.W={scene,camera,duneFar:dune};let visibleAtCompile=null;
+renderer.compile=()=>{visibleAtCompile=dune.visible;return new Set()};
+(async()=>{
+  await ctx._warmupHiddenShaders(renderer,scene,camera,null,async()=>{dune.visible=true;return true});
+  console.log(JSON.stringify({visibleAtCompile,visibleAfter:dune.visible}));
+})().catch(error=>{console.error(error);process.exit(1)});
+""")
+    assert data["visibleAtCompile"] is True
+    assert data["visibleAfter"] is True, "预热结束覆盖了等待期间的运行时可见性变更"

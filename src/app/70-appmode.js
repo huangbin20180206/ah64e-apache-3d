@@ -368,7 +368,11 @@ function appModeInit() {
   const ab = UI('btn-armory');
   if (ab) ab.onclick = () => HOST.armory && HOST.armory.open();
   const home = UI('btn-home');
-  if (home) home.onclick = () => setAppMode('menu');
+  // v9（Kyle 2026-12-28 定）：任务进行中点 HUD ⌂ 与暂停菜单一样需 4 秒内再按一次确认
+  if (home) home.onclick = () => {
+    if (HOST.uiSession && HOST.uiSession.confirmLeave && !HOST.uiSession.confirmLeave('btn-home', '返回主菜单', true)) return;
+    setAppMode('menu');
+  };
   // 主菜单快捷键：1 展示 / 2 游戏 / 3 图鉴（capture 阶段拦截，避免 1/2/3 同时切机位）
   addEventListener('keydown', e => {
     if (e.target && (e.target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))) return;

@@ -32,6 +32,7 @@ function setup(variant = 'standard', phase = 'active') {
   c.campaign = { grade(ctx) { capture.gradeCtx = { ...ctx }; return gradeModule.grade(ctx); } };
   vm.runInContext(src('65-weapons.js') + ';globalThis.W = WeaponRig;', c);
   c.rig.reload = c.W.prototype.reload;
+  c.rig._resetFireCycle = c.W.prototype._resetFireCycle;
   vm.runInContext(missionSrc, c);
   c.HOST.serviceActions = { action(name) { return name === 'reload' ? c.HOST.requestWeaponReload() : false; }, sync() {} };
   vm.runInContext(src('70-sortie.js'), c);

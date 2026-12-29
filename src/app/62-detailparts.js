@@ -90,6 +90,9 @@ class DetailParts {
           }
         });
         // 挂到整机容器（同 MODEL_LIFT 抬升系 → 文件坐标自动对齐）
+        // v8-g2：挂载即按当前档设显隐。旧实现逐件加载期间一律可见，只在全部加载完才按档隐藏——
+        // 加载途中切到 0.75 档，已到的细节件会一直显示到最后一件加载完（网络慢时可达数秒）
+        scene.visible = this.state.quality >= 1;
         this.apache.src.add(scene);
         // 细节件是小件（护圈/支架/轮毂盘）：接收阴影但不投射——
         // 阴影 pass 会给每个 castShadow mesh 额外计 draw（实测 3 GLB 共 7 mesh

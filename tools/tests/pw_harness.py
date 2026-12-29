@@ -31,7 +31,9 @@ browser = None              # guarded_main 注入，测试脚本经 H.browser �
 # ERR_CONNECTION_REFUSED 假失败。现在端口由 APACHE_TEST_PORT 决定，嵌套门禁换个
 # 端口即可与外层完全隔离。测试脚本一律用 H.BASE 拼 URL，不再写死端口。
 PORT = int(os.environ.get('APACHE_TEST_PORT') or 8642)
-BASE = 'http://localhost:%d' % PORT
+# Windows 上 Playwright 的 APIRequestContext 可能先把 localhost 解析到 ::1，
+# 而本地测试服务器只监听 IPv4，导致偶发 ECONNREFUSED。固定 IPv4 回环地址。
+BASE = 'http://127.0.0.1:%d' % PORT
 
 # ---- 浏览器显示模式（2026-09-17）----
 # 默认**无头**。有头模式下 71 个测试会在桌面上轮番弹出真窗口：抢焦点、出声、
@@ -179,6 +181,12 @@ def step_until(pg, cond, game_sec, chunk=1.0, h=1.0 / 30, label=None):
 def step(pg, game_sec, h=1.0 / 30):
     """无条件推进 game_sec 秒游戏时间（替代"等几百毫秒让 loop 跑几帧"）。"""
     return pg.evaluate("(a) => __dbg.step(a.s, a.h)", {'s': game_sec, 'h': h})
+
+
+def wait_startup(pg, timeout=90000):
+    """等待异步装配和首帧完成，避免测试操纵半初始化的游戏对象。"""
+    pg.wait_for_function("() => document.getElementById('loading')?.dataset.startupReady === 'true'",
+                         timeout=timeout)
 
 
 def guarded_main(run, base_url=None, hard_timeout=240, launch_args=None):

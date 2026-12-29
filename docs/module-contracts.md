@@ -20,7 +20,7 @@
 
 2026-12-10 任务准备接口（Task 2–3）：70-mission 注册 HOST.missionPreparation 的 locked()、update(routeId,loadoutId)、ammo(m)、syncWeapons()、restoreWeapons(oldMission=S._mission)。startMission(variant,levelIdx,levelId,choice) 为 2-1/3-1 建立独立 m.preparation，其余关卡为 null；省略 choice 的重试/切关恢复 direct+hellfire。改选仅允许未冻结、无过场或镜头占用、S._autoTO 未预约的 ground+briefing。同值成功且零副作用，非法选择返回 false；合法变化保留任务和 deployment 本体，复制替换 route，同步武备，仅挂载变化调用统一 applyVariantAmmo。ammo(m) 返回独立有效量，受限弹药仅将机炮/火箭减半；非试点返回 null，沿用旧装填规则。syncWeapons 首次捕获 checked/disabled，试点期间强制机炮/火箭挂载、HF 遵循快照并锁三开关，所有 wp 路径共用此规则且隐藏 launched 节点。试点重试/切试点迁移原偏好备份对象；切非试点及 resetRange 清除任务后恢复原 checked/disabled。70-combat 的返场缺弹判据使用相同有效上限，补给仍走 applyVariantAmmo，保留起始库存和累计射击/命中/时间。没有新增存档字段。69-operations.supportsPreparation 需要试点 ID 及具备有限 offset 坐标的 sortie；缺少部署结构返回 false/null。
 
-2026-12-07 产品工作台接口：HOST.notifications 保存最多32条去重消息；HOST.dialogs 管理嵌套焦点；70-sessionui 注册 HOST.uiSession（paused/sync/open/resume），地图、存档和帮助与暂停窗口共同冻结模拟。70-play 提供推荐关卡，70-appmode 提供进度刷新；70-hud 提供实际渲染间隔采样和恢复重置。HOST.mobileSticks.update(dt) 在飞行积分前执行；sortie.homeGuidance 与 homeCheck 同源；夜视内部 updateFast 复用热表，公开 update/state 仍返回独立快照。
+2026-12-07 产品工作台接口：HOST.notifications 保存最多32条去重消息；HOST.dialogs 管理嵌套焦点；70-sessionui 注册 HOST.uiSession（paused/sync/open/resume/confirmLeave；confirmLeave(id,label,compact) 供 70-appmode 的 HUD ⌂ 做任务中离开二次确认），地图、存档和帮助与暂停窗口共同冻结模拟。70-play 提供推荐关卡，70-appmode 提供进度刷新；70-hud 提供实际渲染间隔采样和恢复重置。HOST.mobileSticks.update(dt) 在飞行积分前执行；sortie.homeGuidance 与 homeCheck 同源；夜视内部 updateFast 复用热表，公开 update/state 仍返回独立快照。
 
 进入菜单时，70-appmode 依次调用 HOST.routeStop(true)、HOST.tourState.stop()、HOST.cinemaState.cancel() 和 HOST.cutsceneState.cancel()，经各序列自身出口取消 rAF 并交还飞行/相机，之后设置菜单机位。78-cinematic 注册的 HOST.cinemaState.cancel() 等价于静默跳过 cineEnd(true)，重复取消无副作用。主循环通过隐藏事件记录时钟阻塞，恢复第一帧仅重置时基；显式诊断 step 仍允许后台同步推进，会话 paused 时不推进。会话 Escape 为训练 S._train 的原跳过路径让位。
 
@@ -860,6 +860,8 @@
  "46-fpview.js": {
   "provides": [
    "FPView",
+   "fpAmmoBase",
+   "fpAmmoLowColor",
    "keys",
    "shortestAngle"
   ],
@@ -1082,6 +1084,7 @@
    "W",
    "_afOpt",
    "_afWind",
+   "_ctxError",
    "_ctxLost",
    "_kills",
    "air",
@@ -1394,6 +1397,10 @@
    ],
    "45-flight.js": [
     "FLY"
+   ],
+   "46-fpview.js": [
+    "fpAmmoBase",
+    "fpAmmoLowColor"
    ],
    "47-betty.js": [
     "betty"
@@ -2066,6 +2073,7 @@
    "70-app.js": [
     "S",
     "W",
+    "_ctxError",
     "_ctxLost",
     "_kills",
     "air",

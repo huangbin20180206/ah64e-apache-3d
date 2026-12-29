@@ -47,18 +47,31 @@ class KeyBindingsModel {
   }
   _load() {
     if (!this._storage) return;
+    let rawStr = null;
     try {
-      const saved = JSON.parse(this._storage.getItem(KEY_BINDING_STORAGE) || 'null');
-      if (!saved || saved.version !== 1 || !saved.bindings || typeof saved.bindings !== 'object') return;
+      rawStr = this._storage.getItem(KEY_BINDING_STORAGE);
+      const saved = JSON.parse(rawStr || 'null');
+      if (!saved || saved.version !== 1 || !saved.bindings || typeof saved.bindings !== 'object') {
+        // v8-g4：未来版本 / 结构不符的键位档在下次改键覆盖前原样备份（首份不覆盖）
+        if (rawStr) this._backupUnreadable(rawStr);
+        return;
+      }
       const next = Object.assign({}, KEY_BINDING_DEFAULTS);
       for (const action of Object.keys(KEY_BINDING_DEFAULTS)) {
         const code = saved.bindings[action];
         if (code != null && keyBindingCodeAllowed(code)) next[action] = code;
       }
       const used = new Set();
-      for (const action of Object.keys(next)) { if (used.has(next[action])) return; used.add(next[action]); }
+      for (const action of Object.keys(next)) { if (used.has(next[action])) { this._backupUnreadable(rawStr); return; } used.add(next[action]); }
       this._bindings = next;
-    } catch (e) {}
+    } catch (e) { if (rawStr) this._backupUnreadable(rawStr); }
+  }
+  _backupUnreadable(rawStr) {
+    try {
+      if (typeof this._storage.setItem !== 'function') return;
+      if (this._storage.getItem(KEY_BINDING_STORAGE + '_unreadable')) return;
+      this._storage.setItem(KEY_BINDING_STORAGE + '_unreadable', String(rawStr));
+    } catch (e) { /* 配额满/隐私模式：保持默认键位 */ }
   }
   _save() {
     this._lastSaveSucceeded = false;

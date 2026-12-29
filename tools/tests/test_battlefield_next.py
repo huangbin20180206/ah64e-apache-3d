@@ -7,6 +7,7 @@ import pw_harness as H
 
 def run(pg):
     pg.wait_for_function("() => !!(window.__dbg && __dbg.battlefield && __dbg.nightVision && __dbg.gamepad && __dbg.rig)", timeout=60000)
+    H.wait_startup(pg)
     pg.evaluate("document.querySelector('#hint-close') && document.querySelector('#hint-close').click()")
 
     # 动态事件：确定性种子、预告/触发/映射、任务外不推进。

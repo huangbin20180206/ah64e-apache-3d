@@ -13,12 +13,31 @@ import { assertDomIds } from './tools/check_dom_ids.mjs';
 import { assertTopology, analyze } from './tools/check_topology.mjs';
 import { stripAppComments } from './tools/strip_comments.mjs';
 import { loadAppManifest } from './tools/app_manifest.mjs';
+import { readAppVersion, versionLabel, injectVersion, verifyDist } from './tools/build_meta.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const APP_MANIFEST = loadAppManifest(ROOT);
 const SRC = path.join(ROOT, 'src');
 const VENDOR = path.join(ROOT, 'vendor');
-const DIST = path.join(ROOT, 'dist');
+// v8-g4：APACHE_DIST_DIR 可把产物写到别处（复现性自证：同一输入构建两次比对全树哈希）。
+// 输出目录会被整体删除重建，所以拒绝仓库根、仓库的上级目录和 src/assets 等源码目录。
+const DIST = (() => {
+  const want = process.env.APACHE_DIST_DIR;
+  if (!want) return path.join(ROOT, 'dist');
+  const d = path.resolve(want);
+  const rel = path.relative(d, ROOT);
+  const insideSrc = ['src', 'assets', 'tools', 'vendor', 'docs', '.git'].some(x => {
+    const r = path.relative(path.join(ROOT, x), d);
+    return r === '' || (!r.startsWith('..') && !path.isAbsolute(r));
+  });
+  if (d === ROOT || rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel)) || insideSrc) {
+    throw new Error('APACHE_DIST_DIR 不能指向仓库根、其上级目录或源码目录：' + d);
+  }
+  if (fs.existsSync(d) && fs.readdirSync(d).length && !fs.existsSync(path.join(d, 'index.html'))) {
+    throw new Error('APACHE_DIST_DIR 非空且不像旧产物目录（无 index.html），拒绝清空：' + d);
+  }
+  return d;
+})();
 
 // Phase 1-B：模块依赖拓扑检查（无反向引用 / 依赖≤契约 / 引用符号入契约）
 // —— 与 DOM id 契约同性质：违规直接构建失败（契约见 docs/module-contracts.md）
@@ -178,17 +197,40 @@ const loaderJs = [
   'const _gqPump = () => { while (_GQ.open && _GQ.active < _GQ.MAX && _GQ.q.length) { const f = _GQ.q.shift(); _GQ.active++; f(); } };',
   'const _gqOpen = () => { if (!_GQ.open) { _GQ.open = true; _gqPump(); } };',
   'setTimeout(_gqOpen, 8000);',
+  'const _gqTimeoutMs = () => { const lanes = _gqNet(); return lanes === 1 ? (navigator.connection.effectiveType === "slow-2g" ? 180000 : 120000) : lanes === 2 ? 90000 : 60000; };',
+  'const _gqFetchParse = (loader, url, onLoad, onProgress, onError) => {',
+  '  const controller = new AbortController(), timeout = _gqTimeoutMs(); let settled = false, timer = 0;',
+  '  const finish = (cb, value) => { if (settled) return; settled = true; clearTimeout(timer); if (cb) cb(value); };',
+  '  const fail = error => finish(onError, error);',
+  // v9：超时按“无进展时长”计——每收到一块数据就重新计时。慢但持续在下载的连接（无 Network
+  // Information API 的 Safari/Firefox 会被判为 4 档、只给 60 秒）不会因总时长被误杀；真正卡死仍会释放名额。
+  '  const arm = () => { clearTimeout(timer); timer = setTimeout(() => { const error = new Error("GLB queue download stalled for " + timeout + "ms"); error.name = "GLBQueueTimeout"; error.code = "GLB_QUEUE_TIMEOUT"; try { controller.abort(error); } catch (_) { try { controller.abort(); } catch (__) {} } fail(error); }, timeout); };',
+  '  arm();',
+  '  const readBody = async response => {',
+  '    const rawTotal = Number(response.headers && response.headers.get("content-length"));',
+  '    const total = Number.isFinite(rawTotal) && rawTotal > 0 ? rawTotal : 0;',
+  '    if (!response.body || typeof response.body.getReader !== "function") { const body = await response.arrayBuffer(); if (onProgress) onProgress({ loaded: body.byteLength, total, lengthComputable: total > 0 }); return body; }',
+  '    const reader = response.body.getReader(), chunks = []; let loaded = 0;',
+  '    while (true) { const part = await reader.read(); if (part.done) break; if (settled) return new ArrayBuffer(0); arm(); chunks.push(part.value); loaded += part.value.byteLength; if (onProgress) onProgress({ loaded, total, lengthComputable: total > 0 }); }',
+  '    const bytes = new Uint8Array(loaded); let offset = 0; for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; } return bytes.buffer;',
+  '  };',
+  '  fetch(url, { signal: controller.signal, credentials: "same-origin" }).then(response => { if (!response.ok) { const error = new Error("HTTP " + response.status + " " + response.statusText); error.response = response; throw error; } return readBody(response); }).then(buffer => { if (settled) return; clearTimeout(timer); const resolved = new URL(url, document.baseURI || location.href); const base = resolved.href.slice(0, resolved.href.lastIndexOf("/") + 1); loader.parse(buffer, base, value => finish(onLoad, value), fail); }).catch(fail);',
+  '};',
   'THREE.GLTFLoader = class extends GLTFLoader {',
   '  constructor(m) { super(m); this.setMeshoptDecoder(MeshoptDecoder); }',
   '  load(url, onLoad, onProgress, onError) {',
   '    // 2026-11-07：app 里多处 GLB 的 onError 是空函数，404/解码失败静默降级、',
   '    // 玩家只看到模型缺失。统一在此补一条带 URL 的告警（原回调照常执行，行为不变）。',
   '    const _fail = (e) => { console.warn("[GLB] 加载失败: " + url, e); if (onError) onError(e); else console.error(e); };',
+  '    const request = (loaded, failed) => {',
+  '      if (typeof fetch === "function" && typeof AbortController === "function") return _gqFetchParse(this, url, loaded, onProgress, failed);',
+  '      return super.load(url, loaded, onProgress, failed);',
+  '    };',
   '    if (/apache_v2\\.glb$/.test(url)) {',
-  '      return super.load(url, (g) => { _gqOpen(); if (onLoad) onLoad(g); }, onProgress, (e) => { _gqOpen(); _fail(e); });',
+  '      return request(g => { _gqOpen(); if (onLoad) onLoad(g); }, e => { _gqOpen(); _fail(e); });',
   '    }',
   '    const done = () => { _GQ.active--; _gqPump(); };',
-  '    const f = () => super.load(url, (g) => { done(); if (onLoad) onLoad(g); }, onProgress, (e) => { done(); _fail(e); });',
+  '    const f = () => request(g => { done(); if (onLoad) onLoad(g); }, e => { done(); _fail(e); });',
   '    if (this.priority) { f.p = 1; let i = 0; while (i < _GQ.q.length && _GQ.q[i].p) i++; _GQ.q.splice(i, 0, f); } else _GQ.q.push(f);',
   '    _gqPump();',
   '  }',
@@ -197,7 +239,10 @@ const loaderJs = [
   '})();',
 ].join('\n');
 
-const appJs = '(function(){\n' + buildApp() + '\n})();';
+const mainGlbBytes = fs.statSync(path.join(ROOT, 'assets', 'apache_v2.glb')).size;
+const appSource = buildApp().replace("'__MAIN_GLB_BYTES__'", String(mainGlbBytes));
+if (appSource.includes('__MAIN_GLB_BYTES__')) throw new Error('主机体 GLB 大小占位符未替换');
+const appJs = '(function(){\n' + appSource + '\n})();';
 
 // 内联的 JS 里若出现 </script> 会提前闭合标签
 for (const [name, js] of [['three', three.js], ['loader', loaderJs], ['app', appJs]]) {
@@ -227,6 +272,11 @@ try {
 } catch {
   gitSha = 'unknown';
 }
+// v8-g4：版本标签（package.json version + git 短哈希）写入暂停页页脚，
+// 不进 __BUILD_ID（package_web.py 要求 __BUILD_ID 与 {git_sha,bundle_sha256} 全等）
+const appVersion = readAppVersion(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+const appVersionLabel = versionLabel(appVersion, gitSha);
+html = injectVersion(html, appVersionLabel);
 const publicBuild = process.env.APACHE_PUBLIC_BUILD === '1';
 const appBundle = three.js + '\n' + loaderJs + '\n' + appJs;
 const bundleSha = crypto.createHash('sha256').update(appBundle, 'utf8').digest('hex');
@@ -243,6 +293,11 @@ fs.mkdirSync(DIST, { recursive: true });
 fs.writeFileSync(path.join(DIST, 'index.html'), html);
 // 公开 Preview 必须把可读署名清单随静态产物一起发布，不能只留在仓库根目录。
 fs.copyFileSync(path.join(ROOT, 'CREDITS.md'), path.join(DIST, 'CREDITS.md'));
+// v8-g4：源码许可与第三方代码声明（three.js / GLTFLoader / meshoptimizer 均为 MIT，
+// MIT 要求随副本附带版权与许可声明）随产物发布
+fs.copyFileSync(path.join(ROOT, 'LICENSE'), path.join(DIST, 'LICENSE'));
+fs.copyFileSync(path.join(ROOT, 'THIRD-PARTY-NOTICES.md'), path.join(DIST, 'THIRD-PARTY-NOTICES.md'));
+console.log('版本标签：' + appVersionLabel);
 console.log(publicBuild
   ? '构建模式：公开构建（APACHE_PUBLIC_BUILD=1，已关闭 window.__dbg 诊断出口）'
   : '构建模式：默认预览构建（保留 window.__dbg；设 APACHE_PUBLIC_BUILD=1 可关闭）');
@@ -319,6 +374,11 @@ fs.writeFileSync(path.join(DIST, 'app-check.mjs'), appBundle);
 // 复制清单已全部落盘，此刻校验"代码写了要加载的文件"是否真在产物里。
 // CI 只 checkout 已跟踪文件：本地有、没 git add 的资源会在 CI 构建阶段直接拦下。
 console.log('资源引用检查：' + assertAssetRefs() + ' 个静态引用，dist 全覆盖');
+{
+  const problems = verifyDist(DIST, { bundleSha, versionLabel: appVersionLabel });
+  if (problems.length) throw new Error('dist 自检失败：' + problems.join('；'));
+  console.log('dist 自检：占位符 0 残留、构建身份唯一、JS 包逐字节内联、LICENSE / 第三方声明 / 署名齐全');
+}
 
 const kb = n => (n / 1024).toFixed(0) + ' KB';
 console.log('dist/index.html  ' + kb(Buffer.byteLength(html)));

@@ -24,6 +24,7 @@ ACTIVE = """() => { const a = document.activeElement; if (!a) return null;
 
 def wait_ready(pg):
     pg.wait_for_function(READY, timeout=90000)
+    H.wait_startup(pg)
     pg.evaluate("() => { const b = document.querySelector('#hint-close'); if (b) b.click(); }")
 
 
@@ -72,14 +73,14 @@ def u4_unreadable_save(pg):
 def u1_armory_tab(pg):
     pg.evaluate("() => document.getElementById('btn-armory').focus()")
     pg.keyboard.press('Enter')
-    pg.wait_for_function("() => __dbg.HOST.armory.isOpen && document.activeElement && document.activeElement.id === 'armory'", timeout=10000)
+    pg.wait_for_function("() => __dbg.HOST.armory.isOpen && document.activeElement && document.activeElement.classList.contains('arm-wheel')", timeout=10000)
     seq = []
     for i in range(8):
         pg.keyboard.press('Shift+Tab' if i % 3 == 2 else 'Tab')
-        seq.append(pg.evaluate("""() => { const a = document.activeElement, A = document.getElementById('armory');
-          return a === A ? 'armory' : (a && a.classList.contains('arm-x') ? 'arm-x' : 'OUT:' + (a && (a.id || a.className || a.tagName))); }"""))
+        seq.append(pg.evaluate("""() => { const a = document.activeElement;
+          return a && a.classList.contains('arm-wheel') ? 'arm-wheel' : (a && a.classList.contains('arm-x') ? 'arm-x' : 'OUT:' + (a && (a.id || a.className || a.tagName))); }"""))
     print('U1 armory Tab seq:', seq, flush=True)
-    assert set(seq) == {'armory', 'arm-x'}, ('U1: 图鉴内 Tab 只能在两个停靠点循环', seq)
+    assert set(seq) == {'arm-wheel', 'arm-x'}, ('U1: 图鉴内 Tab 只能在图鉴列表与关闭按钮间循环', seq)
     pg.keyboard.press('Escape')
     pg.wait_for_function("() => !__dbg.HOST.armory.isOpen", timeout=5000)
     back = pg.evaluate(ACTIVE)

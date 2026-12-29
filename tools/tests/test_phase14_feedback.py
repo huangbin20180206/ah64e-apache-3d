@@ -40,6 +40,7 @@ def snap(pg):
 def run(pg):
     pg.goto(H.BASE + '/?nocine=1&nocut=0', wait_until='domcontentloaded')
     pg.wait_for_function("() => !!window.__dbg && __dbg.fp && __dbg.apache", timeout=60000)
+    H.wait_startup(pg)
     pg.evaluate("document.querySelector('#hint-close') && document.querySelector('#hint-close').click()")
     pg.evaluate("__dbg.S.running = true; __dbg.S.fpSens = 1;")
 

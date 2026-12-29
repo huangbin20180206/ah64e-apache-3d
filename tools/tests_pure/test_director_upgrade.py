@@ -139,6 +139,8 @@ const read = p => fs.readFileSync(p, 'utf8');
   assert.match(buildSrc, /const APP_MANIFEST = loadAppManifest\(ROOT\)/);
   assert.match(buildSrc, /const files = APP_MANIFEST\.files/);
   assert.match(manifestSrc, /parseInt\(a,\s*10\) - parseInt\(b,\s*10\)/);
+  // v8-g4：同名前缀用码点比较，不随 ICU/区域设置变化
+  assert.doesNotMatch(manifestSrc, /localeCompare/);
 }
 
 console.log('ALL_DIRECTOR_UPGRADE_PURE_CONTRACTS_OK');

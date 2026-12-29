@@ -15,6 +15,7 @@ import pw_harness as H
 
 def run(pg):
     pg.wait_for_function("() => !!window.__dbg", timeout=60000)
+    H.wait_startup(pg)
     pg.mouse.click(640, 400)   # 手势：启动 AudioContext（雷声/风声走音频链）
     pg.wait_for_function("() => __dbg.audio && __dbg.audio.state().started", timeout=10000)
     # 1) 默认无天气

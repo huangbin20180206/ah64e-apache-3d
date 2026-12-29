@@ -8,7 +8,7 @@
   4) 完整门禁产生 evidence-<run_id>.json（含 run_id/起止/逐项/hash）。
 注意：本测试只验证前置检查快速路径（不做完整 56 项运行——那由发布门禁承担）。
 """
-import json, os, locale, subprocess, sys, tempfile
+import json, os, locale, socket, subprocess, sys, tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # tools/tests → tools → apache_web
 PS = os.path.join(ROOT, 'tools', 'run_tests.ps1')
@@ -18,8 +18,15 @@ PS = os.path.join(ROOT, 'tools', 'run_tests.ps1')
 #      测试全部 ERR_CONNECTION_REFUSED 假失败；
 #   ② 若脏树检测回归（历史 R28' 真实发生过），子门禁会跑满全量直到 subprocess
 #      300s 超时，期间重建 dist/（外层浏览器正在读）、开一堆 Chromium。
-# 现在固定换端口 + 空清单：最坏情况只做"构建+起服务+0 测试"（~15s、零浏览器）。
-NESTED_PORT = '8651'
+# 现在动态换端口 + 空清单：最坏情况只做"构建+起服务+0 测试"（~15s、零浏览器）。
+def get_free_nested_port():
+    # 动态端口绕开 Windows TCP 排除范围（本机默认池包含 8629–8728）。
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+        listener.bind(('127.0.0.1', 0))
+        return str(listener.getsockname()[1])
+
+
+NESTED_PORT = get_free_nested_port()
 NESTED_MANIFEST = os.path.join(ROOT, 'tools', 'tests', 'test-manifest.empty.json')
 
 # PowerShell 子进程的中文输出编码判定：子进程与 python 共享同一控制台时，

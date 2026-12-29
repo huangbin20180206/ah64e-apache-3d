@@ -130,7 +130,7 @@ const LEVELS = [
     objectives: [{ type: 'destroy_all', label: '摧毁前哨与补给车队' }],
     // P3c：独立布场——西侧前哨（坦克 2/卡车 2/油桶 2）+ 公路环线补给车 2；不出敌机
     layout: { noAir: true, brief: '前哨 6 个（坦克 2 · 卡车 2 · 油桶 2）+ 公路补给卡车 2', goal: '摧毁前哨与补给车队全部 8 个目标',
-      hint: '先打公路上来回跑的补给车，免得它们跑远；前哨坦克会还击，保持 20u 以上距离用火箭和地狱火', units: [
+      hint: '先打公路上来回跑的补给车，免得它们跑远；前哨坦克会还击，保持 45 米以上距离用火箭和地狱火', units: [
       { type: 'tank', x: -24, z: 10 },
       { type: 'tank', x: -18, z: 16, mov: { kind: 'line', a: 0, half: 4, v: 1.3 } },
       { type: 'truck', x: -27, z: 15, ry: 2.2 },
@@ -322,11 +322,11 @@ const LEVELS = [
       returnRequired: true,
       cruiseSpeed: 36,
     },
-    objectives: [{ type: 'low_radar', label: '保持离地高度不超过 8u，穿越雷达区并抵达北侧标记点' }],
+    objectives: [{ type: 'low_radar', label: '保持离地高度不超过 18 米，穿越雷达区并抵达北侧标记点' }],
     layout: { noAir: true, brief: '航线入口 · 两段低空航路 · 北侧接力标记 · 夜间雷暴', goal: '先到战区航线入口，再依次通过两个低空航点并抵达终点',
       tactical: { routeStart: { x: 0, z: 0 }, routeStartRadius: 12,
         checkpoints: [{ x: 0, z: 34 }, { x: 14, z: 76 }] },
-      hint: '先抵达 TSD 青色航线入口，再按琥珀色 1→2 航点和青色菱形终点飞行；PgDn 下降至离地 ≤ 8u，暴露值满格会被发现', units: [] },
+      hint: '先抵达 TSD 青色航线入口，再按琥珀色 1→2 航点和青色菱形终点飞行；PgDn 下降至离地 ≤ 18 米，暴露值满格会被发现', units: [] },
     bonus: [{ type: 'time_under', v: 180, label: '3 分钟内完成' }],
     stars: { two: 'A', three: 'S' } },
   { id: '4-3', threat: 1.6, chapter: 4, name: '区域总部突袭', ready: true, variant: 'finale', mech: '多阶段任务',
@@ -511,7 +511,7 @@ const LEVELS = [
     // 山口两条支路汇入车队路线；机动装甲与分散营地构成沿线伏兵。
     layout: { brief: '山口补给/撤离车队 · 机动装甲 3 · 宿营地卡车 4 · 油桶 3 · 巡逻敌机', goal: '接近车队接应，护送至终点后返航',
       tactical: { waitForEscort: true },
-      hint: '车队会等你接应。接近 110u 后出发；看 TSD 虚线路线，优先清除 30u 内的近距伏兵，抵达后返航', units: [
+      hint: '车队会等你接应。接近 250 米内后出发；看 TSD 虚线路线，优先清除 68 米内的近距伏兵，抵达后返航', units: [
       {"type": "tank", "x": -45, "z": 10, "mov": {"kind": "path", "loop": [[-45, 10], [-12, 38], [0, 65], [-5, 22]], "vmax": 1.5}},
       {"type": "tank", "x": 45, "z": 10, "mov": {"kind": "path", "loop": [[45, 10], [12, 38], [0, 65], [5, 22]], "vmax": 1.5}},
       {"type": "tank", "x": 0, "z": 65, "mov": {"kind": "path", "loop": [[0, 65], [-5, 22], [-45, 10], [-12, 38]], "vmax": 1.5}},

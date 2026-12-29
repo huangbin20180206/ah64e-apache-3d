@@ -163,6 +163,23 @@ HOST.serviceActions = (() => {
   };
 })();
 
+const FPV_SENS_KEY = 'ah64_fpv_sensitivity';
+function clampFpvSensitivity(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.round(Math.max(0.5, Math.min(2, n)) * 10) / 10 : 1;
+}
+function loadFpvSensitivity() {
+  try {
+    const raw = localStorage.getItem(FPV_SENS_KEY);
+    return raw == null || String(raw).trim() === '' ? 1 : clampFpvSensitivity(raw);
+  } catch (_) { return 1; }
+}
+function persistFpvSensitivity(value) {
+  const next = clampFpvSensitivity(value);
+  try { localStorage.setItem(FPV_SENS_KEY, String(next)); } catch (_) { /* 隐私模式或配额满时保持本局设置 */ }
+  return next;
+}
+
 function bindUI() {
   const bindingHint = text => HOST.keyBindings ? HOST.keyBindings.formatHint(text) : text;
   const btnStart = UI('btn-start');
@@ -617,8 +634,19 @@ function bindUI() {
   sl('bloom', 'v-bloom', v => composer.strength = v);
   // PERF-AUDIT C1：爆炸分解时隐藏镜像（合并体不参与逐节点分解——取舍见审计）
   sl('explode', 'v-exp2', v => { apache.setExplode(v); if (refl) refl.setExplodeMode(v > 0.01); });
-  // FPV 灵敏度（倍率 0.5~2x，基础 0.004；enter 时应用，运行中即改即生效）
-  sl('fpsens', 'v-fpsens', v => { S.fpSens = v; if (fp) fp.sens = 0.004 * v; }, 1);
+  // FPV 灵敏度（倍率 0.5~2x，基础 0.004；保存到本机并在下次启动恢复）
+  const fpSensInput = UI('fpsens'), fpSensOutput = UI('v-fpsens');
+  const initialFpSens = loadFpvSensitivity();
+  S.fpSens = initialFpSens;
+  if (fpSensInput) fpSensInput.value = String(initialFpSens);
+  if (fpSensOutput) fpSensOutput.textContent = initialFpSens.toFixed(1);
+  if (fpSensInput) fpSensInput.oninput = () => {
+    const value = persistFpvSensitivity(fpSensInput.value);
+    S.fpSens = value;
+    if (fp) fp.sens = 0.004 * value;
+    fpSensInput.value = String(value);
+    if (fpSensOutput) fpSensOutput.textContent = value.toFixed(1);
+  };
 
   // 画质档位：分辨率 + bloom 级数 + 特效密度联动（applyQuality 是唯一入口）
   UI('sel-quality').onchange = e => {

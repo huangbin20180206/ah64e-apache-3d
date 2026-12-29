@@ -196,6 +196,7 @@ const CASES = {
   farp_class() {
     const hud = read('70-hud.js');
     const code = cut(hud, 'const _farpCache', '// ---------- 实时连击');
+    const fpHelpers = cut(read('46-fpview.js'), 'function fpAmmoBase(', '\nfunction fpHeadingTapeLayout');
     let calls = 0;
     const cls = new Set();
     const fEl = { style: { display: '' }, classList: {
@@ -204,7 +205,7 @@ const CASES = {
     const scope = { UI: id => (id === 'farp-hud' ? fEl : { style: {}, textContent: '' }), S: { mode: 'mission', _mission: { frozen: false, deployment: { home: { x: 0, z: 0 } } } },
       HOST: {}, resources: { fast: () => rs }, targets: { _heliDmg: 0 }, rig: { gunAmmo: 1200, rocketAmmo: 38, hfAmmo: 8 },
       FLY: { x: 60, z: 0, yaw: 0, state: 'hover' }, U2M: 2.27 };
-    const api = run(scope, code, 'updateFarpHud');
+    const api = run(scope, fpHelpers + '\n' + code, 'updateFarpHud');
     for (let i = 0; i < 50; i++) api.updateFarpHud();
     assert.ok(calls <= 1, '稳态不得逐帧 classList 写，实际 ' + calls);
     rs.rtbOn = true; rs.rtbP = 0.4;

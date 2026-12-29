@@ -64,3 +64,18 @@ def test_stale_frames_wait_for_two_frames_of_latest_restore(loading, pending, fi
     assert not state['done'] and state['text'] == '恢复画面…', state
     state = loading[finished]
     assert state['done'] and state['text'] == '就绪' and state['loops'] == 1, state
+
+
+def test_restore_resumes_the_current_assembly_stage(loading):
+    assert loading['assembly_waits_for_restore']
+    assert loading['assembly_waits_for_paint']
+    assert loading['assembly_resumes_after_restore']
+    assert loading['assembly_preserves_fatal']
+    assert loading['assembly_yields_without_frames']
+
+
+def test_runtime_error_does_not_interrupt_context_recovery(loading):
+    pending = loading['runtime_during_recovery']
+    assert '显卡上下文丢失' in pending['text'] and pending['errors'] == 1, pending
+    state = loading['finish_after_runtime_error']
+    assert state['done'] and state['text'] == '就绪' and state['loops'] == 1, state

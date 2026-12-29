@@ -66,6 +66,20 @@ function fpBaseBearingText(rightC, fwd) {
   return `${side}${deg <= 90 ? '前' : '后'}方 ${deg}°`;
 }
 
+// v8-g2：FPV 弹药面板的低弹基数。任务激活后 70-mission 写入本局出动量 gun0/rk0/hf0
+//（已含准备型挂载、受限弹药减半、无制导加挂）；无任务或尚未激活时回落满载。写入 out，零分配。
+function fpAmmoBase(m, out) {
+  const ok = m && Number.isFinite(m.gun0);
+  out.gun = ok ? Math.max(0, m.gun0) : 1200;
+  out.rk = ok && Number.isFinite(m.rk0) ? Math.max(0, m.rk0) : 38;
+  out.hf = ok && Number.isFinite(m.hf0) ? Math.max(0, m.hf0) : 8;
+  return out;
+}
+// 低于基数 20% 标红；基数为 0（本局未挂载该武器）不标红
+function fpAmmoLowColor(v, full) {
+  return full > 0 && v < full * 0.2 ? 'var(--warn)' : '';
+}
+
 function fpHeadingTapeLayout(w, h, navRect) {
   const cx = w * 0.5;
   let tapeW = Math.min(340, w * 0.42);
@@ -658,12 +672,13 @@ class FPView {
       const stab = (HOST.S && HOST.S._stability != null) ? Math.round(HOST.S._stability * 100) : 100;
       this._writeReadout('fp-stab', String(stab));
       this._gpws();
-      // 弹药面板：低于 20% 标红闪（初始量 gun 1200/rk 38/hf 8）
+      // 弹药面板：低于本局出动基数 20% 标红闪（v8-g2：基数取任务 gun0/rk0/hf0，
+      // 无任务回落满载 1200/38/8；受限弹药/无制导挂载不再按满载误标红）
       if (this.rig) {
-        const low = (v, full) => v < full * 0.2 ? 'var(--warn)' : '';
-        this._writeReadout('fp-am', String(this.rig.gunAmmo), low(this.rig.gunAmmo, 1200));
-        this._writeReadout('fp-ar', String(this.rig.rocketAmmo), low(this.rig.rocketAmmo, 38));
-        this._writeReadout('fp-ah', String(this.rig.hfAmmo), low(this.rig.hfAmmo, 8));
+        const B = fpAmmoBase(HOST.S && HOST.S._mission, this._ammoB || (this._ammoB = { gun: 0, rk: 0, hf: 0 }));
+        this._writeReadout('fp-am', String(this.rig.gunAmmo), fpAmmoLowColor(this.rig.gunAmmo, B.gun));
+        this._writeReadout('fp-ar', String(this.rig.rocketAmmo), fpAmmoLowColor(this.rig.rocketAmmo, B.rk));
+        this._writeReadout('fp-ah', String(this.rig.hfAmmo), fpAmmoLowColor(this.rig.hfAmmo, B.hf));
       }
     }
 

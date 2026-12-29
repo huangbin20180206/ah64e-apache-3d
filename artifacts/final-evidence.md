@@ -18,8 +18,8 @@
 
 ## 本次复核结果（2026-12-29，本地当前工作树）
 
-- 当前预览 bundle SHA-256：`dad6fddac7020ccc702ba0ff8d43fcc443f1bc928ebd5b1fe992499ac79d5ccc`（`dist/app-check.mjs`）。
-- 构建、`node --check dist/app-check.mjs`、manifest、拓扑与未定义检查通过；纯逻辑测试 **776 项通过**（命令排除 Python 无线电包装），Node 无线电专项单独通过。
+- 当前预览 bundle SHA-256：`d3925e86dd435808035b430004c64221654b2084e753318dab354c00149dc8e2`（`dist/app-check.mjs`，2026-12-29 应用 v8+v9 补丁后重建）。
+- 构建、`node --check dist/app-check.mjs`、manifest、拓扑与未定义检查通过；应用 v8+v9 补丁后纯逻辑测试 **811 项通过**（补丁前为 776 项通过 + 补丁新增 31 项 + 架构断言更新；命令排除 Python 无线电包装），Node 无线电专项单独通过。
 - 上一轮核心浏览器冒烟 **10/10 通过**、视觉连续性 **1/1 通过**；第二轮任务与击毁特写局部回归 **2/2**；第三轮天气核心冒烟与任务回归 **2/2**；第四轮天气、任务与准备简报回归 **3/3**；五视口 `visual-r27` **30/30 主场景通过**，另有 12 张补充证据，浏览器错误 0。
 - 五视口原始证据：[geometry.json](quality-baseline-2026-12-29/visual-r27/geometry.json)，目录内有五种视口的菜单／地图／简报／飞行／暂停／结果截图及滚动补充截图。该 JSON 绑定的 `dist/index.html` SHA-256 为 `f332090d2470899d2eef78e2a9b8f866a3eec4ca6a05918722b6bca82da4a842`，与采集时实际文件一致。
 - 旧版无线电 Python 测试的临时目录错误，本次单独运行 Node 正文通过；纯逻辑总数统计明确排除了该 Python 包装。

@@ -3,6 +3,7 @@
 def run(pg):
     import pw_harness as H
     pg.wait_for_function("() => !!(window.__dbg && __dbg.apache && __dbg.washfx)", timeout=60000)
+    H.wait_startup(pg)
     pg.evaluate("document.querySelector('#hint-close') && document.querySelector('#hint-close').click()")
     pg.evaluate("document.querySelector('#terrain-row [data-terrain=\"desert\"]').click()")
     pg.wait_for_timeout(1200)

@@ -162,7 +162,7 @@ function _tickMission(dt) {
           toast(waveTheme
             ? '【第 ' + (m.wave - 1) + ' 波肃清】第 ' + m.wave + ' 波 · ' + waveTheme.name + '（' + waveTheme.desc + '）！+' + (2000 * (m.wave - 1))
             : '【第 ' + (m.wave - 1) + ' 波肃清】第 ' + m.wave + ' 波敌军正在从战区外围集结！波次奖分 +' + (2000 * (m.wave - 1)));
-          radioSay('done');
+          radioSay('wave');   // v9：无尽清波专用播报（不再误报"可以返航"）
           if (betty) betty.speak('WAVE CLEARED');
           if (rig) rig.retainImpacts = true;
           if (targets) targets.retainWrecks = true;

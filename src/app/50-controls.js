@@ -7,6 +7,16 @@
 const _panR = new THREE.Vector3();
 const _panU = new THREE.Vector3();
 
+// v8-g2：滚轮增量统一换算为像素。Firefox 等按行（deltaMode=1，一格约 3）或按页（2）上报，
+// 旧实现直接当像素用，一格滚轮只缩放约 0.3%（Chrome 一格 ~100px ≈ 11%），像"滚轮失灵"；
+// 非有限值（异常合成事件）按 0 处理，不让 tDist 变 NaN。
+function orbitWheelPx(e) {
+  const d = Number(e && e.deltaY);
+  if (!Number.isFinite(d)) return 0;
+  const mode = e.deltaMode | 0;
+  return mode === 1 ? d * 40 : mode === 2 ? d * 800 : d;
+}
+
 class Orbit {
   constructor(cam, dom) {
     this.cam = cam;
@@ -88,7 +98,7 @@ class Orbit {
     d.addEventListener('wheel', e => {
       if (blocked()) { this.releaseInput(); return; }
       e.preventDefault();
-      this.zoom(Math.exp(clamp(e.deltaY, -120, 120) * 0.0011));
+      this.zoom(Math.exp(clamp(orbitWheelPx(e), -120, 120) * 0.0011));
       this.auto = false;
       this.fly = null;
     }, { passive: false });

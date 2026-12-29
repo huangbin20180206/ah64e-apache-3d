@@ -12,6 +12,7 @@ def run(_):
         pg.add_init_script("localStorage.setItem('ah64_progress', JSON.stringify({schema_version:3, levels:{}, allUnlocked:true}))")
         pg.goto(H.BASE + '/?launch=1&nocine=1&nocut=1#play/2-1', wait_until='domcontentloaded')
         pg.wait_for_function("() => window.__dbg?.apache && __dbg.mission?.levelId === '2-1'", timeout=90000)
+        H.wait_startup(pg)
         pg.evaluate("document.querySelector('#hint-close')?.click(); document.activeElement?.blur()")
         pg.keyboard.press('t')
         H.step_until(pg, "() => __dbg.FLY.state === 'hover' && __dbg.mission.phase === 'active'", 35, chunk=.5)

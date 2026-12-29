@@ -228,7 +228,8 @@ class EnemyAirModule {
   //         aaRate, aaDmg, res,                              // 难度系数（缺省 1）
   //         shareContact=true, memTTL/memSearchT/memArriveR } // 可选覆盖（缺省见 ENEMYCFG）
   update(env) {
-    const dt = env.dt || 0;
+    // v8-g4：dt 只收有限正数（单帧 Infinity 会把巡逻机坐标永久写成 NaN）
+    const dt = (typeof env.dt === 'number' && Number.isFinite(env.dt) && env.dt > 0) ? env.dt : 0;
     this._env = env;
     this._res = env.res || 1;
     this._time += dt;             // 模块时钟（记忆时间戳/置信度衰减系）
@@ -477,8 +478,9 @@ class EnemyAirModule {
     const pDist = 1 - 0.5 * Math.min(1, dist / C.P_DIST0);
     const pStab = C.P_STAB0 + (1 - C.P_STAB0) * Math.max(0, Math.min(1, env.stability == null ? 1 : env.stability));
     const aaDmg = env.aaDmg || 1;
-    u.gunT += (env.dt || 0) * rateMul * aaRate;
-    u.rkT += (env.dt || 0) * rateMul * aaRate;
+    const fdt = (typeof env.dt === 'number' && Number.isFinite(env.dt) && env.dt > 0) ? env.dt : 0;
+    u.gunT += fdt * rateMul * aaRate;
+    u.rkT += fdt * rateMul * aaRate;
     if (u.gunN > 0 && u.gunT >= C.GUN_RATE) {
       u.gunT = 0; u.gunN--;
       const hit = this._rng() < C.GUN_HIT_P * pDist * pStab;
@@ -757,7 +759,7 @@ class KamikazeModule {
   // 每帧：env = { dt, heli:{x,y,z}, safe, aaRate, aaDmg, occluded(ax,ay,az,bx,by,bz) }
   update(env) {
     this._safe = !!env.safe;
-    const dt = env.dt || 0;
+    const dt = (typeof env.dt === 'number' && Number.isFinite(env.dt)) ? env.dt : 0;
     if (!this.active || !(dt > 0)) return;
     const h = env.heli;
     // 玩家速度差分（前置预测用；首帧为 0）

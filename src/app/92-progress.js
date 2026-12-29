@@ -17,9 +17,18 @@
 const PROGRESS_KEY = 'ah64_progress';
 const PROGRESS_SCHEMA = 3;
 const PROGRESS_BACKUP_KEY = 'ah64_progress_unreadable';   // v6-g4：不可读存档原串备份键
+// v8-g4：导入前自动备份当前进度（导入是整档覆盖，粘错旧码会永久丢进度）；
+// schema 2→3 迁移前保留原串（回退到旧版本时可手动恢复，旧版本读不懂 schema 3）
+const PROGRESS_PREIMPORT_KEY = 'ah64_progress_before_import';
+const PROGRESS_V2_BACKUP_KEY = 'ah64_progress_v2_backup';
 const PROGRESS_V1_MAP = ['2-1', '2-2', '2-3', '2-1', '2-2', '3-1'];
 const CAMPAIGN_INTEL_SOURCES = ['3-1', '5-4'];
 const _PG_RANK = { S: 0, A: 1, B: 2, C: 3 };
+// v8-g4：评级合法性只认自有键——`'toString' in _PG_RANK` 为 true，篡改/导入的
+// bestGrade:'constructor' 等会被当成合法评级写进存档并显示在关卡卡片上
+const _pgGradeOk = g => typeof g === 'string' && Object.prototype.hasOwnProperty.call(_PG_RANK, g);
+// 难度字段只收短标识符（rookie/standard/veteran 等），挡住导入档里的超长/非文本值
+const _pgDiff = d => (typeof d === 'string' && /^[a-z_]{1,16}$/.test(d)) ? d : '';
 
 class ProgressModule {
   constructor(opts = {}) {
@@ -70,10 +79,10 @@ class ProgressModule {
         const st = parseInt(r.stars, 10);
         out.levels[id] = {
           stars: Number.isFinite(st) ? Math.max(0, Math.min(3, st)) : 0,
-          bestGrade: (r.bestGrade in _PG_RANK) ? r.bestGrade : '',
+          bestGrade: _pgGradeOk(r.bestGrade) ? r.bestGrade : '',
           bestScore: Math.max(0, parseInt(r.bestScore, 10) || 0),
           clears: Math.max(0, parseInt(r.clears, 10) || 0),
-          diff: typeof r.diff === 'string' ? r.diff : '',
+          diff: _pgDiff(r.diff),
         };
       }
     }
@@ -99,7 +108,7 @@ class ProgressModule {
       const id = PROGRESS_V1_MAP[i];
       const L = id && this.L.byId(id);
       if (!L || !old || typeof old !== 'object') return;
-      const g = (old.bestGrade in _PG_RANK) ? old.bestGrade : '';
+      const g = _pgGradeOk(old.bestGrade) ? old.bestGrade : '';
       const cur = out.levels[id] || { stars: 0, bestGrade: '', bestScore: 0, clears: 0, diff: '' };
       if (g && (!cur.bestGrade || _PG_RANK[g] < _PG_RANK[cur.bestGrade])) cur.bestGrade = g;
       cur.bestScore = Math.max(cur.bestScore, parseInt(old.bestScore, 10) || 0);
@@ -123,7 +132,7 @@ class ProgressModule {
       const migrate = raw && raw.schema_version === 2;
       this._mem = migrate ? this.migrateV2(raw) : this._sanitize(raw);
       if (raw && (raw.schema_version === PROGRESS_SCHEMA || migrate) && this._storageState.state !== 'error') {
-        if (migrate) this._persist();
+        if (migrate) { this._backupOnce(PROGRESS_V2_BACKUP_KEY, s); this._persist(); }
         else this._storageState = { state: 'saved', message: '已读取本地存档；战果将自动保存' };
       } else if (this._storageState.state !== 'error') {
         // v6-g4：损坏或来自更新版本的存档在首次结算时会被新档覆盖——先把原串一次性
@@ -140,6 +149,15 @@ class ProgressModule {
     try { const t = this._get('ah64_campaign'); if (t) v1 = JSON.parse(t); } catch (e) { v1 = null; }
     this._mem = v1 ? this.migrateV1(v1) : this._fresh();
     if (v1) this._persist();
+  }
+  // 只在键为空时写入（首份原串最有价值）；配额满/隐私模式静默失败，不影响主流程
+  _backupOnce(key, raw) {
+    try {
+      if (!this.storage || typeof this.storage.setItem !== 'function' || !raw) return false;
+      if (this.storage.getItem && this.storage.getItem(key)) return true;
+      this.storage.setItem(key, String(raw));
+      return true;
+    } catch (e) { return false; }
   }
   _backupUnreadable(raw) {
     this._unreadableBacked = false;
@@ -222,16 +240,40 @@ class ProgressModule {
       try { raw = JSON.parse(trimmed); } catch (e) { raw = null; }
     }
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+    let next;
     if (raw.schema_version === PROGRESS_SCHEMA) {
-      this._mem = this._sanitize(raw);
+      next = this._sanitize(raw);
     } else if (raw.schema_version === 2) {
-      this._mem = this.migrateV2(raw);
+      next = this.migrateV2(raw);
     } else if ((raw.schema_version === 1 || !Object.prototype.hasOwnProperty.call(raw, 'schema_version'))
       && Array.isArray(raw.levels)) {
-      this._mem = this.migrateV1(raw);
+      next = this.migrateV1(raw);
     } else {
       return false;
     }
+    // v8-g4：导入是整档覆盖——先把当前进度留一份（内存 + 本地键，每次导入刷新为
+    // 导入前的那一份），可经 restoreBeforeImport() 撤销；存储不可用时仍有内存副本
+    const prev = JSON.stringify(this._mem);
+    this._preImport = prev;
+    try {
+      if (this.storage && typeof this.storage.setItem === 'function') this.storage.setItem(PROGRESS_PREIMPORT_KEY, prev);
+    } catch (e) { /* 配额满/隐私模式：只保留内存副本 */ }
+    this._mem = next;
+    this._persist();
+    this.lastImport = { ok: true, persisted: this._storageState.state === 'saved' };
+    return true;
+  }
+  // 撤销最近一次导入：优先内存副本，其次本地备份键；无可恢复内容返回 false
+  hasImportBackup() { return !!(this._preImport || this._get(PROGRESS_PREIMPORT_KEY)); }
+  restoreBeforeImport() {
+    const s = this._preImport || this._get(PROGRESS_PREIMPORT_KEY);
+    if (!s) return false;
+    let raw = null;
+    try { raw = JSON.parse(s); } catch (e) { return false; }
+    if (!raw || raw.schema_version !== PROGRESS_SCHEMA) return false;
+    this._mem = this._sanitize(raw);
+    this._preImport = null;
+    try { if (this.storage && this.storage.removeItem) this.storage.removeItem(PROGRESS_PREIMPORT_KEY); } catch (e) { /* 忽略 */ }
     this._persist();
     return true;
   }
@@ -255,10 +297,11 @@ class ProgressModule {
     const lockedBefore = this.L.ready().filter(R0 => !this.isUnlocked(R0.id)).map(R0 => R0.id);
     const prevStars = r.stars;
     r.stars = Math.max(r.stars, stars);
-    if (grade in _PG_RANK && (!r.bestGrade || _PG_RANK[grade] < _PG_RANK[r.bestGrade])) r.bestGrade = grade;
-    r.bestScore = Math.max(r.bestScore, Math.round(score || 0));
+    if (_pgGradeOk(grade) && (!r.bestGrade || _PG_RANK[grade] < _PG_RANK[r.bestGrade])) r.bestGrade = grade;
+    const sc = Math.round(Number(score) || 0);
+    r.bestScore = Math.max(r.bestScore, Number.isFinite(sc) ? Math.max(0, sc) : 0);
     r.clears += 1;
-    if (diff) r.diff = diff;
+    if (_pgDiff(diff)) r.diff = diff;
     this._mem.levels[id] = r;
     const intel = CAMPAIGN_INTEL_SOURCES.includes(id)
       ? this._sanitizeCampaignIntel({ [id]: continuityResult })[id] : null;
