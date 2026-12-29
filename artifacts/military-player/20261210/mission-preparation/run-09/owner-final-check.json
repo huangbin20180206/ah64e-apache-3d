@@ -1,0 +1,17 @@
+{
+  "status": "PASS",
+  "head": "36848528fd524e31e25e04a8d7f4aae13b077713",
+  "stages": 7,
+  "identityFileCount": 96,
+  "screenshots": 34,
+  "trajectories": 8,
+  "identityUnchanged": true,
+  "sourceTestDistCurrentMatch": true,
+  "registeredMediaHashesMatch": true,
+  "cleanupCleared": true,
+  "evidenceSha256": "eccaa928be8de58c4c5badfb3381c984134be6458cf2c5fde6db7fad1292862c",
+  "harnessSha256": "43f6ccd65500f99a08e1f0f1db8af0d41ca6e5ff889176c80404c9b6b90733fd",
+  "buildResultsSha256": "40752a6d39406ec2e0a9d98933ef2dd24bae7fc3ad298d3b405db1dd2cfe054d",
+  "cleanupSha256": "28dd9b4a920f7154044b284506bb42ae37d564372cb6cbb099b66dc34801c4c1",
+  "phase": "production evidence verified before final document seal"
+}

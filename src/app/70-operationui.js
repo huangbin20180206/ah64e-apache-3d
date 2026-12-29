@@ -130,6 +130,10 @@ const operationUI = (() => {
     const ammo = effectiveAmmo || preparation.ammo;
     if (ammo) box.appendChild(node('p', 'preparation-ammo', '实际载荷 · 机炮 ' + ammo.gun + ' · 火箭 ' + ammo.rocket + ' · 地狱火 ' + ammo.hellfire));
     box.appendChild(node('p', 'preparation-tradeoff', '侧向经由：航程更长，不保证规避防空；直达沿原航线出击。'));
+    const advice = preparation.loadoutId === 'unguided'
+      ? '火力建议：优先用补偿火箭处理坦克，机炮留给卡车与轻目标；先锁定再开火。'
+      : '火力建议：地狱火优先处理坦克，火箭用于集群或软目标，机炮用于补刀。';
+    box.appendChild(node('p', 'preparation-advice', advice));
     if (preparation.loadoutId === 'unguided') {
       const tanks = level && level.id === '3-1' ? 3
         : (level && level.layout && Array.isArray(level.layout.units)

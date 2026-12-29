@@ -23,78 +23,7 @@
 // ============================================================
 'use strict';
 
-// 唯一数值源（平衡目标：Xbox/PS 标准垫即插即用，误触不进、半杆可微操）
-const GAMEPAD_MAP = {
-  AXIS: { LX: 0, LY: 1, RX: 2, RY: 3 },
-  BTN: {
-    A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7,
-    BACK: 8, START: 9, L3: 10, R3: 11,
-    UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15, HOME: 16,
-  },
-  DEADZONE: 0.12,   // 径向死区半径（左右杆共用）
-  CURVE: 1.5,       // 指数曲线（>1 压中段，微操稳、满杆仍到顶）
-  SENS_MIN: 0.5,    // 灵敏度下限
-  SENS_MAX: 2.0,    // 灵敏度上限
-  TRIGGER_T: 0.35,  // LT/RT 按下阈值（模拟量转边沿用）
-  // Sprint 4 Dual-Rumble 档位：按武器/事件区分的强低频与弱高频倍率（× 调用方传入的 s）
-  RUMBLE: {
-    gun:       { strong: 0.12, weak: 0.75 },   // 机炮：弱高频（连续点射手感）
-    rocket:    { strong: 0.35, weak: 0.50 },   // 火箭：中等
-    hf:        { strong: 0.50, weak: 0.30 },   // 地狱火：中强
-    hit:       { strong: 0.65, weak: 0.15 },   // 中弹：强低频
-    explosion: { strong: 1.00, weak: 0.20 },   // 爆炸：强低频
-  },
-};
-
-// —— 小工具（纯函数，无外部依赖） ——
-function _gpNum(v, fb) {
-  const n = +v;
-  return Number.isFinite(n) ? n : fb;
-}
-function _gpClamp(v, lo, hi) {
-  return v < lo ? lo : v > hi ? hi : v;
-}
-function _gpRound(v) {
-  return Math.round(v * 10000) / 10000;
-}
-// 轴 sanit：非法→0，钳入 [-1,1]
-function _gpAxis(v) {
-  const n = +v;
-  if (!Number.isFinite(n)) return 0;
-  return n < -1 ? -1 : n > 1 ? 1 : n;
-}
-// 扳机 sanit：非法→0，钳入 [0,1]
-function _gpTrig(v) {
-  const n = +v;
-  if (!Number.isFinite(n)) return 0;
-  return n < 0 ? 0 : n > 1 ? 1 : n;
-}
-// 按键归一：支持 {pressed,value} / 数字（模拟量）/ 布尔
-function _gpBtn(b) {
-  if (b && typeof b === 'object') {
-    const v = _gpTrig(b.value);
-    const p = !!b.pressed || v > 0.5;
-    return { pressed: p, value: v };
-  }
-  if (typeof b === 'number') {
-    const v = _gpTrig(b);
-    return { pressed: v > 0.5, value: v };
-  }
-  if (typeof b === 'boolean') {
-    return { pressed: b, value: b ? 1 : 0 };
-  }
-  // 未知类型 fail-safe：绝不误触发（畸形快照不得点火武器）
-  return { pressed: false, value: 0 };
-}
-// 径向死区 + 指数曲线（保方向：按向量模处理后再投影回 x/y）
-function _gpShape(x, y, dz, curve) {
-  let m = Math.sqrt(x * x + y * y);
-  if (!(m > 0) || m < dz) return [0, 0];
-  if (m > 1) { x /= m; y /= m; m = 1; }
-  let s = (m - dz) / (1 - dz);
-  s = Math.pow(s, curve);
-  return [x / m * s, y / m * s];
-}
+// 映射、非法输入归一化、径向死区和曲线由 94-gamepad-core.js 提供。
 
 class GamepadModel {
   constructor(opts) {

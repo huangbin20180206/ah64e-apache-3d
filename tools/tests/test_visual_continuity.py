@@ -18,7 +18,7 @@ def _watchdog():
 _wd = threading.Timer(360, _watchdog)
 _wd.start()
 
-TERRAIN_FOG = {'grass': [0x9db7a0, 0.0050], 'desert': [0xd8c4a0, 0.0034], 'water': [0x8fb2bc, 0.0060]}
+TERRAIN_FOG = {'grass': [0x9db7a0, 0.0036], 'desert': [0xd8c4a0, 0.0026], 'water': [0x8fb2bc, 0.0045]}
 PRESET_FOG = {'day': 0xaec5cd, 'dusk': 0xc07a4c, 'night': 0x0a141f}
 HEMI = {'day': 0.62, 'dusk': 0.32, 'night': 0.12, 'studio': 0.85}
 def exp_envI(env):
@@ -125,7 +125,7 @@ def run(pg):
     pg.evaluate("document.querySelector('#env-row [data-env=\\\"night\\\"]').click()")
     pg.wait_for_timeout(350)
     stp = pg.evaluate("(() => ({ fogC: __dbg.W.scene.fog.color.getHex(), baseD: +__dbg.W.fogBase.d.toFixed(5) }))()")
-    assert stp['fogC'] == 0x0a141f and abs(stp['baseD'] - 0.0090) < 1e-6, ('D: pad env fog changed', stp)
+    assert stp['fogC'] == 0x0a141f and abs(stp['baseD'] - 0.0062) < 1e-6, ('D: pad env fog changed', stp)
     print('D: duneFar follows presets; both switch paths consistent; pad behavior unchanged')
 
     # ---------- C：机体 envMapIntensity 随预设 ----------

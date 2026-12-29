@@ -772,8 +772,10 @@ def check_desktop_reading_supplements(pg, size, report, mark_stage):
         assert_reading_hint(evidence['fit'])
     finally:
         pg.set_viewport_size(viewport)
-        pg.locator('#session-content').focus()
-        pg.keyboard.press('End' if original['remaining'] <= 1 else 'Home')
+        pg.evaluate('() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
+        pg.locator('#session-content').evaluate(
+            "(node,end)=>{node.scrollTop = end ? node.scrollHeight - node.clientHeight : 0; node.dispatchEvent(new Event('scroll',{bubbles:true}));}",
+            original['remaining'] <= 1)
         pg.wait_for_function("arg=>{const n=document.querySelector('#session-content');return arg.end?n.scrollHeight-n.clientHeight-n.scrollTop<=1:n.scrollTop<=1}", arg={'end': original['remaining'] <= 1})
         evidence['fitRestored'] = reading_snapshot(pg, 'pause')
         evidence['viewportRestored'] = pg.viewport_size

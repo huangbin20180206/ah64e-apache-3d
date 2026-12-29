@@ -157,7 +157,27 @@ HOST.makeTheater = function (W) {
     }
     function road(a, b, width = 4, hex = 0x756e5c) {
       const len = Math.hypot(b.x - a.x, b.z - a.z); if (len < 0.01) return;
-      box((a.x + b.x) / 2, 0.025, (a.z + b.z) / 2, width, 0.035, len, hex, Math.atan2(b.x - a.x, b.z - a.z)); A.roads++;
+      const yaw = Math.atan2(b.x - a.x, b.z - a.z), mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
+      // 路肩—铺装—车辙三层仍进入同一合批；roadSegments 只记录 gameplay 可读的主路面。
+      if (width >= 1) {
+        const shoulder = new THREE.Color(spec[4]).lerp(new THREE.Color(hex), 0.24).getHex();
+        box(mx, 0.012, mz, width + 1.6, 0.025, len + 0.35, shoulder, yaw);
+      }
+      box(mx, 0.034, mz, width, 0.030, len, hex, yaw);
+      if (width >= 1.2) {
+        const rut = new THREE.Color(hex).multiplyScalar(0.68).getHex();
+        for (const side of [-1, 1]) {
+          const offset = side * width * 0.24;
+          box(mx + Math.cos(yaw) * offset, 0.065, mz - Math.sin(yaw) * offset,
+            Math.max(0.16, width * 0.095), 0.005, len * 0.96, rut, yaw);
+        }
+        // 短补片打断长直路的均匀色带，位置由线段参数决定，不消耗地形随机序列。
+        const t = 0.31 + (A.roads % 3) * 0.14, patchOffset = (A.roads % 2 ? -1 : 1) * width * 0.08;
+        box(a.x + (b.x - a.x) * t + Math.cos(yaw) * patchOffset, 0.065,
+          a.z + (b.z - a.z) * t - Math.sin(yaw) * patchOffset, width * 0.42, 0.005,
+          Math.min(3.8, len * 0.12), new THREE.Color(hex).multiplyScalar(0.82).getHex(), yaw);
+      }
+      A.roads++;
       A.roadSegments.push({ a: { ...a }, b: { ...b }, width });
     }
     function segment(points, width, hex) { for (let i = 1; i < points.length; i++) road(points[i - 1], points[i], width, hex); }
@@ -336,6 +356,13 @@ HOST.makeTheater = function (W) {
       arr.push({ x, y: groundHeightAt(x, z), z, length, yaw });
     }
     asset('tent', home.x - 17, home.z + 5, 7); asset('fueltank', home.x + 17, home.z + 5, 5);
+    // 中景尺度锚点：护栏、油桶和碎石使用既有正式 GLB，沿用实例化/LOD，不进入目标或碰撞集合。
+    for (const side of [-1, 1]) {
+      asset('barrier', rally.x + side * 10, rally.z - 4, 2.8, PI / 2);
+      asset('barrier', rally.x + side * 10, rally.z + 1, 2.8, PI / 2);
+      asset('rubble', destination.x + side * 24, destination.z + 12 + side * 5, 3.2, side * 0.4);
+    }
+    asset('drums', home.x + 13, home.z - 9, 1.4); asset('drums', home.x + 15, home.z - 7.8, 1.2);
     const lx = ox + 72, lz = oz + 145;
     const kind = spec[3];
     if (kind === 'crane') {
@@ -454,7 +481,10 @@ HOST.makeTheater = function (W) {
     // 路线标记只进 parts，不登记道路、水系或物理网格；每条路线最多十二对。
     // 分段弧长采样不消耗地形随机序列，相同部署重建时顶点和数量完全一致。
     const identity = identities[d.profile] || identities.outpost, pattern = identity[1], trim = identity[2];
-    const markerBox = (x, y, z, w, h, depth, hex, angle = 0) => box(x, y, z, w, h, depth, hex, angle, hex === trim ? 'routeTrim' : 'routeBase');
+    const markerBox = (x, y, z, w, h, depth, hex, angle = 0) => {
+      const paint = hex === trim ? new THREE.Color(hex).multiplyScalar(0.72).getHex() : hex;
+      box(x, y, z, w, h, depth, paint, angle, hex === trim ? 'routeTrim' : 'routeBase');
+    };
     const routeLengths = route.slice(1).map((b, i) => Math.hypot(b.x - route[i].x, b.z - route[i].z));
     const routeLength = routeLengths.reduce((sum, len) => sum + len, 0);
     const stations = Math.min(12, Math.floor(Math.max(0, routeLength - 28) / 30));
@@ -510,12 +540,12 @@ HOST.makeTheater = function (W) {
           .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMaterialRole = materialRole; vThWorld = (modelMatrix * vec4(transformed, 1.0)).xyz; vThNormal = normalize(mat3(modelMatrix) * objectNormal);');
         shader.fragmentShader = shader.fragmentShader
           .replace('#include <common>', '#include <common>\nvarying vec2 vMaterialRole; varying vec3 vThWorld; varying vec3 vThNormal;')
-          .replace('#include <color_fragment>', '#include <color_fragment>\nfloat thGrain = sin(vThWorld.x * 3.7 + sin(vThWorld.z * 2.9)) * cos(vThWorld.z * 4.1 - vThWorld.x * 1.7);\ndiffuseColor.rgb *= 1.0 + thGrain * 0.055;\nif (vThNormal.y > 0.85) {\n  float thWear = sin(vThWorld.x * 0.85 + vThWorld.z * 0.85) * 0.035;\n  diffuseColor.rgb *= 1.0 + thWear;\n} else if (abs(vThNormal.y) < 0.6) {\n  diffuseColor.rgb *= mix(0.68, 1.0, smoothstep(0.0, 1.2, max(vThWorld.y, 0.0)));\n}')
+          .replace('#include <color_fragment>', '#include <color_fragment>\nfloat thGrain = sin(vThWorld.x * 3.7 + sin(vThWorld.z * 2.9)) * cos(vThWorld.z * 4.1 - vThWorld.x * 1.7);\ndiffuseColor.rgb *= 1.0 + thGrain * 0.055;\nif (vThNormal.y > 0.85) {\n  float thWear = sin(vThWorld.x * 0.85 + vThWorld.z * 0.85) * 0.035;\n  diffuseColor.rgb *= 1.0 + thWear;\n  if (vMaterialRole.x > 0.95) {\n    float thCrack = smoothstep(0.965, 0.995, abs(sin(vThWorld.x * 0.53 + vThWorld.z * 0.17) * cos(vThWorld.z * 0.71 - vThWorld.x * 0.09)));\n    diffuseColor.rgb *= 1.0 - thCrack * 0.09;\n  }\n} else if (abs(vThNormal.y) < 0.6) {\n  diffuseColor.rgb *= mix(0.68, 1.0, smoothstep(0.0, 1.2, max(vThWorld.y, 0.0)));\n}')
           .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor * vMaterialRole.x + thGrain * 0.08, 0.05, 1.0);')
           .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor *= vMaterialRole.y;')
-          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (vMaterialRole.y > 0.2) totalEmissiveRadiance += diffuseColor.rgb * 0.32;');
+          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\nif (vMaterialRole.y > 0.2) totalEmissiveRadiance += diffuseColor.rgb * 0.10;');
       };
-      m.customProgramCacheKey = () => 'theater-material-roles-v1';
+      m.customProgramCacheKey = () => 'theater-material-roles-v2';
       const mm = new THREE.Mesh(g, m); mm.receiveShadow = true; root.add(mm); A.geometries.add(g); A.materials.add(m); A.batches++;
     }
     return true;
@@ -568,6 +598,8 @@ HOST.makeTheater = function (W) {
       }
     }
   }
-  return { apply, groundHeightAt, occluded, collide, updateLOD, dispose: clear,
+  return { apply, groundHeightAt, occluded, collide, updateLOD,
+    landmark: () => live ? live.landmark : '',
+    dispose: clear,
     state: () => live ? { profile: live.profile, landmark: live.landmark, visualIdentity: live.visualIdentity, routeMarkers: live.routeMarkers, hills: live.hills.length, roads: live.roads, water: live.water, assets: live.assets, batches: live.batches, terrainTriangles: live.terrainTriangles, roadSegments: live.roadSegments.map(r => ({ ...r, a: { ...r.a }, b: { ...r.b } })), waterAreas: live.waterAreas.map(w => ({ ...w })), cacheEntries: 1 } : { profile: null, landmark: null, visualIdentity: null, routeMarkers: 0, hills: 0, roads: 0, water: 0, assets: 0, batches: 0, cacheEntries: 0 } };
 };

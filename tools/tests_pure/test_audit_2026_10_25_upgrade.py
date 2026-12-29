@@ -68,9 +68,9 @@ def test_grade_receives_ammo_dry_and_damage():
 
 def test_grade_consumer_actually_uses_them():
     """消费方 90-campaign.js 必须真的读 ctx.damage / ctx.ammoDry（双向确认）。"""
-    js = _read("90-campaign.js")
-    assert re.search(r"ctx\.damage", js), "90-campaign 未读 ctx.damage"
-    assert re.search(r"ctx\.ammoDry", js), "90-campaign 未读 ctx.ammoDry"
+    js = _read("88-gradecore.js")
+    assert re.search(r"ctx\.damage", js), "评级内核未读 ctx.damage"
+    assert re.search(r"ctx\.ammoDry", js), "评级内核未读 ctx.ammoDry"
 
 
 # ============================================================

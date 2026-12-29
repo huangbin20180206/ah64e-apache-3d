@@ -133,10 +133,12 @@ const read = p => fs.readFileSync(p, 'utf8');
   assert.match(audioSrc, /this\.sfxConvolver = ctx\.createConvolver\(\)/);
 }
 
-// 7. 支柱 5：build.mjs 使用数字前缀排序并与拓扑检查一致
+// 7. 支柱 5：构建与拓扑共用清单，数字前缀排序由清单加载器唯一执行
 {
-  const buildSrc = read('build.mjs');
-  assert.match(buildSrc, /parseInt\(a,\s*10\) - parseInt\(b,\s*10\)/);
+  const buildSrc = read('build.mjs'), manifestSrc = read('tools/app_manifest.mjs');
+  assert.match(buildSrc, /const APP_MANIFEST = loadAppManifest\(ROOT\)/);
+  assert.match(buildSrc, /const files = APP_MANIFEST\.files/);
+  assert.match(manifestSrc, /parseInt\(a,\s*10\) - parseInt\(b,\s*10\)/);
 }
 
 console.log('ALL_DIRECTOR_UPGRADE_PURE_CONTRACTS_OK');

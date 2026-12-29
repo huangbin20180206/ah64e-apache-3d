@@ -34,6 +34,24 @@ def run(pg):
     })""", 'value.show && value.hasStats && value.mission')
     print('briefing:', st)
     assert st['show'] and st['hasStats'] and st['mission'], ('briefing not shown', st)
+    # active 任务的顶栏成就/截图入口收起后，任务卡内仍须可由触屏操作。
+    pg.evaluate("if (__dbg.HOST.appMode) __dbg.HOST.appMode.set('play'); if (__dbg.S._mission.phase === 'briefing') __dbg.beginMission()")
+    pg.wait_for_function("() => !!document.querySelector('#mission-action-arcade') && !!document.querySelector('#mission-action-shot')")
+    actions = pg.evaluate("""(() => {
+      const arcade=document.querySelector('#mission-action-arcade'), shot=document.querySelector('#mission-action-shot');
+      const primary=document.querySelector('#mission-primary'), next=document.querySelector('#mission-next'), stats=document.querySelector('.mission-stats');
+      const visible=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return s.display!=='none'&&s.visibility!=='hidden'&&r.width>0&&r.height>=44};
+      arcade.focus(); arcade.click(); const opened=document.querySelector('#arcade').classList.contains('show');
+      document.querySelector('#arcade-close').click(); const focusRestored=document.activeElement===arcade;
+      window.__shotActionObserved=false;document.querySelector('#btn-shot').onclick=()=>window.__shotActionObserved=true;shot.click();
+      return {arcadeVisible:visible(arcade),shotVisible:visible(shot),opened,focusRestored,shotProxy:window.__shotActionObserved,
+        primaryStatus:primary && primary.getAttribute('role')==='status' && primary.getAttribute('aria-live')==='polite'
+          && primary.getAttribute('aria-atomic')==='true',
+        nextStatus:next && next.getAttribute('role')==='status' && next.getAttribute('aria-live')==='polite',
+        statsGroup:stats && stats.getAttribute('aria-label')==='任务进度'};
+    })()""")
+    assert all(actions.values()), ('active mission touch actions or status semantics unavailable', actions)
+    print('active mission actions OK:', actions)
     # ② 全歼：直接摧毁全部存活目标 → 结算面板（评级 + 命中率）
     pg.evaluate("__dbg.air.enabled = false")
     pg.evaluate("""__dbg.targets.targets.forEach(t=>{ if(t.alive) __dbg.targets.destroy(t,3); })""")

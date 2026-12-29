@@ -1,0 +1,10 @@
+{
+  "timestamp": "2026-12-10T14:13:19.8023712+08:00",
+  "serviceExit": "Ctrl+C requested; exec session exited",
+  "processScope": "Playwright chromium/headless_shell/driver and this test/service",
+  "listeners": [],
+  "relatedProcesses": [],
+  "listenerCount": 0,
+  "relatedProcessCount": 0,
+  "cleared": true
+}

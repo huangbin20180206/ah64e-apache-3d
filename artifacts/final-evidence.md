@@ -1,0 +1,150 @@
+# AH-64E 总监改造最终证据（2026-12-28）
+
+> 2026-12-29 复核注记：下方原 CDP 验收截图及性能采样属于旧构建（`cae590eff4030a9fe5114bb4c493c7697518eaecd19d8bf41f608e7288c83841`），不代表当前工作树。当前版本的复测结果见下节；本次没有重采截图。
+
+## 结论
+
+按用户指定的 **2 → 3 → 4 → 1** 顺序，HUD／流程、场景一致性、渐进模块化和本机可执行的桌面验收均已完成。当前构建可作为公开 Beta／小型 Web 作品的后续验证候选，但不能据此宣称达到市面平均商业独立单机成品或已通过发布认证。
+
+未关闭的发布门禁是：125 项浏览器清单未实际执行完成；实体 iOS／Android、实体手柄与震动未验证；30 分钟热稳定和首次玩家测试未做；公开构建尚未在真实静态 HTTP 主机验收；`assets/targets/tank.glb` 来源与许可仍未确认。
+
+## 构建身份与范围
+
+- Git HEAD：`0a35ee29fd9423d4325041cab7b6e80098d5afbd`。工作树含本轮未提交修改，HEAD 只用于门禁定位，不代表修改已提交。
+- 预览 bundle SHA-256：`cae590eff4030a9fe5114bb4c493c7697518eaecd19d8bf41f608e7288c83841`。
+- `dist/index.html` 2727 KB；gzip 816 KB，Brotli 617 KB。预览构建保留 `window.__dbg`，不是玩家公开发布包。
+- 100 个 app 模块由同一清单驱动；997 个顶层符号无重名，1001 条跨文件符号边、0 条拓扑违规。
+- 存档键与 schema、`HOST.makeCampaign/baseGrade/makeGamepad` 公共入口、单 HTML 加外部资源的部署形态均未改变。
+
+## 本次复核结果（2026-12-29，本地当前工作树）
+
+- 当前预览 bundle SHA-256：`dad6fddac7020ccc702ba0ff8d43fcc443f1bc928ebd5b1fe992499ac79d5ccc`（`dist/app-check.mjs`）。
+- 构建、`node --check dist/app-check.mjs`、manifest、拓扑与未定义检查通过；纯逻辑测试 **776 项通过**（命令排除 Python 无线电包装），Node 无线电专项单独通过。
+- 上一轮核心浏览器冒烟 **10/10 通过**、视觉连续性 **1/1 通过**；第二轮任务与击毁特写局部回归 **2/2**；第三轮天气核心冒烟与任务回归 **2/2**；第四轮天气、任务与准备简报回归 **3/3**；五视口 `visual-r27` **30/30 主场景通过**，另有 12 张补充证据，浏览器错误 0。
+- 五视口原始证据：[geometry.json](quality-baseline-2026-12-29/visual-r27/geometry.json)，目录内有五种视口的菜单／地图／简报／飞行／暂停／结果截图及滚动补充截图。该 JSON 绑定的 `dist/index.html` SHA-256 为 `f332090d2470899d2eef78e2a9b8f866a3eec4ca6a05918722b6bca82da4a842`，与采集时实际文件一致。
+- 旧版无线电 Python 测试的临时目录错误，本次单独运行 Node 正文通过；纯逻辑总数统计明确排除了该 Python 包装。
+- 下文既有 CDP 性能／截图仍绑定旧 bundle `cae590…`，只作历史记录；当前界面视觉以 `visual-r27` 为准。这里的旧截图属于**历史截图**，不冒充当前版本证据。
+- 完整 125 项浏览器发布门禁、真实主机和公开构建仍未验证；因为工作树有未提交改动，没有绕过门禁的干净树要求。五视口为 Chromium 仿真，不替代实体设备验收。
+
+## 历史采集结果（旧 bundle）
+
+| 检查 | 结果 | 边界 |
+|---|---|---|
+| `node build.mjs` | 通过 | DOM ID 338／279／0，资源引用 65 项全覆盖 |
+| `node --check dist/app-check.mjs` | 通过 | 当前 bundle 语法有效 |
+| 纯逻辑套件（排除无线电 Python 包装） | **757 passed** | 50.33 秒 |
+| `node tools/tests_pure/test_radio_preview.mjs` | 通过 | 字幕、门控、优先级、冷却、轮换、淡出、SAM、零音频请求均通过 |
+| 全量 `npm run test:browser` 开发通道 | 未进入浏览器阶段 | 首次运行 755 passed／3 failed；两处模块化旧契约已修复并复测，剩余无线电 Python 子进程 `mkdtemp EPERM` |
+| 直接 `pytest tools/tests` 复核 | 未执行测试体 | 该通道未带 Playwright 依赖，收集阶段 `ModuleNotFoundError`；不替代权威门禁 |
+| 最终 CDP 验收 | **8 项检查通过，8 张截图，0 浏览器错误** | 本地请求拦截提供 `dist/` 同字节资源 |
+| 官方 canvas inspector | 未运行 | 既有 Playwright 临时目录权限问题；采用自定义 CDP 适配报告和独立像素计算，二者不冒充官方报告 |
+
+全量 125 项浏览器测试不能写成通过。最终纯逻辑结果也不掩盖完整门禁中的 Python 包装环境问题。
+
+## 当前运行证据
+
+最终命令：
+
+```powershell
+node tools/director_cdp_capture.mjs --url http://apache.local --out artifacts/director-release-2026-12-27/acceptance-final --acceptance --soak-seconds 120
+```
+
+原始记录：[evidence.json](director-release-2026-12-27/acceptance-final/evidence.json)。声明式覆盖清单：[../artifacts/evidence.json](evidence.json)。
+
+| 场景 | 视口 | 证据 |
+|---|---:|---|
+| 菜单 | 1440×900 | [desktop-menu.png](director-release-2026-12-27/acceptance-final/desktop-menu.png) |
+| 首关简报 | 1440×900 | [desktop-briefing.png](director-release-2026-12-27/acceptance-final/desktop-briefing.png) |
+| 首关起飞／active | 1440×900 | [desktop-takeoff.png](director-release-2026-12-27/acceptance-final/desktop-takeoff.png) |
+| 城镇 3-3／机炮 | 1440×900 | [desktop-urban-active.png](director-release-2026-12-27/acceptance-final/desktop-urban-active.png) |
+| 夜间风暴 5-5 | 1440×900 | [desktop-night-active.png](director-release-2026-12-27/acceptance-final/desktop-night-active.png) |
+| WebGL 恢复后 active | 1440×900 | [desktop-context-restored.png](director-release-2026-12-27/acceptance-final/desktop-context-restored.png) |
+| 触屏竖屏 | 390×844 | [mobile-portrait-active.png](director-release-2026-12-27/acceptance-final/mobile-portrait-active.png) |
+| 触屏横屏 | 844×390 | [mobile-landscape-active.png](director-release-2026-12-27/acceptance-final/mobile-landscape-active.png) |
+
+真实浏览器输入结果：桌面 `T` 进入 1-1 hover/active；`G` 使机炮 1200 → 1197；触屏 `mf-fly` 进入 hover/active；`mf-gun` 使机炮 1200 → 1199。HUD 自动收拢、战斗信息隐藏、任务卡固定节点、44px 触控目标和横屏不裁切五项检查均通过。
+
+战斗机位、关卡解锁、持续场景位置由诊断接口固定；菜单、简报和开火由真实输入驱动。触屏为 Chromium 仿真。
+
+## 性能、内存与恢复
+
+采样 GPU 为 RTX 4060 Laptop GPU／ANGLE D3D11。冷启动就绪 3654 ms，仅代表禁用缓存的本地字节拦截环境，不含公网传输。
+
+持续场景总计 120 秒：标准 2-1 经既有 UI 入口切为夜间风暴，前 108 秒正常负载，后 12 秒四倍 CPU 限速。为保持渲染交战场景，夹具每 2 秒清零伤害累计并补满燃油；该操作只服务性能采样，不用于玩法、任务平衡或结算结论。
+
+| 指标 | 正常负载 | 四倍 CPU 限速 |
+|---|---:|---:|
+| 时长 | 108 秒 | 12 秒 |
+| 平均 FPS | **59.84** | 34.87 |
+| p50 | 16.7 ms | 33.1 ms |
+| p95 | **16.8 ms** | 50.0 ms |
+| p99 | **16.9 ms** | 83.3 ms |
+
+DRS 采样有效，限速段及恢复段共发生 5 次缩放，最终 scale 0.8，处于 0.65–1.0 合法范围。JS 堆由 254,267,383 B 降至 223,831,175 B，采样差为 −11.97%；几何 808 → 815，纹理 292 → 293。两分钟未观察到堆增长，但不能替代 30 分钟热稳定门禁。
+
+`WEBGL_lose_context` 真实触发丢失和恢复；恢复后任务保持 active、加载完成，后续 72 帧约 60 FPS，画面非空。恢复后资源计数属于新上下文已重新上传的资源，不与旧上下文计数直接作泄漏比较。
+
+渲染诊断：城镇 3-3 的 `composerCalls=359`、几何 698、纹理 282；夜间 5-5 为 249／811／292；手机横屏首关为 227／360／132。`renderer.info.render.calls=1` 是最终合成 pass，不能误报为整场只有一次世界绘制。
+
+## 像素与视觉复评
+
+独立像素计算见 [pixel-metrics.json](director-release-2026-12-27/acceptance-final/pixel-metrics.json)。方法为最长边 480px 采样、Rec.709 亮度、64 桶熵、0.07 相邻亮度差和 4bit／通道主色量化；不是官方 inspector 指标。
+
+| 场景 | 亮度熵 bit | 边缘密度 | 主色占比 | P95−P5 亮度差（0–255） |
+|---|---:|---:|---:|---:|
+| 桌面城镇 | 4.452 | 0.0607 | 0.3063 | 153.50 |
+| 桌面夜间风暴 | 4.425 | **0.0409** | 0.1686 | 85.75 |
+| 手机横屏 | 5.169 | 0.0914 | 0.1484 | 145.42 |
+
+### 项目内部 0–4 量表
+
+| 维度 | 基线 | 当前 | 依据 |
+|---|---:|---:|---|
+| 主体造型与轮廓 | 3 | 3.0 | 阿帕奇主体、旋翼和挂载保持清晰 |
+| 材质与表面 | 2 | 2.3 | 道路路肩、车辙、修补和材质角色统一 |
+| 灯光、曝光与色彩 | 2 | 2.3 | 夜间曝光与 Bloom 调整后可读性提高 |
+| 场景空间与纵深 | 1 | 2.1 | 中景轮廓增加，远处盒状建筑仍明显 |
+| authored detail | 1 | 2.1 | 路障、油桶、碎石与修补加入，地表仍偏匀质 |
+| 特效与反馈克制 | 2 | 2.2 | 颗粒、色差、暗角和路线自发光降低 |
+| HUD 与信息层级 | 1 | 2.4 | active 收拢面板，固定任务节点，横屏不裁切 |
+| 镜头与构图 | 2 | 2.3 | 当前机位同时保留机体、目标和道路参照 |
+| 动态表现 | 3 | 3.0 | 飞行、天气、敌机和任务状态联动保留 |
+| 一致性与完成度 | 2 | 2.7 | 实战与菜单差距缩小，资产精细度仍不均 |
+| **平均** | **1.90** | **2.44** | 各项 ≥2，达到本轮内部一致性门槛 |
+
+### 技能校准 0–3 量表
+
+该量表使用独立锚点，不能与上表直接换算。
+
+| 维度 | 分数 | 判断 |
+|---|---:|---|
+| Art direction | 2.0 | 军事题材贯穿场景、反馈和 UI |
+| Hero/player | 2.0 | 进口主体有明确轮廓与状态灯 |
+| Obstacles/enemies | 2.0 | 车辆、防空、敌机和目标角色可辨 |
+| Rewards/interactables | 2.0 | 补给、返航和目标反馈具有状态表现 |
+| World/environment | **1.5** | 前中景可读，远景盒状体和空地仍显著 |
+| Materials/textures | **1.5** | 道路改善明显，地表和建筑表面仍缺少统一高精度细节 |
+| Lighting/render | 2.0 | 日夜可读，夜间边缘密度接近下限 |
+| VFX/motion | 2.0 | 事件驱动效果保留；本轮没有新增骨骼／剪辑动画验收 |
+| UI/HUD | **1.5** | 层级改善，但任务区仍以矩形统计卡为主 |
+| Performance evidence | 2.0 | 有当前渲染、帧时间、内存、DRS 和恢复证据；全量门禁未完成 |
+| **平均** | **1.85** | 未达到平均 ≥2.3 且各项 ≥2 的 premium 门槛 |
+
+矩形统计卡主导 HUD 触发该量表的自动失败条件；远景资产与中景 authored detail 仍是下一轮视觉投入重点。当前不声明 premium 或 showcase。
+
+## 视觉回归与玩法验证决策
+
+保留可重复的 CDP 场景、真实输入、DOM 几何断言、渲染诊断和当前 bundle 绑定，作为本轮视觉测试 harness。未建立逐像素基线：实时天气、粒子和后处理尚未通过统一暂停钩子完全冻结，直接图像 diff 会产生不稳定结果。未运行 bot playtest，因此不作 release-ready 的难度、公平性或完整任务自然通关声明。
+
+## 部署与剩余门禁
+
+部署单元为 `dist/index.html` 加 `dist/assets/`，假设由静态 HTTP 主机在站点根路径提供服务。当前证据不覆盖真实主机、子路径、缓存更新、压缩头、公网冷启动或公开构建禁用诊断后的行为。
+
+后续顺序：
+
+1. 在干净工作树完成权威 125 项浏览器门禁，处理无线电 Python 包装与 Playwright 临时目录／本地端口环境限制。
+2. 生成 `APACHE_PUBLIC_BUILD=1` 发布包，确认无 `window.__dbg`，并在真实静态主机重跑核心输入和部署检查。
+3. 在实体 iOS／Android 完成触控、传感器、后台恢复与热稳定；在实体手柄完成震动、断连重连和完整任务。
+4. 执行 30 分钟性能／内存、首次玩家和公平性测试。
+5. 对远景建筑、地表、任务 HUD 和关卡专属地标做定向资产与 UI 打磨。
+6. 补齐 `assets/targets/tank.glb` 原始来源、作者、许可和修改记录；当前 GLB 只有 `glTF-Transform v4.5.1` 生成器元数据，目录中无对应许可文件。

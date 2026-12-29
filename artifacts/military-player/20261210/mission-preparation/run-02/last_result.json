@@ -1,0 +1,6 @@
+{
+ "status": "FAIL",
+ "reason": "TimeoutError: Locator.scroll_into_view_if_needed: Timeout 29994.70600000024ms exceeded.\nCall log:\n  - attempting scroll into view action\n    2 × waiting for element to be stable\n      - element is not visible\n    - retrying scroll into view action\n    - waiting 20ms\n    2 × waiting for element to be stable\n      - element is not visible\n    - retrying scroll into view action\n      - waiting 100ms\n    56 × waiting for element to be stable\n       - element is not visible\n     - retrying scroll into view action\n       - waiting 500ms\n",
+ "time": "2026-12-10 13:37:08",
+ "errors": []
+}

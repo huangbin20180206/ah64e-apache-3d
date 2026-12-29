@@ -1286,7 +1286,8 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
   <div id="hud" role="status" aria-live="off" aria-label="遥测读数">
     <span>RPM <b id="hud-rpm">0</b></span>
     <span>高度 <b id="hud-alt">0</b> m</span>
-    <span class="g-only">威胁 <b id="hud-threat">无</b></span>
+    <span id="hud-context" class="hud-context" aria-label="当前环境与天气"></span>
+    <span class="g-only hud-supplemental">威胁 <b id="hud-threat">无</b></span>
     <!-- Phase 19：RWR 告警与干扰弹余量（0.5s 节流 + dataset 缓存只写变化） -->
     <span class="g-only">RWR <b id="hud-rwr">安全</b></span>
     <span class="g-only">干扰弹 <b id="hud-flare">6</b></span>
@@ -1295,12 +1296,12 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
     <!-- Phase 20：燃油遥测（任务局显示；补给窗口内显示进度） -->
     <span id="hud-fuel-wrap" style="display:none">燃油 <b id="hud-fuel">100</b>%</span>
     <!-- P18：轻街机层遥测（分数/连击；0.5s 节流写，仅任务局有值） -->
-    <span class="g-only">分数 <b id="hud-score">0</b></span>
-    <span class="g-only" id="hud-combo-wrap" style="display:none">连击 ×<b id="hud-combo">0</b></span>
+    <span class="g-only hud-supplemental">分数 <b id="hud-score">0</b></span>
+    <span class="g-only hud-supplemental" id="hud-combo-wrap" style="display:none">连击 ×<b id="hud-combo">0</b></span>
     <span class="dev-only">三角面 <b id="hud-tri">–</b></span>
     <span class="dev-only">网格 <b id="hud-mesh">–</b></span>
     <span class="dev-only">绘制 <b id="hud-draw">–</b></span>
-    <span>FPS <b id="hud-fps">–</b></span>
+    <span class="hud-supplemental">FPS <b id="hud-fps">–</b></span>
   </div>
   <!-- P14-B：模式/输入状态徽标（只读派生，状态翻转才写；aria-live=off 防读屏噪声） -->
   <div id="mode-chip" role="status" aria-label="当前模式与输入状态" aria-atomic="true"></div>

@@ -8,7 +8,8 @@
 const fs = require('fs');
 const path = require('path');
 
-const SRC = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'app', '90-campaign.js'), 'utf8');
+const appFile = name => fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'app', name), 'utf8');
+const SRC = appFile('88-gradecore.js') + '\n' + appFile('90-campaign.js');
 const HOST = {};
 // 关卡数从源码的 CAMPAIGN_LEVELS 派生（不写死）：加/减关卡时测试自动跟随，
 // 只守护"迁移按 levels.length 补齐 / levelCount 与声明表一致"的语义

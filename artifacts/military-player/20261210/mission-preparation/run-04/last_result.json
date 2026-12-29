@@ -1,0 +1,6 @@
+{
+ "status": "FAIL",
+ "reason": "AssertionError: {'width': 147, 'height': 54, 'left': 29, 'top': 233.203125, 'bottom': 287.203125, 'right': 176, 'hits': [{'x': 102.5, 'y': 260.203125, 'hit': True, 'top': ''}, {'x': 30, 'y': 260.203125, 'hit': True, 'top': 'preparation-option'}, {'x': 175, 'y': 260.203125, 'hit': True, 'top': 'preparation-option'}, {'x': 102.5, 'y': 234.203125, 'hit': False, 'top': 'mission'}, {'x': 102.5, 'y': 286.203125, 'hit': False, 'top': 'mission'}], 'visible': False, 'boxes': {'top': {'left': 0, 'right': 320, 'top': 0, 'bottom': 84, 'overlap': False}, 'sortie-nav': {'left': 12, 'right': 308, 'top': 92, 'bottom': 157, 'overlap': False}}, 'overflow': False, 'scroll': {'top': 453, 'total': 970, 'height': 46}, 'active': {'name': 'mission-prep-loadout', 'value': 'hellfire'}}",
+ "time": "2026-12-10 13:45:29",
+ "errors": []
+}

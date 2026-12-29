@@ -149,7 +149,7 @@ const ENV_PRESETS = {
     zenith: 0x24406e, horizon: 0xe3b9a0, ground: 0x2c2f2b,
     sunEl: 9, sunAz: 92, sunCol: 0xffc9a0, sunI: 2.4, skySunI: 1.25,
     haze: 0.55, cloud: 0.46, hemi: 0.40, fill: 0.26, stars: 0.08,
-    exposure: 1.10, bloom: 0.80, fog: [0xc9b4a8, 0.0062],
+    exposure: 1.08, bloom: 0.70, fog: [0xc9b4a8, 0.0048],
     padTint: 0xf4e4da, padRough: 0.03,
   },
   day: {
@@ -157,7 +157,7 @@ const ENV_PRESETS = {
     zenith: 0x236aa8, horizon: 0xb8cfda, ground: 0x353b2f,
     sunEl: 52, sunAz: 128, sunCol: 0xfff4e2, sunI: 3.3, skySunI: 1.0,
     haze: 0.18, cloud: 0.24, hemi: 0.62, fill: 0.38, rim: 1.05, stars: 0.0,
-    exposure: 1.04, bloom: 0.52, fog: [0xaec5cd, 0.0038],
+    exposure: 1.04, bloom: 0.46, fog: [0xaec5cd, 0.0032],
     padTint: 0xffffff, padRough: 0.0,
   },
   afternoon: {
@@ -165,7 +165,7 @@ const ENV_PRESETS = {
     zenith: 0x23508a, horizon: 0xc4c6c0, ground: 0x37382e,
     sunEl: 30, sunAz: 225, sunCol: 0xffe6c2, sunI: 3.1, skySunI: 1.15,
     haze: 0.38, cloud: 0.48, hemi: 0.50, fill: 0.28, stars: 0.0,
-    exposure: 1.02, bloom: 0.62, fog: [0xbcc0b8, 0.0046],
+    exposure: 1.02, bloom: 0.54, fog: [0xbcc0b8, 0.0036],
     padTint: 0xfff4e6, padRough: 0.0,
   },
   dusk: {
@@ -173,7 +173,7 @@ const ENV_PRESETS = {
     zenith: 0x1a2748, horizon: 0xd98b52, ground: 0x241f1c,
     sunEl: 7, sunAz: 258, sunCol: 0xffb26a, sunI: 2.6, skySunI: 1.5,
     haze: 0.62, cloud: 0.52, hemi: 0.32, fill: 0.20, stars: 0.25,
-    exposure: 1.14, bloom: 0.95, fog: [0xc07a4c, 0.0070],
+    exposure: 1.10, bloom: 0.78, fog: [0xc07a4c, 0.0052],
     padTint: 0xffd9b8, padRough: 0.04,
   },
   night: {
@@ -181,7 +181,7 @@ const ENV_PRESETS = {
     zenith: 0x04080f, horizon: 0x0d1a2a, ground: 0x070a09,
     sunEl: 34, sunAz: 300, sunCol: 0x9fc4ff, sunI: 0.55, skySunI: 0.35,
     haze: 0.16, cloud: 0.24, hemi: 0.12, fill: 0.42, stars: 1.0,
-    exposure: 1.45, bloom: 1.35, fog: [0x0a141f, 0.0090],
+    exposure: 1.28, bloom: 0.90, fog: [0x0a141f, 0.0062],
     padTint: 0xa8bcd8, padRough: 0.06,
   },
   studio: {

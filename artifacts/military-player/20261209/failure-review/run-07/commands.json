@@ -1,0 +1,68 @@
+[
+  {
+    "exit": 1,
+    "command": "uv run --with pytest pytest -q tools/tests_pure/test_failure_mission_debrief.py -k limited_ammo_failure_reason",
+    "run": "run-06",
+    "result": "2 failed, 11 deselected"
+  },
+  {
+    "exit": 0,
+    "command": "uv run --with pytest pytest -q tools/tests_pure/test_failure_mission_debrief.py tools/tests_pure/test_mission_ammo.py tools/tests_pure/test_mission_resolution.py",
+    "run": "run-06",
+    "result": "31 passed"
+  },
+  {
+    "exit": 0,
+    "command": "node build.mjs",
+    "run": "run-06"
+  },
+  {
+    "exit": 0,
+    "command": "node --check dist/app-check.mjs",
+    "run": "run-06"
+  },
+  {
+    "exit": 0,
+    "command": "git diff --check",
+    "run": "run-06"
+  },
+  {
+    "exit": 1,
+    "command": "uv run --with playwright python tools/tests/test_failure_mission_debrief.py",
+    "run": "run-06",
+    "result": "ResizeObserver error overlay blocked click"
+  },
+  {
+    "exit": 1,
+    "command": "uv run --with pytest pytest -q tools/tests_pure/test_product_reading.py",
+    "run": "run-07",
+    "result": "1 failed, 1 passed"
+  },
+  {
+    "exit": 0,
+    "command": "uv run --with pytest pytest -q tools/tests_pure/test_failure_mission_debrief.py tools/tests_pure/test_product_reading.py tools/tests_pure/test_mission_ammo.py tools/tests_pure/test_mission_resolution.py",
+    "run": "run-07",
+    "result": "33 passed"
+  },
+  {
+    "exit": 0,
+    "command": "node build.mjs",
+    "run": "run-07"
+  },
+  {
+    "exit": 0,
+    "command": "node --check dist/app-check.mjs",
+    "run": "run-07"
+  },
+  {
+    "exit": 0,
+    "command": "git diff --check",
+    "run": "run-07"
+  },
+  {
+    "exit": 0,
+    "command": "uv run --with playwright python tools/tests/test_failure_mission_debrief.py",
+    "run": "run-07",
+    "result": "PASS; errors []"
+  }
+]

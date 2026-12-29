@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "capturedAt": "2026-12-27T16:46:07.8400000Z",
+  "runId": "director-2026-12-28-cae590ef",
+  "bundleSha256": "cae590eff4030a9fe5114bb4c493c7697518eaecd19d8bf41f608e7288c83841",
+  "tool": "custom-python-pixel-analysis",
+  "method": "PNG 转 RGB，最长边缩至 480；Rec.709 亮度计算 64 桶熵、P5/P95；相邻像素亮度差阈值 0.07 计算边缘密度；RGB 各通道量化至 4 bit 后计算主色占比。该结果不是 inspect-threejs-canvas 官方报告。",
+  "metrics": {
+    "desktop-urban-active": {
+      "sampleSize": [480, 300],
+      "lumaEntropyBits": 4.452,
+      "edgeDensity": 0.0607,
+      "dominantColorShare": 0.3063,
+      "luminanceP5": 0.1469,
+      "luminanceP95": 0.7489,
+      "luminanceContrast255": 153.5
+    },
+    "desktop-night-active": {
+      "sampleSize": [480, 300],
+      "lumaEntropyBits": 4.4255,
+      "edgeDensity": 0.0409,
+      "dominantColorShare": 0.1686,
+      "luminanceP5": 0.1087,
+      "luminanceP95": 0.445,
+      "luminanceContrast255": 85.75
+    },
+    "mobile-landscape-active": {
+      "sampleSize": [480, 222],
+      "lumaEntropyBits": 5.1692,
+      "edgeDensity": 0.0914,
+      "dominantColorShare": 0.1484,
+      "luminanceP5": 0.1275,
+      "luminanceP95": 0.6978,
+      "luminanceContrast255": 145.42
+    }
+  }
+}

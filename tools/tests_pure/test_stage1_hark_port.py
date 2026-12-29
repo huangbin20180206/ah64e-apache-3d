@@ -191,7 +191,7 @@ const read = p => fs.readFileSync(p, 'utf8');
     get() { throw new Error('SecurityError'); },
   });
   const ctx1 = vm.createContext({ HOST, globalThis: throwingGlobal, Math, Number, Object, Array, Set, JSON, parseInt });
-  vm.runInContext(read('src/app/90-campaign.js'), ctx1);
+  vm.runInContext(read('src/app/88-gradecore.js') + '\n' + read('src/app/90-campaign.js'), ctx1);
   const c1 = HOST.makeCampaign();
   assert.equal(c1.unlockedCount(), 1);
   const gr = c1.grade({ elapsed: 100, acc: 0.6, fuelPct: 100, ammoDry: false, damage: 4.19999999, comboMax: 5, difficulty: 'standard' });

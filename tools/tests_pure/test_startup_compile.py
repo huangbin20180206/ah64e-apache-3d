@@ -23,7 +23,7 @@ function part(s,a,b){const i=s.indexOf(a),j=s.indexOf(b,i+a.length);
   if(i<0||j<0)throw Error('生产源码边界缺失: '+a);return s.slice(i,j)}
 const timers=new Map(),frames=[],handlers={},nodes={},warnings=[];let next=0,loops=0,gets=0,compiles=0;
 for(const id of ['loading','load-fill','load-txt']){const classes=new Set();nodes[id]={style:{},dataset:{},
-  classList:{add:v=>classes.add(v),contains:v=>classes.has(v)},setAttribute(){}};}
+  classList:{add:v=>classes.add(v),contains:v=>classes.has(v)},setAttribute(){},removeAttribute(){}};}
 const properties=new WeakMap(),materials=[];
 function shader(ready=false){return {calls:0,ready,retired:false,
   isReady(){this.calls++;if(this.retired)throw Error('访问已退休程序');if(this.error)throw Error('驱动轮询失败');return this.ready}};}

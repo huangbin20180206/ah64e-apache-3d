@@ -1,0 +1,241 @@
+{
+  "createdAt": "2026-12-29T02:11:15.863226+00:00",
+  "distSha256": "0357153b68bcdea574a0d3649f47b86c9138db5d7032dc33adff3d14eb8701ea",
+  "deviceScope": "Chromium 桌面及触屏模拟；不代替实体手机验收",
+  "scenes": [
+    {
+      "viewport": [
+        320,
+        568
+      ],
+      "scene": "menu",
+      "targets": {
+        "#ln-continue": {
+          "count": 1,
+          "tagName": "BUTTON",
+          "type": "button",
+          "visible": true,
+          "enabled": true,
+          "className": "ui-primary",
+          "ariaDisabled": null,
+          "text": "准备首次飞行 →",
+          "scrollTop": 0,
+          "left": 16,
+          "top": 282.921875,
+          "width": 288,
+          "height": 48,
+          "right": 304,
+          "bottom": 330.921875,
+          "viewportWidth": 320,
+          "viewportHeight": 568,
+          "hit": true,
+          "coveredBy": "ln-continue",
+          "edgeHits": {
+            "left": true,
+            "right": true,
+            "top": true,
+            "bottom": true
+          },
+          "clipAncestors": [
+            {
+              "ancestor": "launcher",
+              "overflowX": "auto",
+              "overflowY": "auto",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "app-menu",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "HTML",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            }
+          ],
+          "clippedBy": []
+        },
+        "#ln-play": {
+          "count": 1,
+          "tagName": "BUTTON",
+          "type": null,
+          "visible": true,
+          "enabled": true,
+          "className": "ln-card",
+          "ariaDisabled": null,
+          "text": "02\n游戏\nMISSIONS\n出击 →",
+          "scrollTop": 0,
+          "left": 114.328125,
+          "top": 385.71875,
+          "width": 91.328125,
+          "height": 100,
+          "right": 205.65625,
+          "bottom": 485.71875,
+          "viewportWidth": 320,
+          "viewportHeight": 568,
+          "hit": true,
+          "coveredBy": "ln-play",
+          "edgeHits": {
+            "left": true,
+            "right": true,
+            "top": true,
+            "bottom": true
+          },
+          "clipAncestors": [
+            {
+              "ancestor": "launcher",
+              "overflowX": "auto",
+              "overflowY": "auto",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "app-menu",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "HTML",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            }
+          ],
+          "clippedBy": []
+        }
+      }
+    }
+  ],
+  "errors": [],
+  "errorEvents": [],
+  "stageTimeline": [
+    {
+      "viewport": [
+        320,
+        568
+      ],
+      "currentStage": "single-fresh-navigation",
+      "url": "about:blank",
+      "navigationIndex": 0,
+      "documentNavigationCount": 0,
+      "performanceNow": 118.19999999552965,
+      "performanceSampleAt": "2026-12-29T02:11:15.991359+00:00",
+      "stageChangedAt": "2026-12-29T02:11:15.982680+00:00",
+      "missionPhase": null
+    },
+    {
+      "viewport": [
+        320,
+        568
+      ],
+      "currentStage": "single-fresh-navigation",
+      "url": "http://localhost:8655/?launch=1&nocine=1&nocut=1",
+      "navigationIndex": 1,
+      "documentNavigationCount": 1,
+      "performanceNow": null,
+      "performanceSampleAt": null,
+      "stageChangedAt": "2026-12-29T02:11:15.982680+00:00",
+      "missionPhase": null,
+      "event": "navigation",
+      "observedAt": "2026-12-29T02:11:16.019422+00:00"
+    },
+    {
+      "viewport": [
+        320,
+        568
+      ],
+      "currentStage": "loading-ready",
+      "url": "http://localhost:8655/?launch=1&nocine=1&nocut=1",
+      "navigationIndex": 1,
+      "documentNavigationCount": 1,
+      "performanceNow": 1872.7999999970198,
+      "performanceSampleAt": "2026-12-29T02:11:17.873900+00:00",
+      "stageChangedAt": "2026-12-29T02:11:17.856945+00:00",
+      "missionPhase": null
+    },
+    {
+      "viewport": [
+        320,
+        568
+      ],
+      "currentStage": "menu-capture",
+      "url": "http://localhost:8655/?launch=1&nocine=1&nocut=1",
+      "navigationIndex": 1,
+      "documentNavigationCount": 1,
+      "performanceNow": 2774.7999999970198,
+      "performanceSampleAt": "2026-12-29T02:11:18.779682+00:00",
+      "stageChangedAt": "2026-12-29T02:11:18.765060+00:00",
+      "missionPhase": null
+    },
+    {
+      "viewport": [
+        320,
+        568
+      ],
+      "currentStage": "failure-screenshot",
+      "url": "http://localhost:8655/?launch=1&nocine=1&nocut=1",
+      "navigationIndex": 1,
+      "documentNavigationCount": 1,
+      "performanceNow": 2774.7999999970198,
+      "performanceSampleAt": "2026-12-29T02:11:18.779682+00:00",
+      "stageChangedAt": "2026-12-29T02:11:20.349034+00:00",
+      "missionPhase": null
+    },
+    {
+      "viewport": [
+        320,
+        568
+      ],
+      "currentStage": "context-close",
+      "url": "http://localhost:8655/?launch=1&nocine=1&nocut=1",
+      "navigationIndex": 1,
+      "documentNavigationCount": 1,
+      "performanceNow": 2774.7999999970198,
+      "performanceSampleAt": "2026-12-29T02:11:18.779682+00:00",
+      "stageChangedAt": "2026-12-29T02:11:20.600246+00:00",
+      "missionPhase": null
+    }
+  ],
+  "preparations": [
+    {
+      "viewport": [
+        320,
+        568
+      ],
+      "singleFreshNavigation": true,
+      "documentNavigationCount": 1,
+      "documentNavigationUrls": [
+        "http://localhost:8655/?launch=1&nocine=1&nocut=1"
+      ],
+      "frameNavigationCount": 1,
+      "storageBeforeNavigation": {
+        "cookies": [],
+        "origins": []
+      },
+      "url": "http://localhost:8655/?launch=1&nocine=1&nocut=1"
+    }
+  ],
+  "status": "FAIL",
+  "failure": "'artifacts\\\\quality-baseline-2026-12-29\\\\visual-r12\\\\320x568-menu.png' is not in the subpath of 'E:\\\\ai_test\\\\new_apache\\\\apache_web-main'"
+}

@@ -1,0 +1,6 @@
+{
+ "status": "FAIL",
+ "reason": "AssertionError: {'width': 201, 'height': 44, 'left': 37, 'top': 119.609375, 'bottom': 163.609375, 'right': 238, 'hits': [{'x': 137.5, 'y': 141.609375, 'hit': True, 'top': 'preparation-option'}, {'x': 38, 'y': 141.609375, 'hit': True, 'top': 'preparation-option'}, {'x': 237, 'y': 141.609375, 'hit': False, 'top': 'sortie-cruise'}, {'x': 137.5, 'y': 120.609375, 'hit': True, 'top': 'preparation-option'}, {'x': 137.5, 'y': 162.609375, 'hit': True, 'top': 'preparation-option'}], 'visible': True, 'boxes': {'top': {'left': 0, 'right': 320, 'top': 0, 'bottom': 84, 'overlap': False}, 'sortie-nav': {'left': 12, 'right': 308, 'top': 92, 'bottom': 157, 'overlap': True}}, 'overflow': False, 'scroll': {'top': 0, 'total': 834, 'height': 834}, 'active': {'name': None, 'value': None}}",
+ "time": "2026-12-10 13:39:52",
+ "errors": []
+}

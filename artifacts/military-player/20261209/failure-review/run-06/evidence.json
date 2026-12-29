@@ -1,0 +1,313 @@
+{
+  "fixture": "隔离浏览器预置 2-1 可进入；固定武器及受击遥测，不代表玩家实战；失败来自生产 tick/资源事件",
+  "identity": {
+    "http_url": "http://localhost:8642/index.html",
+    "http_status": 200,
+    "http_sha256": "c6268ad389b291b4b4b57a232f284edb2a99317fb19cad182338fc16b9e9c8d5",
+    "bundle_sha256": "c6268ad389b291b4b4b57a232f284edb2a99317fb19cad182338fc16b9e9c8d5",
+    "sources": {
+      "src/app/70-mission.js": "ad6e2c79755791c26b91a5248c53ef757b0221e87d036c9c82bd5b7e51b0151b",
+      "src/styles/product.css": "0b129ac95e7e7c46bf571131ae9da9c16f295033399ff4eec001b11874c09c98",
+      "tools/tests/test_failure_mission_debrief.py": "c04044edc09c382cd8ebff44666fd0f3e0d93380f3bf2fe4207440cbbe1c3731"
+    }
+  },
+  "cases": [
+    {
+      "case": "fuel",
+      "initial": {
+        "phase": "failed",
+        "reason": "fuel",
+        "variant": "standard",
+        "title": "2-1 · 初次出击 — 失败",
+        "summary": "行动未完成\n结果\n失败\n已摧毁\n0/8\n用时\n0:00\n\n燃油耗尽——迫降失败（下次规划返场补给）\n\n失败复盘\n\n机炮：20发 · 4中 · 20%\n\n火箭：4发 · 2中 · 50%\n\n地狱火：2发 · 1中 · 50%\n\n剩余目标：8 / 8\n\n击毁类别：无\n\n剩余燃油：0%\n\n机体损伤：4\n\n受击次数：3\n\n本次因燃油耗尽失败；下次预留返航油量，并在返场补给后继续任务。",
+        "review": "失败复盘\n\n机炮：20发 · 4中 · 20%\n\n火箭：4发 · 2中 · 50%\n\n地狱火：2发 · 1中 · 50%\n\n剩余目标：8 / 8\n\n击毁类别：无\n\n剩余燃油：0%\n\n机体损伤：4\n\n受击次数：3\n\n本次因燃油耗尽失败；下次预留返航油量，并在返场补给后继续任务。",
+        "adviceCount": 1,
+        "reportText": "展开完整战报与行动后果",
+        "reportOpen": false,
+        "reportHasDeathNode": true,
+        "reportHasFlightNode": true,
+        "viewport": {
+          "width": 1280,
+          "height": 800
+        },
+        "overflow": false,
+        "scroll": {
+          "top": 0,
+          "height": 523,
+          "total": 523,
+          "bottom": 0
+        },
+        "action": {
+          "left": 305,
+          "right": 636,
+          "top": 178.796875,
+          "bottom": 222.796875,
+          "hit": true,
+          "inViewport": true,
+          "text": "重玩本关"
+        },
+        "reasonLabel": true,
+        "calls": {
+          "failed": 1,
+          "done": 0,
+          "bonus": 0,
+          "grade": 0,
+          "campaignComplete": 0,
+          "record": 0,
+          "levelResult": 1,
+          "operationResult": 1,
+          "storageSet": 0,
+          "storageRemove": 0,
+          "storageClear": 0
+        },
+        "telemetry": {
+          "shotsBy": {
+            "1": 20,
+            "2": 4,
+            "3": 2
+          },
+          "hitsBy": {
+            "1": 4,
+            "2": 2,
+            "3": 1
+          },
+          "fuel": 0,
+          "damage": 4,
+          "hitsTaken": 3
+        }
+      },
+      "views": [
+        {
+          "name": "fuel-desktop-collapsed",
+          "state": {
+            "phase": "failed",
+            "reason": "fuel",
+            "variant": "standard",
+            "title": "2-1 · 初次出击 — 失败",
+            "summary": "行动未完成\n结果\n失败\n已摧毁\n0/8\n用时\n0:00\n\n燃油耗尽——迫降失败（下次规划返场补给）\n\n失败复盘\n\n机炮：20发 · 4中 · 20%\n\n火箭：4发 · 2中 · 50%\n\n地狱火：2发 · 1中 · 50%\n\n剩余目标：8 / 8\n\n击毁类别：无\n\n剩余燃油：0%\n\n机体损伤：4\n\n受击次数：3\n\n本次因燃油耗尽失败；下次预留返航油量，并在返场补给后继续任务。",
+            "review": "失败复盘\n\n机炮：20发 · 4中 · 20%\n\n火箭：4发 · 2中 · 50%\n\n地狱火：2发 · 1中 · 50%\n\n剩余目标：8 / 8\n\n击毁类别：无\n\n剩余燃油：0%\n\n机体损伤：4\n\n受击次数：3\n\n本次因燃油耗尽失败；下次预留返航油量，并在返场补给后继续任务。",
+            "adviceCount": 1,
+            "reportText": "展开完整战报与行动后果",
+            "reportOpen": false,
+            "reportHasDeathNode": true,
+            "reportHasFlightNode": true,
+            "viewport": {
+              "width": 1280,
+              "height": 800
+            },
+            "overflow": false,
+            "scroll": {
+              "top": 0,
+              "height": 523,
+              "total": 523,
+              "bottom": 0
+            },
+            "action": {
+              "left": 305,
+              "right": 636,
+              "top": 178.796875,
+              "bottom": 222.796875,
+              "hit": true,
+              "inViewport": true,
+              "text": "重玩本关"
+            },
+            "reasonLabel": true,
+            "calls": {
+              "failed": 1,
+              "done": 0,
+              "bonus": 0,
+              "grade": 0,
+              "campaignComplete": 0,
+              "record": 0,
+              "levelResult": 1,
+              "operationResult": 1,
+              "storageSet": 0,
+              "storageRemove": 0,
+              "storageClear": 0
+            },
+            "telemetry": {
+              "shotsBy": {
+                "1": 20,
+                "2": 4,
+                "3": 2
+              },
+              "hitsBy": {
+                "1": 4,
+                "2": 2,
+                "3": 1
+              },
+              "fuel": 0,
+              "damage": 4,
+              "hitsTaken": 3
+            }
+          },
+          "screenshot": "E:\\ai_test\\new_apache\\apache_web-main\\artifacts\\military-player\\20261209\\failure-review\\run-06\\fuel-desktop-collapsed.png",
+          "screenshot_sha256": "92be1454ccd2283934c3b67a4b05acdee0a8349c559a433ca1e20e8981b33eb6"
+        },
+        {
+          "name": "fuel-desktop-expanded",
+          "state": {
+            "phase": "failed",
+            "reason": "fuel",
+            "variant": "standard",
+            "title": "2-1 · 初次出击 — 失败",
+            "summary": "行动未完成\n结果\n失败\n已摧毁\n0/8\n用时\n0:00\n\n燃油耗尽——迫降失败（下次规划返场补给）\n\n失败复盘\n\n机炮：20发 · 4中 · 20%\n\n火箭：4发 · 2中 · 50%\n\n地狱火：2发 · 1中 · 50%\n\n剩余目标：8 / 8\n\n击毁类别：无\n\n剩余燃油：0%\n\n机体损伤：4\n\n受击次数：3\n\n本次因燃油耗尽失败；下次预留返航油量，并在返场补给后继续任务。",
+            "review": "失败复盘\n\n机炮：20发 · 4中 · 20%\n\n火箭：4发 · 2中 · 50%\n\n地狱火：2发 · 1中 · 50%\n\n剩余目标：8 / 8\n\n击毁类别：无\n\n剩余燃油：0%\n\n机体损伤：4\n\n受击次数：3\n\n本次因燃油耗尽失败；下次预留返航油量，并在返场补给后继续任务。",
+            "adviceCount": 1,
+            "reportText": "展开完整战报与行动后果\n挑战\n标准任务\n结果\n失败\n原因\n燃油耗尽——迫降失败（下次规划返场补给）\n用时\n0:00\n已摧毁\n0/8\n机体受损\n4\n死因分析\n致命一击\n地面高炮 · 4 伤害（33%）（来自 3 点钟方向）\n伤害来源\n地面高炮　3 次 · 12 伤害（100%）\n受击节奏\n持续火力对耗（SUSTAINED ATTRITION）\n3 次 / 5 秒（平均 2.5 秒一次）\n建议\n· 高炮有效射程约 50u：在射程外先用地狱火拔点，进入射程后保持横向机动，不要悬停。\n死亡复盘\n高度 / 速度\n45 m · 16 km/h\n稳定度 / 来向\n80% · 3 点钟\n最后接触\n(10, 20)\n建议\n· 保持路线变化：不要连续沿同一航迹反复进入敌方射程。\n按 B 或点重试可再来一次",
+            "reportOpen": true,
+            "reportHasDeathNode": true,
+            "reportHasFlightNode": true,
+            "viewport": {
+              "width": 1280,
+              "height": 800
+            },
+            "overflow": false,
+            "scroll": {
+              "top": 0,
+              "height": 529,
+              "total": 1073,
+              "bottom": 544
+            },
+            "action": {
+              "left": 305,
+              "right": 636,
+              "top": 178.796875,
+              "bottom": 222.796875,
+              "hit": true,
+              "inViewport": true,
+              "text": "重玩本关"
+            },
+            "reasonLabel": true,
+            "calls": {
+              "failed": 1,
+              "done": 0,
+              "bonus": 0,
+              "grade": 0,
+              "campaignComplete": 0,
+              "record": 0,
+              "levelResult": 1,
+              "operationResult": 1,
+              "storageSet": 0,
+              "storageRemove": 0,
+              "storageClear": 0
+            },
+            "telemetry": {
+              "shotsBy": {
+                "1": 20,
+                "2": 4,
+                "3": 2
+              },
+              "hitsBy": {
+                "1": 4,
+                "2": 2,
+                "3": 1
+              },
+              "fuel": 0,
+              "damage": 4,
+              "hitsTaken": 3
+            }
+          },
+          "screenshot": "E:\\ai_test\\new_apache\\apache_web-main\\artifacts\\military-player\\20261209\\failure-review\\run-06\\fuel-desktop-expanded.png",
+          "screenshot_sha256": "087f8b499e546490cdd742fe7321599e5fbdd0e83878bb6e16d43c278b3845df"
+        },
+        {
+          "name": "fuel-390x844-overview",
+          "state": {
+            "phase": "failed",
+            "reason": "fuel",
+            "variant": "standard",
+            "title": "2-1 · 初次出击 — 失败",
+            "summary": "行动未完成\n结果\n失败\n已摧毁\n0/8\n用时\n0:00\n\n燃油耗尽——迫降失败（下次规划返场补给）\n\n失败复盘\n\n机炮：20发 · 4中 · 20%\n\n火箭：4发 · 2中 · 50%\n\n地狱火：2发 · 1中 · 50%\n\n剩余目标：8 / 8\n\n击毁类别：无\n\n剩余燃油：0%\n\n机体损伤：4\n\n受击次数：3\n\n本次因燃油耗尽失败；下次预留返航油量，并在返场补给后继续任务。",
+            "review": "失败复盘\n\n机炮：20发 · 4中 · 20%\n\n火箭：4发 · 2中 · 50%\n\n地狱火：2发 · 1中 · 50%\n\n剩余目标：8 / 8\n\n击毁类别：无\n\n剩余燃油：0%\n\n机体损伤：4\n\n受击次数：3\n\n本次因燃油耗尽失败；下次预留返航油量，并在返场补给后继续任务。",
+            "adviceCount": 1,
+            "reportText": "展开完整战报与行动后果",
+            "reportOpen": false,
+            "reportHasDeathNode": true,
+            "reportHasFlightNode": true,
+            "viewport": {
+              "width": 390,
+              "height": 844
+            },
+            "overflow": false,
+            "scroll": {
+              "top": 0,
+              "height": 554,
+              "total": 554,
+              "bottom": 0
+            },
+            "action": {
+              "left": 33,
+              "right": 192,
+              "top": 185.59375,
+              "bottom": 229.59375,
+              "hit": false,
+              "inViewport": true,
+              "text": "重玩本关"
+            },
+            "reasonLabel": true,
+            "calls": {
+              "failed": 1,
+              "done": 0,
+              "bonus": 0,
+              "grade": 0,
+              "campaignComplete": 0,
+              "record": 0,
+              "levelResult": 1,
+              "operationResult": 1,
+              "storageSet": 0,
+              "storageRemove": 0,
+              "storageClear": 0
+            },
+            "telemetry": {
+              "shotsBy": {
+                "1": 20,
+                "2": 4,
+                "3": 2
+              },
+              "hitsBy": {
+                "1": 4,
+                "2": 2,
+                "3": 1
+              },
+              "fuel": 0,
+              "damage": 4,
+              "hitsTaken": 3
+            }
+          },
+          "screenshot": "E:\\ai_test\\new_apache\\apache_web-main\\artifacts\\military-player\\20261209\\failure-review\\run-06\\fuel-390x844-overview.png",
+          "screenshot_sha256": "22f4779894fdb721325596d3a34252a9e546c606569d177f98a0cb7334ac7162"
+        }
+      ],
+      "retries": [],
+      "sideEffects": {
+        "calls": {
+          "failed": 1,
+          "done": 0,
+          "bonus": 0,
+          "grade": 0,
+          "campaignComplete": 0,
+          "record": 0,
+          "levelResult": 1,
+          "operationResult": 1,
+          "storageSet": 0,
+          "storageRemove": 0,
+          "storageClear": 0
+        },
+        "before": {
+          "score": 0,
+          "progress": "{\"schema_version\":2,\"levels\":{},\"extraUnlocked\":[\"2-1\"],\"migratedFrom\":null,\"allUnlocked\":false}",
+          "campaign": "{\"schema_version\":1,\"unlocked\":1,\"levels\":[{\"bestScore\":0,\"bestGrade\":\"\",\"ach\":[],\"totalDmg\":0},{\"bestScore\":0,\"bestGrade\":\"\",\"ach\":[],\"totalDmg\":0},{\"bestScore\":0,\"bestGrade\":\"\",\"ach\":[],\"totalDmg\":0},{\"bestScore\":0,\"bestGrade\":\"\",\"ach\":[],\"totalDmg\":0},{\"bestScore\":0,\"bestGrade\":\"\",\"ach\":[],\"totalDmg\":0},{\"bestScore\":0,\"bestGrade\":\"\",\"ach\":[],\"totalDmg\":0}]}",
+          "storage": "[[\"ah64_seen\",\"1\"]]"
+        },
+        "after": {
+          "score": 0,
+          "progress": "{\"schema_version\":2,\"levels\":{},\"extraUnlocked\":[\"2-1\"],\"migratedFrom\":null,\"allUnlocked\":false}",
+          "campaign": "{\"schema_version\":1,\"unlocked\":1,\"levels\":[{\"bestScore\":0,\"bestGrade\":\"\",\"ach\":[],\"totalDmg\":0},{\"bestScore\":0,\"bestGrade\":\"\",\"ach\":[],\"totalDmg\":0},{\"bestScore\":0,\"bestGrade\":\"\",\"ach\":[],\"totalDmg\":0},{\"bestScore\":0,\"bestGrade\":\"\",\"ach\":[],\"totalDmg\":0},{\"bestScore\":0,\"bestGrade\":\"\",\"ach\":[],\"totalDmg\":0},{\"bestScore\":0,\"bestGrade\":\"\",\"ach\":[],\"totalDmg\":0}]}",
+          "storage": "[[\"ah64_seen\",\"1\"]]"
+        },
+        "combo": 1
+      }
+    }
+  ]
+}

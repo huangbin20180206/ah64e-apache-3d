@@ -25,9 +25,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadAppManifest } from './app_manifest.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const APP_DIR = path.join(HERE, '..', 'src', 'app');
+const APP_MANIFEST = loadAppManifest(path.join(HERE, '..'));
+const APP_DIR = APP_MANIFEST.appDir;
 const CONTRACTS_MD = path.join(HERE, '..', 'docs', 'module-contracts.md');
 
 // ---------- tokenizer ----------
@@ -312,8 +314,7 @@ function analyzeFile(src) {
 
 // ---------- 多文件装配 ----------
 function listAppFiles() {
-  return fs.readdirSync(APP_DIR).filter(f => f.endsWith('.js'))
-    .sort((a, b) => (parseInt(a, 10) - parseInt(b, 10)) || a.localeCompare(b));
+  return APP_MANIFEST.files.slice();
 }
 
 export { analyzeFile };
@@ -359,7 +360,8 @@ export function analyze() {
 // opts.contractsContent: 契约 md 内容字符串（缺省读真实 docs/module-contracts.md；
 //                        显式传 null 跳过契约检查——自测反向引用样本时用）
 export function checkTopology(opts = {}) {
-  const { edges } = opts.files ? analyzeFiles(opts.files) : analyze();
+  const analysis = opts.files ? analyzeFiles(opts.files) : analyze();
+  const { edges, files } = analysis;
   const violations = [];
   const fnum = f => parseInt(f, 10);
   // 反向引用：低编号文件读高编号文件声明的符号（from < to），或同编号内先加载文件在模块顶层求值期读后加载文件（TDZ 风险）
@@ -383,6 +385,11 @@ export function checkTopology(opts = {}) {
       try { contracts = JSON.parse(m[1]); }
       catch (err) { violations.push({ type: 'contract-format', msg: `契约块 JSON 解析失败：${err.message}` }); }
       if (contracts) {
+        // 真实仓库要求清单中的每个文件都有契约，也禁止残留已删除文件的契约。
+        if (!opts.files) {
+          for (const file of files) if (!contracts[file]) violations.push({ type: 'contract-coverage', msg: `${file} 缺少契约块条目` });
+          for (const file of Object.keys(contracts)) if (!files.includes(file)) violations.push({ type: 'contract-stale', msg: `${file} 已不在 app manifest 中` });
+        }
         for (const e of edges) {
           // 00-utils.js 的 DEG2RAD / RAD2DEG 为基础弧度角度换算常量（与 DEG 同源）
           if (e.to === '00-utils.js' && (e.symbol === 'RAD2DEG' || e.symbol === 'DEG2RAD')) continue;

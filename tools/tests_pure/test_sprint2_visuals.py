@@ -74,7 +74,7 @@ const ctx = vm.createContext({
   THREE, PI: Math.PI, TAU: Math.PI * 2, clamp, smoothstep,
   DEG: Math.PI / 180, GROUND_Y: 0, WATER_Y: -0.5, WIND: { dir: 2.3 },
   HOST: { S: { time: 0 }, groundHeightAt: () => 12 },
-  TERRAINS: { pad: { farTint: 0xffffff, fog: null, water: false }, desert: { farTint: 0xcbb287, fog: [0xd8c4a0, 0.0034], make: () => ({ map: fakeMap(), normalMap: fakeMap() }) } },
+  TERRAINS: { pad: { farTint: 0xffffff, fog: null, water: false }, desert: { farTint: 0xcbb287, fog: [0xd8c4a0, 0.0026], make: () => ({ map: fakeMap(), normalMap: fakeMap() }) } },
   DUNE_BASE: 0xcbb287, desertEnvDim: () => 1, duneH: () => 0, duneFarH: () => 0,
   terrainFog: (_t, p) => p.fog, addBox() {},
   makeHelipad: () => fakeTex, makeFarGround: () => fakeMap(), makeContactShadow: () => fakeMap(),
@@ -169,7 +169,7 @@ const propsSrc = fs.readFileSync('src/app/16-targetprops.js', 'utf8');
 assert.ok(propsSrc.includes('town_contact_ao_v1') && propsSrc.includes('vBldWorldY'),
   '换壳建筑材质应按源材质去重克隆并注入底部接触 AO');
 const theaterSrc = fs.readFileSync('src/app/31-theater.js', 'utf8');
-assert.ok(theaterSrc.includes('vThWorld') && theaterSrc.includes('theater-material-roles-v1'),
+assert.ok(theaterSrc.includes('vThWorld') && theaterSrc.includes('theater-material-roles-v2'),
   '战区合批材质应保留标识并追加世界骨料与底部接触 AO');
 """)
 

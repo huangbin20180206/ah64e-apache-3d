@@ -1,0 +1,10 @@
+audio muted for test (user request 2026-09-14)
+unknown-paired PASS
+failure-retry-unknown PASS
+real-sead-return-atomic-save PASS
+confirmed-reload-paired PASS
+known-replay-failure-retained PASS
+schema2-migration-unknown PASS
+locked-no-consumption-or-entry PASS
+ERRORS: none
+RESULT PASS

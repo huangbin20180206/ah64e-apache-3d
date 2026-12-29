@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "status": "historical",
+  "note": "本清单只对应旧 bundle cae590…；不是 2026-12-29 当前工作树的截图验收。",
+  "runId": "director-2026-12-28-cae590ef",
+  "captures": [
+    {
+      "mode": "desktop",
+      "state": null,
+      "report": "artifacts/director-release-2026-12-27/acceptance-final/desktop-current-view.json"
+    },
+    {
+      "mode": "mobile",
+      "state": null,
+      "report": "artifacts/director-release-2026-12-27/acceptance-final/mobile-current-view.json"
+    }
+  ],
+  "artifacts": [
+    "artifacts/director-release-2026-12-27/acceptance-final/evidence.json",
+    "artifacts/director-release-2026-12-27/acceptance-final/pixel-metrics.json",
+    "artifacts/director-release-2026-12-27/acceptance-final/desktop-night-active.png",
+    "artifacts/director-release-2026-12-27/acceptance-final/desktop-context-restored.png",
+    "artifacts/director-release-2026-12-27/acceptance-final/mobile-portrait-active.png"
+  ]
+}

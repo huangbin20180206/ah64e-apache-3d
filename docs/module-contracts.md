@@ -1,5 +1,7 @@
 # 模块契约（module contracts）
 
+2026-12-28 渐进模块化：`src/app/manifest.json` 是 100 个应用模块的唯一顺序来源，`tools/app_manifest.mjs` 同时校验漏项、磁盘缺失、重复与排序；构建、拓扑和 DOM 检查均调用该清单。`88-gradecore.js` 持有评级曲线与完整结算计算，`90-campaign.js` 保留 `HOST.makeCampaign/baseGrade`、战役存档和迁移；`94-gamepad-core.js` 持有手柄映射、输入归一化与径向死区，`95-gamepad.js` 保留 `HOST.makeGamepad`、边沿状态机和震动。两个外观的公开接口及全部存档键不变。拓扑检查新增真实仓库契约覆盖与过期条目检查，构建重复声明检查改用全部顶层符号。
+
 2026-12-24 代码复核修复与公开构建加固：`65-weapons.js:launchHf()` 统一复用 `isFireBlocked()`（含 `typeof HOST !== 'undefined'` 保护并尊重 `_fireBlocked`）；`70-mission.js:resetScenarioState()` 与 `72-uibind.js:resetRange()` 同步清除 `rig._fireBlocked = false`；`72-uibind.js:notifyHfUnavailable()` 与 `77-mobilefire.js` 的 `mf-hf` 入口同步尊重 `isFireBlocked()`；`70-battlefield.js:_tickNightVision` 与 `70-nightops.js:_flirScan` 补齐自杀无人机（`enemyVis.kzUnits`）FLIR 热源；`01-host.js` 新增 `HOST.uiReady`、`HOST.mobileSticks`、`HOST.mobileFire` 显式槽位，`72-uibind.js` 置 `HOST.uiReady = true` 并通过 `HOST` getter 同步暴露诊断入口，`76-mobile.js`/`77-mobilefire.js`/`78-cinematic.js` 移除对 `window.__dbg` 的轮询依赖；`build.mjs` 支持 `APACHE_PUBLIC_BUILD=1` 写入 `__BUILD_ID.public_build = true` 以关闭 `window.__dbg`（默认预览构建保持两键不变以兼容 `package_web.py`）；`00-utils.js` 的 `noiseCanvas`/`fbmInto` 新增可选 `rand` 参数（默认 `_rnd`，保持既有调用零漂移），`06-paint.js` 新增确定性程序化 `makeArmySkin()` 并透传局部 `mulberry32` 给 `fbmInto`（消除 1360 次全局 `_rnd` 推进）以替代并移除未清权第三方 `assets/skin_army.jpg`（`60-model.js` 懒生成缓存）。
 
 2026-12-13 单机可玩性总监升级（生涯军衔/战区改装/战术协议/无尽波次与空投）：`98-career.js` 注册 `HOST.makeCareer` 与 `HOST.career`，独立持久化键 `ah64_career_v1`（不修改 `ah64_progress` v3 或 `ah64_campaign` v1），所有未配置状态下默认倍率为 1（加法 0 / 布尔 false）保持零行为漂移；`83-arcade.js` 消费连击窗口/封顶与波次/协议倍率并提供零分配 `comboStatus()`；`84-samwar.js`、`86-damage.js`、`89-resources.js` 消费改装与协议参数并暴露无尽空投补满入口；`70-hud.js` 提供实时连击动量条与无尽战术空投条；`70-play.js` 提供战役飞行员战备整备栏；`70-mission.js`、`70-missiontick.js`、`70-combat.js`、`70-start.js` 完成生命周期快照、波次主题切换与三星差距战报。
@@ -33,8 +35,8 @@
 > ③ 被跨文件引用的顶层符号必须出现在提供方文件的 `provides` 里。
 > **改依赖先改这张表**，否则构建直接失败。
 >
-> 机读契约块（```json-contracts）由分析器导出（符号级边 490 条，
-> 文件级 172 条，2026-10-12 拆 70-app 后重导）；人读段落说明每文件的
+> 机读契约块（```json-contracts）由分析器导出（符号级边 1001 条，
+> 文件级 363 条，2026-12-28 抽离两个纯内核后重导）；人读段落说明每文件的
 > 提供/依赖/调用时机。宿主注册（HOST.*）的语义见 01-host.js。
 
 ```json-contracts
@@ -2709,6 +2711,10 @@
    ]
   }
  },
+ "88-gradecore.js": {
+  "provides": ["GRADECFG", "GRADE_BASE", "GRADE_ORDER", "_gradeIdx", "baseGrade", "gradeOutcome"],
+  "depends": {}
+ },
  "89-resources.js": {
   "provides": [
    "RESCFG",
@@ -2725,15 +2731,18 @@
    "CAMPAIGN_KEY",
    "CAMPAIGN_LEVELS",
    "CAMPAIGN_SCHEMA",
-   "CampaignModule",
-   "GRADECFG",
-   "GRADE_BASE",
-   "GRADE_ORDER",
-   "_gradeIdx"
+   "CampaignModule"
   ],
   "depends": {
    "01-host.js": [
     "HOST"
+   ],
+   "88-gradecore.js": [
+    "GRADECFG",
+    "GRADE_ORDER",
+    "_gradeIdx",
+    "baseGrade",
+    "gradeOutcome"
    ]
   }
  },
@@ -2766,6 +2775,10 @@
    ]
   }
  },
+ "94-gamepad-core.js": {
+  "provides": ["GAMEPAD_MAP", "_gpAxis", "_gpBtn", "_gpClamp", "_gpNum", "_gpRound", "_gpShape", "_gpTrig"],
+  "depends": {}
+ },
  "94-nightvision.js": {
   "provides": [
    "NightVisionModel"
@@ -2783,6 +2796,16 @@
   "depends": {
    "01-host.js": [
     "HOST"
+   ],
+   "94-gamepad-core.js": [
+    "GAMEPAD_MAP",
+    "_gpAxis",
+    "_gpBtn",
+    "_gpClamp",
+    "_gpNum",
+    "_gpRound",
+    "_gpShape",
+    "_gpTrig"
    ]
   }
  },

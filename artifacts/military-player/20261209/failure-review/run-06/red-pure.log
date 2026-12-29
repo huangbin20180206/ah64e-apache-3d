@@ -1,0 +1,28 @@
+FF                                                                       [100%]
+================================== FAILURES ===================================
+_______ test_limited_ammo_failure_reason_never_promises_resupply[fuel] ________
+
+reason = 'fuel'
+
+    @pytest.mark.parametrize('reason', ['fuel', 'ammo'])
+    def test_limited_ammo_failure_reason_never_promises_resupply(reason):
+        result = drive(failPath=True, reason=reason, variant='limited_ammo')
+>       assert '��ֹ��������' in result['reasonText']
+E       AssertionError: assert '��ֹ��������' in 'ȼ�ͺľ������Ƚ�ʧ�ܣ��´ι滮����������'
+
+tools\tests_pure\test_failure_mission_debrief.py:44: AssertionError
+_______ test_limited_ammo_failure_reason_never_promises_resupply[ammo] ________
+
+reason = 'ammo'
+
+    @pytest.mark.parametrize('reason', ['fuel', 'ammo'])
+    def test_limited_ammo_failure_reason_never_promises_resupply(reason):
+        result = drive(failPath=True, reason=reason, variant='limited_ammo')
+>       assert '��ֹ��������' in result['reasonText']
+E       AssertionError: assert '��ֹ��������' in '��ҩ�ľ���Ŀ��δ�塪����������������Ψһ����;��'
+
+tools\tests_pure\test_failure_mission_debrief.py:44: AssertionError
+=========================== short test summary info ===========================
+FAILED tools/tests_pure/test_failure_mission_debrief.py::test_limited_ammo_failure_reason_never_promises_resupply[fuel]
+FAILED tools/tests_pure/test_failure_mission_debrief.py::test_limited_ammo_failure_reason_never_promises_resupply[ammo]
+2 failed, 11 deselected in 0.50s

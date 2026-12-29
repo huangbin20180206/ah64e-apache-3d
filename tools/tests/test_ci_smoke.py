@@ -272,10 +272,36 @@ def run(pg):
                      " duneR: +W.duneFar.material.color.r.toFixed(4) }; })()")
     assert fd['fogC'] != fn['fogC'], ('P5-A(D): desert fog 色未随预设变化', fd, fn)
     # 密度真源 fogBase.d（本测试前段 FPV 段开过引擎，brownout 在 scene.fog.density 合法叠加）
-    assert abs(fd['baseD'] - 0.0034) < 1e-6 and abs(fn['baseD'] - 0.0034) < 1e-6, ('P5-A(D): 场地雾密度被改变', fd, fn)
+    assert abs(fd['baseD'] - 0.0026) < 1e-6 and abs(fn['baseD'] - 0.0026) < 1e-6, ('P5-A(D): 场地雾密度被改变', fd, fn)
     assert fd['baseC'] == fd['fogC'] and fn['baseC'] == fn['fogC'], ('P5-A(D): fogBase 漂移', fd, fn)
     assert abs(fd['duneR'] - 0.4657) < 0.01 and abs(fn['duneR'] - 0.2301) < 0.01, ('P5-B(D): duneFar 色未随预设', fd, fn)
     print('ci smoke OK: P5-B(D) desert fog/duneFar 随预设协调 + 密度恒定 + fogBase 同步')
+
+    # P5-A(D)-weather：在同一 JS 任务内取样，避免下一帧 WashFX 重合成掩盖环境切换漏乘天气。
+    pg.evaluate("document.querySelector('#weather-row [data-weather=\\\"rain\\\"]').click()")
+    weather_fog = pg.evaluate("""(() => {
+      const d = __dbg;
+      d.step(0.1, 1 / 30); // 先让暴雨乘数落到 W，再做同步切换并立即取样
+      document.querySelector('#env-row [data-env=\\\"night\\\"]').click();
+      const direct = { base: d.W.fogBase.d, density: d.W.scene.fog.density,
+        mul: d.W.weatherFogMul, add: d.washfx._fogAdd };
+      document.querySelector('#env-row [data-env=\\\"day\\\"]').click();
+      d.HOST._beginEnvTrend('night', 10);
+      d.HOST._tickEnvTrend(2); // 手动推进到中间帧后立即取样，不让下一帧修正结果
+      const trend = { base: d.W.fogBase.d, density: d.W.scene.fog.density,
+        mul: d.W.weatherFogMul, add: d.washfx._fogAdd };
+      d.HOST._tickEnvTrend(20);
+      document.querySelector('#weather-row [data-weather=\\\"none\\\"]').click();
+      document.querySelector('#env-row [data-env=\\\"night\\\"]').click();
+      return { direct, trend };
+    })()""")
+    for mode in ['direct', 'trend']:
+        state = weather_fog[mode]
+        assert abs(state['base'] - 0.0026) < 1e-6, ('P5-A(D): ' + mode + ' 环境更新应保留沙漠雾基准', weather_fog)
+        assert abs(state['mul'] - 2.2) < 1e-6, ('P5-A(D): ' + mode + ' 暴雨雾乘数应保持 2.2', weather_fog)
+        assert abs(state['density'] - (state['base'] * state['mul'] + state['add'])) < 1e-5, (
+            'P5-A(D): ' + mode + ' 环境更新应保留天气乘数与下洗附加雾', weather_fog)
+    print('ci smoke OK: P5-A(D) 环境切换/渐变即时保留 terrain fog 与暴雨雾乘数')
 
     # P5-B(C)：机体 envMapIntensity 随预设（day=1.0 / night≈0.312）+ 重复切换不累积
     ec = pg.evaluate("(() => +__dbg.apache.mats.get('USMC_LowVis_Body')[0].envMapIntensity.toFixed(4))()")

@@ -1,0 +1,1623 @@
+{
+  "createdAt": "2026-12-29T02:21:58.948013+00:00",
+  "distSha256": "f69388444b99934fc233945c008e4a8a7908818cfdfd850314256adfcb4d307c",
+  "deviceScope": "Chromium 桌面及触屏模拟；不代替实体手机验收",
+  "scenes": [
+    {
+      "viewport": [
+        320,
+        568
+      ],
+      "scene": "menu",
+      "targets": {
+        "#ln-continue": {
+          "count": 1,
+          "tagName": "BUTTON",
+          "type": "button",
+          "visible": true,
+          "enabled": true,
+          "className": "ui-primary",
+          "ariaDisabled": null,
+          "text": "准备首次飞行 →",
+          "scrollTop": 0,
+          "left": 16,
+          "top": 282.921875,
+          "width": 288,
+          "height": 48,
+          "right": 304,
+          "bottom": 330.921875,
+          "viewportWidth": 320,
+          "viewportHeight": 568,
+          "hit": true,
+          "coveredBy": "ln-continue",
+          "edgeHits": {
+            "left": true,
+            "right": true,
+            "top": true,
+            "bottom": true
+          },
+          "clipAncestors": [
+            {
+              "ancestor": "launcher",
+              "overflowX": "auto",
+              "overflowY": "auto",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "app-menu",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "HTML",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            }
+          ],
+          "clippedBy": []
+        },
+        "#ln-play": {
+          "count": 1,
+          "tagName": "BUTTON",
+          "type": null,
+          "visible": true,
+          "enabled": true,
+          "className": "ln-card",
+          "ariaDisabled": null,
+          "text": "02\n游戏\nMISSIONS\n出击 →",
+          "scrollTop": 0,
+          "left": 114.328125,
+          "top": 385.71875,
+          "width": 91.328125,
+          "height": 100,
+          "right": 205.65625,
+          "bottom": 485.71875,
+          "viewportWidth": 320,
+          "viewportHeight": 568,
+          "hit": true,
+          "coveredBy": "ln-play",
+          "edgeHits": {
+            "left": true,
+            "right": true,
+            "top": true,
+            "bottom": true
+          },
+          "clipAncestors": [
+            {
+              "ancestor": "launcher",
+              "overflowX": "auto",
+              "overflowY": "auto",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "app-menu",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "HTML",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            }
+          ],
+          "clippedBy": []
+        }
+      },
+      "screenshot": "artifacts/quality-baseline-2026-12-29/visual-r15/320x568-menu.png",
+      "root": {
+        "width": 320,
+        "height": 568,
+        "documentWidth": 320,
+        "bodyWidth": 320,
+        "scrollX": 0,
+        "scrollY": 0,
+        "mapWidth": 0,
+        "mapScrollWidth": 0,
+        "dpr": 1,
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/151.0.7922.34 Safari/537.36"
+      }
+    },
+    {
+      "viewport": [
+        320,
+        568
+      ],
+      "scene": "map",
+      "targets": {
+        "#lm-search": {
+          "count": 1,
+          "tagName": "INPUT",
+          "type": "search",
+          "visible": true,
+          "enabled": true,
+          "className": "",
+          "ariaDisabled": null,
+          "text": "",
+          "scrollTop": 0,
+          "left": 12,
+          "top": 334,
+          "width": 146,
+          "height": 44,
+          "right": 158,
+          "bottom": 378,
+          "viewportWidth": 320,
+          "viewportHeight": 568,
+          "hit": true,
+          "coveredBy": "lm-search",
+          "edgeHits": {
+            "left": true,
+            "right": true,
+            "top": true,
+            "bottom": true
+          },
+          "clipAncestors": [
+            {
+              "ancestor": "levelmap",
+              "overflowX": "auto",
+              "overflowY": "auto",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "app-play lm-open session-paused",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "HTML",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            }
+          ],
+          "clippedBy": []
+        },
+        "#lm-status": {
+          "count": 1,
+          "tagName": "SELECT",
+          "type": null,
+          "visible": true,
+          "enabled": true,
+          "className": "",
+          "ariaDisabled": null,
+          "text": "全部任务\n可出击\n未通关\n三星挑战",
+          "scrollTop": 0,
+          "left": 162,
+          "top": 334,
+          "width": 146,
+          "height": 44,
+          "right": 308,
+          "bottom": 378,
+          "viewportWidth": 320,
+          "viewportHeight": 568,
+          "hit": true,
+          "coveredBy": "lm-status",
+          "edgeHits": {
+            "left": true,
+            "right": true,
+            "top": true,
+            "bottom": true
+          },
+          "clipAncestors": [
+            {
+              "ancestor": "levelmap",
+              "overflowX": "auto",
+              "overflowY": "auto",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "app-play lm-open session-paused",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "HTML",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            }
+          ],
+          "clippedBy": []
+        },
+        "#levelmap .lm-clear": {
+          "count": 1,
+          "tagName": "BUTTON",
+          "type": "button",
+          "visible": true,
+          "enabled": true,
+          "className": "lm-clear",
+          "ariaDisabled": null,
+          "text": "清空条件",
+          "scrollTop": 0,
+          "left": 12,
+          "top": 382,
+          "width": 146,
+          "height": 44,
+          "right": 158,
+          "bottom": 426,
+          "viewportWidth": 320,
+          "viewportHeight": 568,
+          "hit": true,
+          "coveredBy": "lm-clear",
+          "edgeHits": {
+            "left": true,
+            "right": true,
+            "top": true,
+            "bottom": true
+          },
+          "clipAncestors": [
+            {
+              "ancestor": "levelmap",
+              "overflowX": "auto",
+              "overflowY": "auto",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "app-play lm-open session-paused",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "HTML",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            }
+          ],
+          "clippedBy": []
+        },
+        "#levelmap .lm-close": {
+          "count": 1,
+          "tagName": "BUTTON",
+          "type": null,
+          "visible": true,
+          "enabled": true,
+          "className": "lm-close",
+          "ariaDisabled": null,
+          "text": "×",
+          "scrollTop": 0,
+          "left": 264,
+          "top": 12.5,
+          "width": 44,
+          "height": 44,
+          "right": 308,
+          "bottom": 56.5,
+          "viewportWidth": 320,
+          "viewportHeight": 568,
+          "hit": true,
+          "coveredBy": "lm-close",
+          "edgeHits": {
+            "left": true,
+            "right": true,
+            "top": true,
+            "bottom": true
+          },
+          "clipAncestors": [
+            {
+              "ancestor": "levelmap",
+              "overflowX": "auto",
+              "overflowY": "auto",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "app-play lm-open session-paused",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "HTML",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            }
+          ],
+          "clippedBy": []
+        },
+        "#levelmap .lm-dchip[data-diff=\"rookie\"]": {
+          "count": 1,
+          "tagName": "BUTTON",
+          "type": null,
+          "visible": true,
+          "enabled": true,
+          "className": "lm-dchip",
+          "ariaDisabled": null,
+          "text": "新手",
+          "scrollTop": 0,
+          "left": 13,
+          "top": 64,
+          "width": 98,
+          "height": 44,
+          "right": 111,
+          "bottom": 108,
+          "viewportWidth": 320,
+          "viewportHeight": 568,
+          "hit": true,
+          "coveredBy": "lm-dchip",
+          "edgeHits": {
+            "left": true,
+            "right": true,
+            "top": true,
+            "bottom": true
+          },
+          "clipAncestors": [
+            {
+              "ancestor": "levelmap",
+              "overflowX": "auto",
+              "overflowY": "auto",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "app-play lm-open session-paused",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "HTML",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            }
+          ],
+          "clippedBy": []
+        },
+        "#levelmap .lm-dchip[data-diff=\"standard\"]": {
+          "count": 1,
+          "tagName": "BUTTON",
+          "type": null,
+          "visible": true,
+          "enabled": true,
+          "className": "lm-dchip on",
+          "ariaDisabled": null,
+          "text": "标准",
+          "scrollTop": 0,
+          "left": 111,
+          "top": 64,
+          "width": 98,
+          "height": 44,
+          "right": 209,
+          "bottom": 108,
+          "viewportWidth": 320,
+          "viewportHeight": 568,
+          "hit": true,
+          "coveredBy": "lm-dchip on",
+          "edgeHits": {
+            "left": true,
+            "right": true,
+            "top": true,
+            "bottom": true
+          },
+          "clipAncestors": [
+            {
+              "ancestor": "levelmap",
+              "overflowX": "auto",
+              "overflowY": "auto",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "app-play lm-open session-paused",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "HTML",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            }
+          ],
+          "clippedBy": []
+        },
+        "#levelmap .lm-dchip[data-diff=\"veteran\"]": {
+          "count": 1,
+          "tagName": "BUTTON",
+          "type": null,
+          "visible": true,
+          "enabled": true,
+          "className": "lm-dchip",
+          "ariaDisabled": null,
+          "text": "老兵",
+          "scrollTop": 0,
+          "left": 209,
+          "top": 64,
+          "width": 98,
+          "height": 44,
+          "right": 307,
+          "bottom": 108,
+          "viewportWidth": 320,
+          "viewportHeight": 568,
+          "hit": true,
+          "coveredBy": "lm-dchip",
+          "edgeHits": {
+            "left": true,
+            "right": true,
+            "top": true,
+            "bottom": true
+          },
+          "clipAncestors": [
+            {
+              "ancestor": "levelmap",
+              "overflowX": "auto",
+              "overflowY": "auto",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "app-play lm-open session-paused",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "HTML",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            }
+          ],
+          "clippedBy": []
+        }
+      },
+      "firstTaskInitial": {
+        "className": "lm-lv",
+        "ariaDisabled": null,
+        "text": "1-1\n首飞\n☆☆☆\n飞行基础 · 时限 12:00\n南部机场 · 第一日·上午",
+        "scrollTop": 0,
+        "rect": {
+          "count": 1,
+          "tagName": "BUTTON",
+          "type": "button",
+          "visible": true,
+          "enabled": true,
+          "className": "lm-lv",
+          "ariaDisabled": null,
+          "text": "1-1\n首飞\n☆☆☆\n飞行基础 · 时限 12:00\n南部机场 · 第一日·上午",
+          "scrollTop": 0,
+          "left": 12,
+          "top": 504,
+          "width": 236,
+          "height": 72.6875,
+          "right": 248,
+          "bottom": 576.6875,
+          "viewportWidth": 320,
+          "viewportHeight": 568,
+          "hit": true,
+          "coveredBy": "lv-m",
+          "edgeHits": {
+            "left": true,
+            "right": true,
+            "top": true,
+            "bottom": false
+          },
+          "clipAncestors": [
+            {
+              "ancestor": "levelmap",
+              "overflowX": "auto",
+              "overflowY": "auto",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "app-play lm-open session-paused",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "HTML",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            }
+          ],
+          "clippedBy": [
+            {
+              "ancestor": "levelmap",
+              "overflowX": "auto",
+              "overflowY": "auto",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "app-play lm-open session-paused",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "HTML",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            }
+          ]
+        },
+        "card": {
+          "count": 1,
+          "tagName": "DIV",
+          "type": null,
+          "visible": true,
+          "enabled": true,
+          "className": "lm-entry",
+          "ariaDisabled": null,
+          "text": "1-1\n首飞\n☆☆☆\n飞行基础 · 时限 12:00\n南部机场 · 第一日·上午\n行动预览",
+          "scrollTop": 0,
+          "left": 12,
+          "top": 504,
+          "width": 296,
+          "height": 72.6875,
+          "right": 308,
+          "bottom": 576.6875,
+          "viewportWidth": 320,
+          "viewportHeight": 568,
+          "hit": true,
+          "coveredBy": "lv-m",
+          "edgeHits": {
+            "left": true,
+            "right": true,
+            "top": true,
+            "bottom": false
+          },
+          "clipAncestors": [
+            {
+              "ancestor": "levelmap",
+              "overflowX": "auto",
+              "overflowY": "auto",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "app-play lm-open session-paused",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "HTML",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            }
+          ],
+          "clippedBy": [
+            {
+              "ancestor": "levelmap",
+              "overflowX": "auto",
+              "overflowY": "auto",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "app-play lm-open session-paused",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "HTML",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            }
+          ]
+        },
+        "preview": {
+          "count": 1,
+          "tagName": "BUTTON",
+          "type": "button",
+          "visible": true,
+          "enabled": true,
+          "className": "lm-preview-btn",
+          "ariaDisabled": null,
+          "text": "行动预览",
+          "scrollTop": 0,
+          "left": 248,
+          "top": 504,
+          "width": 60,
+          "height": 72.6875,
+          "right": 308,
+          "bottom": 576.6875,
+          "viewportWidth": 320,
+          "viewportHeight": 568,
+          "hit": true,
+          "coveredBy": "lm-preview-btn",
+          "edgeHits": {
+            "left": true,
+            "right": true,
+            "top": true,
+            "bottom": false
+          },
+          "clipAncestors": [
+            {
+              "ancestor": "levelmap",
+              "overflowX": "auto",
+              "overflowY": "auto",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "app-play lm-open session-paused",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "HTML",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            }
+          ],
+          "clippedBy": [
+            {
+              "ancestor": "levelmap",
+              "overflowX": "auto",
+              "overflowY": "auto",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "app-play lm-open session-paused",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "HTML",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            }
+          ]
+        }
+      },
+      "mapSectionsInitial": {
+        "scrollTop": 0,
+        "scrollX": 0,
+        "scrollY": 0,
+        "sections": {
+          "head": {
+            "selector": ".lm-head",
+            "count": 1,
+            "rect": {
+              "left": 12,
+              "top": 12,
+              "right": 308,
+              "bottom": 109,
+              "width": 296,
+              "height": 97
+            },
+            "computed": {
+              "margin": {
+                "top": "0px",
+                "right": "0px",
+                "bottom": "4px",
+                "left": "0px"
+              },
+              "padding": {
+                "top": "0px",
+                "right": "0px",
+                "bottom": "0px",
+                "left": "0px"
+              }
+            }
+          },
+          "savebar": {
+            "selector": ".lm-savebar",
+            "count": 1,
+            "rect": {
+              "left": 12,
+              "top": 113,
+              "right": 308,
+              "bottom": 167,
+              "width": 296,
+              "height": 54
+            },
+            "computed": {
+              "margin": {
+                "top": "0px",
+                "right": "0px",
+                "bottom": "4px",
+                "left": "0px"
+              },
+              "padding": {
+                "top": "4px",
+                "right": "8px",
+                "bottom": "4px",
+                "left": "8px"
+              }
+            }
+          },
+          "tools": {
+            "selector": ".lm-tools",
+            "count": 1,
+            "rect": {
+              "left": 12,
+              "top": 314,
+              "right": 308,
+              "bottom": 426,
+              "width": 296,
+              "height": 112
+            },
+            "computed": {
+              "margin": {
+                "top": "0px",
+                "right": "0px",
+                "bottom": "4px",
+                "left": "0px"
+              },
+              "padding": {
+                "top": "0px",
+                "right": "0px",
+                "bottom": "0px",
+                "left": "0px"
+              }
+            }
+          },
+          "chapters": {
+            "selector": ".lm-chapters",
+            "count": 1,
+            "rect": {
+              "left": 12,
+              "top": 430,
+              "right": 308,
+              "bottom": 474,
+              "width": 296,
+              "height": 44
+            },
+            "computed": {
+              "margin": {
+                "top": "0px",
+                "right": "0px",
+                "bottom": "4px",
+                "left": "0px"
+              },
+              "padding": {
+                "top": "2px",
+                "right": "2px",
+                "bottom": "4px",
+                "left": "2px"
+              }
+            }
+          },
+          "operationLead": {
+            "selector": ".lm-operation-lead",
+            "count": 1,
+            "rect": {
+              "left": 0,
+              "top": 0,
+              "right": 0,
+              "bottom": 0,
+              "width": 0,
+              "height": 0
+            },
+            "computed": {
+              "margin": {
+                "top": "4px",
+                "right": "auto",
+                "bottom": "4px",
+                "left": "auto"
+              },
+              "padding": {
+                "top": "0px",
+                "right": "0px",
+                "bottom": "0px",
+                "left": "0px"
+              }
+            }
+          },
+          "firstChapterHeading": {
+            "selector": ".lm-ch[data-chapter=\"1\"] .lm-chh",
+            "count": 1,
+            "rect": {
+              "left": 12,
+              "top": 478,
+              "right": 308,
+              "bottom": 500,
+              "width": 296,
+              "height": 22
+            },
+            "computed": {
+              "margin": {
+                "top": "0px",
+                "right": "0px",
+                "bottom": "4px",
+                "left": "0px"
+              },
+              "padding": {
+                "top": "0px",
+                "right": "0px",
+                "bottom": "4px",
+                "left": "0px"
+              }
+            }
+          },
+          "firstTask": {
+            "selector": ".lm-lv[data-level=\"1-1\"]",
+            "count": 1,
+            "rect": {
+              "left": 12,
+              "top": 504,
+              "right": 248,
+              "bottom": 576.6875,
+              "width": 236,
+              "height": 72.6875
+            },
+            "computed": {
+              "margin": {
+                "top": "0px",
+                "right": "0px",
+                "bottom": "0px",
+                "left": "0px"
+              },
+              "padding": {
+                "top": "9px",
+                "right": "9px",
+                "bottom": "9px",
+                "left": "9px"
+              }
+            }
+          }
+        }
+      },
+      "saveControlsInitial": {
+        "manage": {
+          "count": 1,
+          "tagName": "BUTTON",
+          "type": "button",
+          "visible": true,
+          "enabled": true,
+          "className": "lm-sb-btn lm-sb-manage",
+          "ariaDisabled": null,
+          "text": "存档管理",
+          "scrollTop": 0,
+          "left": 229,
+          "top": 118,
+          "width": 70,
+          "height": 44,
+          "right": 299,
+          "bottom": 162,
+          "viewportWidth": 320,
+          "viewportHeight": 568,
+          "hit": true,
+          "coveredBy": "lm-save-manage",
+          "edgeHits": {
+            "left": true,
+            "right": true,
+            "top": true,
+            "bottom": true
+          },
+          "clipAncestors": [
+            {
+              "ancestor": "levelmap",
+              "overflowX": "auto",
+              "overflowY": "auto",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "app-play lm-open session-paused",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "HTML",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            }
+          ],
+          "clippedBy": []
+        },
+        "expanded": "false",
+        "controls": "lm-save-actions",
+        "status": {
+          "count": 1,
+          "tagName": "SPAN",
+          "type": null,
+          "visible": true,
+          "enabled": true,
+          "className": "lm-sb-status",
+          "ariaDisabled": null,
+          "text": "尚无本地存档；首次战果后自动保存",
+          "scrollTop": 0,
+          "left": 21,
+          "top": 131,
+          "width": 204,
+          "height": 18,
+          "right": 225,
+          "bottom": 149,
+          "viewportWidth": 320,
+          "viewportHeight": 568,
+          "hit": true,
+          "coveredBy": "lm-sb-status",
+          "edgeHits": {
+            "left": true,
+            "right": true,
+            "top": true,
+            "bottom": true
+          },
+          "clipAncestors": [
+            {
+              "ancestor": "levelmap",
+              "overflowX": "auto",
+              "overflowY": "auto",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "app-play lm-open session-paused",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "HTML",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            }
+          ],
+          "clippedBy": []
+        },
+        "actions": {
+          "count": 1,
+          "tagName": "DIV",
+          "type": null,
+          "visible": false,
+          "enabled": true,
+          "className": "lm-sb-actions",
+          "ariaDisabled": null,
+          "text": "🔓 解锁全部关卡 (演练特权)📤 导出/备份📥 导入存档🔄 重置进度换浏览器/清除缓存可导出备份；支持一键开启演练特权自由选关",
+          "scrollTop": 0,
+          "left": 0,
+          "top": 0,
+          "width": 0,
+          "height": 0,
+          "right": 0,
+          "bottom": 0,
+          "viewportWidth": 320,
+          "viewportHeight": 568,
+          "hit": false,
+          "coveredBy": "levelmap",
+          "edgeHits": {
+            "left": false,
+            "right": false,
+            "top": false,
+            "bottom": false
+          },
+          "clipAncestors": [
+            {
+              "ancestor": "levelmap",
+              "overflowX": "auto",
+              "overflowY": "auto",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "app-play lm-open session-paused",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "HTML",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            }
+          ],
+          "clippedBy": []
+        },
+        "tip": {
+          "count": 1,
+          "tagName": "SPAN",
+          "type": null,
+          "visible": false,
+          "enabled": true,
+          "className": "lm-sb-tip",
+          "ariaDisabled": null,
+          "text": "换浏览器/清除缓存可导出备份；支持一键开启演练特权自由选关",
+          "scrollTop": 0,
+          "left": 0,
+          "top": 0,
+          "width": 0,
+          "height": 0,
+          "right": 0,
+          "bottom": 0,
+          "viewportWidth": 320,
+          "viewportHeight": 568,
+          "hit": false,
+          "coveredBy": "levelmap",
+          "edgeHits": {
+            "left": false,
+            "right": false,
+            "top": false,
+            "bottom": false
+          },
+          "clipAncestors": [
+            {
+              "ancestor": "levelmap",
+              "overflowX": "auto",
+              "overflowY": "auto",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "app-play lm-open session-paused",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            },
+            {
+              "ancestor": "HTML",
+              "overflowX": "hidden",
+              "overflowY": "hidden",
+              "left": 0,
+              "top": 0,
+              "right": 320,
+              "bottom": 568
+            }
+          ],
+          "clippedBy": []
+        },
+        "actionTargets": {
+          "export": {
+            "count": 1,
+            "tagName": "BUTTON",
+            "type": null,
+            "visible": false,
+            "enabled": true,
+            "className": "lm-sb-btn lm-sb-export",
+            "ariaDisabled": null,
+            "text": "📤 导出/备份",
+            "scrollTop": 0,
+            "left": 0,
+            "top": 0,
+            "width": 0,
+            "height": 0,
+            "right": 0,
+            "bottom": 0,
+            "viewportWidth": 320,
+            "viewportHeight": 568,
+            "hit": false,
+            "coveredBy": "levelmap",
+            "edgeHits": {
+              "left": false,
+              "right": false,
+              "top": false,
+              "bottom": false
+            },
+            "clipAncestors": [
+              {
+                "ancestor": "levelmap",
+                "overflowX": "auto",
+                "overflowY": "auto",
+                "left": 0,
+                "top": 0,
+                "right": 320,
+                "bottom": 568
+              },
+              {
+                "ancestor": "app-play lm-open session-paused",
+                "overflowX": "hidden",
+                "overflowY": "hidden",
+                "left": 0,
+                "top": 0,
+                "right": 320,
+                "bottom": 568
+              },
+              {
+                "ancestor": "HTML",
+                "overflowX": "hidden",
+                "overflowY": "hidden",
+                "left": 0,
+                "top": 0,
+                "right": 320,
+                "bottom": 568
+              }
+            ],
+            "clippedBy": []
+          },
+          "import": {
+            "count": 1,
+            "tagName": "BUTTON",
+            "type": null,
+            "visible": false,
+            "enabled": true,
+            "className": "lm-sb-btn lm-sb-import",
+            "ariaDisabled": null,
+            "text": "📥 导入存档",
+            "scrollTop": 0,
+            "left": 0,
+            "top": 0,
+            "width": 0,
+            "height": 0,
+            "right": 0,
+            "bottom": 0,
+            "viewportWidth": 320,
+            "viewportHeight": 568,
+            "hit": false,
+            "coveredBy": "levelmap",
+            "edgeHits": {
+              "left": false,
+              "right": false,
+              "top": false,
+              "bottom": false
+            },
+            "clipAncestors": [
+              {
+                "ancestor": "levelmap",
+                "overflowX": "auto",
+                "overflowY": "auto",
+                "left": 0,
+                "top": 0,
+                "right": 320,
+                "bottom": 568
+              },
+              {
+                "ancestor": "app-play lm-open session-paused",
+                "overflowX": "hidden",
+                "overflowY": "hidden",
+                "left": 0,
+                "top": 0,
+                "right": 320,
+                "bottom": 568
+              },
+              {
+                "ancestor": "HTML",
+                "overflowX": "hidden",
+                "overflowY": "hidden",
+                "left": 0,
+                "top": 0,
+                "right": 320,
+                "bottom": 568
+              }
+            ],
+            "clippedBy": []
+          },
+          "unlock": {
+            "count": 1,
+            "tagName": "BUTTON",
+            "type": null,
+            "visible": false,
+            "enabled": true,
+            "className": "lm-sb-btn lm-sb-unlock",
+            "ariaDisabled": null,
+            "text": "🔓 解锁全部关卡 (演练特权)",
+            "scrollTop": 0,
+            "left": 0,
+            "top": 0,
+            "width": 0,
+            "height": 0,
+            "right": 0,
+            "bottom": 0,
+            "viewportWidth": 320,
+            "viewportHeight": 568,
+            "hit": false,
+            "coveredBy": "levelmap",
+            "edgeHits": {
+              "left": false,
+              "right": false,
+              "top": false,
+              "bottom": false
+            },
+            "clipAncestors": [
+              {
+                "ancestor": "levelmap",
+                "overflowX": "auto",
+                "overflowY": "auto",
+                "left": 0,
+                "top": 0,
+                "right": 320,
+                "bottom": 568
+              },
+              {
+                "ancestor": "app-play lm-open session-paused",
+                "overflowX": "hidden",
+                "overflowY": "hidden",
+                "left": 0,
+                "top": 0,
+                "right": 320,
+                "bottom": 568
+              },
+              {
+                "ancestor": "HTML",
+                "overflowX": "hidden",
+                "overflowY": "hidden",
+                "left": 0,
+                "top": 0,
+                "right": 320,
+                "bottom": 568
+              }
+            ],
+            "clippedBy": []
+          },
+          "reset": {
+            "count": 1,
+            "tagName": "BUTTON",
+            "type": null,
+            "visible": false,
+            "enabled": true,
+            "className": "lm-sb-btn lm-sb-danger lm-sb-reset",
+            "ariaDisabled": null,
+            "text": "🔄 重置进度",
+            "scrollTop": 0,
+            "left": 0,
+            "top": 0,
+            "width": 0,
+            "height": 0,
+            "right": 0,
+            "bottom": 0,
+            "viewportWidth": 320,
+            "viewportHeight": 568,
+            "hit": false,
+            "coveredBy": "levelmap",
+            "edgeHits": {
+              "left": false,
+              "right": false,
+              "top": false,
+              "bottom": false
+            },
+            "clipAncestors": [
+              {
+                "ancestor": "levelmap",
+                "overflowX": "auto",
+                "overflowY": "auto",
+                "left": 0,
+                "top": 0,
+                "right": 320,
+                "bottom": 568
+              },
+              {
+                "ancestor": "app-play lm-open session-paused",
+                "overflowX": "hidden",
+                "overflowY": "hidden",
+                "left": 0,
+                "top": 0,
+                "right": 320,
+                "bottom": 568
+              },
+              {
+                "ancestor": "HTML",
+                "overflowX": "hidden",
+                "overflowY": "hidden",
+                "left": 0,
+                "top": 0,
+                "right": 320,
+                "bottom": 568
+              }
+            ],
+            "clippedBy": []
+          }
+        },
+        "progress": {
+          "json": "{\n  \"schema_version\": 3,\n  \"levels\": {},\n  \"extraUnlocked\": [],\n  \"migratedFrom\": null,\n  \"allUnlocked\": false,\n  \"campaignIntel\": {}\n}",
+          "localStorage": null
+        }
+      },
+      "screenshot": "artifacts/quality-baseline-2026-12-29/visual-r15/320x568-map.png"
+    }
+  ],
+  "errors": [],
+  "errorEvents": [],
+  "stageTimeline": [
+    {
+      "viewport": [
+        320,
+        568
+      ],
+      "currentStage": "single-fresh-navigation",
+      "url": "about:blank",
+      "navigationIndex": 0,
+      "documentNavigationCount": 0,
+      "performanceNow": 137.89999999850988,
+      "performanceSampleAt": "2026-12-29T02:21:59.101348+00:00",
+      "stageChangedAt": "2026-12-29T02:21:59.093209+00:00",
+      "missionPhase": null
+    },
+    {
+      "viewport": [
+        320,
+        568
+      ],
+      "currentStage": "single-fresh-navigation",
+      "url": "http://localhost:8655/?launch=1&nocine=1&nocut=1",
+      "navigationIndex": 1,
+      "documentNavigationCount": 1,
+      "performanceNow": null,
+      "performanceSampleAt": null,
+      "stageChangedAt": "2026-12-29T02:21:59.093209+00:00",
+      "missionPhase": null,
+      "event": "navigation",
+      "observedAt": "2026-12-29T02:21:59.111852+00:00"
+    },
+    {
+      "viewport": [
+        320,
+        568
+      ],
+      "currentStage": "loading-ready",
+      "url": "http://localhost:8655/?launch=1&nocine=1&nocut=1",
+      "navigationIndex": 1,
+      "documentNavigationCount": 1,
+      "performanceNow": 1790.1999999955297,
+      "performanceSampleAt": "2026-12-29T02:22:00.898561+00:00",
+      "stageChangedAt": "2026-12-29T02:22:00.871593+00:00",
+      "missionPhase": null
+    },
+    {
+      "viewport": [
+        320,
+        568
+      ],
+      "currentStage": "menu-capture",
+      "url": "http://localhost:8655/?launch=1&nocine=1&nocut=1",
+      "navigationIndex": 1,
+      "documentNavigationCount": 1,
+      "performanceNow": 3212.7999999970198,
+      "performanceSampleAt": "2026-12-29T02:22:02.321350+00:00",
+      "stageChangedAt": "2026-12-29T02:22:02.313850+00:00",
+      "missionPhase": null
+    },
+    {
+      "viewport": [
+        320,
+        568
+      ],
+      "currentStage": "open-map",
+      "url": "http://localhost:8655/?launch=1&nocine=1&nocut=1",
+      "navigationIndex": 1,
+      "documentNavigationCount": 1,
+      "performanceNow": 4502.39999999851,
+      "performanceSampleAt": "2026-12-29T02:22:03.610439+00:00",
+      "stageChangedAt": "2026-12-29T02:22:03.607796+00:00",
+      "missionPhase": null
+    },
+    {
+      "viewport": [
+        320,
+        568
+      ],
+      "currentStage": "open-map",
+      "url": "http://localhost:8655/?launch=1&nocine=1&nocut=1#play",
+      "navigationIndex": 2,
+      "documentNavigationCount": 1,
+      "performanceNow": null,
+      "performanceSampleAt": null,
+      "stageChangedAt": "2026-12-29T02:22:03.607796+00:00",
+      "missionPhase": null,
+      "event": "navigation",
+      "observedAt": "2026-12-29T02:22:04.268823+00:00"
+    },
+    {
+      "viewport": [
+        320,
+        568
+      ],
+      "currentStage": "map-initial-capture",
+      "url": "http://localhost:8655/?launch=1&nocine=1&nocut=1#play",
+      "navigationIndex": 2,
+      "documentNavigationCount": 1,
+      "performanceNow": 5199.60000000149,
+      "performanceSampleAt": "2026-12-29T02:22:04.307748+00:00",
+      "stageChangedAt": "2026-12-29T02:22:04.304525+00:00",
+      "missionPhase": null
+    },
+    {
+      "viewport": [
+        320,
+        568
+      ],
+      "currentStage": "failure-screenshot",
+      "url": "http://localhost:8655/?launch=1&nocine=1&nocut=1#play",
+      "navigationIndex": 2,
+      "documentNavigationCount": 1,
+      "performanceNow": 5199.60000000149,
+      "performanceSampleAt": "2026-12-29T02:22:04.307748+00:00",
+      "stageChangedAt": "2026-12-29T02:22:04.846154+00:00",
+      "missionPhase": null
+    },
+    {
+      "viewport": [
+        320,
+        568
+      ],
+      "currentStage": "context-close",
+      "url": "http://localhost:8655/?launch=1&nocine=1&nocut=1#play",
+      "navigationIndex": 2,
+      "documentNavigationCount": 1,
+      "performanceNow": 5199.60000000149,
+      "performanceSampleAt": "2026-12-29T02:22:04.307748+00:00",
+      "stageChangedAt": "2026-12-29T02:22:04.955026+00:00",
+      "missionPhase": null
+    }
+  ],
+  "preparations": [
+    {
+      "viewport": [
+        320,
+        568
+      ],
+      "singleFreshNavigation": true,
+      "documentNavigationCount": 1,
+      "documentNavigationUrls": [
+        "http://localhost:8655/?launch=1&nocine=1&nocut=1"
+      ],
+      "frameNavigationCount": 2,
+      "storageBeforeNavigation": {
+        "cookies": [],
+        "origins": []
+      },
+      "url": "http://localhost:8655/?launch=1&nocine=1&nocut=1"
+    }
+  ],
+  "status": "FAIL",
+  "failure": "首屏1-1 超出视口: {'count': 1, 'tagName': 'BUTTON', 'type': 'button', 'visible': True, 'enabled': True, 'className': 'lm-lv', 'ariaDisabled': None, 'text': '1-1\\n首飞\\n☆☆☆\\n飞行基础 · 时限 12:00\\n南部机场 · 第一日·上午', 'scrollTop': 0, 'left': 12, 'top': 504, 'width': 236, 'height': 72.6875, 'right': 248, 'bottom': 576.6875, 'viewportWidth': 320, 'viewportHeight': 568, 'hit': True, 'coveredBy': 'lv-m', 'edgeHits': {'left': True, 'right': True, 'top': True, 'bottom': False}, 'clipAncestors': [{'ancestor': 'levelmap', 'overflowX': 'auto', 'overflowY': 'auto', 'left': 0, 'top': 0, 'right': 320, 'bottom': 568}, {'ancestor': 'app-play lm-open session-paused', 'overflowX': 'hidden', 'overflowY': 'hidden', 'left': 0, 'top': 0, 'right': 320, 'bottom': 568}, {'ancestor': 'HTML', 'overflowX': 'hidden', 'overflowY': 'hidden', 'left': 0, 'top': 0, 'right': 320, 'bottom': 568}], 'clippedBy': [{'ancestor': 'levelmap', 'overflowX': 'auto', 'overflowY': 'auto', 'left': 0, 'top': 0, 'right': 320, 'bottom': 568}, {'ancestor': 'app-play lm-open session-paused', 'overflowX': 'hidden', 'overflowY': 'hidden', 'left': 0, 'top': 0, 'right': 320, 'bottom': 568}, {'ancestor': 'HTML', 'overflowX': 'hidden', 'overflowY': 'hidden', 'left': 0, 'top': 0, 'right': 320, 'bottom': 568}]}"
+}

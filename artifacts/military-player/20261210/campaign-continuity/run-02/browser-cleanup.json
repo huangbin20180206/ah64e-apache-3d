@@ -1,0 +1,8 @@
+{
+  "testStatus": "PASS",
+  "reason": "",
+  "bundleSha256": "fe88a619d4ef78290cd176734b76094edc539c10c4dfe2aafed38a5b2324ecae",
+  "caseCount": 7,
+  "port8642Listeners": 0,
+  "playwrightBrowserProcesses": 0
+}

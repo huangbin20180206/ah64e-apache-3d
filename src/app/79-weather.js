@@ -69,7 +69,7 @@ class WeatherFX {
     this.rain.frustumCulled = false;
     this.rain.visible = false;
     this.rain.matrixAutoUpdate = false;
-    this._rd = new Float32Array(16 * RN);
+    this._rd = this.rain.instanceMatrix.array; // 直接写入 GPU 实例缓冲，避免每帧再复制一份 Float32Array
     this._rdView = this._rd;   // v7-fix：活跃前缀视图（切档时重建一次，逐帧不分配）
     this._rp = new Float32Array(3 * RN);
     this._rl = new Float32Array(RN);
@@ -354,7 +354,7 @@ class WeatherFX {
       this._rd[m + 15] = 1;
     }
     const attr = this.rain.instanceMatrix;
-    attr.array.set(this._rdView);
+    // _rd 就是 attr.array，矩阵已经写入实例缓冲；这里只提交活跃前缀的上传范围。
     attr.clearUpdateRanges();
     attr.addUpdateRange(0, N * 16);
     attr.needsUpdate = true;

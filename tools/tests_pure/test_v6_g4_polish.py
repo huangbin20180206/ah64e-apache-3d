@@ -270,7 +270,10 @@ console.log(JSON.stringify({msg,bak1,bak2:st.v.ah64_progress_unreadable,main,okB
 def test_ui_return_focus_and_service_sync_contracts():
     ui = (APP / "72-uibind.js").read_text(encoding="utf-8")
     assert ui.count("returnFocus(hint, UI('btn-help'))") == 2
-    assert ui.count("returnFocus(arcadeEl, UI('btn-arcade'))") == 2
+    # active 任务时顶栏成就按钮隐藏，关闭后焦点应回到任务卡内的可见入口。
+    assert ui.count("returnFocus(arcadeEl, UI('btn-arcade'))") == 1
+    assert "const opener = document.body.classList.contains('mission-active')" in ui
+    assert "returnFocus(arcadeEl, opener)" in ui
     assert "drawer.contains(a)" in ui
     # 机务面板 2Hz 同步：文本/禁用/标题均先比较再写
     assert "const setText = (el, t) => { if (el && el.textContent !== t) el.textContent = t; };" in ui

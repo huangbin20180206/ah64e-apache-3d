@@ -5,15 +5,41 @@
 // 同前缀 70-* 文件在拓扑检查里同级（互引不算反向引用），拼接顺序按文件名。
 
 // ---------- 截图 ----------
-// 渲染器未开 preserveDrawingBuffer，只能在 render 之后的同一帧内取像素
-function saveShot() {
+// 渲染器未开 preserveDrawingBuffer，只能在 render 之后的同一帧内取像素。
+// 优先走 toBlob，避免高分辨率截图先膨胀成 Base64 字符串；旧浏览器保留
+// toDataURL 回退，保存格式和文件命名不变。
+function _shotName() { return 'AH64E_' + S.scheme + '_' + S.env + '_' + Date.now() + '.png'; }
+function _shotError(e) { loadTxt.textContent = '截图失败：' + (e && e.message ? e.message : e); }
+function _downloadShotBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
   try {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    a.click();
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+}
+function saveShot() {
+  const name = _shotName();
+  try {
+    if (typeof canvas.toBlob === 'function') {
+      canvas.toBlob(blob => {
+        try {
+          if (!blob) throw new Error('浏览器未返回图像数据');
+          _downloadShotBlob(blob, name);
+        } catch (e) { _shotError(e); }
+      }, 'image/png');
+      return;
+    }
+    // 兼容旧浏览器：只有这里才生成 Base64，正常现代路径不会走到。
     const url = canvas.toDataURL('image/png');
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'AH64E_' + S.scheme + '_' + S.env + '_' + Date.now() + '.png';
+    a.download = name;
     a.click();
-  } catch (e) { loadTxt.textContent = '截图失败：' + e.message; }
+  } catch (e) { _shotError(e); }
 }
 
 // ---------- 机位条 ----------

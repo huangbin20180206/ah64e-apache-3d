@@ -1,0 +1,64 @@
+FFFF                                                                     [100%]
+================================== FAILURES ===================================
+___ test_damage_without_usable_record_gets_only_general_route_advice[None] ____
+
+damage_log = None
+
+    @pytest.mark.parametrize('damage_log', [None, [], [{'src': 'aa', 'dmg': None}]])
+    def test_damage_without_usable_record_gets_only_general_route_advice(damage_log):
+        result = drive(reason='damage', damageLog=damage_log)
+        assert '改变接敌路线' in result['advice']
+>       assert '战报' not in result['advice'] and '来源' not in result['advice'] and '方向' not in result['advice']
+E       AssertionError: assert ('战报' not in '本次机体损伤导致任务失...向，并尝试改变接敌路线。'
+E         
+E         '战报' is contained here:
+E           本次机体损伤导致任务失败；复核战报中的受击来源与方向，并尝试改变接敌路线。
+E         ?                ++)
+
+tools\tests_pure\test_failure_mission_debrief.py:66: AssertionError
+_ test_damage_without_usable_record_gets_only_general_route_advice[damage_log1] _
+
+damage_log = []
+
+    @pytest.mark.parametrize('damage_log', [None, [], [{'src': 'aa', 'dmg': None}]])
+    def test_damage_without_usable_record_gets_only_general_route_advice(damage_log):
+        result = drive(reason='damage', damageLog=damage_log)
+        assert '改变接敌路线' in result['advice']
+>       assert '战报' not in result['advice'] and '来源' not in result['advice'] and '方向' not in result['advice']
+E       AssertionError: assert ('战报' not in '本次机体损伤导致任务失...向，并尝试改变接敌路线。'
+E         
+E         '战报' is contained here:
+E           本次机体损伤导致任务失败；复核战报中的受击来源与方向，并尝试改变接敌路线。
+E         ?                ++)
+
+tools\tests_pure\test_failure_mission_debrief.py:66: AssertionError
+_ test_damage_without_usable_record_gets_only_general_route_advice[damage_log2] _
+
+damage_log = [{'src': 'aa', 'dmg': None}]
+
+    @pytest.mark.parametrize('damage_log', [None, [], [{'src': 'aa', 'dmg': None}]])
+    def test_damage_without_usable_record_gets_only_general_route_advice(damage_log):
+        result = drive(reason='damage', damageLog=damage_log)
+        assert '改变接敌路线' in result['advice']
+>       assert '战报' not in result['advice'] and '来源' not in result['advice'] and '方向' not in result['advice']
+E       AssertionError: assert ('战报' not in '本次机体损伤导致任务失...向，并尝试改变接敌路线。'
+E         
+E         '战报' is contained here:
+E           本次机体损伤导致任务失败；复核战报中的受击来源与方向，并尝试改变接敌路线。
+E         ?                ++)
+
+tools\tests_pure\test_failure_mission_debrief.py:66: AssertionError
+________ test_damage_record_without_direction_never_invents_direction _________
+
+    def test_damage_record_without_direction_never_invents_direction():
+        result = drive(reason='damage', damageLog=[{'src': 'aa', 'dmg': 2, 't': 10, 'clock': 0}])
+>       assert '已记录的受击来源' in result['advice']
+E       AssertionError: assert '已记录的受击来源' in '本次机体损伤导致任务失败；复核战报中的受击来源与方向，并尝试改变接敌路线。'
+
+tools\tests_pure\test_failure_mission_debrief.py:71: AssertionError
+=========================== short test summary info ===========================
+FAILED tools/tests_pure/test_failure_mission_debrief.py::test_damage_without_usable_record_gets_only_general_route_advice[None]
+FAILED tools/tests_pure/test_failure_mission_debrief.py::test_damage_without_usable_record_gets_only_general_route_advice[damage_log1]
+FAILED tools/tests_pure/test_failure_mission_debrief.py::test_damage_without_usable_record_gets_only_general_route_advice[damage_log2]
+FAILED tools/tests_pure/test_failure_mission_debrief.py::test_damage_record_without_direction_never_invents_direction
+4 failed, 13 deselected in 0.90s

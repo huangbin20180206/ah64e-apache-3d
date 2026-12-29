@@ -1,0 +1,23 @@
+{
+  "screenshotHashesVerified": true,
+  "files": {
+    "src/app/70-sessionui.js": "2adfbba8337db01426f5bbcc2e5b69b065b51f1a73338e0fa05c1876768f2d42",
+    "dist/index.html": "4e92f8db2e382c72b88ce02694725d999ff6cf7e29bbb3a26893aa8f464929f9",
+    "tools/tests_pure/failure_mission_debrief_drive.js": "2b18bbcda764578f3f55b8fafc53b2524d099358ec91704067f25b02730ad27d",
+    "tools/tests_pure/test_product_reading.py": "c4e279ef14e9daf40d0b9024f33b3c4ec8cea4fd52bf7c7b53c8256baf7fa4ac",
+    "src/styles/product.css": "0b129ac95e7e7c46bf571131ae9da9c16f295033399ff4eec001b11874c09c98",
+    "tools/tests/test_failure_mission_debrief.py": "c04044edc09c382cd8ebff44666fd0f3e0d93380f3bf2fe4207440cbbe1c3731",
+    "src/app/70-mission.js": "b4b8fd5008c3975f65f3373e5e36aaf059644e262c9cfbd1b4d08515717dc53b",
+    "dist/app-check.mjs": "636f1104023ddec28986b152504eb7dcd8b82c49be75c79ae232a877a6002af1",
+    "tools/tests_pure/test_failure_mission_debrief.py": "16ab705e7e9e98185f6340822228ea54a87f4ddadfe3502d37a5064329e8ef8b"
+  },
+  "screenshots": 27,
+  "checked": "2026-12-09T22:12:46.0761873+08:00",
+  "service": {
+    "port": 8642,
+    "listenerPid": 13288,
+    "command": "\"C:\\Users\\huang\\AppData\\Roaming\\uv\\python\\cpython-3.14-windows-x86_64-none\\python.exe\" -u tools/serve_dist.py --port 8642 --root dist",
+    "root": "E:\\ai_test\\new_apache\\apache_web-main\\dist",
+    "pid": 13288
+  }
+}

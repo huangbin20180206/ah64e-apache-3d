@@ -77,7 +77,7 @@ def test_gamepad_dual_rumble_profiles():
 const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:assert/strict');
 const HOST = {};
 const ctx = vm.createContext({ HOST, Math, Number, Object });
-vm.runInContext(fs.readFileSync('src/app/95-gamepad.js', 'utf8'), ctx);
+vm.runInContext(fs.readFileSync('src/app/94-gamepad-core.js', 'utf8') + '\n' + fs.readFileSync('src/app/95-gamepad.js', 'utf8'), ctx);
 const calls = [];
 const g = HOST.makeGamepad({ playEffect: (type, p) => { calls.push({ type, strong: p.strongMagnitude, weak: p.weakMagnitude, duration: p.duration }); return true; } });
 // 机炮：弱高频主导（weak > strong）

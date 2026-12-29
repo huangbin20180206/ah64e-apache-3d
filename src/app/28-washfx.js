@@ -119,6 +119,14 @@ class WashFX {
     if (this.W) this.grass.syncLighting(this.W);
   }
 
+  // 雾密度唯一写入者：环境基准、天气乘数和下洗附加雾始终在同一处合成。
+  syncFog() {
+    const W = this.W;
+    if (W && W.scene.fog && W.fogBase) {
+      W.scene.fog.density = W.fogBase.d * (W.weatherFogMul || 1) + this._fogAdd;
+    }
+  }
+
   // spin: 转速比 0..1；alt: 离地高度 u；hx/hz: 飞机世界坐标
   update(dt, spin, alt, hx, hz, time) {
     // 下洗强度：转速平方（推力 ∝ ω²），离地约 2 倍旋翼直径后消失。
@@ -174,11 +182,8 @@ class WashFX {
     const fogT = (this.p.fog || 0) * s * 0.0128;   // 峰值≈0.049：25u 遮 77%、35u 遮 94%、
                                                     // 机体 15u 留 57% 透射（轮廓可辨）
     this._fogAdd = lerp(this._fogAdd, fogT, damp(fogT > this._fogAdd ? 0.024 : 0.10, dt));
-    // 雾密度唯一写入者（Phase 13-M4）：天气只维护 W.weatherFogMul 乘数
-    //（沙暴 1..3.2），brownout 在此之上叠加——避免两系统互写互踩
-    if (this.W && this.W.scene.fog && this.W.fogBase) {
-      this.W.scene.fog.density = this.W.fogBase.d * (this.W.weatherFogMul || 1) + this._fogAdd;
-    }
+    // 天气只维护天气乘数；brownout 在基准雾上追加。
+    this.syncFog();
 
     // 湖面三件套 + 涟漪：泡沫残留 / 水花实体 / 水面凹陷 / 外传波环
     if (this.medium === 'spray' && this.sprayFx) {

@@ -1,0 +1,30 @@
+{
+  "runId": "director-2026-12-28-cae590ef",
+  "mode": "mobile",
+  "state": null,
+  "requestedState": null,
+  "appliedState": null,
+  "tool": "director_cdp_capture custom adapter; not inspect-threejs-canvas",
+  "screenshotPath": "artifacts/director-release-2026-12-27/acceptance-final/mobile-landscape-active.png",
+  "consoleErrors": [],
+  "pageErrors": [],
+  "build": {
+    "git_sha": "0a35ee29fd9423d4325041cab7b6e80098d5afbd",
+    "bundle_sha256": "cae590eff4030a9fe5114bb4c493c7697518eaecd19d8bf41f608e7288c83841"
+  },
+  "result": {
+    "ok": true,
+    "metrics": {
+      "colorEntropyBits": 5.1692,
+      "edgeDensity": 0.0914,
+      "dominantColorShare": 0.1484,
+      "luminanceContrast255": 145.42
+    },
+    "renderBudget": {
+      "composerCalls": 227,
+      "geometries": 360,
+      "textures": 132,
+      "note": "Chromium 触屏仿真，不是实体移动设备。"
+    }
+  }
+}

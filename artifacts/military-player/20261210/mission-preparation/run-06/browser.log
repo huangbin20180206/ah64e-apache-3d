@@ -1,0 +1,5 @@
+audio muted for test (user request 2026-09-14)
+PREPARATION stage: 八组合快照/部署/实际武备/HUD/无重启
+PREPARATION stage: 四视口真实鼠标/触摸/键盘及44px命中
+ERRORS: none
+RESULT FAIL reason=AssertionError: ('真实ArrowRight重绘前未捕获聚焦radio', {'captures': [], 'restored': True})

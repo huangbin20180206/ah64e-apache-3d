@@ -6,6 +6,9 @@
   --mil:#8ed4bd;--mil-dim:#91aaa9;--hair:rgba(173,200,211,.19);
 }
 [hidden]{display:none!important}
+.hud-context{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ui-action);font-weight:600}
+body.mission-active #hud .hud-context{color:#f2d69f}
+@media(max-width:600px){.hud-context{max-width:110px}}
 button,input,select,textarea{font:inherit}
 button{touch-action:manipulation}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,[tabindex]:focus-visible{
@@ -225,6 +228,8 @@ button:active:not(:disabled){filter:brightness(1.13)}
 @media(pointer:coarse) and (orientation:landscape) and (max-height:390px){
   /* 矮横屏给教练区保留完整44px阅读高度，双杆仍保留充足触达面积。 */
   .app-play:not(.sortie-visible) #mstick-l,.app-play:not(.sortie-visible) #mstick-r{width:104px;height:104px}
+  /* 地图首屏优先保留可出击任务；战备抽屉和导语可从其他入口查看。 */
+  #levelmap .lm-career,#levelmap .lm-operation-lead{display:none}
 }
 @media(pointer:coarse) and (orientation:portrait) and (max-width:600px){
   .app-play:not(.sortie-visible) #mission:not(.result){width:calc(100vw - 140px);max-height:180px;padding:7px 8px}
@@ -352,7 +357,6 @@ button:active:not(:disabled){filter:brightness(1.13)}
   .ln-card{padding:10px 7px}.ln-name{font-size:15px}#ln-credit{max-height:54px;overflow:auto;pointer-events:auto}
   .session-head,.session-main,.session-log{padding:16px}
 }
-
 /* 地图只用同一compact条件，遵循列表→预览的真实顺序。 */
 .lm-preview-back{display:none}
 #pause-dialog{padding:max(12px,env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px))}
@@ -414,6 +418,22 @@ button:active:not(:disabled){filter:brightness(1.13)}
   .session-content{grid-template-columns:1fr}
   .session-log{border-left:0;border-top:1px solid var(--ui-line)}
   .session-primary{padding:8px 16px 0}
+}
+@media(max-width:360px) and (max-height:650px){
+  .app-play #levelmap{padding:6px}
+  #levelmap .lm-operation-lead{display:none}
+  #levelmap .lm-tools{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px;margin-bottom:4px}
+  #levelmap .lm-tools label:first-child{flex-basis:auto;grid-column:1}
+  #levelmap .lm-tools label:nth-child(2){grid-column:2}
+  #levelmap .lm-tools .lm-clear{grid-column:1}
+  #levelmap #lm-count{grid-column:2;align-self:end;min-height:44px;display:flex;align-items:center;justify-content:flex-end;white-space:nowrap}
+  #levelmap .lm-chapters{height:44px;min-height:44px;padding:0 2px 2px}
+  #levelmap .lm-chapter{min-height:44px;padding:6px 8px}
+  #levelmap .lm-lv{min-height:56px;padding:4px 6px;gap:2px 5px}
+  #levelmap .lm-lv .lv-n{font-size:11px;line-height:1.25}
+  #levelmap .lm-lv .lv-m{font-size:10px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #levelmap .lm-preview-btn{min-height:56px;padding:4px;font-size:9px;line-height:1.3}
+  #levelmap .lm-chh{margin-bottom:0;padding-bottom:0}
 }
 @media(min-width:560px) and (max-width:720px), (min-width:560px) and (max-width:1000px) and (max-height:560px){
   .app-play #levelmap{padding:4px 12px}
@@ -563,6 +583,7 @@ body.app-play #mission.has-preparation.briefing #mission-body{grid-row:3;min-wid
 .preparation-ammo{margin:10px 0 6px;padding:8px 0;border-top:1px solid var(--ui-line);border-bottom:1px solid var(--ui-line);
   font-variant-numeric:tabular-nums;color:var(--ui-action)}
 .preparation-tradeoff{margin:6px 0;color:#bfd0d4;font-size:11px;line-height:1.7}
+.preparation-advice{margin:6px 0;padding:6px 8px;border-left:2px solid var(--ui-action);background:rgba(237,195,139,.08);color:#f0d7a7;font-size:11px;line-height:1.7}
 .preparation-foot{margin:8px 0 0;color:var(--ui-muted);font-size:10px}
 @media(min-width:1001px){
   .preparation-groups{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -762,3 +783,52 @@ body.app-play.sortie-visible #fp-tip{top:auto;bottom:44px}
 #mission.result .mission-summary .mcareer-summary .mrow{padding:3px 0}
 #mission.result .mission-summary .mcareer-summary .mrow span{flex-shrink:0}
 #mission.result .mission-summary .mcareer-summary .mrow b{min-width:0;text-align:right;white-space:normal}
+
+/* 2026-12-27 战斗信息层级：主动作优先，诊断与整备退出 active 常驻层。 */
+body.mission-active #hud .hud-supplemental,body.mission-active #btn-arcade,body.mission-active #btn-shot{display:none}
+body.mission-active #brand small{display:none}
+body.mission-active #hud{font-size:11px;letter-spacing:0;gap:4px 12px;padding-top:2px;text-shadow:0 1px 4px #000}
+body.mission-active #top{background:linear-gradient(180deg,rgba(5,13,18,.90),rgba(5,13,18,.36) 72%,transparent)}
+#mission.active:not(.result){width:250px;padding:12px 13px;max-height:calc(100dvh - var(--hud-top,56px) - 190px);overflow-y:auto;scrollbar-width:thin}
+#mission.active #mission-difficulties{display:none}
+#mission.active #mission-title{font-size:12px;color:#b8ccc9;margin-bottom:7px}
+#mission.active #mission-body{overflow:visible}
+.mission-primary{padding:0 0 9px;margin-bottom:5px;border-bottom:1px solid var(--ui-line);color:#f1f5f2;font-size:14px;font-weight:650;line-height:1.5;overflow-wrap:anywhere}
+/* 阶段主目标变化只提示一次，帮助玩家捕捉“防空已压制/进入清场”等关键转折。 */
+@keyframes missionStagePulse{0%{color:var(--ui-action);text-shadow:0 0 0 transparent}45%{color:#fff4d1;text-shadow:0 0 12px rgba(237,195,139,.72)}100%{color:#f1f5f2;text-shadow:0 0 0 transparent}}
+.mission-primary.mission-stage-change{animation:missionStagePulse .7s ease-out}
+@media (prefers-reduced-motion: reduce){.mission-primary.mission-stage-change{animation:none;color:var(--ui-action);text-shadow:none}}
+.mission-stats{display:grid;gap:1px}
+#mission.active .mrow{padding:2px 0;font-size:12px;line-height:1.5;gap:12px}
+#mission.active .mrow span{color:#a9bcb9}
+#mission.active .mrow b{text-align:right;overflow-wrap:anywhere}
+@media (min-width:601px){
+  /* 桌面/横屏把四项任务遥测变成两列战术卡，缩短扫描路径并保留窄屏单列。 */
+  #mission.active .mission-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+  #mission.active .mission-stats .mrow{display:block;min-width:0;padding:6px 7px;border:1px solid rgba(142,212,189,.18);
+    border-left:2px solid var(--ui-ready);background:rgba(15,35,43,.72)}
+  #mission.active .mission-stats .mrow span{display:block;font-size:10px;line-height:1.3}
+  #mission.active .mission-stats .mrow b{display:block;margin-top:2px;text-align:left;font-size:13px;line-height:1.35}
+}
+#mission.active #mission-next{margin:8px 0 0;font-size:12px;line-height:1.55;color:#eed49c}
+.mission-actions{display:flex;gap:6px;margin-top:8px}
+.mission-actions button{min-height:44px;flex:1 1 0;border:1px solid var(--ui-line);border-radius:4px;background:#132631;color:#cfe0e5;font:inherit;cursor:pointer;touch-action:manipulation}
+.mission-actions button:hover,.mission-actions button:focus-visible{border-color:var(--ui-ready);color:#f1f5f2}
+.mission-objectives{margin-top:8px;border-top:1px solid var(--ui-line);pointer-events:auto}
+.mission-objectives summary{min-height:36px;display:flex;align-items:center;cursor:pointer;color:#a9cfc1;font-size:12px;touch-action:manipulation}
+.mission-objectives summary::before{content:'＋';margin-right:7px}
+.mission-objectives[open] summary::before{content:'－'}
+.mission-objectives .mobj{margin:0 0 5px}
+.app-play #sortie-feedback::before{content:none!important}
+@media(pointer:coarse){.mission-objectives summary{min-height:44px}}
+@media(pointer:coarse) and (orientation:landscape){
+  body.mission-active #hud{font-size:9px;gap:2px 8px}
+  body.mission-active.app-play #mission.active:not(.result){padding:8px 9px;max-height:150px;overflow-y:auto}
+  .mission-primary{font-size:12px;padding-bottom:5px}
+  #mission.active .mrow{font-size:11px;line-height:1.35}
+}
+@media(pointer:coarse) and (orientation:landscape) and (max-height:390px){
+  body.mission-active.app-play #mission.active:not(.result){max-height:122px;overflow-y:auto}
+  .app-play:not(.sortie-visible) #guide{left:126px;right:auto;width:136px;max-width:calc(100vw - 138px)}
+  #mission.result .mission-report > .mhint{margin-top:2px}
+}

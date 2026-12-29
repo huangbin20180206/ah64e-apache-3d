@@ -11,9 +11,10 @@
 //
 // 反向也查：template 里定义了但代码从没引用的 id（多为改名残留），
 // 只报告不失败——纯 CSS 挂钩的 id 是合法的。
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadAppManifest } from './app_manifest.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -45,8 +46,8 @@ export function checkDomIds(root = join(HERE, '..')) {
   }
 
   // 动态创建的元素：JS 里 el.id = 'xxx' 也算定义
-  const appDir = join(root, 'src/app');
-  const files = readdirSync(appDir).filter(f => f.endsWith('.js')).sort();
+  const manifest = loadAppManifest(root), appDir = manifest.appDir;
+  const files = manifest.files;
   const sources = files.map(f => [f, readFileSync(join(appDir, f), 'utf8')]);
   // 模板的早期错误处理也会动态创建重新载入按钮，与应用模块使用同一识别规则。
   for (const src of [tpl, ...sources.map(([, code]) => code)]) {

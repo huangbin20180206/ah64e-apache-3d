@@ -1,0 +1,21 @@
+{
+  "date": "2026-12-10",
+  "stage": "任务间战役连续性",
+  "purePassed": 43,
+  "pureSeconds": 2.26,
+  "pureExitCode": 0,
+  "buildExitCode": 0,
+  "syntaxExitCode": 0,
+  "diffExitCode": 0,
+  "browserStatus": "PASS",
+  "browserErrors": [],
+  "browserCases": 7,
+  "httpAndDistSha256": "fe88a619d4ef78290cd176734b76094edc539c10c4dfe2aafed38a5b2324ecae",
+  "identityFileCount": 15,
+  "identityStable": true,
+  "fullGateRun": false,
+  "scope": "隔离存档与固定命中/机位输入，经生产tick、稳定归队门禁、成功结算和持久化；不代表玩家实飞或实体设备认证",
+  "finalSourceAndTestsStable": true,
+  "finalDiffExitCode": 0,
+  "finalReview": "规格合规通过；代码质量通过；无未闭合发现"
+}

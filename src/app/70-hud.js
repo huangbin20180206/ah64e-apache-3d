@@ -6,6 +6,7 @@
 
 // 缓存节点和派生对象；帧循环仅比较值，不读取布局。
 const _weaponHud = { notice: null, until: 0, text: '', shown: '', states: {}, nodes: {}, out: {} };
+const _HUD_WEATHER_LABELS = Object.freeze({ none: '', sand: '沙暴', storm: '雷暴', rain: '暴雨', snow: '降雪' });
 const _weaponHudWeapons = ['gun', 'rk', 'hf'];
 function _weaponFeedbackWrite(text) {
   if (!_weaponHud.notice) _weaponHud.notice = UI('weapon-feedback');
@@ -260,8 +261,9 @@ function _tickCockpitFx(rawDt) {
   _ckSet(rd, 'opacity', 'rd', S._redStrobe > 0 ? (rm ? 0.12 : (Math.floor(S._redStrobe * 12) % 2 ? 0.35 : 0.05)).toFixed(2) : '0');
   const emi = S._emi || 0;
   _ckSet(em, 'opacity', 'em', rm ? '0' : Math.min(0.6, emi * 0.6).toFixed(2));
-  // EMI 横向抖动只在干扰期间随机；干扰结束写一次空值后保持
-  _ckSet(em, 'transform', 'emT', rm || emi <= 0 ? '' : 'translateX(' + ((Math.random() - 0.5) * 10 * emi).toFixed(1) + 'px)');
+  // EMI 使用仿真时钟的复合正弦，视觉回放与截图可复现；干扰结束写一次空值。
+  const emiJitter = (Math.sin(S.time * 47.3) + Math.sin(S.time * 83.1 + 1.7)) * 0.5;
+  _ckSet(em, 'transform', 'emT', rm || emi <= 0 ? '' : 'translateX(' + (emiJitter * 5 * emi).toFixed(1) + 'px)');
 }
 
 function _tickPostFx(rawDt) {
@@ -309,13 +311,11 @@ function _tickPostFx(rawDt) {
   } else {
     composer.dof = 0;
   }
-  // P4c：展示模式降低颗粒与色散（游戏模式保持电影质感）；摄影模式再干净一档
+  // 实战优先保留边缘目标与地表细节；颗粒、色散和暗角只在展示/摄影状态略作镜头修饰。
   const _show = appState.mode === 'show' || appState.mode === 'menu';
-  composer.grain = S._reducedMotion ? 0 : (S._photo ? 0.12 : _show ? 0.22 : 0.65);
-  composer.chroma = S._reducedMotion ? 0 : (S._photo ? 0.18 : _show ? 0.28 : 0.55);
-  // 暗角只做轻微边缘压暗：旧值 uVign*0.75 在英雄机位下把四角压成黑斑，
-  // 遮掉警戒目标与地形层次。现在保留中心亮度，同时仍有一点镜头感。
-  composer.vignette = S._reducedMotion ? 0.2 : (S._photo ? 0.25 : _show ? 0.38 : 0.55);
+  composer.grain = S._reducedMotion ? 0 : (S._photo ? 0.08 : _show ? 0.16 : 0.24);
+  composer.chroma = S._reducedMotion ? 0 : (S._photo ? 0.10 : _show ? 0.18 : 0.20);
+  composer.vignette = S._reducedMotion ? 0.16 : (S._photo ? 0.20 : _show ? 0.30 : 0.32);
   composer.flash = S._reducedMotion ? 0 : (S._flash || 0);
   composer.shake = S._reducedMotion ? 0 : (S._shake || 0) * 0.012;
   // 审核 2026-10-25 订正注释：此前写"调用方 dt *= 返回值"，但 70-loop 的
@@ -583,6 +583,13 @@ function _tickTacticalHud() {
 }
 
 function _tickHud(dt, s, rpm) {
+  // CSS 只消费任务阶段，不复制任务规则；正式 active 阶段使用精简战斗布局。
+  const hudPhase = S.app + '|' + (S._mission ? S._mission.phase : 'none') + '|' + !!(S._mission && S._mission.frozen);
+  if (hudPhase !== S._hudPhase) {
+    S._hudPhase = hudPhase;
+    const active = S.app === 'play' && S._mission && S._mission.phase === 'active' && !S._mission.frozen;
+    if (document.body && document.body.classList) document.body.classList.toggle('mission-active', !!active);
+  }
   _tickWeaponFeedback();
   _tickComboMeter();
   const damageFxNow = damageSys ? damageSys.fx() : null;
@@ -610,6 +617,19 @@ function _tickHud(dt, s, rpm) {
     const damageFx = damageSys ? damageSys.fx() : null;
     const hudUnavailable = !!(damageFx && (damageFx.hudFail || damageFx.hudDead));
     UI('hud-alt').textContent = hudUnavailable ? '---' : (FLY.alt * U2M).toFixed(0);   // U2M（审核 2026-10-25：原为字面量 2.27）
+      const contextEl = UI('hud-context');
+    if (contextEl) {
+      const envPreset = typeof ENV_PRESETS !== 'undefined' ? ENV_PRESETS[S.env] : null;
+      const envFallback = { dawn: '清晨', day: '正午', afternoon: '午后', dusk: '黄昏', night: '夜间', studio: '棚拍' };
+      const envLabel = envPreset && envPreset.label ? envPreset.label : (envFallback[S.env] || S.env);
+      const weatherLabel = _HUD_WEATHER_LABELS[S.weather] || '';
+      const landmark = HOST.theater && typeof HOST.theater.landmark === 'function' ? HOST.theater.landmark() : '';
+      const contextText = [landmark, envLabel, weatherLabel].filter(Boolean).join(' · ');
+      if (contextEl.dataset.v !== contextText) {
+        contextEl.dataset.v = contextText;
+        contextEl.textContent = contextText;
+      }
+    }
     // P8：威胁 HUD（节流随 0.5s 刷新块）——等级文字 + 最近受击闪红
     if (targets) {
       const t = targets._threat || 0;

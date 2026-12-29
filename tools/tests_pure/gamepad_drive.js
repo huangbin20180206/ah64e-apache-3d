@@ -11,8 +11,8 @@
 const fs = require('fs');
 const path = require('path');
 
-const SRC = fs.readFileSync(
-  path.join(__dirname, '..', '..', 'src', 'app', '95-gamepad.js'), 'utf8');
+const appFile = name => fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'app', name), 'utf8');
+const SRC = appFile('94-gamepad-core.js') + '\n' + appFile('95-gamepad.js');
 
 // 桩：被测只依赖 HOST 工厂槽（与 83/84 同模式），无其他外部符号
 const HOST = {};

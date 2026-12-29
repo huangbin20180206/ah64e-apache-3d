@@ -1,0 +1,29 @@
+[
+  {
+    "result": "4 failed, 13 deselected",
+    "exit": 1,
+    "command": "uv run --with pytest pytest -q tools/tests_pure/test_failure_mission_debrief.py -k 'damage_without or damage_record_without'"
+  },
+  {
+    "result": "37 passed in 3.72s",
+    "exit": 0,
+    "command": "uv run --with pytest pytest -q tools/tests_pure/test_failure_mission_debrief.py tools/tests_pure/test_product_reading.py tools/tests_pure/test_mission_ammo.py tools/tests_pure/test_mission_resolution.py"
+  },
+  {
+    "command": "node build.mjs",
+    "exit": 0
+  },
+  {
+    "command": "node --check dist/app-check.mjs",
+    "exit": 0
+  },
+  {
+    "command": "git diff --check",
+    "exit": 0
+  },
+  {
+    "result": "PASS; errors []",
+    "exit": 0,
+    "command": "uv run --with playwright python tools/tests/test_failure_mission_debrief.py"
+  }
+]

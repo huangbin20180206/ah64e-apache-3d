@@ -1,0 +1,2 @@
+[serve_dist] http://localhost:8642  root=E:\ai_test\new_apache\apache_web-main\dist  Ñ¹Ëõ=on (brotli=no£¬½ö gzip)
+[serve_dist] Ctrl+C Í£Ö¹

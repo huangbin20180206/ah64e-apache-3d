@@ -14,7 +14,7 @@ const assert = require('node:assert/strict');
 const read = p => fs.readFileSync(p, 'utf8');
 
 const ctx = vm.createContext({ Math, Number, Object, Array, Set });
-vm.runInContext(read('src/app/01-host.js') + '\n' + read('src/app/95-gamepad.js') + '; this.HOST = HOST;', ctx);
+vm.runInContext(read('src/app/01-host.js') + '\n' + read('src/app/94-gamepad-core.js') + '\n' + read('src/app/95-gamepad.js') + '; this.HOST = HOST;', ctx);
 const HOST = ctx.HOST;
 
 // 1. 10 秒（600 帧 @ 60Hz）持续输入：方向 + 机炮(X) + 火箭(Y) 稳定保持，无丢帧无重复边沿，松手立即清零

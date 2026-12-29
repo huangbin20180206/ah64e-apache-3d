@@ -1,0 +1,5 @@
+audio muted for test (user request 2026-09-14)
+PREPARATION stage: 八组合快照/部署/实际武备/HUD/无重启
+PREPARATION stage: 四视口真实鼠标/触摸/键盘及44px命中
+ERRORS: none
+RESULT FAIL reason=AssertionError: ({'scroll': 244, 'spin': 0}, {'name': 'mission-prep-route', 'value': 'flank', 'scroll': 260})

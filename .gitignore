@@ -61,8 +61,15 @@ docs/ai-reviews/
 tools/tests/*.png
 tools/tests/*.jpg
 
-# 军事玩家改进的原始截图、日志及运行快照留在本地；已入库终审报告继续跟踪。
-/artifacts/military-player/
+# 旧轮次截图仅供本机对比；避免误把 7 轮重复证据全部推入仓库。
+/artifacts/director-release-2026-12-27/baseline/
+/artifacts/director-release-2026-12-27/hud/
+/artifacts/director-release-2026-12-27/hud-final/
+/artifacts/director-release-2026-12-27/graphics-v1/
+/artifacts/director-release-2026-12-27/graphics-final/
+/artifacts/director-release-2026-12-27/architecture/
+/artifacts/director-release-2026-12-27/acceptance/
+/artifacts/director-release-2026-12-27/hud-build.log
 
 # 公开 Preview 排除：再分发条款未明确的本地无线电语音（保留原件）。
 /assets/audio/radio/air1.mp3

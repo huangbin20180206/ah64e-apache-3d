@@ -1,0 +1,77 @@
+ M CHANGES-2026-12-08-product-r9.md
+ M docs/module-contracts.md
+ M docs/superpowers/plans/2026-12-08-product-upgrade-r9-delivery.md
+ M src/app/69-operations.js
+ M src/app/70-appmode.js
+ M src/app/70-camera.js
+ M src/app/70-combat.js
+ M src/app/70-hud.js
+ M src/app/70-mission.js
+ M src/app/70-operationui.js
+ M src/app/70-play.js
+ M src/app/70-sessionui.js
+ M src/app/70-sortie.js
+ M src/app/70-start.js
+ M src/app/72-uibind.js
+ M src/app/82-cutscene.js
+ M src/app/92-progress.js
+ M src/styles/product.css
+ M src/template.html
+ M tools/tests/product_workspace_visuals.py
+ M tools/tests/test_appmode.py
+ M tools/tests/test_campaign.py
+ M tools/tests/test_product_upgrade.py
+ M tools/tests/test_wind.py
+ M tools/tests_pure/levels_drive.js
+ M tools/tests_pure/mission_ammo_drive.js
+ M tools/tests_pure/sortie_drive.js
+ M tools/tests_pure/test_levels.py
+ M tools/tests_pure/test_mission_ammo.py
+ M tools/tests_pure/test_product_final_review.py
+ M tools/tests_pure/test_product_workspace.py
+ M tools/tests_pure/test_sortie.py
+ M tools/tests_pure/test_startup_compile.py
+?? CHANGES-2026-12-08-product-r10.md
+?? CHANGES-2026-12-08-product-r11.md
+?? CHANGES-2026-12-08-product-r12.md
+?? CHANGES-2026-12-09-military-player-roadmap.md
+?? CHANGES-2026-12-09-product-r13.md
+?? CHANGES-2026-12-10-campaign-continuity.md
+?? CHANGES-2026-12-10-mission-preparation-design.md
+?? artifacts/military-player/
+?? docs/product-r13-continuation-review-2026-12-09.md
+?? docs/product-roadmap-military-player-2026-12-09.md
+?? docs/superpowers/plans/2026-12-08-product-upgrade-r10.md
+?? docs/superpowers/plans/2026-12-08-product-upgrade-r11.md
+?? docs/superpowers/plans/2026-12-08-product-upgrade-r12.md
+?? docs/superpowers/plans/2026-12-09-military-player-roadmap.md
+?? docs/superpowers/plans/2026-12-09-product-r13-continuation.md
+?? docs/superpowers/plans/2026-12-09-product-upgrade-r13.md
+?? docs/superpowers/plans/2026-12-10-campaign-continuity.md
+?? docs/superpowers/plans/2026-12-10-mission-preparation.md
+?? docs/superpowers/specs/2026-12-09-failure-mission-debrief-design.md
+?? docs/superpowers/specs/2026-12-10-campaign-continuity-decisions.md
+?? docs/superpowers/specs/2026-12-10-mission-preparation-decisions.md
+?? tools/tests/campaign-continuity.json
+?? tools/tests/product_camera_mobile.py
+?? tools/tests/test_campaign_continuity.py
+?? tools/tests/test_failure_mission_debrief.py
+?? tools/tests/test_mission_preparation.py
+?? tools/tests_pure/failure_mission_debrief_drive.js
+?? tools/tests_pure/mission_preparation_drive.js
+?? tools/tests_pure/mission_preparation_lifecycle_drive.js
+?? tools/tests_pure/mission_preparation_ui_drive.js
+?? tools/tests_pure/mission_preparation_weapons_drive.js
+?? tools/tests_pure/test_failure_mission_debrief.py
+?? tools/tests_pure/test_mission_preparation.py
+?? tools/tests_pure/test_mission_preparation_lifecycle.py
+?? tools/tests_pure/test_mission_preparation_ui.py
+?? tools/tests_pure/test_mission_preparation_weapons.py
+?? tools/tests_pure/test_panel_toggle_accessibility.py
+?? tools/tests_pure/test_product_camera_accessibility.py
+?? tools/tests_pure/test_product_hud_context.py
+?? tools/tests_pure/test_product_motion.py
+?? tools/tests_pure/test_product_radio_navigation.py
+?? tools/tests_pure/test_product_reading.py
+?? tools/tests_pure/test_product_tabs_navigation.py
+?? tools/tests_pure/test_wind_first_update.py

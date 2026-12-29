@@ -33,7 +33,7 @@ function setup(id = '2-2', deployed = true, search = '') {
     addEventListener: noop, cancelAnimationFrame: noop, setView: noop, toast: noop, radioSay: noop,
   };
   vm.createContext(c);
-  for (const f of ['91-levels.js', '69-operations.js', '83-arcade.js', '89-resources.js', '90-campaign.js',
+  for (const f of ['91-levels.js', '69-operations.js', '83-arcade.js', '89-resources.js', '88-gradecore.js', '90-campaign.js',
     '70-mission.js', '70-sortie.js', '70-combat.js', '70-missiontick.js']) vm.runInContext(src(f), c, { filename: f });
   const level = c.HOST.levels.byId(id);
   const deployment = deployed ? c.HOST.operations.make(level) : null;

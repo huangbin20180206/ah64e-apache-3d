@@ -226,7 +226,7 @@ function showMissionBriefing() {
   const mp = UI('mission');
   // 新简报开始前结束战报阅读，并清除上一局结果状态。
   if (HOST.readingHint) HOST.readingHint.stop('result');
-  mp.classList.remove('result');
+  mp.classList.remove('result'); mp.classList.remove('active'); if (mp.dataset) mp.dataset.view = 'briefing';
   // Phase 11 C1：简报阶段允许交互（变体 chip 选择），其余阶段保持
   // pointer-events:none（P4-B 纯只读展示契约——既有断言按非简报态读取不变）
   mp.classList.add('briefing'); mp.classList.remove('fin');
@@ -634,73 +634,114 @@ function renderBriefing() {
     if (HOST.operationUI.restorePreparationState) HOST.operationUI.restorePreparationState(preparationView);
   }
 }
+// 活跃任务卡固定节点：只在阶段切换时创建 DOM，数值变化时写字段。
+// 完整目标仍由 _levelProgressHtml() 从关卡与仿真状态派生，不在 UI 复制完成判定。
+function _missionActiveShell(mp) {
+  if (!mp.dataset) mp.dataset = {};   // 兼容无 DOM 纯逻辑驱动器；浏览器始终已有 dataset。
+  if (mp.dataset.view === 'active') return;
+  mp.dataset.view = 'active';
+  UI('mission-body').innerHTML =
+    '<div id="mission-primary" class="mission-primary" role="status" aria-live="polite" aria-atomic="true"></div>' +
+    '<div class="mission-stats" role="group" aria-label="任务进度">' +
+      '<div class="mrow"><span id="mission-stat-a-label"></span><b id="mission-stat-a-value"></b></div>' +
+      '<div class="mrow"><span id="mission-stat-b-label"></span><b id="mission-stat-b-value"></b></div>' +
+      '<div class="mrow"><span id="mission-stat-c-label"></span><b id="mission-stat-c-value"></b></div>' +
+      '<div class="mrow"><span id="mission-stat-d-label"></span><b id="mission-stat-d-value"></b></div>' +
+    '</div>' +
+    '<div id="mission-next" class="mhint" role="status" aria-live="polite" aria-atomic="true" hidden></div>' +
+    '<div class="mission-actions">' +
+      '<button id="mission-action-arcade" type="button" aria-label="打开成就面板">成就</button>' +
+      '<button id="mission-action-shot" type="button" aria-label="保存当前画面">截图</button>' +
+    '</div>' +
+    '<details id="mission-objectives" class="mission-objectives"><summary>目标明细</summary><div id="mission-objectives-detail"></div></details>';
+  const arcadeAction = UI('mission-action-arcade'), shotAction = UI('mission-action-shot');
+  if (arcadeAction) arcadeAction.onclick = () => UI('btn-arcade').click();
+  if (shotAction) shotAction.onclick = () => UI('btn-shot').click();
+}
+function _missionPanelText(id, value) {
+  const el = UI(id), text = String(value ?? '');
+  if (!el || el.textContent === text) return;
+  el.textContent = text;
+  // 阶段主目标变化时给一次短促视觉提示；不重建任务卡，也不让计时字段触发动画。
+  if (id === 'mission-primary') {
+    el.classList.remove('mission-stage-change');
+    void el.offsetWidth;
+    el.classList.add('mission-stage-change');
+    clearTimeout(_missionPanelText._stageTimer);
+    _missionPanelText._stageTimer = setTimeout(() => el.classList.remove('mission-stage-change'), 700);
+  }
+}
+function _missionPanelStat(slot, label, value) {
+  const labelEl = UI('mission-stat-' + slot + '-label'), valueEl = UI('mission-stat-' + slot + '-value');
+  if (!labelEl || !valueEl) return;
+  const show = label != null;
+  labelEl.parentElement.style.display = show ? '' : 'none';
+  if (!show) return;
+  _missionPanelText('mission-stat-' + slot + '-label', label);
+  _missionPanelText('mission-stat-' + slot + '-value', value);
+}
+function _missionPrimary(m, remain) {
+  if (m.returning) return '返回友军起降区';
+  if (m.variant === 'timed_rescue' && remain === 0) return '完成救援并送抵停机坪';
+  if (m.variant === 'sead_strike') {
+    if (!_seadObjectiveDone()) return '摧毁雷达站与防空发射车';
+    if (remain > 0) return '清剿全部地面目标';
+  }
+  const LV = _missionLevel();
+  if (LV && LV.objectives && LV.objectives.length) {
+    let index = 0;
+    if (m.variant === 'finale') index = Math.max(0, Math.min(LV.objectives.length - 1, (m._fin || 1) - 1));
+    else if (m.variant === 'train_flight' && course && course.active) index = Math.max(0, Math.min(LV.objectives.length - 1, course.stage - 1));
+    return LV.objectives[index].label;
+  }
+  return missionVariant().goal;
+}
 function updateMissionPanel() {
   const mp = UI('mission');
   // 锁状态可由起飞、镜头或冻结改变；只同步 disabled，不逐帧替换准备 DOM。
   if (S._mission && S._mission.preparation && HOST.operationUI && HOST.operationUI.syncPreparationLock
     && HOST.missionPreparation) HOST.operationUI.syncPreparationLock(HOST.missionPreparation.locked());
   if (!mp.classList.contains('show') || !S._mission || !targets) return;
-  // P6：结果冻结——done/failed 后不再被后续时间/行为改写（结算面板只渲染一次）
-  if (S._mission.frozen) return;
-  // Phase 11 C1：简报阶段保留简报文案（用户在此读任务/选变体），进度面板
-  // 仅 active 起渲染——既有"接近触发瞬间 briefing→active"路径不受影响
-  // （test_mission 读到的仍是 active 进度面板）
-  if (S._mission.phase === 'briefing') return;
-  if (S._mission.returning) {
+  if (S._mission.frozen || S._mission.phase === 'briefing') return;
+  const m = S._mission;
+  _missionActiveShell(mp);
+  mp.classList.remove('briefing'); mp.classList.add('active');
+  const el = Math.max(0, S.time - m.t0), remain = targets.aliveCount;
+  const left = fmtMissionTime(Math.max(0, missionTimeout() - el));
+  _missionPanelText('mission-primary', _missionPrimary(m, remain));
+  let next = '';
+  if (m.returning) {
     UI('mission-title').textContent = '目标完成 · 返回友军起降区';
-    UI('mission-body').innerHTML = '<div class="mhint">保持警戒，沿航线返航。在停机坪低空稳定后记录战果。</div>'
-      + '<div class="mrow"><span>剩余时间</span><b>' + fmtMissionTime(Math.max(0, missionTimeout() - (S.time - S._mission.t0))) + '</b></div>';
-    return;
-  }
-  const el = S.time - S._mission.t0;
-  const remain = targets.aliveCount;
-  // C005 制空作战：进度面板改渲染空战战果——地面目标数与本变体的胜利条件无关，
-  // 继续显示"剩余目标/已摧毁"会误导（玩家无需清地面）。其余变体保持原渲染。
-  if (S._mission.variant === 'air_superiority') {
-    const ak = S._mission._airKills || 0;
-    const wave = Math.min(AIRSUP_WAVES, Math.floor(ak / 2) + 1);   // 纯派生：每波 2 架
-    UI('mission-body').innerHTML =
-      '<div class="mrow"><span>已击落敌机</span><b>' + ak + ' / ' + AIRSUP_KILLS + '</b></div>' +
-      '<div class="mrow"><span>当前波次</span><b>第 ' + wave + ' / ' + AIRSUP_WAVES + ' 波</b></div>' +
-      '<div class="mrow"><span>用时</span><b>' + fmtMissionTime(el) + '</b></div>' +
-      '<div class="mrow"><span>剩余时间</span><b>' + fmtMissionTime(Math.max(0, missionTimeout() - el)) + '</b></div>' + _levelProgressHtml();
-    return;
-  }
-  if (S._mission.variant === 'train_flight' || S._mission.variant === 'train_rescue') {
-    UI('mission-body').innerHTML =
-      '<div class="mrow"><span>用时</span><b>' + fmtMissionTime(el) + '</b></div>' +
-      '<div class="mrow"><span>剩余时间</span><b>' + fmtMissionTime(Math.max(0, missionTimeout() - el)) + '</b></div>' +
-      (course && course.active && course.stage === 3 ? '<div class="mrow"><span>悬停计时</span><b>' + course.hoverT.toFixed(1) + ' / 10 s</b></div>' : '') +
-      _levelProgressHtml();
-    return;
-  }
-  // 本地修补：endless 专属进度面板——通用渲染的"剩余时间"会显示 1666:39 倒数
-  //（timeout=99999 占位值），且"剩余目标/已摧毁"不反映波次语义。
-  if (S._mission.variant === 'endless') {
+    _missionPanelStat('a', '剩余时间', left); _missionPanelStat('b', null); _missionPanelStat('c', null); _missionPanelStat('d', null);
+    next = '保持警戒，沿航线返航；在停机坪低空稳定后记录战果';
+  } else if (m.variant === 'air_superiority') {
+    const ak = m._airKills || 0, wave = Math.min(AIRSUP_WAVES, Math.floor(ak / 2) + 1);
+    _missionPanelStat('a', '已击落敌机', ak + ' / ' + AIRSUP_KILLS);
+    _missionPanelStat('b', '当前波次', '第 ' + wave + ' / ' + AIRSUP_WAVES + ' 波');
+    _missionPanelStat('c', '用时', fmtMissionTime(el)); _missionPanelStat('d', '剩余时间', left);
+  } else if (m.variant === 'train_flight' || m.variant === 'train_rescue') {
+    _missionPanelStat('a', '剩余时间', left); _missionPanelStat('b', '用时', fmtMissionTime(el));
+    _missionPanelStat('c', course && course.active && course.stage === 3 ? '悬停计时' : null,
+      course && course.active && course.stage === 3 ? course.hoverT.toFixed(1) + ' / 10 s' : '');
+    _missionPanelStat('d', null);
+  } else if (m.variant === 'endless') {
     const airLive = enemyAir && enemyAir.state ? enemyAir.state().live : 0;
-    const th = S._mission._waveTheme;
-    const thName = th ? th.name + '（赏金 ×' + th.bonusMul.toFixed(2) + '）' : '常规防线';
-    UI('mission-body').innerHTML =
-      '<div class="mrow"><span>当前波次</span><b>第 ' + (S._mission.wave || 1) + ' 波 · ' + thName + '</b></div>' +
-      '<div class="mrow"><span>剩余地面目标</span><b>' + remain + '</b></div>' +
-      '<div class="mrow"><span>敌直升机活动</span><b>' + airLive + '</b></div>' +
-      '<div class="mrow"><span>用时</span><b>' + fmtMissionTime(el) + '</b></div>' + _levelProgressHtml();
-    return;
+    const th = m._waveTheme, thName = th ? th.name + ' · 赏金 ×' + th.bonusMul.toFixed(2) : '常规防线';
+    _missionPanelStat('a', '当前波次', '第 ' + (m.wave || 1) + ' 波 · ' + thName);
+    _missionPanelStat('b', '剩余地面目标', remain); _missionPanelStat('c', '敌直升机活动', airLive);
+    _missionPanelStat('d', '用时', fmtMissionTime(el));
+  } else {
+    _missionPanelStat('a', '剩余目标', remain); _missionPanelStat('b', '已摧毁', targets.totalCount - remain);
+    _missionPanelStat('c', '用时', fmtMissionTime(el)); _missionPanelStat('d', '剩余时间', left);
+    if (m.variant === 'timed_rescue' && remain === 0 && (!rescue || rescue.state !== 'delivered'))
+      next = '目标已全歼——还需完成救援：飞近幸存者放绞车并送抵停机坪';
+    if (m.variant === 'sead_strike' && remain === 0 && !_seadObjectiveDone())
+      next = '地面已清剿——还需摧毁敌雷达站与防空发射车完成 SEAD 压制';
   }
-  UI('mission-body').innerHTML =
-    '<div class="mrow"><span>剩余目标</span><b>' + remain + '</b></div>' +
-    '<div class="mrow"><span>已摧毁</span><b>' + (targets.totalCount - remain) + '</b></div>' +
-    '<div class="mrow"><span>用时</span><b>' + fmtMissionTime(el) + '</b></div>' +
-    '<div class="mrow"><span>剩余时间</span><b>' + fmtMissionTime(Math.max(0, missionTimeout() - el)) + '</b></div>' + _levelProgressHtml();
-  // Phase 11 C2：限时救援——全歼但救援未送抵时面板给出下一步指引（判定在 loop，
-  // 未送抵不结算，等救援完成或变体时限耗尽失败）
-  if (S._mission.variant === 'timed_rescue' && remain === 0 && (!rescue || rescue.state !== 'delivered')) {
-    UI('mission-body').innerHTML += '<div class="mhint">目标已全歼——还需完成救援：飞近幸存者放绞车并送抵停机坪</div>';
-  }
-  // Phase 24：SEAD 变体——全歼但雷达/防空车未清时面板给出下一步指引（判定在 loop）
-  if (S._mission.variant === 'sead_strike' && remain === 0 && !_seadObjectiveDone()) {
-    UI('mission-body').innerHTML += '<div class="mhint">地面已清剿——还需摧毁敌雷达站与防空发射车完成 SEAD 压制</div>';
-  }
+  _missionPanelText('mission-next', next);
+  const nextEl = UI('mission-next'); if (nextEl) nextEl.hidden = !next;
+  const detail = UI('mission-objectives-detail');
+  if (detail) { const html = _levelProgressHtml(); if (detail.innerHTML !== html) detail.innerHTML = html; }
 }
 // opt1（2026-10-20）：各变体"附加完成条件"唯一来源——结算复核（completeMission）
 // 与主循环判定（_tickMission）共用，新增变体只改这里。地面全歼由调用方另判。
@@ -803,7 +844,7 @@ function completeMission() {
   UI('mission').classList.add('show');
   UI('mission').classList.remove('briefing');   // 结算阶段恢复纯只读（pointer-events:none）
   UI('mission').classList.add('fin');   // game3：战报可滚动
-  UI('mission').classList.add('result');        // 结算态标记（窄屏字号等）
+  UI('mission').classList.add('result'); UI('mission').classList.remove('active'); if (UI('mission').dataset) UI('mission').dataset.view = 'result';        // 结算态标记（窄屏字号等）
   if (betty) { if (betty.settle) betty.settle(); betty.speak('GOOD EFFECT'); }
   if (music) music.setMode('victory');                       // Phase 13-S4：胜利旋律
   const rb = UI('btn-mission-retry'); if (rb) rb.style.display = '';   // 结算后显示重试
@@ -1250,7 +1291,7 @@ function failMission(reason) {
   UI('mission').classList.add('show');
   UI('mission').classList.remove('briefing');
   UI('mission').classList.add('fin');   // game3：战报可滚动
-  UI('mission').classList.add('result');
+  UI('mission').classList.add('result'); UI('mission').classList.remove('active'); if (UI('mission').dataset) UI('mission').dataset.view = 'result';
   if (betty) { if (betty.settle) betty.settle(); betty.speak('MISSION FAILED'); }
   if (music) music.setMode('ambient');                       // Phase 13-S4：失败回落氛围
   const rb = UI('btn-mission-retry'); if (rb) rb.style.display = '';   // 结算后显示重试
@@ -1526,6 +1567,8 @@ function beginMission() {
   // 三种过场入口统一从实际离地开始，整备/阅读简报不消耗出动时限。
   if (m.deployment && FLY.state === 'ground') return;
   m.phase = 'active'; UI('mission').classList.remove('fin');   // game3
+  // 正式游戏进入可操作阶段后让出战场；挂载与键位仍可从顶栏面板或暂停页进入。
+  if (HOST.appMode && HOST.appMode.mode === 'play' && HOST.setControlPanel) HOST.setControlPanel(false);
   // 同步解除上一帧由 briefing 写入的循环闩锁；当前 phase 已切为 active，
   // 实际发射门控此刻安全解除，无需等下一帧更新循环。
   if (rig) rig._fireBlocked = false;

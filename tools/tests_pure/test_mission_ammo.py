@@ -43,6 +43,9 @@ def test_air_only_hits_count_for_mission_rating():
     assert '命中率</span><b>100%' in out['html']
     assert '>S</b>' in out['html']
 
+def test_sead_primary_advances_after_sead_facilities_are_destroyed():
+    assert drive('sead_primary_follows_completed_objective')['primary'] == '清剿全部地面目标'
+
 def test_briefing_and_frozen_results_ignore_late_events():
     out = drive('phase_gates')
     assert out['stats'] == {'1': 0, '2': 0, '3': 0}

@@ -1,0 +1,29 @@
+audio muted for test (user request 2026-09-14)
+ERRORS: none
+RESULT FAIL reason=TimeoutError: Locator.click: Timeout 30000ms exceeded.
+Call log:
+  - waiting for locator(".mission-report > summary")
+    - locator resolved to <summary class="">展开完整战报与行动后果</summary>
+  - attempting click action
+    2 × waiting for element to be visible, enabled and stable
+      - element is visible, enabled and stable
+      - scrolling into view if needed
+      - done scrolling
+      - <button id="load-reload">重新载入</button> from <div class="" id="loading" aria-valuemin="0" aria-label="载入进度" role="progressbar" aria-live="polite" aria-valuemax="100" aria-valuenow="100" data-error="ResizeObserver loop completed with undelivered notifications. @ http://localhost:8642/?nocine=1&nocut=1#play/2-1:0">…</div> subtree intercepts pointer events
+    - retrying click action
+    - waiting 20ms
+    2 × waiting for element to be visible, enabled and stable
+      - element is visible, enabled and stable
+      - scrolling into view if needed
+      - done scrolling
+      - <button id="load-reload">重新载入</button> from <div class="" id="loading" aria-valuemin="0" aria-label="载入进度" role="progressbar" aria-live="polite" aria-valuemax="100" aria-valuenow="100" data-error="ResizeObserver loop completed with undelivered notifications. @ http://localhost:8642/?nocine=1&nocut=1#play/2-1:0">…</div> subtree intercepts pointer events
+    - retrying click action
+      - waiting 100ms
+    55 × waiting for element to be visible, enabled and stable
+       - element is visible, enabled and stable
+       - scrolling into view if needed
+       - done scrolling
+       - <button id="load-reload">重新载入</button> from <div class="" id="loading" aria-valuemin="0" aria-label="载入进度" role="progressbar" aria-live="polite" aria-valuemax="100" aria-valuenow="100" data-error="ResizeObserver loop completed with undelivered notifications. @ http://localhost:8642/?nocine=1&nocut=1#play/2-1:0">…</div> subtree intercepts pointer events
+     - retrying click action
+       - waiting 500ms
+

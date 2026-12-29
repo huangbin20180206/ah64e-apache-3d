@@ -1,0 +1,1595 @@
+diff --git a/docs/module-contracts.md b/docs/module-contracts.md
+index cddb1c4..19dc188 100644
+--- a/docs/module-contracts.md
++++ b/docs/module-contracts.md
+@@ -1,5 +1,11 @@
+ # 模块契约（module contracts）
+ 
++2026-12-10 任务间战役连续性（P3）：`HOST.makeProgress().campaignIntel('3-1')` 返回防御性副本或 `null`；只有 `record('3-1', ..., continuityResult)` 收到版本 1 且 `radarSuppressed === true` 的确认事实，才会与本次关卡记录通过同一次 `ah64_progress` 写入持久化。progress schema 3 兼容迁移 schema 2 与旧 campaign v1；无效/缺失数据保持未知。`70-mission` 仅在 3-1 SEAD 成功归队并从真实 narrative 状态同时确认雷达与 SAM 被摧毁时提交事实；`70-play` 与 `70-mission` 仅在 3-2 已解锁时读取，`70-operationui` 复用同一情报文案 helper 渲染预览和简报。
++
++2026-12-10 任务准备界面（Task 5）：`HOST.operationUI.briefing(level,deployment,preparation,locked,onSelect,effectiveAmmo)` 的前两参数保持旧调用兼容；有效弹量由 `HOST.missionPreparation.ammo(m)` 在任务层读取后传入。`capturePreparationState()` / `restorePreparationState(state)` 在简报内容替换前后保留选项焦点与正文/面板滚动；`syncPreparationLock(locked)` 仅在状态变化时更新现有原生 radio 的 disabled 和锁定提示，不重建DOM。`updateMissionPanel` 在早退前同步锁定；一键起飞写入 `_autoTO` 或 `FLY.state='up'` 的同周期也同步同一锁。`82-cutscene.js` 的cutStart在request成功、on=true后，cutCancel在on=false、owner释放/view恢复后，cutEnd在owner释放、原spawn/beginMission后，三处guarded复用 `HOST.operationUI.syncPreparationLock(HOST.missionPreparation.locked())`；依据最终状态求锁，不强制传false，不改变过场节奏、owner生命周期、物理或任务规则。`result()` / `clear()` 移除准备控件，选择操作隔离游戏输入并保留 radio 默认键盘行为。
++
++2026-12-10 任务准备接口（Task 2–3）：70-mission 注册 HOST.missionPreparation 的 locked()、update(routeId,loadoutId)、ammo(m)、syncWeapons()、restoreWeapons(oldMission=S._mission)。startMission(variant,levelIdx,levelId,choice) 为 2-1/3-1 建立独立 m.preparation，其余关卡为 null；省略 choice 的重试/切关恢复 direct+hellfire。改选仅允许未冻结、无过场或镜头占用、S._autoTO 未预约的 ground+briefing。同值成功且零副作用，非法选择返回 false；合法变化保留任务和 deployment 本体，复制替换 route，同步武备，仅挂载变化调用统一 applyVariantAmmo。ammo(m) 返回独立有效量，受限弹药仅将机炮/火箭减半；非试点返回 null，沿用旧装填规则。syncWeapons 首次捕获 checked/disabled，试点期间强制机炮/火箭挂载、HF 遵循快照并锁三开关，所有 wp 路径共用此规则且隐藏 launched 节点。试点重试/切试点迁移原偏好备份对象；切非试点及 resetRange 清除任务后恢复原 checked/disabled。70-combat 的返场缺弹判据使用相同有效上限，补给仍走 applyVariantAmmo，保留起始库存和累计射击/命中/时间。没有新增存档字段。69-operations.supportsPreparation 需要试点 ID 及具备有限 offset 坐标的 sortie；缺少部署结构返回 false/null。
++
+ 2026-12-07 产品工作台接口：HOST.notifications 保存最多32条去重消息；HOST.dialogs 管理嵌套焦点；70-sessionui 注册 HOST.uiSession（paused/sync/open/resume），地图、存档和帮助与暂停窗口共同冻结模拟。70-play 提供推荐关卡，70-appmode 提供进度刷新；70-hud 提供实际渲染间隔采样和恢复重置。HOST.mobileSticks.update(dt) 在飞行积分前执行；sortie.homeGuidance 与 homeCheck 同源；夜视内部 updateFast 复用热表，公开 update/state 仍返回独立快照。
+ 
+ 进入菜单时，70-appmode 依次调用 HOST.routeStop(true)、HOST.tourState.stop()、HOST.cinemaState.cancel() 和 HOST.cutsceneState.cancel()，经各序列自身出口取消 rAF 并交还飞行/相机，之后设置菜单机位。78-cinematic 注册的 HOST.cinemaState.cancel() 等价于静默跳过 cineEnd(true)，重复取消无副作用。主循环通过隐藏事件记录时钟阻塞，恢复第一帧仅重置时基；显式诊断 step 仍允许后台同步推进，会话 paused 时不推进。会话 Escape 为训练 S._train 的原跳过路径让位。
+diff --git a/src/app/70-mission.js b/src/app/70-mission.js
+index 816ea3d..cb4d277 100644
+--- a/src/app/70-mission.js
++++ b/src/app/70-mission.js
+@@ -149,6 +149,16 @@ function _seadObjectiveDone() {
+   const sam = st.strikes.find(s => s.key === 'sam');
+   return !st.radarAlive && !!sam && !sam.alive;
+ }
++// 战役情报只采信实际观察到的 SEAD 设施状态；兼容结算回退不能伪造成功情报。
++function missionContinuityResult(m) {
++  if (!m || m.levelId !== '3-1' || m.variant !== 'sead_strike' || !narrative || typeof narrative.state !== 'function') return null;
++  let state;
++  try { state = narrative.state(); } catch (e) { return null; }
++  const strikes = state && Array.isArray(state.strikes) ? state.strikes : [];
++  const sam = strikes.find(item => item && item.key === 'sam');
++  return state && state.radarAlive === false && sam && sam.alive === false
++    ? { version: 1, radarSuppressed: true } : null;
++}
+ function missionVariant() {
+   const m = S._mission;
+   return (m && MISSION_VARIANTS[m.variant]) ? MISSION_VARIANTS[m.variant] : MISSION_VARIANTS.standard;
+@@ -192,6 +202,9 @@ function trainFinish() {
+ }
+ function showMissionBriefing() {
+   const mp = UI('mission');
++  // 新简报开始前结束战报阅读，并清除上一局结果状态。
++  if (HOST.readingHint) HOST.readingHint.stop('result');
++  mp.classList.remove('result');
+   // Phase 11 C1：简报阶段允许交互（变体 chip 选择），其余阶段保持
+   // pointer-events:none（P4-B 纯只读展示契约——既有断言按非简报态读取不变）
+   mp.classList.add('briefing'); mp.classList.remove('fin');
+@@ -207,22 +220,41 @@ function showMissionBriefing() {
+ function renderCampaignChips() {
+   const row = UI('mission-campaign'); if (!row) return;
+   if (!campaign) { row.innerHTML = ''; return; }
+-  const st = campaign.state();
+   const cur = S._mission && S._mission.levelIdx != null ? S._mission.levelIdx : -1;
+   row.innerHTML = '';
++  const openIndexes = campaign.levels.map((level, index) => campaign.canPlay(index) ? index : -1).filter(index => index >= 0);
++  const selected = openIndexes.includes(cur) ? cur : (openIndexes[0] ?? -1);
++  const moveRadio = (index, event) => {
++    if (!openIndexes.length) return;
++    const current = Number(index);
++    const at = openIndexes.indexOf(current);
++    let next;
++    if (event.key === 'Home') next = openIndexes[0];
++    else if (event.key === 'End') next = openIndexes[openIndexes.length - 1];
++    else {
++      const delta = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : -1;
++      next = openIndexes[(Math.max(0, at) + delta + openIndexes.length) % openIndexes.length];
++    }
++    event.preventDefault(); event.stopPropagation();
++    startCampaign(next);
++    const target = [...row.children].find(chip => Number(chip.dataset.campaign) === next);
++    if (target) target.focus({ preventScroll: true });
++  };
+   campaign.levels.forEach((L, i) => {
+     const c = document.createElement('div');
+     const open = campaign.canPlay(i);
+-    c.className = 'chip' + (i === cur ? ' on' : '') + (open ? '' : ' locked');
++    c.className = 'chip' + (i === selected ? ' on' : '') + (open ? '' : ' locked');
+     c.dataset.campaign = i;
+     c.setAttribute('role', 'radio');
+-    c.setAttribute('aria-checked', i === cur ? 'true' : 'false');
++    c.setAttribute('aria-checked', i === selected ? 'true' : 'false');
+     c.setAttribute('aria-disabled', open ? 'false' : 'true');
+     c.setAttribute('aria-label', (open ? '战役关卡：' : '未解锁关卡：') + L.name);
+     c.textContent = (open ? '' : '🔒') + L.name.split(' · ')[0];
+-    c.tabIndex = open ? 0 : -1;
++    c.tabIndex = open && i === selected ? 0 : -1;
+     if (open) {
+       c.addEventListener('keydown', e => {
++        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'ArrowUp' || e.key === 'ArrowDown'
++          || e.key === 'Home' || e.key === 'End') { moveRadio(i, e); return; }
+         if (e.key !== 'Enter' && e.key !== ' ') return;
+         e.preventDefault(); e.stopPropagation();
+         c.click();
+@@ -383,14 +415,16 @@ function missionAmmoUsed(m) {
+ }
+ function applyVariantAmmo() {
+   if (!rig) return;
+-  // 2026-10-25 复核修正：挂载与否以面板勾选为准（与 V 键/装填按钮同源）。
++  // 试点挂载遵循准备快照；其余任务仍读面板勾选（与 V 键/装填按钮同源）。
+   // 旧判据"挂架里还有未发射的可见节点"在 8 发全打光后恒为 false → reload(false) 把挂架藏起，
+   // 新任务仍显示 8 发却打不出去（浏览器实测复现）。
++  const m = S._mission, ammo = HOST.missionPreparation.ammo(m);
+   const ck = UI('chk-hellfire');
+-  const mountOn = ck ? ck.checked : true;
++  const mountOn = ammo ? ammo.hellfire > 0 : ck ? ck.checked : true;
+   rig.reload(mountOn);                     // 清 launched + 按 mountOn 恢复挂架可见性 + 弹药回满
+-  const m = S._mission;
+-  if (m && m.variant === 'limited_ammo') {
++  if (ammo) {
++    rig.gunAmmo = ammo.gun; rig.rocketAmmo = ammo.rocket; rig.hfAmmo = ammo.hellfire;
++  } else if (m && m.variant === 'limited_ammo') {
+     rig.gunAmmo = Math.floor(GUN.AMMO / 2);
+     rig.rocketAmmo = Math.floor(ROCKET.AMMO / 2);
+   }
+@@ -401,6 +435,69 @@ function _missionLevel() {
+   const m = S._mission;
+   return m && m.levelId && HOST.levels ? HOST.levels.byId(m.levelId) : null;
+ }
++// 准备选择只在本局地面简报期间开放；起飞状态先于 phase 切换，直接读飞行事实源。
++function missionPreparationLocked() {
++  const m = S._mission, cs = HOST.cutsceneState;
++  const cutsceneOn = cs ? (cs.isOn ? cs.isOn() : cs.state ? !!cs.state().on : !!cs.on) : false;
++  return !m || !m.preparation || !HOST.operations.supportsPreparation(_missionLevel())
++    || !!m.frozen || m.phase !== 'briefing' || FLY.state !== 'ground' || !!S._autoTO
++    || cutsceneOn || !!(HOST.camSeq && HOST.camSeq.owner);
++}
++function updateMissionPreparation(routeId, loadoutId) {
++  if (missionPreparationLocked()) return false;
++  const m = S._mission, level = _missionLevel();
++  if (!HOST.operations.validPreparation(level, { routeId, loadoutId })) return false;
++  if (m.preparation.routeId === routeId && m.preparation.loadoutId === loadoutId) return true;
++  const loadoutChanged = m.preparation.loadoutId !== loadoutId;
++  const next = HOST.operations.preparation(level, { routeId, loadoutId });
++  m.preparation = next;
++  // deployment 本体及所有空间锚点保留，只复制准备路线，不触发清场或装填。
++  m.deployment.route = next.route.map(point => ({ ...point }));
++  HOST.missionPreparation.syncWeapons();
++  if (loadoutChanged) applyVariantAmmo();
++  showMissionBriefing();
++  return true;
++}
++function missionPreparationAmmo(m) {
++  if (!m || !m.preparation) return null;
++  const ammo = { ...m.preparation.ammo };
++  if (m.variant === 'limited_ammo') {
++    ammo.gun = Math.floor(ammo.gun / 2); ammo.rocket = Math.floor(ammo.rocket / 2);
++  }
++  return ammo;
++}
++function syncMissionPreparationWeapons() {
++  const m = S._mission;
++  if (!m || !m.preparation) return;
++  if (!m._preparationWeaponPreference) {
++    m._preparationWeaponPreference = {};
++    for (const id of ['chk-hellfire', 'chk-rocket', 'chk-gun']) {
++      const ck = UI(id);
++      if (ck) m._preparationWeaponPreference[id] = { checked: ck.checked, disabled: ck.disabled };
++    }
++  }
++  const hellfire = m.preparation.ammo.hellfire > 0;
++  for (const id of ['chk-hellfire', 'chk-rocket', 'chk-gun']) {
++    const ck = UI(id);
++    if (ck) { ck.checked = id === 'chk-hellfire' ? hellfire : true; ck.disabled = true; }
++  }
++  const radar = UI('chk-radar');
++  if (apache) apache.setWeapons({ hellfire, rockets: true, gun: true, radar: radar ? radar.checked : false });
++  if (rig) for (const node of rig.launched) node.visible = false;
++}
++function restoreMissionPreparationWeapons(m = S._mission) {
++  if (!m || !m._preparationWeaponPreference) return;
++  for (const [id, old] of Object.entries(m._preparationWeaponPreference)) {
++    const ck = UI(id);
++    if (ck) { ck.checked = old.checked; ck.disabled = old.disabled; }
++  }
++  if (apache) apache.setWeapons({ hellfire: UI('chk-hellfire').checked, rockets: UI('chk-rocket').checked,
++    gun: UI('chk-gun').checked, radar: UI('chk-radar').checked });
++  if (rig) for (const node of rig.launched) node.visible = false;
++  delete m._preparationWeaponPreference;
++}
++HOST.missionPreparation = { locked: missionPreparationLocked, update: updateMissionPreparation,
++  ammo: missionPreparationAmmo, syncWeapons: syncMissionPreparationWeapons, restoreWeapons: restoreMissionPreparationWeapons };
+ function _levelListHtml(title, arr) {
+   if (!arr || !arr.length) return '';
+   return '<div class="mobj"><em>' + title + '</em>' + arr.map(o => '<i>□ ' + o.label + '</i>').join('') + '</div>';
+@@ -426,11 +523,13 @@ const TRAIN_HINT = {
+   train_rescue: '跟着烟柱和信标找到幸存者 · 低速悬停在他正上方按 K 放绞车 · 救起后飞回停机坪',
+ };
+ function renderBriefing() {
++  const preparationView = HOST.operationUI && HOST.operationUI.capturePreparationState
++    ? HOST.operationUI.capturePreparationState() : null;
+   const V = missionVariant();
+   const v = (S._mission && S._mission.variant) || 'standard';
+   let extra = '';
+   if (v === 'timed_rescue') extra = '<div class="mrow"><span>救援</span><b>至少完成 1 次救援（救起并送抵停机坪）</b></div>';
+-  else if (v === 'limited_ammo') extra = '<div class="mrow"><span>弹药</span><b>机炮 ' + Math.floor(GUN.AMMO / 2) + ' · 火箭 ' + Math.floor(ROCKET.AMMO / 2) + '（减半）</b></div>';
++  else if (v === 'limited_ammo' && !(S._mission && S._mission.preparation)) extra = '<div class="mrow"><span>弹药</span><b>机炮 ' + Math.floor(GUN.AMMO / 2) + ' · 火箭 ' + Math.floor(ROCKET.AMMO / 2) + '（减半）</b></div>';
+   else if (v === 'urban_strike') extra = '<div class="mrow"><span>城镇</span><b>基地北侧 · 楼后伏兵锁不上——等它探头，或用火箭/地狱火把楼炸塌</b></div>';
+   else if (v === 'canyon_run') extra = '<div class="mrow"><span>峡谷</span><b>' + (S._mission.deployment ? '经集结点抵达峡谷南口' : '从峡谷南端出发') + '，贴谷底飞；高于崖顶会被雷达锁定，用机炮/火箭打掉 2 座崖顶雷达站即可解除</b></div>' +
+     '<div class="mrow"><span>操纵</span><b>C 第一人称（W 前进 · R 升 Q 降）· 环绕模式 PageUp/PageDown 升降 · 旋翼别碰岩壁</b></div>';
+@@ -458,10 +557,22 @@ function renderBriefing() {
+       ? '尽可能存活——机体损伤过重即强制返航'
+       : fmtMissionTime(missionTimeout()) + ' 内未完成' + (V.train ? '' : '（或机体损伤过重）')) + '</b></div>' +
+     '<div class="mhint">' + ((LO && LO.hint) || TRAIN_HINT[v] || '起飞后沿机头方向前进，接近后锁定并攻击；随时可按 B 重试') + '</div>';
+-  if (HOST.operationUI) HOST.operationUI.briefing(LV, S._mission && S._mission.deployment);
++  if (HOST.operationUI) {
++    const m = S._mission, preparation = HOST.missionPreparation;
++    const campaignIntel = LV && LV.id === '3-2' && progress && progress.isUnlocked
++      && progress.isUnlocked('3-2') && typeof progress.campaignIntel === 'function'
++      ? progress.campaignIntel('3-1') : undefined;
++    HOST.operationUI.briefing(LV, m && m.deployment, m && m.preparation,
++      preparation ? preparation.locked() : true, preparation ? preparation.update : undefined,
++      preparation && preparation.ammo ? preparation.ammo(m) : null, campaignIntel);
++    if (HOST.operationUI.restorePreparationState) HOST.operationUI.restorePreparationState(preparationView);
++  }
+ }
+ function updateMissionPanel() {
+   const mp = UI('mission');
++  // 锁状态可由起飞、镜头或冻结改变；只同步 disabled，不逐帧替换准备 DOM。
++  if (S._mission && S._mission.preparation && HOST.operationUI && HOST.operationUI.syncPreparationLock
++    && HOST.missionPreparation) HOST.operationUI.syncPreparationLock(HOST.missionPreparation.locked());
+   if (!mp.classList.contains('show') || !S._mission || !targets) return;
+   // P6：结果冻结——done/failed 后不再被后续时间/行为改写（结算面板只渲染一次）
+   if (S._mission.frozen) return;
+@@ -729,7 +840,7 @@ function completeMission() {
+       airKills: m._airKills || m._airDowns || 0,
+       wallStrikes: targets && targets.canyon ? targets.canyon.strikes : 0,
+       gunUsed: used.gun, rkUsed: used.rk, hfUsed: used.hf,
+-    }, m.difficulty);
++    }, m.difficulty, missionContinuityResult(m));
+     if (r) {
+       const starTxt = '★'.repeat(r.stars) + '☆'.repeat(3 - r.stars);
+       UI('mission-title').textContent = LV.id + ' · ' + LV.name + ' — 完成';
+@@ -751,10 +862,120 @@ function _missionActionButton(text, action) {
+   button.onclick = event => { event.stopPropagation(); action(); };
+   return button;
+ }
++function _missionTelemetryNumber(value) {
++  if (value == null || (typeof value === 'string' && value.trim() === '')) return null;
++  const number = Number(value);
++  return Number.isFinite(number) && number >= 0 ? number : null;
++}
++function _failureMissionAdvice(reason, telemetry = {}) {
++  const limitedAmmo = telemetry.variant === 'limited_ammo';
++  if (reason === 'fuel') {
++    return limitedAmmo
++      ? '本次因燃油耗尽失败；受限弹药任务禁止返场补给，下次预留返航油量并减少无效往返。'
++      : '本次因燃油耗尽失败；下次预留返航油量，并在返场补给后继续任务。';
++  }
++  if (reason === 'ammo') {
++    return limitedAmmo
++      ? '本次弹药耗尽且目标未清；受限弹药任务禁止返场补给，下次按目标优先级分配弹药并确认锁定后再开火。'
++      : '本次弹药耗尽且目标未清；下次先规划返场补给窗口，再继续处理目标。';
++  }
++  if (reason === 'timeout') {
++    const remaining = _missionTelemetryNumber(telemetry.remainingTargets);
++    return remaining != null && remaining > 0 ? '仍有目标未清；下次优先处理剩余目标，减少目标间切换。' : '';
++  }
++  if (reason === 'damage') return telemetry.hasDamageRecord
++    ? '本次机体损伤导致任务失败；复核战报中已记录的受击来源，并尝试改变接敌路线。'
++    : '本次机体损伤导致任务失败；下次减少暴露并尝试改变接敌路线。';
++  const shots = _missionTelemetryNumber(telemetry.shots);
++  const hits = _missionTelemetryNumber(telemetry.hits);
++  if (shots == null || hits == null || shots < 5 || hits > shots || hits / shots >= 0.3) return '';
++  return '本次命中率低于 30%；下次放慢交战节奏并确认锁定后再开火。';
++}
++function _appendFailureDebrief(m, reason) {
++  const body = UI('mission-body');
++  if (!body || !m) return;
++  const numberText = value => {
++    const number = _missionTelemetryNumber(value);
++    return number == null ? '—' : String(number);
++  };
++  const node = (tag, cls, text) => {
++    const element = document.createElement(tag);
++    element.className = cls;
++    element.textContent = String(text);
++    return element;
++  };
++  const review = node('section', 'mission-failure-review', '');
++  review.setAttribute('aria-label', '失败任务复盘');
++  review.appendChild(node('h3', 'mission-failure-review-title', '失败复盘'));
++  const rows = node('div', 'mission-failure-review-grid', '');
++  const used = missionAmmoUsed(m);
++  const weaponTelemetry = m.shotsBy;
++  const hitTelemetry = m.hitsBy;
++  const ammoFields = [['机炮', 'gun', 1, 'gun0', 'gunAmmo'], ['火箭', 'rk', 2, 'rk0', 'rocketAmmo'], ['地狱火', 'hf', 3, 'hf0', 'hfAmmo']];
++  const knownShots = [];
++  for (const [label, key, id, initialKey, currentKey] of ammoFields) {
++    const hasShotCount = weaponTelemetry && Object.prototype.hasOwnProperty.call(weaponTelemetry, id)
++      && _missionTelemetryNumber(weaponTelemetry[id]) != null;
++    const hasAmmoSnapshot = !weaponTelemetry && _missionTelemetryNumber(m[initialKey]) != null && rig
++      && _missionTelemetryNumber(rig[currentKey]) != null;
++    const shotRaw = hasShotCount || hasAmmoSnapshot ? used[key] : null;
++    const shots = _missionTelemetryNumber(shotRaw);
++    const hits = hitTelemetry && Object.prototype.hasOwnProperty.call(hitTelemetry, id)
++      ? _missionTelemetryNumber(hitTelemetry[id]) : null;
++    if (shots != null) knownShots.push(shots);
++    const value = shots == null ? '—' : shots === 0 ? '未使用'
++      : hits == null ? shots + '发 · 命中— · 命中率—'
++      : shots + '发 · ' + hits + '中 · ' + (hits <= shots ? Math.round(hits / shots * 100) + '%' : '—');
++    rows.appendChild(node('p', 'mission-failure-review-row', label + '：' + value));
++  }
++  const totalShots = knownShots.length === ammoFields.length ? knownShots.reduce((sum, value) => sum + value, 0) : null;
++  const totalHitsRaw = _missionTelemetryNumber(m.hits);
++  const totalHits = totalHitsRaw != null ? totalHitsRaw : hitTelemetry
++    && [1, 2, 3].every(id => Object.prototype.hasOwnProperty.call(hitTelemetry, id)
++      && _missionTelemetryNumber(hitTelemetry[id]) != null)
++    ? [1, 2, 3].reduce((sum, id) => sum + Number(hitTelemetry[id]), 0) : null;
++  const airMission = m.variant === 'air_superiority';
++  const airGoal = typeof AIRSUP_KILLS === 'number' ? AIRSUP_KILLS : 6;
++  const airKills = airMission ? _missionTelemetryNumber(m._airKills) : null;
++  const remaining = airMission
++    ? (airKills == null ? null : Math.max(0, airGoal - airKills))
++    : (targets ? _missionTelemetryNumber(targets.aliveCount) : null);
++  const total = airMission ? (airKills == null ? null : airGoal)
++    : (targets ? _missionTelemetryNumber(targets.totalCount) : null);
++  const remainingText = airMission
++    ? (remaining == null ? '—' : numberText(remaining) + ' / ' + numberText(total))
++    : (remaining == null && total == null ? '—' : numberText(remaining) + ' / ' + numberText(total));
++  let killsText = '—';
++  if (arcade) {
++    const stats = arcade.stats();
++    if (stats && stats.killsBy && typeof stats.killsBy === 'object') {
++      const kills = Object.entries(stats.killsBy).filter(([, count]) => _missionTelemetryNumber(count) != null)
++        .map(([type, count]) => (_KILL_NAMES[type] || type) + ' ×' + count);
++      killsText = kills.join(' · ') || '无';
++    }
++  }
++  const fuelState = resources && typeof resources.state === 'function' ? resources.state() : null;
++  const fuel = fuelState ? _missionTelemetryNumber(fuelState.fuel) : null;
++  const damage = targets ? _missionTelemetryNumber(targets._heliDmg) : null;
++  const taken = _missionTelemetryNumber(m.hitsTaken);
++  rows.appendChild(node('p', 'mission-failure-review-row', (airMission ? '剩余敌机：' : '剩余目标：') + remainingText));
++  rows.appendChild(node('p', 'mission-failure-review-row', '击毁类别：' + killsText));
++  rows.appendChild(node('p', 'mission-failure-review-row', '剩余燃油：' + (fuel == null ? '—' : numberText(fuel) + '%')));
++  rows.appendChild(node('p', 'mission-failure-review-row', '机体损伤：' + numberText(damage)));
++  rows.appendChild(node('p', 'mission-failure-review-row', '受击次数：' + numberText(taken)));
++  review.appendChild(rows);
++  const hasDamageRecord = Array.isArray(m._dmgLog) && m._dmgLog.some(entry => entry
++    && typeof entry.src === 'string' && entry.src.trim()
++    && _missionTelemetryNumber(entry.dmg) != null && Number(entry.dmg) > 0);
++  const advice = _failureMissionAdvice(reason, { shots: totalShots, hits: totalHits, remainingTargets: remaining, variant: m.variant, hasDamageRecord });
++  if (advice) review.appendChild(node('p', 'mission-failure-review-advice', advice));
++  body.appendChild(review);
++}
+ // 结果页只重新组织既有展示节点；评级、记档及宿主回调已在调用前完成。
+ function _presentMissionResult(m, options) {
+   const body = UI('mission-body');
+   if (!body || !body.replaceChildren) return;
++  if (HOST.readingHint) HOST.readingHint.stop('result');
+   const node = (tag, cls, text) => {
+     const element = document.createElement(tag);
+     element.className = cls;
+@@ -780,18 +1001,21 @@ function _presentMissionResult(m, options) {
+   // 移动原节点以保留星级、附加目标、战报和所有既有回归选择器。
+   for (const child of [...body.children]) {
+     if (child === actions || child === share) continue;
+-    if (child.classList.contains('mstars') || child.classList.contains('mobj')
++    if ((m.phase === 'failed' && child.classList.contains('mission-failure-review'))
++      || child.classList.contains('mstars') || child.classList.contains('mobj')
+       || (child.classList.contains('mhint') && child.textContent.startsWith('已解锁'))) summary.appendChild(child);
+     else report.appendChild(child);
+   }
+-  body.replaceChildren(summary);
++  body.replaceChildren();
+   if (actions) body.appendChild(actions);
++  body.appendChild(summary);
+   if (share) body.appendChild(share);
+   body.appendChild(report);
+   body.scrollTop = 0;
+-  // 实际滚动容器是任务面板；简报已滚动时，结算仍从主操作开始展示。
++  // 结果正文为实际滚动容器；仍归零外壳以兼容简报遗留滚动。
+   const panel = UI('mission');
+   if (panel) panel.scrollTop = 0;
++  if (HOST.readingHint) HOST.readingHint.sync();
+ }
+ 
+ // ---- P5-G4 战报（2026-10-16）：结算面板末尾追加——分武器命中、击毁明细、中弹次数、
+@@ -850,8 +1074,12 @@ function failMission(reason) {
+   // Phase 20-B：fuel=燃油耗尽迫降；ammo=弹药耗尽未完成（返场补给是唯一补弹途径）
+   const reasonTxt = reason === 'timeout' ? '超过 ' + fmtMissionTime(missionTimeout()) + ' 未达成目标'
+     : reason === 'damage' ? '机体损伤过重（Lv.3）——被迫返航，任务失败'
+-    : reason === 'fuel' ? '燃油耗尽——迫降失败（下次规划返场补给）'
+-    : reason === 'ammo' ? '弹药耗尽且目标未清——返场补给窗口是唯一补弹途径'
++    : reason === 'fuel' ? (m.variant === 'limited_ammo'
++      ? '燃油耗尽——迫降失败（受限弹药任务禁止返场补给）'
++      : '燃油耗尽——迫降失败（下次规划返场补给）')
++    : reason === 'ammo' ? (m.variant === 'limited_ammo'
++      ? '弹药耗尽且目标未清——受限弹药任务禁止返场补给'
++      : '弹药耗尽且目标未清——返场补给窗口是唯一补弹途径')
+     : reason;
+   UI('mission-body').innerHTML =
+     '<div class="mrow"><span>挑战</span><b>' + missionVariant().name + '</b></div>' +
+@@ -888,6 +1116,7 @@ function failMission(reason) {
+   if (LVf) UI('mission-title').textContent = LVf.id + ' · ' + LVf.name + ' — 失败';
+   if (HOST.operationUI) HOST.operationUI.result(LVf, { failed: true });
+   if (LVf && HOST.onLevelResult) HOST.onLevelResult(null);
++  _appendFailureDebrief(m, reason);
+   _presentMissionResult(m, { elapsed: el, reason: reasonTxt });
+ }
+ // P6：任务模式显式入口——标准起点（沙漠+正午+地面）+ 清全部任务相关状态。
+@@ -936,14 +1165,17 @@ function resetScenarioState() {
+ }
+ HOST.resetScenario = resetScenarioState;
+ 
+-function startMission(variant, levelIdx, levelId) {
++function startMission(variant, levelIdx, levelId, choice) {
+   // 最终闭环修复（唯一相机所有权）：FPV 激活时经 exitNormalized 显式退出并
+   // 完整规范化（camera.up/速度/输入累积/userAlt/S._alt/pitch/roll 全清）——
+   // 裸 fp.exit 会残留 camera.up 旋转、驾驶速度与高度缓存，下一帧 FPV 改写
+   // 高度/相机与任务复位/过场竞争。规范化完成才启动任务过场。
+   if (fp && fp.active) fp.exitNormalized();
+   const operationLevel = levelId && HOST.levels ? HOST.levels.byId(levelId) : null;
+-  const deployment = HOST.operations.make(operationLevel);
++  const preparation = HOST.operations.preparation(operationLevel, choice || {});
++  const deployment = HOST.operations.make(operationLevel, preparation);
++  const oldMission = S._mission;
++  if (!preparation) HOST.missionPreparation.restoreWeapons(oldMission);
+   // P6 修复批：先固定任务场地（desert），再以最终 W.terrainKey 初始化救援——
+   // 旧实现先 rescue.setTerrain(旧场地键) 再切 desert，救援生成依赖 loop 的
+   // _rescueTerr 检测在下一帧间接修复（从 pad/grass/water 启动时幸存者/烟/信标
+@@ -984,7 +1216,11 @@ function startMission(variant, levelIdx, levelId) {
+     // Phase 20-D：战役关卡序号（null=自由局不入档）
+     levelIdx: nextIdx,
+     // P2：游戏模式关卡 id（91-levels；null=非关卡局）。结算按它记星级（92-progress）
+-    levelId: nextId, deployment };
++    levelId: nextId, deployment, preparation };
++  if (preparation && oldMission && oldMission._preparationWeaponPreference) {
++    S._mission._preparationWeaponPreference = oldMission._preparationWeaponPreference;
++  }
++  HOST.missionPreparation.syncWeapons();
+   applyOperationSpace(deployment);
+   // Phase 18：本局计分/连击/成就状态清零（最高分与跨局变体记录保留）
+   if (arcade) arcade.onMissionStart();
+diff --git a/src/app/70-operationui.js b/src/app/70-operationui.js
+index 2297d13..7fee937 100644
+--- a/src/app/70-operationui.js
++++ b/src/app/70-operationui.js
+@@ -21,6 +21,18 @@ const operationUI = (() => {
+     }
+     return wrap;
+   }
++  function campaignIntelBlock(level, intel) {
++    if (!level || level.id !== '3-2' || intel === undefined) return null;
++    const confirmed = !!(intel && intel.version === 1 && intel.radarSuppressed === true);
++    const panel = node('section', 'campaign-intel');
++    panel.dataset.status = confirmed ? 'confirmed' : 'unknown';
++    panel.setAttribute('aria-label', '战役接续情报');
++    panel.appendChild(node('div', 'campaign-intel-title', confirmed ? '已确认情报' : '未知情报'));
++    panel.appendChild(node('p', 'campaign-intel-copy', confirmed
++      ? '已确认：3-1 雷达站与防空发射车均已摧毁；这不代表河谷威胁已全部解除。'
++      : '情报未知：战役档没有 3-1 的已确认压制结果；规划时按雷达与防空车仍可能活动处理。'));
++    return panel;
++  }
+   function bindNavigation() {
+     const nav = UI('sortie-nav');
+     const button = UI('sortie-cruise');
+@@ -43,13 +55,100 @@ const operationUI = (() => {
+     if (typeof MutationObserver !== 'undefined') new MutationObserver(sync).observe(nav, { attributes: true, attributeFilter: ['hidden'] });
+     sync();
+   }
+-  function briefing(level, deployment) {
++  function capturePreparationState() {
++    const body = UI('mission-body'), panel = UI('mission');
++    const box = body && body.querySelector('.mission-preparation'), active = document.activeElement;
++    return { bodyScroll: body ? body.scrollTop : 0, panelScroll: panel ? panel.scrollTop : 0,
++      focus: box && box.contains(active) ? { name: active.name, value: active.value } : null };
++  }
++  function restorePreparationState(state) {
++    if (!state) return;
++    const body = UI('mission-body'), panel = UI('mission');
++    const box = body && body.querySelector('.mission-preparation');
++    if (box && state.focus) {
++      const input = [...box.querySelectorAll('input')].find(input => input.name === state.focus.name
++        && input.value === state.focus.value && !input.disabled);
++      (input || box).focus({ preventScroll: true });
++    }
++    if (body) body.scrollTop = state.bodyScroll;
++    if (panel) panel.scrollTop = state.panelScroll;
++  }
++  function removePreparation() {
++    const body = UI('mission-body'), panel = UI('mission');
++    if (body) for (const old of body.querySelectorAll('.mission-preparation')) old.remove();
++    if (panel) panel.classList.remove('has-preparation');
++  }
++  function syncPreparationLock(locked) {
++    const body = UI('mission-body'), box = body && body.querySelector('.mission-preparation');
++    if (!box || box.dataset.locked === String(!!locked)) return;
++    box.dataset.locked = String(!!locked);
++    for (const input of box.querySelectorAll('input')) input.disabled = !!locked;
++    const status = box.querySelector('.preparation-status');
++    if (status) status.textContent = locked ? '方案已锁定' : '地面准备 · 选择立即生效';
++  }
++  function preparationCard(level, preparation, locked, onSelect, effectiveAmmo) {
++    const box = node('section', 'mission-preparation');
++    box.dataset.preparation = 'true'; box.tabIndex = -1;
++    box.setAttribute('aria-label', '任务准备');
++    const head = node('div', 'preparation-head');
++    head.append(node('h3', '', '任务准备'), node('span', 'preparation-status', locked ? '方案已锁定' : '地面准备 · 选择立即生效'));
++    box.appendChild(head);
++    // 保留 radio 的方向键、空格和触摸默认行为，只隔离游戏层输入。
++    for (const event of ['pointerdown', 'pointerup', 'pointercancel', 'mousedown', 'mouseup', 'click', 'dblclick',
++      'touchstart', 'touchmove', 'touchend', 'touchcancel', 'keydown', 'keyup', 'keypress']) {
++      box.addEventListener(event, e => e.stopPropagation());
++    }
++    const groups = node('div', 'preparation-groups');
++    for (const [key, title, options] of [
++      ['routeId', '出击路线', [['direct', '直达'], ['flank', '侧向经由']]],
++      ['loadoutId', '武器挂载', [['hellfire', '地狱火'], ['unguided', '无地狱火 · 补偿火箭']]],
++    ]) {
++      const group = node('fieldset', 'preparation-group');
++      group.appendChild(node('legend', '', title));
++      for (const [id, label] of options) {
++        const wrap = node('label', 'preparation-option'), input = node('input');
++        input.type = 'radio'; input.name = key === 'routeId' ? 'mission-prep-route' : 'mission-prep-loadout';
++        input.value = id; input.checked = preparation[key] === id; input.disabled = !!locked;
++        input.addEventListener('change', () => {
++          if (!input.checked || input.disabled) return;
++          const accepted = onSelect(key === 'routeId' ? id : preparation.routeId, key === 'loadoutId' ? id : preparation.loadoutId);
++          if (accepted === false) for (const option of box.querySelectorAll('input')) {
++            option.checked = option.value === preparation[option.name === 'mission-prep-route' ? 'routeId' : 'loadoutId'];
++          }
++        });
++        wrap.append(input, node('span', '', label)); group.appendChild(wrap);
++      }
++      groups.appendChild(group);
++    }
++    box.appendChild(groups);
++    const ammo = effectiveAmmo || preparation.ammo;
++    if (ammo) box.appendChild(node('p', 'preparation-ammo', '实际载荷 · 机炮 ' + ammo.gun + ' · 火箭 ' + ammo.rocket + ' · 地狱火 ' + ammo.hellfire));
++    box.appendChild(node('p', 'preparation-tradeoff', '侧向经由：航程更长，不保证规避防空；直达沿原航线出击。'));
++    if (preparation.loadoutId === 'unguided') {
++      // 试点方案的规则说明；实际库存始终只显示上面的有效量。
++      const rule = level && level.id === '3-1' ? '3 辆坦克 × 2 枚 = +6' : '2 辆坦克 × 2 枚 = +4';
++      box.appendChild(node('p', 'preparation-tradeoff', '无地狱火：' + rule
++        + ' 枚补偿火箭（基础方案），不代表等价战力。'));
++    }
++    box.appendChild(node('p', 'preparation-foot', '沿用当前选择起飞；起飞开始后锁定。'));
++    box.dataset.locked = String(!!locked);
++    return box;
++  }
++  function briefing(level, deployment, preparation, locked, onSelect = () => false, effectiveAmmo, campaignIntel) {
+     bindNavigation();
+     const body = UI('mission-body');
+     if (!body) return;
++    const state = capturePreparationState();
++    removePreparation();
+     for (const old of body.querySelectorAll('.operation-story,.mintro')) old.remove();
++    if (preparation) {
++      body.prepend(preparationCard(level, preparation, locked, onSelect, effectiveAmmo));
++      const panel = UI('mission'); if (panel) panel.classList.add('has-preparation');
++    }
+     const story = block(level, 'briefing');
+     if (story) {
++      const intel = campaignIntelBlock(level, campaignIntel);
++      if (intel) story.appendChild(intel);
+       if (deployment && !deployment.training) {
+         story.appendChild(node('div', 'operation-route', '友军后方 → 集结 → 接敌 → 目标 → 归队'));
+       }
+@@ -57,10 +156,12 @@ const operationUI = (() => {
+     }
+     const place = document.querySelector('#sortie-nav .sortie-location');
+     if (place) place.textContent = level && level.story ? level.story.location : '';
++    restorePreparationState(state);
+   }
+   function result(level, options) {
+     const body = UI('mission-body');
+     if (!body) return;
++    removePreparation();
+     for (const old of body.querySelectorAll('.operation-story')) old.remove();
+     clearNavigation();
+     if (options && options.failed) return;
+@@ -74,6 +175,7 @@ const operationUI = (() => {
+   }
+   function clear() {
+     clearNavigation();
++    removePreparation();
+     const body = UI('mission-body');
+     if (body) for (const old of body.querySelectorAll('.operation-story')) old.remove();
+   }
+@@ -90,10 +192,12 @@ const operationUI = (() => {
+       card.appendChild(node('span', 'lv-location', level.story.location + ' · ' + level.story.time));
+     }
+   }
+-  function preview(box, level, record) {
++  function preview(box, level, record, campaignIntel) {
+     const story = block(level, 'preview');
+     if (!story) return;
+     story.querySelector('.operation-place').classList.add('lm-preview-place');
++    const intel = campaignIntelBlock(level, campaignIntel);
++    if (intel) story.appendChild(intel);
+     // 行动后果只有真实通关后可阅读，预览不会提前揭露后续剧情。
+     if (record && record.clears > 0) {
+       story.appendChild(node('p', 'operation-outcome', '已达成 · ' + level.story.outcome));
+@@ -101,6 +205,6 @@ const operationUI = (() => {
+     }
+     box.appendChild(story);
+   }
+-  return { briefing, result, clear, bindNavigation, map, preview };
++  return { briefing, result, clear, bindNavigation, map, preview, capturePreparationState, restorePreparationState, syncPreparationLock };
+ })();
+ HOST.operationUI = operationUI;
+diff --git a/src/app/70-play.js b/src/app/70-play.js
+index dc1f50d..e931d99 100644
+--- a/src/app/70-play.js
++++ b/src/app/70-play.js
+@@ -10,7 +10,19 @@
+ // 同前缀 70-*：互引不算反向引用；appModeInit（70-appmode）调用 showLevelMap。
+ // ============================================================
+ 
+-const playState = { mapOpen: false, lastLevel: null, query: '', chapter: '', status: 'all', preview: '' };
++// 存档工具展开状态只保留在本次会话，地图重建时不改变战役存档。
++const playState = { mapOpen: false, lastLevel: null, query: '', chapter: '', status: 'all', preview: '', saveToolsOpen: false, previewOrigin: null };
++const levelMapCompactQuery = '(max-width:720px), (max-width:1000px) and (max-height:560px)';
++let levelMapMedia = null;
++const levelMapVisible = node => !!(node && !node.closest('[hidden]') && node.getClientRects().length
++  && getComputedStyle(node).visibility !== 'hidden');
++function syncLevelMapMedia() {
++  const box = UI('levelmap'), active = document.activeElement;
++  if (!box || !box.contains(active) || levelMapVisible(active)) return;
++  const target = levelMapMedia && levelMapMedia.matches ? box.querySelector('.lm-sb-manage')
++    : box.querySelector('.lm-sb-export');
++  if (levelMapVisible(target)) target.focus({ preventScroll: true });
++}
+ 
+ function _starStr(n) { return '★'.repeat(n) + '☆'.repeat(3 - n); }
+ 
+@@ -172,7 +184,8 @@ function renderLevelMap() {
+   if (!box || !HOST.levels || !progress) return;
+   const active = box.contains(document.activeElement) ? document.activeElement : null;
+   const focusKey = active && { id: active.id, level: active.dataset.level, preview: active.dataset.preview,
+-    diff: active.dataset.diff, chapter: active.dataset.chapter, cls: active.className };
++    diff: active.dataset.diff, chapter: active.dataset.chapter, cls: active.className,
++    saveAction: ['manage', 'unlock', 'export', 'import', 'reset'].find(action => active.classList.contains('lm-sb-' + action)) };
+   const scroll = box.scrollTop;
+   const oldCols = box.querySelector('.lm-cols');
+   const listScroll = oldCols ? oldCols.scrollTop : 0;
+@@ -185,17 +198,19 @@ function renderLevelMap() {
+   // 地图预览下一次出击的难度，不借用仍在进行或已结算任务的难度快照。
+   const timeoutMul = arcade ? arcade.timeoutMul({ difficulty: curDiff }) : 1;
+   const isAllUnlocked = progress.isAllUnlocked ? progress.isAllUnlocked() : false;
+-  const saveBarHtml = '<div class="lm-savebar">' +
++  const saveBarHtml = '<div class="lm-savebar' + (playState.saveToolsOpen ? ' lm-savebar-expanded' : '') + '">' +
+     '<div class="lm-sb-left">' +
+     '<span class="lm-sb-status" role="status"></span>' +
+-    '<span class="lm-sb-tip">换浏览器/清除缓存可导出备份；支持一键开启演练特权自由选关</span>' +
+     '</div>' +
+-    '<div class="lm-sb-actions">' +
++    '<button type="button" id="lm-save-manage" class="lm-sb-btn lm-sb-manage" aria-controls="lm-save-actions" aria-expanded="' +
++    String(playState.saveToolsOpen) + '">存档管理</button>' +
++    '<div id="lm-save-actions" class="lm-sb-actions">' +
+     '<button class="lm-sb-btn lm-sb-unlock' + (isAllUnlocked ? ' lm-sb-unlocked' : '') + '" title="无需逐关通关，即刻解锁全部' + tot.ready + '关进行演练与自由出击">' +
+     (isAllUnlocked ? '🔓 已解锁全部关卡 (演练中)' : '🔓 解锁全部关卡 (演练特权)') + '</button>' +
+     '<button class="lm-sb-btn lm-sb-export" title="导出存档代码或下载JSON存档文件">📤 导出/备份</button>' +
+     '<button class="lm-sb-btn lm-sb-import" title="粘贴代码或上传JSON存档恢复进度">📥 导入存档</button>' +
+     '<button class="lm-sb-btn lm-sb-danger lm-sb-reset" title="清空全部战役关卡进度与星级">🔄 重置进度</button>' +
++    '<span class="lm-sb-tip">换浏览器/清除缓存可导出备份；支持一键开启演练特权自由选关</span>' +
+     '</div></div>';
+   let html = '<div class="lm-head"><div><div class="lm-k">CAMPAIGN</div><div class="lm-t">战役地图</div></div>' +
+     '<div class="lm-tot"><b>' + tot.stars + '</b> / ' + tot.maxStars + ' ★<span>已通关 ' + tot.cleared + ' / ' + tot.ready + '</span></div>' +
+@@ -257,6 +272,8 @@ function renderLevelMap() {
+     playState.chapter = button.dataset.chapter; filterLevelMap();
+   };
+   for (const button of box.querySelectorAll('.lm-preview-btn')) button.onclick = () => {
++    playState.previewOrigin = { id: button.dataset.preview, mapScroll: box.scrollTop,
++      listScroll: box.querySelector('.lm-cols').scrollTop };
+     playState.preview = button.dataset.preview; renderLevelPreview();
+     revealLevelPreview(box);
+   };
+@@ -283,9 +300,32 @@ function renderLevelMap() {
+       startLevel(id);
+     };
+   }
+-  for (const b of box.querySelectorAll('.lm-dchip')) {
++  const difficultyChips = [...box.querySelectorAll('.lm-dchip')];
++  for (const b of difficultyChips) {
++    b.tabIndex = b.dataset.diff === curDiff ? 0 : -1;
++    b.addEventListener('keydown', e => {
++      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') return;
++      const keys = arcade ? arcade.diffKeys() : difficultyChips.map(chip => chip.dataset.diff);
++      if (!keys.length) return;
++      const at = keys.indexOf(b.dataset.diff);
++      const next = e.key === 'Home' ? keys[0] : e.key === 'End' ? keys[keys.length - 1]
++        : keys[(Math.max(0, at) + (e.key === 'ArrowRight' ? 1 : -1) + keys.length) % keys.length];
++      e.preventDefault(); e.stopPropagation();
++      if (arcade && arcade.setDifficulty(next)) {
++        renderLevelMap();
++        const fresh = box.querySelector('.lm-dchip[data-diff="' + next + '"]');
++        if (fresh) fresh.focus({ preventScroll: true });
++      }
++    });
+     b.onclick = () => { if (arcade && arcade.setDifficulty(b.dataset.diff)) renderLevelMap(); };
+   }
++  // compact按需展开存档动作；尺寸监听只在地图打开期间连接。
++  const btnManage = box.querySelector('.lm-sb-manage');
++  btnManage.onclick = () => {
++    playState.saveToolsOpen = !playState.saveToolsOpen;
++    box.querySelector('.lm-savebar').classList.toggle('lm-savebar-expanded', playState.saveToolsOpen);
++    btnManage.setAttribute('aria-expanded', String(playState.saveToolsOpen));
++  };
+   const btnUnlock = box.querySelector('.lm-sb-unlock');
+   if (btnUnlock) {
+     btnUnlock.onclick = () => {
+@@ -313,7 +353,7 @@ function renderLevelMap() {
+     };
+   }
+   const c = box.querySelector('.lm-close'); if (c) c.onclick = () => hideLevelMap();
+-  // 难度、存档和演练模式会重建地图；恢复同一操作控件及两个滚动容器。
++  // 地图重建保留存档展开状态；用稳定动作标识恢复演练切换前的焦点和滚动位置。
+   if (focusKey) {
+     const candidates = [...box.querySelectorAll('button,input,select,textarea')];
+     const target = candidates.find(node => focusKey.id ? node.id === focusKey.id
+@@ -321,8 +361,9 @@ function renderLevelMap() {
+       : focusKey.preview ? node.dataset.preview === focusKey.preview
+       : focusKey.diff ? node.dataset.diff === focusKey.diff
+       : focusKey.chapter != null ? node.classList.contains('lm-chapter') && node.dataset.chapter === focusKey.chapter
++      : focusKey.saveAction ? node.classList.contains('lm-sb-' + focusKey.saveAction)
+       : node.className === focusKey.cls);
+-    (target && !target.closest('[hidden]') ? target : search).focus({ preventScroll: true });
++    (levelMapVisible(target) ? target : focusKey.saveAction && levelMapVisible(btnManage) ? btnManage : search).focus({ preventScroll: true });
+   }
+   box.scrollTop = scroll;
+   box.querySelector('.lm-cols').scrollTop = listScroll;
+@@ -348,13 +389,26 @@ function filterLevelMap() {
+ }
+ // 只响应主动预览；筛选、难度及存档重绘保持原滚动和焦点。媒体条件与产品样式单列断点一致。
+ function revealLevelPreview(box) {
+-  if (typeof matchMedia !== 'function' || !matchMedia('(max-width:720px)').matches) return;
++  if (typeof matchMedia !== 'function' || !matchMedia(levelMapCompactQuery).matches) return;
+   const heading = box.querySelector('.lm-preview-title');
+   if (!heading) return;
+   heading.tabIndex = -1;
+   heading.focus({ preventScroll: true });
+   heading.scrollIntoView({ block: 'start', behavior: 'auto' });
+ }
++function returnToLevelList() {
++  const box = UI('levelmap'), origin = playState.previewOrigin;
++  if (!box) return;
++  const source = origin && [...box.querySelectorAll('.lm-preview-btn')].find(button => button.dataset.preview === origin.id);
++  const target = levelMapVisible(source) ? source : box.querySelector('#lm-search');
++  if (levelMapVisible(target)) target.focus({ preventScroll: true });
++  if (origin) {
++    box.scrollTop = origin.mapScroll;
++    box.querySelector('.lm-cols').scrollTop = origin.listScroll;
++  }
++  // 来源被筛掉时，回到真实可见的筛选入口，避免焦点停在屏外。
++  if (!levelMapVisible(source) && target) target.scrollIntoView({ block: 'nearest', behavior: 'auto' });
++}
+ function renderLevelPreview() {
+   const box = UI('levelmap');
+   const preview = box && box.querySelector('.lm-preview');
+@@ -368,7 +422,9 @@ function renderLevelPreview() {
+   preview.replaceChildren();
+   preview.appendChild(_playNode('div', 'operation-kicker', '行动预览 / ' + level.id));
+   preview.appendChild(_playNode('h2', 'lm-preview-title', level.name));
+-  if (HOST.operationUI && HOST.operationUI.preview) HOST.operationUI.preview(preview, level, record);
++  const campaignIntel = level.id === '3-2' && unlocked && progress.campaignIntel
++    ? progress.campaignIntel('3-1') : undefined;
++  if (HOST.operationUI && HOST.operationUI.preview) HOST.operationUI.preview(preview, level, record, campaignIntel);
+   preview.appendChild(_playNode('p', 'lm-preview-mech', level.mech + ' · ' + difficulty + (timeout ? ' · 时限 ' + fmtMissionTime(timeout) : '')));
+   const objectives = _playNode('ul', 'lm-preview-objectives');
+   for (const objective of level.objectives || []) objectives.appendChild(_playNode('li', '', objective.label));
+@@ -382,6 +438,8 @@ function renderLevelPreview() {
+   const start = _playNode('button', 'lm-preview-start', unlocked ? '准备 ' + level.id + ' · ' + level.name : '任务尚未解锁');
+   start.type = 'button'; start.disabled = !unlocked || !level.ready; start.onclick = () => startLevel(level.id);
+   preview.appendChild(start);
++  const back = _playNode('button', 'lm-preview-back', '返回任务列表');
++  back.type = 'button'; back.onclick = returnToLevelList; preview.appendChild(back);
+   for (const button of box.querySelectorAll('.lm-preview-btn')) button.setAttribute('aria-pressed', String(button.dataset.preview === level.id));
+ }
+ 
+@@ -394,10 +452,14 @@ function showLevelMap() {
+   box.classList.add('show');
+   document.body.classList.add('lm-open');
+   playState.mapOpen = true;
++  if (!levelMapMedia && typeof matchMedia === 'function') {
++    levelMapMedia = matchMedia(levelMapCompactQuery);
++    levelMapMedia.addEventListener('change', syncLevelMapMedia);
++  }
+   const f = box.querySelector('.lm-lv:not(.locked):not(.wip)');
+   if (HOST.dialogs) HOST.dialogs.open(box, { initialFocus: box.querySelector('#lm-search') || f,
+     returnFocus: UI('btn-pause') || UI('btn-levelmap'), onClose: () => hideLevelMap(true) });
+-  else if (f) f.focus();
++  else if (f) f.focus({ preventScroll: true });
+   if (HOST.uiSession) HOST.uiSession.sync();
+ }
+ function hideLevelMap(fromDialog) {
+@@ -405,6 +467,9 @@ function hideLevelMap(fromDialog) {
+   if (box) box.classList.remove('show');
+   document.body.classList.remove('lm-open');
+   playState.mapOpen = false;
++  if (levelMapMedia) levelMapMedia.removeEventListener('change', syncLevelMapMedia);
++  levelMapMedia = null;
++  playState.previewOrigin = null;
+   if (box && HOST.dialogs && !fromDialog) HOST.dialogs.close(box);
+   if (HOST.uiSession) HOST.uiSession.sync();
+ }
+@@ -457,7 +522,7 @@ function syncResultActions(next) {
+   bar.className = 'mact';
+   const mk = (id, txt, fn, primary) => {
+     const b = document.createElement('button');
+-    b.className = 'chip' + (primary ? ' on' : '');
++    b.className = 'chip' + (primary ? ' on mission-primary' : '');
+     b.id = id; b.type = 'button';
+     b.textContent = txt;
+     b.onclick = (e) => { e.stopPropagation(); fn(); };
+diff --git a/src/app/70-start.js b/src/app/70-start.js
+index de4cb36..6af99d3 100644
+--- a/src/app/70-start.js
++++ b/src/app/70-start.js
+@@ -34,10 +34,16 @@ function _beginStartupCompile(renderer, scene, camera, onReady) {
+   try {
+     const materials = renderer.compile(scene, camera);
+     for (const material of materials) {
+-      const program = renderer.properties.get(material).currentProgram;
+-      if (!program || typeof program.isReady !== 'function') throw new Error('预编译材质缺少显卡程序');
++      const properties = renderer.properties.get(material);
++      // 透明双面材质可拥有多个变体；只在此处取快照，退休后不再读取材质属性。
++      const programs = new Set(properties.programs ? properties.programs.values() : []);
++      if (properties.currentProgram) programs.add(properties.currentProgram);
++      if (!programs.size) throw new Error('预编译材质缺少显卡程序');
++      for (const program of programs) {
++        if (!program || typeof program.isReady !== 'function') throw new Error('预编译材质缺少显卡程序');
++      }
+       const retire = () => remove(material);
+-      pending.set(material, { program, retire });
++      pending.set(material, { programs, retire });
+       material.addEventListener('dispose', retire);
+     }
+   } catch (error) { failure = error; }
+@@ -46,7 +52,14 @@ function _beginStartupCompile(renderer, scene, camera, onReady) {
+     if (cancelled) return;
+     try {
+       if (failure) throw failure;
+-      for (const [material, entry] of pending) if (entry.program.isReady()) remove(material);
++      for (const [material, entry] of pending) {
++        let ready = true;
++        for (const program of entry.programs) {
++          if (pending.get(material) !== entry) break;
++          if (!program.isReady()) { ready = false; break; }
++        }
++        if (ready) remove(material);
++      }
+       if (pending.size) { timer = setTimeout(poll, 10); return; }
+     } catch (error) {
+       // 与原首帧补编译回退一致，同时保留诊断并终止本次轮询。
+@@ -205,7 +218,7 @@ function finish() {
+   rig.narrative = narrative;          // Phase 21：65-weapons 命中链桥接基地设施打击层（运行时注入，拓扑安全）
+   resources = HOST.makeResources();
+   campaign = HOST.makeCampaign();
+-  progress = HOST.makeProgress();   // P2：游戏模式存档 v2（关卡星级/解锁；首建时迁移 v1 战役档）
++  progress = HOST.makeProgress();   // P2/P3：游戏模式存档 v3（星级/解锁/战役情报；兼容 v2 与 v1 迁移）
+   // 空中打击目标（P4）：无人机/热气球/靶机，机炮可对空射击
+   air = new AirTargets(W.scene, W);
+   air.fx = rig;
+diff --git a/src/app/92-progress.js b/src/app/92-progress.js
+index 5760adf..31a78f8 100644
+--- a/src/app/92-progress.js
++++ b/src/app/92-progress.js
+@@ -1,12 +1,12 @@
+ // ============================================================
+-// 92-progress.js — 游戏模式存档 v2（星级 / 解锁 / 迁移）（P2，2026-10-13）
++// 92-progress.js — 游戏模式存档 v3（星级 / 解锁 / 战役情报迁移）
+ // ============================================================
+ // 纯逻辑：零 THREE、零 DOM；storage 依赖注入（缺省 localStorage，失败内存降级）。
+-//   键 ah64_progress：{ schema_version: 2, levels: { '2-1': {stars,bestGrade,bestScore,clears,diff} },
+-//                       extraUnlocked: ['2-3', …], migratedFrom: 1|null }
++//   键 ah64_progress：{ schema_version: 3, levels: { '2-1': {stars,bestGrade,bestScore,clears,diff} },
++//                       extraUnlocked: ['2-3', …], migratedFrom: 1|null, campaignIntel: {...} }
+ //   解锁：沿 ready 关序列——第一个 ready 关恒解锁；其余关在「前一个 ready 关 ≥1 星」
+ //        或出现在 extraUnlocked（旧档迁移带来的已解锁进度，只增不减）时解锁。
+-//   迁移：首次创建 v2 档时读旧 ah64_campaign（v1，6 关链）——旧关号按变体映射到
++//   迁移：首次创建 v3 档时读旧 ah64_campaign（v1，6 关链）——旧关号按变体映射到
+ //        新关 id（0→2-1 1→2-2 2→2-3 3→2-1 4→2-2 5→3-1），评级/分数取最优，
+ //        星级按新关门槛重算（旧档没有 bonus 记录 → 最多 2 星）；旧 unlocked 覆盖到
+ //        的关写入 extraUnlocked。旧档原样保留（legacy 战役 chips 继续读它）。
+@@ -15,7 +15,7 @@
+ // ============================================================
+ 
+ const PROGRESS_KEY = 'ah64_progress';
+-const PROGRESS_SCHEMA = 2;
++const PROGRESS_SCHEMA = 3;
+ const PROGRESS_V1_MAP = ['2-1', '2-2', '2-3', '2-1', '2-2', '3-1'];
+ const _PG_RANK = { S: 0, A: 1, B: 2, C: 3 };
+ 
+@@ -36,7 +36,8 @@ class ProgressModule {
+     this.last = null;                  // 最近一次 record() 结果（结算面板读）
+     this._load();
+   }
+-  _fresh() { return { schema_version: PROGRESS_SCHEMA, levels: {}, extraUnlocked: [], migratedFrom: null, allUnlocked: false }; }
++  _fresh() { return { schema_version: PROGRESS_SCHEMA, levels: {}, extraUnlocked: [], migratedFrom: null,
++    allUnlocked: false, campaignIntel: {} }; }
+   _get(k) {
+     try { return this.storage && this.storage.getItem ? this.storage.getItem(k) : null; }
+     catch (e) {
+@@ -44,6 +45,16 @@ class ProgressModule {
+       return null;
+     }
+   }
++  _sanitizeCampaignIntel(raw) {
++    const out = {};
++    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
++    const sead = raw['3-1'];
++    if (sead && typeof sead === 'object' && !Array.isArray(sead)
++      && sead.version === 1 && sead.radarSuppressed === true) {
++      out['3-1'] = { version: 1, radarSuppressed: true };
++    }
++    return out;
++  }
+   _sanitize(raw) {
+     const out = this._fresh();
+     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+@@ -65,9 +76,15 @@ class ProgressModule {
+     if (Array.isArray(raw.extraUnlocked)) out.extraUnlocked = raw.extraUnlocked.filter(id => !!this.L.byId(id));
+     out.migratedFrom = raw.migratedFrom === 1 ? 1 : null;
+     out.allUnlocked = !!raw.allUnlocked;
++    out.campaignIntel = this._sanitizeCampaignIntel(raw.campaignIntel);
+     return out;
+   }
+-  // v1（90-campaign 的 ah64_campaign）→ v2
++  // schema 2 → schema 3：保留进度与解锁；旧档没有可信的战役情报，始终迁为未知。
++  migrateV2(v2) {
++    if (!v2 || typeof v2 !== 'object' || Array.isArray(v2) || v2.schema_version !== 2) return this._fresh();
++    return this._sanitize(Object.assign({}, v2, { schema_version: PROGRESS_SCHEMA, campaignIntel: {} }));
++  }
++  // v1（90-campaign 的 ah64_campaign）→ v3
+   migrateV1(v1) {
+     const out = this._fresh();
+     if (!v1 || typeof v1 !== 'object' || !Array.isArray(v1.levels)) return out;
+@@ -97,15 +114,17 @@ class ProgressModule {
+     if (s) {
+       let raw = null;
+       try { raw = JSON.parse(s); } catch (e) { raw = null; }
+-      this._mem = this._sanitize(raw);
+-      if (raw && raw.schema_version === PROGRESS_SCHEMA && this._storageState.state !== 'error') {
+-        this._storageState = { state: 'saved', message: '已读取本地存档；战果将自动保存' };
++      const migrate = raw && raw.schema_version === 2;
++      this._mem = migrate ? this.migrateV2(raw) : this._sanitize(raw);
++      if (raw && (raw.schema_version === PROGRESS_SCHEMA || migrate) && this._storageState.state !== 'error') {
++        if (migrate) this._persist();
++        else this._storageState = { state: 'saved', message: '已读取本地存档；战果将自动保存' };
+       } else if (this._storageState.state !== 'error') {
+         this._storageState = { state: 'session', message: '旧存档无法读取；当前为新会话，首次战果后自动保存' };
+       }
+       return;
+     }
+-    // 无 v2 档：尝试从 v1 迁移（一次性，写回 v2）
++    // 无当前进度档：尝试从 v1 迁移（一次性，写回 schema 3）
+     let v1 = null;
+     try { const t = this._get('ah64_campaign'); if (t) v1 = JSON.parse(t); } catch (e) { v1 = null; }
+     this._mem = v1 ? this.migrateV1(v1) : this._fresh();
+@@ -125,6 +144,10 @@ class ProgressModule {
+   }
+   storageState() { return Object.assign({}, this._storageState); }
+   rec(id) { return this._mem.levels[id] || { stars: 0, bestGrade: '', bestScore: 0, clears: 0, diff: '' }; }
++  campaignIntel(sourceLevelId) {
++    const intel = this._mem.campaignIntel[sourceLevelId];
++    return intel ? Object.assign({}, intel) : null;
++  }
+   isUnlocked(id) {
+     const L = this.L.byId(id);
+     if (!L || !L.ready) return false;
+@@ -181,6 +204,8 @@ class ProgressModule {
+     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
+     if (raw.schema_version === PROGRESS_SCHEMA) {
+       this._mem = this._sanitize(raw);
++    } else if (raw.schema_version === 2) {
++      this._mem = this.migrateV2(raw);
+     } else if (Array.isArray(raw.levels)) {
+       this._mem = this.migrateV1(raw);
+     } else {
+@@ -196,7 +221,7 @@ class ProgressModule {
+     return i >= 0 && i < R.length - 1 ? R[i + 1] : null;
+   }
+   // 结算记档：ctx = 关卡 bonus 判定输入（levelBonus），grade = 90-campaign 评级
+-  record(id, grade, score, ctx, diff) {
++  record(id, grade, score, ctx, diff, continuityResult) {
+     const L = this.L.byId(id);
+     if (!L) return null;
+     const bonus = this.L.bonus(L, ctx);
+@@ -212,6 +237,8 @@ class ProgressModule {
+     r.clears += 1;
+     if (diff) r.diff = diff;
+     this._mem.levels[id] = r;
++    const intel = id === '3-1' ? this._sanitizeCampaignIntel({ '3-1': continuityResult })['3-1'] : null;
++    if (intel) this._mem.campaignIntel['3-1'] = intel;
+     this._persist();
+     const unlockedNext = !!(nxt && wasLocked && this.isUnlocked(nxt.id));
+     this.last = { id, stars, bestStars: r.stars, newBest: r.stars > prevStars, bonus, unlockedNext,
+diff --git a/src/styles/product.css b/src/styles/product.css
+index fe02f71..7df15a4 100644
+--- a/src/styles/product.css
++++ b/src/styles/product.css
+@@ -77,6 +77,7 @@ button:active:not(:disabled){filter:brightness(1.13)}
+ .lm-sb-status[data-state="session"] .lm-sb-dot,.lm-sb-status[data-state="error"] .lm-sb-dot{background:var(--ui-action);box-shadow:none}
+ .lm-sb-dot{box-shadow:none;background:var(--ui-ready)}
+ .lm-sb-btn{font-size:11px;min-height:36px;border-color:var(--ui-line);border-radius:3px;background:transparent;padding:6px 10px}
++.lm-sb-manage{display:none}
+ .lm-sb-btn.lm-sb-unlocked{border-color:var(--ui-action);color:var(--ui-action);background:#edc38b14}
+ .lm-operation-lead{max-width:1240px;font-size:13px;color:#a9bcc6;margin-bottom:20px}
+ .lm-tools{max-width:1240px;display:flex;align-items:end;flex-wrap:wrap;gap:12px;margin:0 auto 14px}
+@@ -144,18 +145,25 @@ button:active:not(:disabled){filter:brightness(1.13)}
+ #toast{border-radius:4px;background:#1e323bea;border-color:#557581;color:#eef4f5}
+ .app-play #mission.result{left:50%;right:auto;top:calc(var(--hud-top,64px) + 12px);bottom:auto;transform:translateX(-50%);width:min(720px,calc(100vw - 32px));
+   box-sizing:border-box;min-height:0;max-width:720px;max-height:calc(100dvh - var(--hud-top,64px) - 28px);padding:22px 24px;background:#101f2af7;border:1px solid #58717e;
+-  border-radius:6px;overflow-y:auto;z-index:40;pointer-events:auto;box-shadow:0 18px 65px #0006;font-size:13px}
+-#mission.result #mission-title{font-size:18px;font-weight:600;color:#e6eff1;padding-bottom:14px;border-bottom:1px solid var(--ui-line)}
++  border-radius:6px;overflow:hidden;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;z-index:40;pointer-events:auto;box-shadow:0 18px 65px #0006;font-size:13px}
++#mission.result #mission-title{grid-row:1;font-size:18px;font-weight:600;color:#e6eff1;padding-bottom:14px;border-bottom:1px solid var(--ui-line)}
++#mission.result #mission-difficulties{grid-row:2}
++#mission.result #mission-reading{grid-row:4}
+ #mission.result .mrow{font-size:13px;gap:20px;padding:5px 0}#mission.result .mrow b{overflow-wrap:anywhere}
+-/* 保留原摘要、战报及动作节点顺序，视觉先呈现接续动作，长摘要不会将按钮推到屏外。 */
+-#mission.result #mission-body{display:flex;flex-direction:column}
++/* 结果按真实DOM顺序呈现主动作、摘要、分享与战报；正文独占滚动。 */
++#mission.result #mission-body{grid-row:3;display:flex;flex-direction:column;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scroll-padding-top:68px}
+ #mission.result #mission-body>*{flex-shrink:0}
+-#mission.result .mact{order:-1;position:sticky;top:-22px;z-index:2;display:flex;flex-wrap:nowrap;gap:8px;padding:8px 0;background:#101f2afc;
++#mission.result .mact{position:sticky;top:0;z-index:2;display:flex;flex-wrap:nowrap;gap:8px;padding:8px 0;background:#101f2afc;
+   border-top:0;border-bottom:1px solid var(--ui-line);margin:0 0 16px}
+ #mission.result .mact .chip{flex:1 1 0;min-width:0;min-height:44px;border:1px solid #486473;background:#1c3441;color:#e5eef1;font-size:13px;padding:10px;line-height:1.5;overflow-wrap:anywhere}
+-#mission.result .mact .chip:first-child{background:var(--ui-action);border-color:var(--ui-action);color:#16242c}
++#mission.result .mact .chip.mission-primary{background:var(--ui-action);border-color:var(--ui-action);color:#16242c}
+ .mission-summary{display:flex;flex-direction:column;gap:12px;align-items:stretch;padding:14px 0;border-bottom:1px solid var(--ui-line);margin-bottom:12px}
+ .mission-summary p{margin:4px 0;color:#a8c0ca;font-size:13px;line-height:1.6}.mission-summary strong{font-size:18px;color:#e9f0f2}
++.mission-failure-review{padding:12px;border:1px solid #526f7b;background:#162a35;border-left:3px solid var(--ui-action);border-radius:4px}
++.mission-failure-review-title{margin:0 0 8px;color:#e8eff1;font-size:14px;font-weight:600}
++.mission-failure-review-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 14px}
++.mission-failure-review-row{min-width:0;margin:0!important;color:#b8cbd1!important;font-size:12px!important;overflow-wrap:anywhere}
++.mission-failure-review-advice{margin:9px 0 0!important;padding-top:8px;border-top:1px solid #526f7b;color:#e6c88d!important;font-size:12px!important;line-height:1.6}
+ .mission-result-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:0}
+ .mission-metric dt{color:var(--ui-muted);font-size:11px;line-height:1.8}.mission-metric dd{font:500 29px/1.5 var(--mono);color:var(--ui-action);margin:0;overflow-wrap:anywhere}
+ .mission-result-reason{border-left:2px solid var(--warn);padding-left:10px;color:#edb5ac!important}
+@@ -167,6 +175,12 @@ button:active:not(:disabled){filter:brightness(1.13)}
+ .mission-report .p5-deb{margin-top:0;border-top:0}#mission.result .operation-story{font-size:13px;line-height:1.8}
+ #mission.result .operation-kicker{font-size:10px;color:var(--ui-ready)}
+ #mission.result .mstars{font-size:24px;margin:10px 0}
++.campaign-intel{margin-top:10px;padding:9px 11px;border:1px solid var(--ui-line);border-left:3px solid var(--ui-muted);border-radius:5px;background:rgba(17,31,38,.72)}
++.campaign-intel[data-status="confirmed"]{border-left-color:var(--ui-ready)}
++.campaign-intel[data-status="unknown"]{border-left-color:var(--warn)}
++.campaign-intel-title{margin:0 0 3px;color:var(--ui-ready);font-size:11px;font-weight:700;letter-spacing:.08em}
++.campaign-intel[data-status="unknown"] .campaign-intel-title{color:var(--warn)}
++.campaign-intel-copy{margin:0;color:#bfd0d5;font-size:12px;line-height:1.6;overflow-wrap:anywhere}
+ 
+ /* 训练没有出动导航，仍按同一实际边界划分任务、教练、反馈和操纵区。 */
+ .app-play:not(.sortie-visible) #mission:not(.result){top:calc(var(--hud-top,50px) + 8px);
+@@ -192,14 +206,16 @@ button:active:not(:disabled){filter:brightness(1.13)}
+ @media(pointer:coarse) and (orientation:landscape){
+   .app-play:not(.sortie-visible) #mission:not(.result){width:250px;
+     max-height:calc(100dvh - var(--hud-top,68px) - 235px)}
+-  .app-play:not(.sortie-visible) #guide{width:320px;
+-    top:calc(max(var(--hud-mission-bottom,150px),var(--hud-radar-bottom,150px)) + 8px)}
++  /* 引导与任务同列，雷达独占右侧；只跟随任务底边，避免被雷达向摇杆区域推低。 */
++  .app-play:not(.sortie-visible) #guide{width:250px;
++    top:calc(var(--hud-mission-bottom,150px) + 8px)}
+   .app-play:not(.sortie-visible) #tac-radar{left:274px;right:auto;top:calc(var(--hud-top,68px) + 8px);
+     bottom:auto;width:104px;padding:3px;box-sizing:border-box}
+   .app-play:not(.sortie-visible) #tac-radar-cv{width:44px;height:44px}
+   .app-play:not(.sortie-visible) #tac-radar .tr-head{font-size:8px;line-height:1.1;margin-bottom:2px}
+   .app-play:not(.sortie-visible) #tac-radar-info{font-size:9px}
+-  .app-play:not(.sortie-visible) #mfire{bottom:48px;gap:6px}
++  /* 下移火力簇2px，给短横屏雷达与44px动作键留出至少6px间隔。 */
++  .app-play:not(.sortie-visible) #mfire{bottom:46px;gap:6px}
+   .app-play:not(.sortie-visible) #mfire button{height:44px}
+   .app-play:not(.sortie-visible) #mstick-l,.app-play:not(.sortie-visible) #mstick-r{bottom:48px}
+   .app-play:not(.sortie-visible) #sortie-feedback{left:138px;right:304px;width:auto;
+@@ -245,12 +261,12 @@ button:active:not(:disabled){filter:brightness(1.13)}
+ /* 暂停和存档共享同一套对话框尺度。 */
+ #pause-dialog{position:fixed;inset:0;z-index:70;display:flex;align-items:center;justify-content:center;padding:24px;
+   background:#050e16ba;backdrop-filter:blur(7px);overscroll-behavior:contain}
+-.session-shell{width:min(860px,100%);max-height:calc(100dvh - 48px);overflow:auto;border:1px solid #48616f;
++.session-shell{width:min(860px,100%);max-height:calc(100dvh - 48px);display:grid;grid-template-rows:auto auto minmax(0,1fr) auto auto;min-height:0;overflow:hidden;border:1px solid #48616f;
+   border-radius:7px;background:#10202b;box-shadow:0 28px 100px #0008;scrollbar-width:thin}
+ .session-head{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;padding:24px 28px 20px;border-bottom:1px solid var(--ui-line)}
+ .session-head h2{font-size:27px;margin:7px 0 8px;letter-spacing:.02em}.session-head p{font-size:12px;line-height:1.7;color:#a7beca;margin:0}
+-.session-content{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+-.session-main{padding:24px 28px}.session-main>.ui-primary{width:100%}
++.session-content{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;align-items:start}
++.session-primary{padding:12px 28px 0}.session-primary>.ui-primary{width:100%;min-height:54px}.session-main{padding:24px 28px}
+ .session-tip{font-size:12px;line-height:1.8;color:var(--ui-muted);margin:14px 0 24px}
+ .session-settings{padding:0;border:0;margin:0}.session-settings legend{font-size:12px;color:var(--ui-ready);margin-bottom:10px}
+ .session-settings>label{display:flex;align-items:center;justify-content:space-between;gap:18px;min-height:54px;
+@@ -265,7 +281,7 @@ button:active:not(:disabled){filter:brightness(1.13)}
+ .session-log{border-left:1px solid var(--ui-line);padding:24px;min-width:0}
+ .session-log-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+ .session-log h3{font-size:14px;margin:0}.session-log-head>span{font-size:10px;color:#90aab8}
+-#session-messages{list-style:none;margin:18px 0 0;padding:0;max-height:330px;overflow-y:auto;scrollbar-width:thin}
++#session-messages{list-style:none;margin:18px 0 0;padding:0}
+ #session-messages li{display:flex;align-items:baseline;gap:10px;font-size:12px;line-height:1.8;color:#becfd7;padding:11px 0;border-bottom:1px solid var(--ui-line)}
+ .session-message-id{font:10px var(--mono);color:#7c9ca9;flex:none}#session-messages b{font:10px var(--mono);color:var(--ui-action);flex:none}
+ .session-empty{color:#8ca5b2!important}.session-footer{display:flex;justify-content:space-between;gap:16px;border-top:1px solid var(--ui-line);
+@@ -276,8 +292,7 @@ button:active:not(:disabled){filter:brightness(1.13)}
+ .sm-title{font-size:20px}.sm-desc{font-size:13px;line-height:1.8;color:#a9bfca}
+ .sm-btn-primary{background:var(--ui-action);color:#16242c;border-color:var(--ui-action)}
+ .session-paused #btn-pause{color:var(--ui-action);border-color:var(--ui-action)}
+-.reduced-motion *{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+-@media(prefers-reduced-motion:reduce){#launcher *,#levelmap *,#pause-dialog *,#mission.result *{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
++.reduced-motion,.reduced-motion *,.reduced-motion *::before,.reduced-motion *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+ /* 触屏任务已有任务卡和遥测，移除会覆盖雷达标题的重复模式徽标。 */
+ @media(pointer:coarse){.app-play #mode-chip{display:none}}
+ 
+@@ -295,54 +310,16 @@ button:active:not(:disabled){filter:brightness(1.13)}
+   #ln-recommend-desc{font-size:13px;margin:10px 0 18px}.ln-s{font-size:12px}
+   #ln-cards{gap:7px}.ln-card{padding:12px 9px}.ln-name{font-size:17px}.ln-desc{display:none}.ln-en{font-size:8px}.ln-go{margin-top:10px}
+   #ln-foot{font-size:10px}#ln-credit{font-size:9px;line-height:1.7}
+-  .app-play #levelmap{padding:24px 16px}.lm-t{font-size:25px}.lm-k{font-size:9px}
+-  /* 标题、战果和关闭各占一列，难度独占下一行，三项不会挤入剩余宽度。 */
+-  #levelmap .lm-head{display:grid;grid-template-columns:minmax(0,1fr) max-content 44px;gap:12px}
+-  #levelmap .lm-head>div:first-child{grid-column:1;grid-row:1;min-width:0}
+-  .lm-tot{grid-column:2;grid-row:1;margin:0;padding-left:14px}
+-  .lm-close{grid-column:3;grid-row:1;margin:0}
+-  .lm-diff{grid-column:1/-1;grid-row:2;order:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+-    width:100%;min-width:0;box-sizing:border-box;margin:0;overflow:visible}
+-  .lm-dchip{min-width:0;width:100%;box-sizing:border-box;min-height:44px;padding:10px 8px;white-space:normal}
+-  .lm-workspace{grid-template-columns:1fr}.lm-preview{position:static;max-height:none;order:-1;padding:18px}
+-  .lm-preview-objectives,.lm-preview .operation-situation{font-size:12px;line-height:1.7}
+-  .lm-preview-title{font-size:21px}.lm-preview-start{margin-top:5px}
+-  .lm-tools{gap:9px}.lm-tools label:first-child{flex-basis:100%}.lm-tools label{flex:1}.lm-tools select{width:100%;min-width:0}
+-  .lm-tools .lm-clear{padding-inline:10px}#lm-count{font-size:11px;min-width:62px}
+-  .lm-chapters{margin-bottom:14px}.lm-chapter{font-size:11px;padding:8px 10px}
+-  .lm-entry{grid-template-columns:minmax(0,1fr) 60px}.lm-lv{padding:11px;gap:4px 8px}.lm-lv .lv-n{font-size:13px}.lm-lv .lv-m{font-size:11px}
+-  .lm-lv .lv-id{font-size:11px}.lm-preview-btn{font-size:10px;padding:6px}.lm-chh{font-size:14px}
+-  .lm-endless-btn{padding:14px;gap:10px;flex-wrap:wrap}.leb-tag{flex-basis:100%}.leb-main b{font-size:13px}
+-  .leb-main span{font-size:11px}.leb-act{font-size:11px}.lm-sb-tip{font-size:10px}.lm-sb-btn{font-size:10px;min-height:40px}
+   #pause-dialog{padding:12px}.session-shell{max-height:calc(100dvh - 24px)}.session-head{padding:20px}
+   .session-head h2{font-size:24px}.session-content{grid-template-columns:1fr}.session-main{padding:20px}
+   .session-log{border-left:0;border-top:1px solid var(--ui-line);padding:20px}.session-log-head>span{font-size:11px}
+-  #session-messages{max-height:220px}.session-footer{padding:14px 20px;font-size:9px}
++  .session-footer{padding:14px 20px;font-size:9px}
+   .app-play #mission.result{top:calc(var(--top-height,70px) + 10px);max-height:calc(100dvh - var(--top-height,70px) - 24px);padding:16px}
+-  #mission.result .mact{top:-16px;gap:6px}#mission.result .mact .chip{font-size:12px;padding:8px}
++  #mission.result .mact{gap:6px}#mission.result .mact .chip{font-size:12px;padding:8px}
+   #mission.result #mission-title{font-size:16px}#mission.result .mrow{font-size:12px;gap:12px}
+   .mission-result-metrics{gap:10px}.mission-metric dd{font-size:24px}
+ }
+ @media(max-height:560px) and (min-width:600px){
+-  /* 横屏恢复单行头部和工具栏，存档动作保留换行空间，不把状态筛选挤出首屏。 */
+-  .app-play #levelmap{padding:16px}
+-  #levelmap .lm-head{display:grid;grid-template-columns:minmax(0,1fr) max-content minmax(180px,220px) 44px;
+-    gap:10px;margin-bottom:12px}
+-  #levelmap .lm-head>div:first-child{grid-column:1;grid-row:1;min-width:0}
+-  #levelmap .lm-t{font-size:23px;margin-top:3px}
+-  #levelmap .lm-tot{grid-column:2;grid-row:1;margin:0;padding-left:10px}
+-  #levelmap .lm-diff{grid-column:3;grid-row:1;order:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+-    width:100%;min-width:0;margin:0;box-sizing:border-box;overflow:visible}
+-  #levelmap .lm-dchip{min-width:0;width:100%;min-height:44px;box-sizing:border-box;padding:8px 6px}
+-  #levelmap .lm-close{grid-column:4;grid-row:1;margin:0}
+-  #levelmap .lm-savebar{padding:8px 10px;gap:8px;margin-bottom:12px}
+-  #levelmap .lm-sb-actions{gap:6px}
+-  #levelmap .lm-tools{display:grid;grid-template-columns:minmax(0,1fr) 140px 88px 112px;gap:8px;margin-bottom:10px}
+-  #levelmap .lm-tools label{min-width:0;gap:5px}
+-  #levelmap .lm-tools select{min-width:0;width:100%}
+-  #levelmap .lm-tools .lm-clear{min-width:0;padding-inline:8px}
+-  #levelmap #lm-count{min-width:0;align-self:end;min-height:44px;display:flex;align-items:center;justify-content:flex-end;
+-    white-space:nowrap;line-height:normal}
+   .app-menu #launcher{grid-template-columns:minmax(300px,1fr) minmax(190px,.55fr);grid-template-rows:auto 1fr auto;padding:18px 28px;gap:12px 32px}
+   #ln-brand{grid-column:1;grid-row:1}.ln-t{font-size:34px;margin-top:4px}.ln-k{font-size:9px}.ln-s{font-size:11px;margin-top:5px}
+   .ln-recommend{grid-row:2;padding:0;align-self:start}.ln-recommend-top{margin-bottom:5px}.ln-recommend h1{font-size:22px;margin-bottom:4px}
+@@ -356,14 +333,248 @@ button:active:not(:disabled){filter:brightness(1.13)}
+   .session-head h2{font-size:21px;margin:4px 0}.session-content{grid-template-columns:1fr 1fr}.session-main,.session-log{padding:18px 20px}
+   .session-tip{margin:10px 0 14px}.session-footer{padding:10px 20px}.session-head .ui-eyebrow{font-size:9px}
+   .app-play #mission.result{top:calc(var(--hud-top,54px) + 10px);max-height:calc(100dvh - var(--hud-top,54px) - 24px);padding:12px 16px}
+-  #mission.result .mact{top:-12px;margin-bottom:8px}
++  #mission.result .mact{margin-bottom:8px}
+   #mission.result #mission-title{font-size:15px;padding-bottom:8px}
+   #mission.result .mission-summary{gap:8px;padding:10px 0}
++  #mission.result .mission-failure-review-grid{grid-template-columns:minmax(0,1fr)}
+ }
+ @media(max-width:360px){
+   .app-menu #launcher{padding:20px 16px;gap:17px}.ln-t{font-size:37px}.ln-k{font-size:8px}
+   .ln-recommend h1{font-size:24px}.ln-recommend-top{gap:6px}.ui-eyebrow{font-size:10px}.ui-ready{font-size:10px}
+   .ln-card{padding:10px 7px}.ln-name{font-size:15px}#ln-credit{max-height:54px;overflow:auto;pointer-events:auto}
+-  .app-play #levelmap{padding:18px 12px}.lm-preview{padding:14px}.lm-tot{font-size:10px}.lm-tot>span{font-size:10px}
+-  .lm-lv .lv-n{font-size:12px}.lm-lv em{font-size:10px}.session-head,.session-main,.session-log{padding:16px}
++  .session-head,.session-main,.session-log{padding:16px}
++}
++
++/* 地图只用同一compact条件，遵循列表→预览的真实顺序。 */
++.lm-preview-back{display:none}
++#pause-dialog{padding:max(12px,env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) max(12px,env(safe-area-inset-left,0px))}
++.session-shell{max-height:calc(100dvh - 24px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
++.reading-hint{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;
++  border-top:1px solid var(--ui-line);font-size:12px;line-height:1.5;color:var(--ui-ready)}
++.reading-hint[hidden]{display:none}
++.reading-hint button{min-width:44px;min-height:44px;flex-shrink:0;padding:8px 12px;border:1px solid #597881;
++  background:#1b3540;color:#e3eef0;border-radius:3px;font-size:12px;cursor:pointer}
++.reading-hint button:disabled{opacity:.6;cursor:default}
++.session-shell>.reading-hint{padding:8px 20px}
++#mission:not(.result)>#mission-reading{display:none}
++@media(max-width:720px), (max-width:1000px) and (max-height:560px){
++  .app-play #levelmap{padding:12px}
++  #levelmap .lm-head{display:grid;grid-template-columns:minmax(0,1fr) max-content 44px;gap:6px;margin-bottom:4px}
++  #levelmap .lm-head>div:first-child{grid-column:1;grid-row:1;min-width:0}
++  #levelmap .lm-t{font-size:21px}.lm-k{font-size:9px}
++  #levelmap .lm-tot{grid-column:2;grid-row:1;margin:0;padding-left:8px;font-size:10px}
++  #levelmap .lm-tot>span{font-size:10px}
++  #levelmap .lm-close{grid-column:3;grid-row:1;margin:0}
++  #levelmap .lm-diff{grid-column:1/-1;grid-row:2;order:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
++    width:100%;min-width:0;box-sizing:border-box;margin:0;overflow:visible}
++  #levelmap .lm-dchip{min-width:0;width:100%;box-sizing:border-box;min-height:44px;padding:8px 6px;white-space:normal}
++  #levelmap .lm-savebar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;
++    padding:4px 8px;gap:4px;margin-bottom:4px}
++  #levelmap .lm-sb-left{min-width:0;overflow-wrap:anywhere}
++  #levelmap .lm-sb-status{line-height:1.5}
++  #levelmap .lm-sb-tip{flex-basis:100%;font-size:10px}
++  #levelmap .lm-sb-btn{min-height:44px;padding:5px 7px}
++  #levelmap .lm-sb-manage{display:inline-flex;justify-content:center;min-width:44px;font-size:12px;padding:8px 10px}
++  #levelmap .lm-sb-actions{display:none;grid-column:1/-1;min-width:0}
++  #levelmap .lm-savebar-expanded .lm-sb-actions{display:flex}
++  #levelmap .lm-tools{gap:4px;margin-bottom:4px}
++  #levelmap .lm-tools label{font-size:12px;gap:4px;flex:1;min-width:0}
++  #levelmap .lm-tools label:first-child{flex-basis:100%}
++  #levelmap .lm-tools input,#levelmap .lm-tools select{min-height:44px;min-width:0;width:100%;padding:6px 8px;font-size:13px}
++  #levelmap .lm-clear{min-height:44px;padding:7px 9px}
++  #levelmap #lm-count{font-size:11px;min-width:62px}
++  #levelmap .lm-chapters{margin-bottom:4px;padding:2px 2px 4px;gap:7px}
++  #levelmap .lm-chapter{min-height:44px;padding:8px 10px;font-size:11px}
++  #levelmap .lm-operation-lead{margin:4px auto}
++  #levelmap .lm-workspace{grid-template-columns:minmax(0,1fr);gap:12px}
++  #levelmap .lm-preview{position:static;max-height:none;padding:12px}
++  #levelmap .lm-preview-title{scroll-margin-top:12px;font-size:21px}
++  #levelmap .lm-preview-objectives,#levelmap .lm-preview .operation-situation{font-size:12px;line-height:1.7}
++  #levelmap .lm-preview-start{margin-top:5px}
++  #levelmap .lm-preview-back{display:block;width:100%;min-height:44px;margin-top:8px;border:1px solid var(--ui-line);
++    background:#172b36;color:#c5d9e3;border-radius:4px;font-size:13px;cursor:pointer}
++  #levelmap .lm-cols{gap:10px}
++  #levelmap .lm-chh{font-size:13px;margin-bottom:4px;padding-bottom:4px}
++  #levelmap .lm-chh span{display:none}
++  #levelmap .lm-entry{grid-template-columns:minmax(0,1fr) 60px}
++  #levelmap .lm-lv{padding:9px;min-height:70px;gap:4px 8px}
++  #levelmap .lm-lv .lv-n{font-size:12px}#levelmap .lm-lv .lv-m{font-size:11px}
++  #levelmap .lm-lv .lv-id{font-size:11px}#levelmap .lm-lv em{font-size:10px}
++  #levelmap .lm-preview-btn{font-size:10px;padding:6px}
++  #levelmap .lm-endless-btn{padding:14px;gap:10px;flex-wrap:wrap}.leb-tag{flex-basis:100%}
++  #levelmap .leb-main b{font-size:13px}#levelmap .leb-main span,#levelmap .leb-act{font-size:11px}
++  .session-content{grid-template-columns:1fr}
++  .session-log{border-left:0;border-top:1px solid var(--ui-line)}
++  .session-primary{padding:8px 16px 0}
++}
++@media(min-width:560px) and (max-width:720px), (min-width:560px) and (max-width:1000px) and (max-height:560px){
++  .app-play #levelmap{padding:4px 12px}
++  #levelmap .lm-operation-lead{margin:2px auto}
++  #levelmap .lm-chh{margin-bottom:2px;padding-bottom:2px}
++  #levelmap .lm-head{grid-template-columns:minmax(100px,1fr) max-content minmax(150px,180px) 44px}
++  #levelmap .lm-diff{grid-column:3;grid-row:1}
++  #levelmap .lm-close{grid-column:4;grid-row:1}
++  #levelmap .lm-tools{display:grid;grid-template-columns:minmax(0,1fr) 140px 88px 112px}
++  #levelmap .lm-tools label{gap:5px}
++  #levelmap #lm-count{align-self:end;min-height:44px;display:flex;align-items:center;justify-content:flex-end;white-space:nowrap}
++}
++/* 暂停是驾驶态高频入口；扩大真实按钮命中区，避免伪元素与邻键争抢触摸。 */
++@media(pointer:coarse){.app-play #btn-pause{width:44px;height:44px;flex:0 0 44px}}
++
++/* r13：移动出动机位独占底部44px，入口和选项分栏，安全区不挤占驾驶控件。 */
++@media(pointer:coarse){
++  body.app-play.sortie-visible #btn-views{height:44px;min-height:44px;width:64px;min-width:64px;
++    box-sizing:border-box;bottom:calc(8px + env(safe-area-inset-bottom,0px));padding:0 6px;
++    border-radius:4px;border-color:#496370;background:#152b37;color:var(--ui-ready);font-size:12px;backdrop-filter:none}
++  body.app-play.sortie-visible #btn-views[aria-expanded="true"]{left:calc(12px + env(safe-area-inset-left,0px));transform:none;
++    border-color:var(--ui-action);color:var(--ui-action)}
++  body.app-play.sortie-visible #btn-views[aria-expanded="true"] ~ #views{
++    left:calc(84px + env(safe-area-inset-left,0px));right:calc(12px + env(safe-area-inset-right,0px));
++    bottom:calc(8px + env(safe-area-inset-bottom,0px));transform:none;width:auto;max-width:none;
++    height:44px;min-height:44px;box-sizing:border-box;padding:0;gap:4px;border:0;border-radius:4px;
++    background:#10232e;box-shadow:inset 0 0 0 1px #46616e;backdrop-filter:none;
++    overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;touch-action:pan-x;scroll-padding-inline:4px}
++  body.app-play.sortie-visible #views::before{content:'↔';pointer-events:none;
++    flex:0 0 22px;display:flex;align-items:center;justify-content:center;background:#172d39;color:var(--ui-action);font-size:16px}
++  body.app-play.sortie-visible #views .chip{flex:0 0 auto;box-sizing:border-box;
++    min-width:44px;min-height:44px;height:44px;padding:0 10px;font-size:12px;line-height:1.4;
++    display:inline-flex;align-items:center;justify-content:center;border-color:#3f5967;background:#142834;color:#c3d4dc}
++  body.app-play.sortie-visible #views .chip.on{border-color:var(--ui-ready);background:#244039;color:#d6f2e8}
++  body.app-play.sortie-visible #views .chip:focus-visible,body.app-play.sortie-visible #btn-views:focus-visible{
++    outline:2px solid var(--ui-action);outline-offset:-3px}
++  /* 提高正文层级，沿用现有滚动区与实测边界，不删减任务信息。 */
++  body.app-play.sortie-visible #mission:not(.result),body.app-play.sortie-visible #mission:not(.result) .mrow,
++  body.app-play.sortie-visible #mission:not(.result) .operation-route,
++  body.app-play.sortie-visible #mission:not(.result) .operation-place,
++  body.app-play.sortie-visible #mission:not(.result) .operation-kicker,
++  body.app-play.sortie-visible #mission-difficulties .chip,
++  body.app-play.sortie-visible #sortie-status,body.app-play.sortie-visible .sortie-location,
++  body.app-play.sortie-visible #guide{font-size:12px;line-height:1.5}
++  body.app-play.sortie-visible #guide{max-height:46px;overflow-y:auto;overscroll-behavior:contain;
++    pointer-events:auto;touch-action:pan-y;scrollbar-width:thin}
++}
++@media(pointer:coarse) and (orientation:landscape){
++  body.app-play.sortie-visible #mfire,body.app-play.sortie-visible #mstick-l,body.app-play.sortie-visible #mstick-r{
++    bottom:calc(60px + env(safe-area-inset-bottom,0px))}
++}
++/* 320px竖屏旋转后的短横屏：左右信息列与中间九键分开，底边仍让出机位区。 */
++@media(pointer:coarse) and (orientation:landscape) and (min-width:560px) and (max-width:600px) and (max-height:360px){
++  body.app-play.sortie-visible #mission:not(.result){
++    left:calc(12px + env(safe-area-inset-left,0px));width:calc(50vw - 102px - env(safe-area-inset-left,0px));
++    height:44px;min-height:44px;max-height:44px;box-sizing:border-box;padding:5px 7px;overflow-y:auto}
++  body.app-play.sortie-visible #guide{
++    left:calc(12px + env(safe-area-inset-left,0px));right:auto;width:calc(50vw - 102px - env(safe-area-inset-left,0px));
++    top:calc(var(--hud-mission-bottom,134px) + 8px);height:44px;max-height:44px;box-sizing:border-box;
++    padding:4px 6px;text-align:left;overflow-y:auto}
++  body.app-play.sortie-visible #mfire{
++    left:50%;right:auto;transform:translateX(-50%);grid-template-columns:repeat(3,48px);gap:6px;
++    max-height:none;overflow:visible}
++  body.app-play.sortie-visible #mstick-l,body.app-play.sortie-visible #mstick-r{
++    width:64px;height:64px;box-sizing:border-box}
++  body.app-play.sortie-visible #mstick-l{left:calc(14px + env(safe-area-inset-left,0px))}
++  body.app-play.sortie-visible #mstick-r{right:calc(14px + env(safe-area-inset-right,0px))}
++  /* 雷达在左杆旁横排，44px图面和全部说明保留；长说明仍能滚读。 */
++  body.app-play.sortie-visible #tac-radar{
++    left:calc(86px + env(safe-area-inset-left,0px));right:auto;top:auto;
++    bottom:calc(60px + env(safe-area-inset-bottom,0px));width:calc(50vw - 176px - env(safe-area-inset-left,0px));
++    height:66px;box-sizing:border-box;padding:3px;overflow-y:auto;pointer-events:auto;touch-action:pan-y}
++  body.app-play.sortie-visible #tac-radar-cv{position:absolute;left:3px;top:10px;width:44px;height:44px;margin:0;box-sizing:border-box}
++  body.app-play.sortie-visible #tac-radar .tr-head{min-width:0;display:block;
++    margin:0 0 2px 48px;font-size:8px;line-height:1.2;overflow-wrap:anywhere;letter-spacing:0}
++  body.app-play.sortie-visible #tac-radar .tr-head em{display:block}
++  body.app-play.sortie-visible #tac-radar-info{min-width:0;margin:0 0 0 48px;
++    font-size:9px;line-height:1.25;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
++  body.app-play.sortie-visible #sortie-nav{
++    left:calc(50% + 90px);right:calc(12px + env(safe-area-inset-right,0px));width:auto;min-width:0;
++    height:92px;min-height:92px;max-height:92px;box-sizing:border-box;padding:4px 6px;display:grid;
++    grid-template-columns:minmax(0,1fr) 44px;grid-template-rows:minmax(0,1fr) 44px;gap:4px 6px;align-items:stretch}
++  body.app-play.sortie-visible #sortie-nav .sortie-readout{
++    grid-column:1 / 3;grid-row:1;min-height:0;overflow-y:auto;pointer-events:auto;touch-action:pan-y;scrollbar-width:thin}
++  body.app-play.sortie-visible #sortie-nav .sortie-location{flex-shrink:0}
++  body.app-play.sortie-visible #sortie-nav #sortie-status{flex-shrink:0}
++  body.app-play.sortie-visible #sortie-cruise{grid-column:1;grid-row:2;min-width:44px;min-height:44px;box-sizing:border-box;padding:4px}
++  body.app-play.sortie-visible #sortie-return{grid-column:2;grid-row:2;width:44px;min-height:44px;box-sizing:border-box;padding:4px}
++  body.app-play.sortie-visible #sortie-feedback{
++    left:calc(50% + 90px);right:calc(88px + env(safe-area-inset-right,0px));
++    top:calc(var(--hud-nav-bottom,182px) + 8px);bottom:calc(60px + env(safe-area-inset-bottom,0px));
++    width:auto;min-height:0;max-height:none;overflow-y:auto}
++}
++/* 窄竖屏短视口：为任务提示与行动消息释放空间，保留雷达全部读数和滚动内容。 */
++@media(pointer:coarse) and (orientation:portrait) and (max-width:360px) and (max-height:650px){
++  body.app-play.sortie-visible #tac-radar-cv{width:48px;height:48px}
++  body.app-play.sortie-visible #tac-radar-info{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere;pointer-events:auto}
++  body.app-play.sortie-visible #guide{top:calc(max(var(--hud-mission-bottom,300px),var(--hud-radar-bottom,300px)) + 0px);
++    min-height:46px;height:46px;max-height:46px;box-sizing:border-box;
++    padding:5px 8px;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:thin}
++  body.app-play.sortie-visible #sortie-feedback{top:calc(var(--hud-guide-bottom,342px) + 8px)}
++}
++/* 行动消息中的无线电字幕属于可滚读正文，允许尾字符命中真实文本层；
++   非出动场景继续使用 70-radio.js 的穿透行为。 */
++body.app-play.sortie-visible #sortie-feedback #radio-sub{pointer-events:auto}
++
++/* 准备简报固定在安全区内，正文独立滚动，选项不会随外框滚到导航下面。 */
++body.app-play #mission.has-preparation.briefing{
++  --preparation-top:calc(max(var(--hud-top,64px),var(--hud-nav-bottom,130px)) + 8px);
++  top:var(--preparation-top);bottom:auto;box-sizing:border-box;width:420px;max-width:calc(100vw - 24px);
++  height:min(460px,calc(100dvh - var(--preparation-top) - 180px));min-height:0;max-height:none;
++  display:grid;grid-template-rows:auto auto minmax(0,1fr);gap:0;overflow:hidden;padding:8px;
++  overscroll-behavior:contain;touch-action:pan-y}
++body.app-play #mission.has-preparation.briefing #mission-title{grid-row:1;margin-bottom:0;font-size:11px;line-height:1.4}
++body.app-play #mission.has-preparation.briefing #mission-difficulties{grid-row:2;margin-bottom:2px;gap:3px;
++  flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
++body.app-play #mission.has-preparation.briefing #mission-difficulties .chip{flex:0 0 auto;min-width:0;padding:3px;font-size:10px;line-height:1.3;white-space:nowrap}
++body.app-play #mission.has-preparation.briefing #mission-body{grid-row:3;min-width:0;min-height:0;overflow-x:hidden;overflow-y:auto;
++  overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:thin;scroll-padding-block:6px}
++@media(max-width:600px) and (orientation:portrait){
++  body.app-play.sortie-visible #mission.has-preparation.briefing{
++    width:calc(100vw - 140px);height:min(180px,calc(100dvh - var(--preparation-top) - 262px));padding:3px}
++}
++/* 横屏左信息列与右侧导航/雷达分开，底边在摇杆上方留出8px。鼠标与触摸共用边界。 */
++@media(max-width:1000px) and (orientation:landscape){
++  body.app-play.sortie-visible #mission.has-preparation.briefing{
++    --preparation-top:calc(var(--hud-top,68px) + 8px);
++    left:calc(12px + env(safe-area-inset-left,0px));width:250px;
++    height:min(180px,calc(100dvh - var(--preparation-top) - 180px - env(safe-area-inset-bottom,0px)));padding:3px}
++}
++.mission-preparation{min-width:0;margin:10px 0 12px;padding:10px;border:1px solid #48616f;border-left:2px solid var(--ui-ready);
++  border-radius:3px;background:#132630;color:var(--ui-text);font-family:var(--sans);font-size:12px;line-height:1.6;overflow-wrap:anywhere}
++.preparation-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:3px 10px;margin-bottom:8px}
++.preparation-head h3{margin:0;font-size:13px;letter-spacing:.06em;color:var(--ui-ready)}
++.preparation-status{font-size:10px;color:var(--ui-muted)}
++.preparation-groups{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
++.preparation-group{min-width:0;margin:0;padding:0;border:0}
++.preparation-group legend{padding:0;margin-bottom:5px;font-size:11px;color:#b5c8cf}
++.preparation-option{box-sizing:border-box;display:flex;align-items:center;gap:8px;min-height:44px;min-width:0;margin-top:5px;padding:8px;
++  border:1px solid #415b68;border-radius:3px;background:#14222c;color:#c2d0d6;cursor:pointer;touch-action:manipulation}
++.preparation-option span{min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.5}
++.preparation-option input{flex:0 0 auto;width:16px;height:16px;margin:0;accent-color:var(--ui-ready);cursor:inherit}
++.preparation-option:has(input:checked){border-color:var(--ui-ready);background:#203b37;color:#e1f3eb}
++.preparation-option:focus-within{outline:2px solid var(--ui-action);outline-offset:2px}
++.preparation-option:has(input:disabled){border-style:dashed;color:#a5b8bf;cursor:default}
++.preparation-option:has(input:disabled:checked){border-color:#78998b;background:#20322f;color:#cadcd2}
++.preparation-ammo{margin:10px 0 6px;padding:8px 0;border-top:1px solid var(--ui-line);border-bottom:1px solid var(--ui-line);
++  font-variant-numeric:tabular-nums;color:var(--ui-action)}
++.preparation-tradeoff{margin:6px 0;color:#bfd0d4;font-size:11px;line-height:1.7}
++.preparation-foot{margin:8px 0 0;color:var(--ui-muted);font-size:10px}
++@media(min-width:1001px){
++  .preparation-groups{grid-template-columns:repeat(2,minmax(0,1fr))}
++}
++
++/* r12：压缩短横屏暂停固定行，保留正文与操作命中区。 */
++@media (min-width:560px) and (max-width:1000px) and (max-height:440px) {
++  #pause-dialog .session-head { padding:6px 16px; gap:12px; }
++  #pause-dialog .session-head > div {
++    min-width:0;
++    display:grid;
++    grid-template-columns:max-content minmax(0,1fr);
++    align-items:center;
++    column-gap:12px;
++    row-gap:2px;
++  }
++  #pause-dialog .session-head .ui-eyebrow { font-size:9px; line-height:1.4; }
++  #pause-dialog .session-head h2 { margin:0; font-size:21px; line-height:1.2; }
++  #pause-dialog .session-head p { grid-column:1 / -1; line-height:1.5; }
++  #pause-dialog .session-primary { padding:4px 16px 0; }
++  #pause-dialog .session-shell > #session-reading { padding:4px 16px; }
++  #pause-dialog .session-footer { padding:4px 16px; }
+ }
+diff --git a/tools/tests_pure/levels_drive.js b/tools/tests_pure/levels_drive.js
+index 3c46344..8c30225 100644
+--- a/tools/tests_pure/levels_drive.js
++++ b/tools/tests_pure/levels_drive.js
+@@ -8,7 +8,10 @@ new Function('HOST', fs.readFileSync(path.join(APP, '91-levels.js'), 'utf8') + '
+   fs.readFileSync(path.join(APP, '92-progress.js'), 'utf8'))(HOST);
+ const MV = fs.readFileSync(path.join(APP, '70-mission.js'), 'utf8').match(/const MISSION_VARIANTS = \{([\s\S]*?)\n\};/)[1];
+ const VARIANTS = [...MV.matchAll(/^\s{2}(\w+):\s*\{/gm)].map(m => m[1]);
+-function mem(init) { const m = Object.assign({}, init || {}); return { getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); }, m }; }
++function mem(init) {
++  const m = Object.assign({}, init || {}), writes = [];
++  return { getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); writes.push([k, String(v)]); }, m, writes };
++}
+ const LV = HOST.levels;
+ const out = {};
+ out.table = LV.list.map(L => ({ id: L.id, ch: L.chapter, ready: L.ready, variant: L.variant || null,
+@@ -30,6 +33,7 @@ out.obj = LV.objectives(LV.byId('3-1'), { alive: 0, total: 10, seadDone: false }
+ // 新档解锁链
+ let s = mem(); let P = HOST.makeProgress({ storage: s, levels: LV });
+ out.fresh = LV.list.map(L => P.isUnlocked(L.id));
++out.freshIntel = { schema: P.save_data.schema_version, intel: P.campaignIntel('3-1'), campaignIntel: P.save_data.campaignIntel };
+ const r1 = P.record('2-1', 'C', 100, { damage: 0 }, 'standard');
+ out.afterC = { stars: r1.stars, unlockedNext: r1.unlockedNext, next: r1.next, open22: P.isUnlocked('2-2'), open23: P.isUnlocked('2-3') };
+ const r2 = P.record('2-1', 'A', 50, { damage: 1 }, 'veteran');
+@@ -52,10 +56,83 @@ s = mem({ ah64_campaign: JSON.stringify({ schema_version: 1, unlocked: 3, levels
+   { bestScore: 0, bestGrade: '', ach: [], totalDmg: 0 }, { bestScore: 0, bestGrade: '', ach: [], totalDmg: 0 } ] }) });
+ P = HOST.makeProgress({ storage: s, levels: LV });
+ out.mig = { l21: P.rec('2-1'), l22: P.rec('2-2'), l23: P.rec('2-3'), open23: P.isUnlocked('2-3'), open31: P.isUnlocked('3-1'),
+-  written: !!s.m.ah64_progress, v1kept: !!s.m.ah64_campaign, from: P.save_data.migratedFrom };
++  written: !!s.m.ah64_progress, v1kept: !!s.m.ah64_campaign, from: P.save_data.migratedFrom,
++  schema: P.save_data.schema_version, campaignIntel: P.save_data.campaignIntel, intel: P.campaignIntel('3-1') };
++// Schema 2 -> 3 migration preserves every supported progress/unlock field and defaults continuity to unknown.
++const oldV2 = { schema_version: 2, levels: {
++  '2-3': { stars: 2, bestGrade: 'A', bestScore: 810, clears: 3, diff: 'veteran' },
++  '3-1': { stars: 1, bestGrade: 'B', bestScore: 510, clears: 1, diff: 'standard' },
++}, extraUnlocked: ['3-1'], migratedFrom: 1, allUnlocked: false };
++const v2Store = mem({ ah64_progress: JSON.stringify(oldV2) });
++P = HOST.makeProgress({ storage: v2Store, levels: LV });
++const v2Written = JSON.parse(v2Store.m.ah64_progress);
++out.v2Migration = { schema: P.save_data.schema_version, levels: P.save_data.levels,
++  extraUnlocked: P.save_data.extraUnlocked, migratedFrom: P.save_data.migratedFrom,
++  allUnlocked: P.save_data.allUnlocked, open31: P.isUnlocked('3-1'), open32: P.isUnlocked('3-2'),
++  intel: P.campaignIntel('3-1'), writtenSchema: v2Written.schema_version,
++  writtenIntel: v2Written.campaignIntel, writes: v2Store.writes.length };
++const v2AllUnlocked = HOST.makeProgress({ storage: mem({ ah64_progress: JSON.stringify({ ...oldV2, allUnlocked: true }) }), levels: LV });
++out.v2AllUnlocked = { value: v2AllUnlocked.save_data.allUnlocked, isAllUnlocked: v2AllUnlocked.isAllUnlocked(),
++  lastReadyUnlocked: v2AllUnlocked.isUnlocked('5-5') };
++// Strict sanitize: only the confirmed 3-1 record is accepted; invalid versions, false facts and other sources are dropped.
++const validIntelStore = mem({ ah64_progress: JSON.stringify({ schema_version: 3, levels: {}, extraUnlocked: [],
++  migratedFrom: null, allUnlocked: false, campaignIntel: {
++    '3-1': { version: 1, radarSuppressed: true },
++    '3-2': { version: 1, radarSuppressed: true },
++    '4-1': { version: 1, radarSuppressed: true },
++  } }) });
++const validIntelP = HOST.makeProgress({ storage: validIntelStore, levels: LV });
++const intelCopy = validIntelP.campaignIntel('3-1');
++if (intelCopy) intelCopy.radarSuppressed = false;
++out.intelSanitize = { known: validIntelP.campaignIntel('3-1'), wrongSource: validIntelP.campaignIntel('3-2'),
++  stored: validIntelP.save_data.campaignIntel };
++const invalidIntelP = HOST.makeProgress({ storage: mem({ ah64_progress: JSON.stringify({ schema_version: 3, levels: {},
++  extraUnlocked: [], migratedFrom: null, allUnlocked: false, campaignIntel: {
++    '3-1': { version: 1, radarSuppressed: false }, '3-2': { version: 2, radarSuppressed: true },
++    '4-1': { version: 1, radarSuppressed: true },
++  } }) }), levels: LV });
++out.invalidIntelSanitize = { intel: invalidIntelP.campaignIntel('3-1'), stored: invalidIntelP.save_data.campaignIntel };
++// A valid fact is written in the same single storage transaction as the 3-1 level result. Missing/foreign facts cannot replace it.
++const resultStore = mem({ ah64_progress: JSON.stringify({ schema_version: 3, levels: {
++  '2-3': { stars: 1, bestGrade: 'B', bestScore: 0, clears: 1, diff: 'standard' },
++}, extraUnlocked: [], migratedFrom: null, allUnlocked: false, campaignIntel: {} }) });
++P = HOST.makeProgress({ storage: resultStore, levels: LV });
++const writesBeforeRecord = resultStore.writes.length;
++P.record('3-1', 'A', 900, { damage: 0 }, 'standard', { version: 1, radarSuppressed: true });
++const recordWrites = resultStore.writes.slice(writesBeforeRecord).map(([key, raw]) => [key, JSON.parse(raw)]);
++const transaction = recordWrites.length === 1 ? recordWrites[0][1] : null;
++const first3_1 = P.rec('3-1');
++P.record('3-1', 'C', 10, { damage: 4 }, 'standard', null);
++P.record('3-2', 'A', 20, {}, 'standard', { version: 1, radarSuppressed: true });
++out.intelRecord = { writes: recordWrites.length, sameProgressKey: recordWrites[0] && recordWrites[0][0] === 'ah64_progress',
++  transactionHasLevel: !!(transaction && transaction.levels['3-1']),
++  transactionIntel: transaction && transaction.campaignIntel, first3_1,
++  afterMissingAndForeignFacts: P.save_data.campaignIntel, clearsAfterRepeatedRecords: P.rec('3-1').clears };
++P.reset();
++out.intelReset = { intel: P.campaignIntel('3-1'), levels: P.save_data.levels,
++  persisted: JSON.parse(resultStore.m.ah64_progress) };
++// Export/import and reload retain v3 intelligence; importing schema 2 upgrades it with unknown intelligence.
++const exportStore = mem({ ah64_progress: JSON.stringify({ schema_version: 3, levels: {
++  '3-1': { stars: 2, bestGrade: 'A', bestScore: 900, clears: 1, diff: 'standard' },
++}, extraUnlocked: [], migratedFrom: null, allUnlocked: false,
++  campaignIntel: { '3-1': { version: 1, radarSuppressed: true } } }) });
++const exportP = HOST.makeProgress({ storage: exportStore, levels: LV });
++const importStore = mem();
++const importP = HOST.makeProgress({ storage: importStore, levels: LV });
++const continuityImportOk = importP.importData(exportP.exportCode());
++const reloadedP = HOST.makeProgress({ storage: importStore, levels: LV });
++const v2ImportStore = mem();
++const v2ImportP = HOST.makeProgress({ storage: v2ImportStore, levels: LV });
++const continuityV2ImportOk = v2ImportP.importData(JSON.stringify(oldV2));
++out.intelTransfer = { importOk: continuityImportOk, importedSchema: importP.save_data.schema_version,
++  imported: importP.campaignIntel('3-1'), reload: reloadedP.campaignIntel('3-1'),
++  importedLevel: importP.rec('3-1'), v2ImportOk: continuityV2ImportOk, v2ImportedSchema: v2ImportP.save_data.schema_version,
++  v2Intel: v2ImportP.campaignIntel('3-1'), v2Open32: v2ImportP.isUnlocked('3-2') };
+ // 损坏 / 未来版本
+-out.corrupt = HOST.makeProgress({ storage: mem({ ah64_progress: '{bad' }), levels: LV }).totals().stars;
+-out.future = HOST.makeProgress({ storage: mem({ ah64_progress: JSON.stringify({ schema_version: 9, levels: { '2-1': { stars: 3 } } }) }), levels: LV }).rec('2-1').stars;
++const corruptP = HOST.makeProgress({ storage: mem({ ah64_progress: '{bad' }), levels: LV });
++out.corrupt = corruptP.totals().stars; out.corruptIntel = corruptP.campaignIntel('3-1');
++const futureP = HOST.makeProgress({ storage: mem({ ah64_progress: JSON.stringify({ schema_version: 9, levels: { '2-1': { stars: 3 } } }) }), levels: LV });
++out.future = futureP.rec('2-1').stars; out.futureIntel = futureP.campaignIntel('3-1');
+ out.throwing = HOST.makeProgress({ storage: { getItem() { throw new Error('x'); }, setItem() { throw new Error('x'); } }, levels: LV }).record('2-1', 'B', 1, {}, '').stars;
+ // 演练特权与存档导出/导入
+ let pTest = HOST.makeProgress({ storage: mem(), levels: LV });
+diff --git a/tools/tests_pure/test_levels.py b/tools/tests_pure/test_levels.py
+index ff0e352..0130e87 100644
+--- a/tools/tests_pure/test_levels.py
++++ b/tools/tests_pure/test_levels.py
+@@ -1,5 +1,5 @@
+ # -*- coding: utf-8 -*-
+-# 91-levels（关卡表/星级/附加目标/目标清单）+ 92-progress（存档 v2/解锁/v1 迁移）纯逻辑回归
++# 91-levels（关卡表/星级/附加目标/目标清单）+ 92-progress（存档 schema 迁移/解锁/战役情报）纯逻辑回归
+ import json
+ import subprocess
+ from pathlib import Path
+@@ -78,10 +78,62 @@ def test_v1_migration(d):
+     # 旧 unlocked=3 覆盖的 2-3 保持解锁（只增不减），3-1 未覆盖仍锁
+     assert m["l23"]["stars"] == 0 and m["open23"] is True and m["open31"] is False
+     assert m["written"] and m["v1kept"] and m["from"] == 1
++    assert m["schema"] == 3 and m["campaignIntel"] == {} and m["intel"] is None
++
++
++def test_v2_migration_preserves_progress_unlocks_and_defaults_intel_to_unknown(d):
++    m = d["v2Migration"]
++    assert m["schema"] == 3 and m["writtenSchema"] == 3
++    assert m["levels"] == {
++        "2-3": {"stars": 2, "bestGrade": "A", "bestScore": 810, "clears": 3, "diff": "veteran"},
++        "3-1": {"stars": 1, "bestGrade": "B", "bestScore": 510, "clears": 1, "diff": "standard"},
++    }
++    assert m["extraUnlocked"] == ["3-1"] and m["migratedFrom"] == 1 and m["allUnlocked"] is False
++    assert m["open31"] and m["open32"]
++    assert m["intel"] is None and m["writtenIntel"] == {} and m["writes"] == 1
++    assert d["v2AllUnlocked"] == {"value": True, "isAllUnlocked": True, "lastReadyUnlocked": True}
++    assert d["freshIntel"] == {"schema": 3, "intel": None, "campaignIntel": {}}
++
++
++def test_campaign_intel_sanitize_accepts_only_confirmed_3_1_fact(d):
++    assert d["intelSanitize"] == {
++        "known": {"version": 1, "radarSuppressed": True},
++        "wrongSource": None,
++        "stored": {"3-1": {"version": 1, "radarSuppressed": True}},
++    }
++    assert d["invalidIntelSanitize"] == {"intel": None, "stored": {}}
++    assert d["corruptIntel"] is None and d["futureIntel"] is None
++
++
++def test_campaign_intel_is_written_atomically_and_missing_or_foreign_facts_do_not_replace_it(d):
++    value = d["intelRecord"]
++    assert value["writes"] == 1 and value["sameProgressKey"] is True
++    assert value["transactionHasLevel"] is True
++    expected = {"3-1": {"version": 1, "radarSuppressed": True}}
++    assert value["transactionIntel"] == expected
++    assert value["afterMissingAndForeignFacts"] == expected
++    assert value["clearsAfterRepeatedRecords"] == 2
++
++
++def test_reset_clears_campaign_intel_with_level_progress(d):
++    assert d["intelReset"]["intel"] is None
++    assert d["intelReset"]["levels"] == {}
++    assert d["intelReset"]["persisted"]["campaignIntel"] == {}
++
++
++def test_campaign_intel_survives_export_import_reload_and_v2_import_migrates(d):
++    value = d["intelTransfer"]
++    expected = {"version": 1, "radarSuppressed": True}
++    assert value["importOk"] is True and value["importedSchema"] == 3
++    assert value["imported"] == expected and value["reload"] == expected
++    assert value["importedLevel"]["bestScore"] == 900
++    assert value["v2ImportOk"] is True and value["v2ImportedSchema"] == 3
++    assert value["v2Intel"] is None and value["v2Open32"] is True
+ 
+ 
+ def test_corrupt_and_degraded(d):
+     assert d["corrupt"] == 0 and d["future"] == 0
++    assert d["corruptIntel"] is None and d["futureIntel"] is None
+     assert d["throwing"] == 2   # storage 抛异常 → 内存降级，记档照常
+ 
+ 

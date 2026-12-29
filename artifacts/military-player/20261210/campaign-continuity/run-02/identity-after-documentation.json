@@ -1,0 +1,62 @@
+[
+  {
+    "Path": "E:\\ai_test\\new_apache\\apache_web-main\\src\\app\\92-progress.js",
+    "Hash": "9D5C47ED00CD6945E7333A598ED8BECC883EE0593602CF2349A65B441E99A0AD"
+  },
+  {
+    "Path": "E:\\ai_test\\new_apache\\apache_web-main\\src\\app\\70-mission.js",
+    "Hash": "003B1745BD9ED275539E89FCE458FB54B7ABFEE861309047AB2312ED771EED67"
+  },
+  {
+    "Path": "E:\\ai_test\\new_apache\\apache_web-main\\src\\app\\70-play.js",
+    "Hash": "8AEA36CCEBF40264EBACAB49A657002878F95CB5253D767CCB4189FEE1E959AF"
+  },
+  {
+    "Path": "E:\\ai_test\\new_apache\\apache_web-main\\src\\app\\70-operationui.js",
+    "Hash": "93E85A28A792003F1D2A9370911467BB7198A3A3592E1C92B82718733A608F44"
+  },
+  {
+    "Path": "E:\\ai_test\\new_apache\\apache_web-main\\src\\app\\70-start.js",
+    "Hash": "C00E9FE806E84FAAF05FC44E4B83FE6E44B1E7F08B5E750C63A199193FBBCF1F"
+  },
+  {
+    "Path": "E:\\ai_test\\new_apache\\apache_web-main\\src\\app\\72-uibind.js",
+    "Hash": "D90AB147E109C82664BC49CE5C5FFD6B1B5D0B2083F87D258A3FA70B4EB9CD16"
+  },
+  {
+    "Path": "E:\\ai_test\\new_apache\\apache_web-main\\src\\styles\\product.css",
+    "Hash": "5819E43D6FD3B2BEE38C7673F966BA160D43FC6DE7DDBE8D92F7ED2EF5E044F5"
+  },
+  {
+    "Path": "E:\\ai_test\\new_apache\\apache_web-main\\docs\\module-contracts.md",
+    "Hash": "36A24E468221E86C17537460BD00A59197F69937BFB098A5E46EACE664969362"
+  },
+  {
+    "Path": "E:\\ai_test\\new_apache\\apache_web-main\\docs\\superpowers\\specs\\2026-12-10-campaign-continuity-decisions.md",
+    "Hash": "76137A1BFC2DDE08CCC8A87E673890C8D0D950562D19CD27EFA3DC316DC4B948"
+  },
+  {
+    "Path": "E:\\ai_test\\new_apache\\apache_web-main\\docs\\superpowers\\plans\\2026-12-10-campaign-continuity.md",
+    "Hash": "62EE574CE408533CDD5E2BADF8C48B6580B294426F4DE738E1FB503C0D4F038E"
+  },
+  {
+    "Path": "E:\\ai_test\\new_apache\\apache_web-main\\tools\\tests\\test_campaign_continuity.py",
+    "Hash": "7A252DCDE7CFBA8CA07689BD89A8B631E192A1EB5F002583355C41F683A051DC"
+  },
+  {
+    "Path": "E:\\ai_test\\new_apache\\apache_web-main\\tools\\tests_pure\\levels_drive.js",
+    "Hash": "18CFC2DDE73EFC2DC5C3BA3EA39DBB9944FDFB2B14E47B3CC732F03299B857FC"
+  },
+  {
+    "Path": "E:\\ai_test\\new_apache\\apache_web-main\\tools\\tests_pure\\test_levels.py",
+    "Hash": "92C07B6990C602C0759E3BD0BB66F96A2E03942D2AD3A5374870FF00169CDF06"
+  },
+  {
+    "Path": "E:\\ai_test\\new_apache\\apache_web-main\\dist\\index.html",
+    "Hash": "FE88A619D4EF78290CD176734B76094EDC539C10C4DFE2AAFED38A5B2324ECAE"
+  },
+  {
+    "Path": "E:\\ai_test\\new_apache\\apache_web-main\\dist\\app-check.mjs",
+    "Hash": "72A87EB043D52EE37A278DD2F934B063D5F41ADC977FCF94125C602589C6004F"
+  }
+]

@@ -477,6 +477,7 @@ function bindUI() {
     if (!_envTrendApplying && S._envTrendT > 0) { S._envTrendT = 0; S._envTrendTo = ''; _envTrendColors = null; }
     const P = applyPreset(W, renderer, key);
     if (!P) return;
+    if (washfx) washfx.syncFog();
     S._qCool = 10;                          // Phase 2-A1：切环境短暂豁免自动降档
     if (washfx) washfx.setLighting(P);       // 下洗粒子跟随环境色调
     if (washfx) washfx.grass.syncLighting(W); // 草叶光照同步
@@ -518,8 +519,11 @@ function bindUI() {
     W.hemi.intensity = mix(from.hemi, to.hemi);
     W.hemi.color.lerpColors(_envTrendColors.horizon[0], _envTrendColors.horizon[1], t);
     W.hemi.groundColor.lerpColors(_envTrendColors.ground[0], _envTrendColors.ground[1], t);
-    W.scene.fog.density = mix(from.fog[1], to.fog[1]);
-    W.fogBase.c = W.scene.fog.color.getHex(); W.fogBase.d = W.scene.fog.density;
+    const T = TERRAINS[W.terrainKey];
+    W.fogBase.c = W.scene.fog.color.getHex();
+    W.fogBase.d = T && T.fog ? T.fog[1] : mix(from.fog[1], to.fog[1]);
+    if (washfx) washfx.syncFog();
+    else W.scene.fog.density = W.fogBase.d * (W.weatherFogMul || 1);
     composer.exposure = mix(from.exposure, to.exposure); composer.strength = mix(from.bloom, to.bloom);
   };
   HOST._tickEnvTrend = dt => {
@@ -680,7 +684,8 @@ function bindUI() {
     arcadeEl.classList.remove('show');
     UI('btn-arcade').classList.remove('on');
     UI('btn-arcade').setAttribute('aria-expanded', 'false');
-    returnFocus(arcadeEl, UI('btn-arcade'));
+    const opener = document.body.classList.contains('mission-active') ? UI('mission-action-arcade') : UI('btn-arcade');
+    returnFocus(arcadeEl, opener);
   };
   const toggleHint = () => {
     hint.classList.toggle('show');
@@ -728,15 +733,17 @@ function bindUI() {
   UI('btn-arcade').onclick = toggleArcade;
   UI('arcade-close').onclick = closeArcade;
   UI('btn-shot').onclick = () => shotPending = true;
-  UI('btn-panel').onclick = () => {
-    const p = UI('panel');
-    p.classList.toggle('hide');
-    const on = !p.classList.contains('hide');
+  // 控制面板只有一个显隐入口，供按钮与任务生命周期共用，避免 DOM 与 ARIA 状态分叉。
+  HOST.setControlPanel = visible => {
+    const p = UI('panel'), on = !!visible;
+    p.classList.toggle('hide', !on);
     UI('btn-panel').classList.toggle('on', on);
     UI('btn-panel').setAttribute('aria-expanded', on ? 'true' : 'false');
     UI('btn-panel').setAttribute('aria-label', on ? '隐藏控制面板' : '显示控制面板');
     UI('btn-panel').setAttribute('title', on ? '隐藏控制面板' : '显示控制面板');
+    return on;
   };
+  UI('btn-panel').onclick = () => HOST.setControlPanel(UI('panel').classList.contains('hide'));
 
   // PC 键位：独立纯逻辑模型保存用户映射；捕获时暂停驾驶输入并拦截菜单快捷键。
   const keyBindings = HOST.keyBindings;

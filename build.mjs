@@ -10,10 +10,12 @@ import zlib from 'node:zlib';
 import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { assertDomIds } from './tools/check_dom_ids.mjs';
-import { assertTopology } from './tools/check_topology.mjs';
+import { assertTopology, analyze } from './tools/check_topology.mjs';
 import { stripAppComments } from './tools/strip_comments.mjs';
+import { loadAppManifest } from './tools/app_manifest.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
+const APP_MANIFEST = loadAppManifest(ROOT);
 const SRC = path.join(ROOT, 'src');
 const VENDOR = path.join(ROOT, 'vendor');
 const DIST = path.join(ROOT, 'dist');
@@ -65,9 +67,8 @@ function stripModule(file) {
 
 // ---------- 3. 按数字前缀拼接 app 模块 ----------
 function buildApp() {
-  const dir = path.join(SRC, 'app');
-  const files = fs.readdirSync(dir).filter(f => f.endsWith('.js'))
-    .sort((a, b) => (parseInt(a, 10) - parseInt(b, 10)) || a.localeCompare(b));
+  const dir = APP_MANIFEST.appDir;
+  const files = APP_MANIFEST.files;
   console.log('app 模块顺序：' + files.join(' → '));
   // 2026-11-07 P2-1：产物里剥掉「整行独占注释」（app 包 17.4%），源码注释
   // 完整保留。保守策略与自证见 tools/strip_comments.mjs / _selftest.mjs；
@@ -101,9 +102,8 @@ function buildApp() {
 // 动态拼接路径（'assets/audio/sfx/' + name + '.mp3' 等）由下方各段的
 // readdirSync 隐式保证：目录不存在或为空，构建本就会失败。
 function assertAssetRefs() {
-  const appDir = path.join(SRC, 'app');
   const files = [
-    ...fs.readdirSync(appDir).filter(f => f.endsWith('.js')).map(f => path.join(appDir, f)),
+    ...APP_MANIFEST.files.map(f => path.join(APP_MANIFEST.appDir, f)),
     path.join(SRC, 'template.html'),
   ];
   const re = /['"`](assets\/[A-Za-z0-9_./-]+\.(?:glb|jpg|png|webp|mp3|wav|txt))['"`]/g;
@@ -119,28 +119,18 @@ function assertAssetRefs() {
   return refs.size;
 }
 
-// ---------- 3.6 顶层函数重名检查 ----------
-// src/app/*.js 按文件名拼进同一个 IIFE：不同文件里的同名 function 声明会
-// 静默覆盖（后者生效），构建 / node --check / 纯测试全都不报错，只在运行期
-// 表现为「按钮点了没反应」这类哑故障。2026-11-07 的 B4 回归即由此而来
-//（74-tour.js 与 82-cutscene.js 各有一个 tourTogglePause）。
-// const / let / class 重名本身就会 SyntaxError，无需检查；这里查函数声明与
-// 同样会静默覆盖的顶层 var 声明（2026-11-07 补齐，B4 同源风险）。
+// ---------- 3.6 全部顶层声明冲突检查 ----------
+// 直接复用拓扑 tokenizer 的物理作用域结果，覆盖 function/var/const/let/class；
+// 不再用逐行正则漏掉多行声明，也不让单文件测试绕过整包冲突。
 function assertNoDuplicateFunctions() {
-  const dir = path.join(SRC, 'app');
-  const seen = new Map(), dup = [];
-  for (const f of fs.readdirSync(dir).filter(x => x.endsWith('.js')).sort()) {
-    const src = read(path.join(dir, f));
-    const names = [
-      ...[...src.matchAll(/^function\s+([A-Za-z_$][\w$]*)\s*\(/gm)].map(m => m[1]),
-      ...[...src.matchAll(/^var\s+([A-Za-z_$][\w$]*)/gm)].map(m => m[1]),
-    ];
-    for (const n of names) {
-      if (seen.has(n) && seen.get(n) !== f) dup.push(`${n}: ${seen.get(n)} / ${f}`);
-      else seen.set(n, f);
+  const analysis = analyze(), seen = new Map(), dup = [];
+  for (const file of analysis.perFile) {
+    for (const name of file.symbols) {
+      if (seen.has(name) && seen.get(name) !== file.file) dup.push(`${name}: ${seen.get(name)} / ${file.file}`);
+      else seen.set(name, file.file);
     }
   }
-  if (dup.length) throw new Error('顶层函数 / var 重名（单 IIFE 拼接后会静默覆盖）：' + dup.join(' | '));
+  if (dup.length) throw new Error('顶层声明重名（单 IIFE 共享作用域不允许覆盖）：' + dup.join(' | '));
   return seen.size;
 }
 
@@ -152,7 +142,7 @@ function assertNoDuplicateFunctions() {
   const r = assertDomIds(ROOT);
   console.log(`id 契约检查：template ${r.defined.size} 个 / 代码引用 ${r.used.size} 个 / 死引用 0`);
 }
-console.log('顶层声明重名检查：' + assertNoDuplicateFunctions() + ' 个顶层函数 / var，0 重名');
+console.log('顶层声明冲突检查：' + assertNoDuplicateFunctions() + ' 个顶层符号，0 重名');
 
 const three = buildThree();
 const bgu = stripModule('BufferGeometryUtils.js');

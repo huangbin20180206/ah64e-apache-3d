@@ -27,7 +27,7 @@ function setup(variant = 'standard', phase = 'active') {
     document: { getElementById: () => ({}), createElement() { throw Error('无渲染边界'); } },
   };
   vm.createContext(c);
-  vm.runInContext(src('90-campaign.js'), c);
+  vm.runInContext(src('88-gradecore.js') + '\n' + src('90-campaign.js'), c);
   const gradeModule = c.HOST.makeCampaign({ storage: null });
   c.campaign = { grade(ctx) { capture.gradeCtx = { ...ctx }; return gradeModule.grade(ctx); } };
   vm.runInContext(src('65-weapons.js') + ';globalThis.W = WeaponRig;', c);
@@ -120,6 +120,16 @@ const cases = {
     x.c.completeMission();
     return { stats: x.c.S._mission.shotsBy || null, hits: x.c.S._mission.hits, gradeCtx: x.capture.gradeCtx,
       progress: x.capture.progress, campaign: x.capture.campaign, arcade: x.capture.arcade, html: x.UI('mission-body').innerHTML };
+  },
+  sead_primary_follows_completed_objective() {
+    const x = setup('sead_strike'), c = x.c, m = c.S._mission;
+    m.levelId = '3-1';
+    c.HOST.levels = { byId: () => ({ objectives: [
+      { type: 'sead', label: '摧毁雷达站与防空发射车' },
+      { type: 'destroy_all', label: '清剿全部地面目标' },
+    ] }) };
+    c.narrative = { state: () => ({ radarAlive: false, strikes: [{ key: 'sam', alive: false }] }) };
+    return { primary: c._missionPrimary(m, 4) };
   },
   air_accuracy() {
     const x = setup('air_superiority'); x.init();

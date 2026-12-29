@@ -1,0 +1,18 @@
+{
+  "builtAt": "2026-12-10T13:53:23.8134827+08:00",
+  "bundleSha256": "3f21b2ef631e35fcb73dca9cf64ff3dc95d83550001c37e716134f7b1e36c5b2",
+  "checks": [
+    {
+      "command": "node build.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "node --check dist/app-check.mjs",
+      "exitCode": 0
+    },
+    {
+      "command": "git diff --check",
+      "exitCode": 0
+    }
+  ]
+}

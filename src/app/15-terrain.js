@@ -279,7 +279,7 @@ const TERRAINS = {
     label: '草地',
     make: makeGrassGround,
     farTint: 0x59683d,
-    fog: [0x9db7a0, 0.0050],
+    fog: [0x9db7a0, 0.0036],
     wash: 'grass',      // 草浪 + 碎草叶
     water: false,
   },
@@ -287,7 +287,7 @@ const TERRAINS = {
     label: '沙漠',
     make: makeDesertGround,
     farTint: 0xcbb287,
-    fog: [0xd8c4a0, 0.0034],
+    fog: [0xd8c4a0, 0.0026],
     wash: 'sand',       // 沙尘暴式浓沙
     water: false,
   },
@@ -295,7 +295,7 @@ const TERRAINS = {
     label: '雪原',
     make: makeSnowGround,
     farTint: 0xd8e2ec,
-    fog: [0xd8e2ec, 0.0048],
+    fog: [0xd8e2ec, 0.0038],
     wash: 'dust',       // 雪粉（复用 dust 介质，避免新增 wash 通道）
     water: false,
   },
@@ -303,7 +303,7 @@ const TERRAINS = {
     label: '湖面',
     make: makeWaterGround,
     farTint: 0x2c4a52,
-    fog: [0x8fb2bc, 0.0060],
+    fog: [0x8fb2bc, 0.0045],
     wash: 'spray',      // 水雾环 + 浪花
     water: true,
   },

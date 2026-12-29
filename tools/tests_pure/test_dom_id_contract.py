@@ -8,6 +8,7 @@ def test_template_runtime_id_and_misspelling(tmp_path):
     src = tmp_path / 'src'
     app = src / 'app'
     app.mkdir(parents=True)
+    (app / 'manifest.json').write_text('{"schema":1,"files":["01-fixture.js"]}', encoding='utf-8')
     (src / 'template.html').write_text("<script>var b = document.createElement('button'); b.id = 'runtime';</script>", encoding='utf-8')
     (app / '01-fixture.js').write_text(
         "const html = '<label><input id=\"workspace-search\"></label>';"
