@@ -71,6 +71,15 @@ tools/tests/*.jpg
 /artifacts/director-release-2026-12-27/acceptance/
 /artifacts/director-release-2026-12-27/hud-build.log
 
+# 验收截图一律只留本地、不入库（2026-12-29 约定）：artifacts/ 下的
+# 截图体积大且每轮覆盖，.gitignore 按后缀拦截；docs/evidence、tools/tests
+# 下的历史截图不受此处通配影响。
+/artifacts/**/*.png
+/artifacts/**/*.jpg
+/artifacts/**/*.jpeg
+/artifacts/**/*.webp
+/artifacts/**/*.gif
+
 # 公开 Preview 排除：再分发条款未明确的本地无线电语音（保留原件）。
 /assets/audio/radio/air1.mp3
 /assets/audio/radio/civ1.mp3

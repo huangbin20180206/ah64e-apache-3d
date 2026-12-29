@@ -96,5 +96,14 @@ def test_intermediate_screenshot_rounds_are_not_accidentally_tracked():
         path = f"artifacts/director-release-2026-12-27/{name}/desktop-menu.png"
         ignored = subprocess.run(["git", "check-ignore", "-q", "--", path], cwd=ROOT).returncode == 0
         assert ignored, f"中间轮次未排除：{path}"
-    final = "artifacts/director-release-2026-12-27/acceptance-final/desktop-menu.png"
-    assert subprocess.run(["git", "check-ignore", "-q", "--", final], cwd=ROOT).returncode != 0
+    # 2026-12-29 约定：artifacts/ 下验收截图一律只留本地、不入库。
+    for suffix, sample in [
+        ("png", "acceptance-final/desktop-menu.png"),
+        ("jpg", "acceptance-final/mobile-landscape-active.jpg"),
+    ]:
+        path = f"artifacts/director-release-2026-12-27/{sample}"
+        assert subprocess.run(["git", "check-ignore", "-q", "--", path], cwd=ROOT).returncode == 0, (
+            f"artifacts 截图未被忽略（{suffix}）：{path}")
+    evidence = "artifacts/final-evidence.md"
+    assert subprocess.run(["git", "check-ignore", "-q", "--", evidence], cwd=ROOT).returncode != 0
+
