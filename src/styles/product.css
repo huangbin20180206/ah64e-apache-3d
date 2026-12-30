@@ -487,6 +487,12 @@ button:active:not(:disabled){filter:brightness(1.13)}
   body.app-play.sortie-visible #mfire,body.app-play.sortie-visible #mstick-l,body.app-play.sortie-visible #mstick-r{
     bottom:calc(60px + env(safe-area-inset-bottom,0px))}
 }
+@media(pointer:coarse) and (orientation:landscape) and (min-width:844px) and (max-height:390px){
+  body.app-play.sortie-visible #mfire{left:calc(50% + 118px);right:auto;bottom:32px}
+}
+@media(pointer:coarse) and (orientation:landscape) and (min-width:601px) and (max-width:843px) and (max-height:390px){
+  body.app-play.sortie-visible #mfire{bottom:14px}
+}
 /* 320px竖屏旋转后的短横屏：左右信息列与中间九键分开，底边仍让出机位区。 */
 @media(pointer:coarse) and (orientation:landscape) and (min-width:560px) and (max-width:600px) and (max-height:360px){
   body.app-play.sortie-visible #mission:not(.result){
@@ -824,7 +830,7 @@ body.mission-active #top{background:linear-gradient(180deg,rgba(5,13,18,.90),rgb
 .mission-objectives summary::before{content:'＋';margin-right:7px}
 .mission-objectives[open] summary::before{content:'－'}
 .mission-objectives .mobj{margin:0 0 5px}
-.app-play #sortie-feedback::before{content:none!important}
+body.app-play:not(.sortie-visible) #sortie-feedback::before{content:none!important}
 @media(pointer:coarse){.mission-objectives summary{min-height:44px}}
 @media(pointer:coarse) and (orientation:landscape){
   body.mission-active #hud{font-size:9px;gap:2px 8px}
@@ -833,7 +839,14 @@ body.mission-active #top{background:linear-gradient(180deg,rgba(5,13,18,.90),rgb
   #mission.active .mrow{font-size:11px;line-height:1.35}
 }
 @media(pointer:coarse) and (orientation:landscape) and (max-height:390px){
-  body.mission-active.app-play #mission.active:not(.result){max-height:122px;overflow-y:auto}
-  .app-play:not(.sortie-visible) #guide{left:126px;right:auto;width:136px;max-width:calc(100vw - 138px)}
+  body.mission-active.app-play #mission.active:not(.result){max-height:calc(100dvh - 270px);overflow-y:auto}
+  .app-play:not(.sortie-visible) #guide{left:132px;right:auto;width:min(400px,calc(100vw - 427px));max-width:calc(100vw - 138px);box-sizing:border-box}
+  body.app-play.sortie-visible #guide{left:132px;right:auto;transform:none;width:min(400px,calc(100vw - 427px));max-width:calc(100vw - 138px);box-sizing:border-box}
+  body.app-play #mfire{right:127px}
   #mission.result .mission-report > .mhint{margin-top:2px}
+}
+@media(pointer:coarse) and (orientation:portrait) and (max-width:360px) and (max-height:650px){
+  body.app-play.sortie-visible #mission.active:not(.result){width:calc(100vw - 140px);max-height:104px}
+  body.app-play.sortie-visible #mfire{bottom:62px}
+  body.app-play.sortie-visible #sortie-feedback{top:calc(var(--hud-guide-bottom,350px) + 8px);bottom:162px}
 }

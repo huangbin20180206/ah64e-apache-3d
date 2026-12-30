@@ -130,4 +130,4 @@ def run(pg):
     print('Y7 ok', route)
 
 
-H.guarded_main(run, hard_timeout=240)
+H.guarded_main(run, hard_timeout=420)

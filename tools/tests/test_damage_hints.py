@@ -31,7 +31,7 @@ def run(pg):
     }""")
     for k in ['U', 'N', 'I', 'J', 'K']:
         assert k in rows['keys'], ('S1: H 面板缺键 ' + k, rows['keys'])
-    for k, w in [('U', '降功率'), ('N', '上膛'), ('I', '重启'), ('J', '干扰弹'), ('K', '绞车')]:
+    for k, w in [('U', '降功率'), ('N', '上膛'), ('I', '重启'), ('J', '热焰弹'), ('K', '绞车')]:
         assert w in rows['desc'].get(k, ''), ('S1: ' + k + ' 描述缺关键词', k, rows['desc'].get(k))
     pg.evaluate("document.getElementById('hint-close').click()")
     print('S1 PASS: H 面板 U/N/I/J/K 五行齐全且描述含处置语义')

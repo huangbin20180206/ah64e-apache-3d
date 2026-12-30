@@ -147,7 +147,7 @@ def run(pg):
     })""")
     assert int(debrief['stars']) < 3, ('带伤≥5 应拿不到 3★ 以触发三星差距指引', debrief)
     assert '距离 3★ 还差' in debrief['gap'], debrief
-    assert '当前军衔' in debrief['career'] and '扩容干扰弹舱' in debrief['career'], debrief
+    assert '当前军衔' in debrief['career'] and '热焰弹舱扩容' in debrief['career'], debrief
     assert abs(debrief['doneScoreMul'] - 1.3) < 1e-6, ('结算奖励必须读取本局挑战协议快照', debrief)
     assert debrief['doneCareerScoreMul'] == 1.3, debrief
     for selector in ('.mstar-gap', '.mcareer-summary'):

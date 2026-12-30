@@ -392,7 +392,7 @@ def run_operations(pg):
             pg.screenshot(path=H.output_path('operations_home.png'))
         takeoff(pg)
         assert pg.evaluate("__dbg.mission.phase==='active'"), (entry,diagnostics(pg))
-    mark('五尺寸HUD边界与九键命中')
+    mark('五尺寸HUD边界与十键命中')
     run_hud(pg)
     assert not network, ('资源网络错误',network[:12])
     print('OPS PASS: 18关出生/运动域/地图幂等、三种接管、携人返航、延迟记档、三条过场入口',flush=True)

@@ -26,10 +26,16 @@ BUDGET = """() => {
     theater.apply({ profile, seed: 417, offset: { x: 420, z: 180 },
       center: { x: 420, z: 150 }, home: { x: 0, z: 0 }, rally: { x: 420, z: 110 } });
     const root = __dbg.W.scene.children.find(o => o.name === '战区-' + profile);
-    // 基线和候选均从同一 parts 合并结果计数；地形有索引，标牌没有顶点色。
+    // 只数路线标记的材质角色，避免历史地标/道路几何变化污染增量预算。
     const merged = root.children.filter(o => o.isMesh && !o.geometry.index && o.geometry.attributes.color);
     if (merged.length !== 1) throw new Error('静态合并批次定位失败: ' + profile);
-    found[profile] = { triangles: merged[0].geometry.attributes.position.count / 3,
+    const mesh = merged[0], pos = mesh.geometry.attributes.position, role = mesh.geometry.attributes.materialRole;
+    let routeTriangles = 0;
+    if (role) for (let i = 0; i < pos.count; i += 3) {
+      const rx = role.getX(i), ry = role.getY(i);
+      if (rx > 0.95 || ry > 0.2) routeTriangles++;
+    }
+    found[profile] = { triangles: pos.count / 3, routeTriangles,
       batches: theater.state().batches, markers: theater.state().routeMarkers || 0 };
   }
   theater.dispose(); return found;
@@ -65,16 +71,16 @@ def run(pg):
     triangles_per_marker = { 'outpost': 36, 'delta': 48, 'mine': 48, 'canyon': 36, 'rail': 48, 'reservoir': 48 }
     for profile, candidate in candidate_budget.items():
         before = baseline['budget'][profile]
-        delta_triangles = candidate['triangles'] - before['triangles']
+        added_triangles = candidate['routeTriangles']
         delta_batches = candidate['batches'] - before['batches']
         assert candidate['markers'] == 24, ('固定标记预算 fixture 失效', profile, candidate)
-        assert delta_triangles == candidate['markers'] * triangles_per_marker[profile], ('标记三角形增量异常', profile, before, candidate)
-        assert 0 < delta_triangles <= 1152, ('新增三角形超过固定上限', profile, delta_triangles)
+        assert added_triangles == candidate['markers'] * triangles_per_marker[profile], ('标记三角形增量异常', profile, before, candidate)
+        assert 0 < added_triangles <= 1152, ('新增三角形超过固定上限', profile, added_triangles)
         assert delta_batches == 0, ('标记新增绘制批次', profile, before, candidate)
         budget_summary[profile] = { 'baseline': before, 'candidate': candidate,
-          'addedTriangles': delta_triangles, 'addedBatches': delta_batches, 'triangleLimit': 1152 }
-        print('geometry budget %s: triangles %d -> %d (+%d <= 1152); batches %d -> %d (+%d)' %
-          (profile, before['triangles'], candidate['triangles'], delta_triangles, before['batches'], candidate['batches'], delta_batches))
+          'addedTriangles': added_triangles, 'addedBatches': delta_batches, 'triangleLimit': 1152 }
+        print('geometry budget %s: route triangles=%d (<=1152); batches %d -> %d (+%d)' %
+          (profile, added_triangles, before['batches'], candidate['batches'], delta_batches))
     physics_summary = {profile: { 'heightSamples': len(data['heights']), 'occlusionSamples': len(data['occlusion']),
       'collisionSamples': len(data['collision']), 'nonzeroHeights': sum(h > 0 for h in data['heights']),
       'blockedRays': sum(data['occlusion']), 'strikes': sum(c['event'] == 'strike' for c in data['collision']) }

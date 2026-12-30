@@ -95,14 +95,32 @@ def test_short_landscape_active_mission_leaves_control_gap():
     css = (ROOT / "src/styles/product.css").read_text(encoding="utf-8")
     short_landscape = css.rindex("@media(pointer:coarse) and (orientation:landscape) and (max-height:390px)")
     short_rules = css[short_landscape:]
-    assert "body.mission-active.app-play #mission.active:not(.result){max-height:122px;overflow-y:auto}" in short_rules
+    assert "body.mission-active.app-play #mission.active:not(.result){max-height:calc(100dvh - 270px);overflow-y:auto}" in short_rules
 
 
-def test_short_landscape_guide_moves_clear_of_left_stick():
+def test_short_landscape_guide_uses_center_column_and_clears_controls():
     css = (ROOT / "src/styles/product.css").read_text(encoding="utf-8")
     short_landscape = css.rindex("@media(pointer:coarse) and (orientation:landscape) and (max-height:390px)")
     short_rules = css[short_landscape:]
-    assert ".app-play:not(.sortie-visible) #guide{left:126px;right:auto;width:136px;max-width:calc(100vw - 138px)}" in short_rules
+    assert ".app-play:not(.sortie-visible) #guide{left:132px;right:auto;width:min(400px,calc(100vw - 427px));max-width:calc(100vw - 138px);box-sizing:border-box}" in short_rules
+    assert "body.app-play.sortie-visible #guide{left:132px;right:auto;transform:none;width:min(400px,calc(100vw - 427px));max-width:calc(100vw - 138px);box-sizing:border-box}" in short_rules
+    assert "body.app-play #mfire{right:127px}" in short_rules
+
+
+def test_short_landscape_sortie_fire_avoids_radar_and_navigation():
+    css = (ROOT / "src/styles/product.css").read_text(encoding="utf-8")
+    assert "@media(pointer:coarse) and (orientation:landscape) and (min-width:844px) and (max-height:390px)" in css
+    assert "body.app-play.sortie-visible #mfire{left:calc(50% + 118px);right:auto;bottom:32px}" in css
+    assert "@media(pointer:coarse) and (orientation:landscape) and (min-width:601px) and (max-width:843px) and (max-height:390px)" in css
+    assert "body.app-play.sortie-visible #mfire{bottom:14px}" in css
+
+
+def test_sortie_feedback_header_remains_visible_during_sortie():
+    css = (ROOT / "src/styles/product.css").read_text(encoding="utf-8")
+    template = (ROOT / "src/template.html").read_text(encoding="utf-8")
+    assert ".app-play #sortie-feedback::before{content:none!important}" not in css
+    assert ".app-play:not(.sortie-visible) #sortie-feedback::before{content:none!important}" in css
+    assert ".app-play.sortie-visible #sortie-feedback::before{content:'行动消息 · 上下滑动'" in template
 
 
 def test_short_landscape_result_tail_stays_inside_scrollport():
@@ -110,6 +128,14 @@ def test_short_landscape_result_tail_stays_inside_scrollport():
     short_landscape = css.rindex("@media(pointer:coarse) and (orientation:landscape) and (max-height:390px)")
     short_rules = css[short_landscape:]
     assert "#mission.result .mission-report > .mhint{margin-top:2px}" in short_rules
+
+
+def test_short_portrait_sortie_reserves_message_and_fire_rows():
+    css = (ROOT / "src/styles/product.css").read_text(encoding="utf-8")
+    assert "@media(pointer:coarse) and (orientation:portrait) and (max-width:360px) and (max-height:650px)" in css
+    assert "body.app-play.sortie-visible #mission.active:not(.result){width:calc(100vw - 140px);max-height:104px}" in css
+    assert "body.app-play.sortie-visible #mfire{bottom:62px}" in css
+    assert "body.app-play.sortie-visible #sortie-feedback{top:calc(var(--hud-guide-bottom,350px) + 8px);bottom:162px}" in css
 
 
 def test_visual_fixture_restores_high_viewport_scroll_on_owner():

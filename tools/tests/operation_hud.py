@@ -113,7 +113,7 @@ def capture(pg, name, results):
         for other in core:
             assert not overlap(boxes[key],boxes[other]), (name,'操作键被遮挡',key,other,boxes[key],boxes[other])
     if touch:
-        assert len([key for key in controls if key.startswith('mf-')]) == 9
+        assert len([key for key in controls if key.startswith('mf-')]) == 10
         for id in ['toast','radio-sub','farp-hud']:
             # 长字幕必须能分别读到开头及结尾，不能只与裁剪区相交几个像素。
             edges=pg.locator('#'+id).evaluate("""el=>{const p=el.parentElement,pr=p.getBoundingClientRect();
