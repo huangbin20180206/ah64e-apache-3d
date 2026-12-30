@@ -6,6 +6,8 @@
 
 2026-12-13 单机可玩性总监升级（生涯军衔/战区改装/战术协议/无尽波次与空投）：`98-career.js` 注册 `HOST.makeCareer` 与 `HOST.career`，独立持久化键 `ah64_career_v1`（不修改 `ah64_progress` v3 或 `ah64_campaign` v1），所有未配置状态下默认倍率为 1（加法 0 / 布尔 false）保持零行为漂移；`83-arcade.js` 消费连击窗口/封顶与波次/协议倍率并提供零分配 `comboStatus()`；`84-samwar.js`、`86-damage.js`、`89-resources.js` 消费改装与协议参数并暴露无尽空投补满入口；`70-hud.js` 提供实时连击动量条与无尽战术空投条；`70-play.js` 提供战役飞行员战备整备栏；`70-mission.js`、`70-missiontick.js`、`70-combat.js`、`70-start.js` 完成生命周期快照、波次主题切换与三星差距战报。
 
+2026-12-29 WP1 导引分型：`84-samwar.js` 的 `SAMCFG.SEEKER_SPLIT` 控制雷达/红外导引与箔条/热焰弹匹配，关闭时用固定种子逐帧对照 `27c9974`；`70-combat.js` 将 `FLY.yaw`、发射位 `seeker` 喂给 SAM，`81-narrative.js` 的防空车显式为 radar；`72-uibind.js` 保留历史 `HOST.dispenseChaff`=热焰弹入口并新增 `HOST.dispenseRadarChaff`=箔条入口；PC 默认 J / Semicolon，手柄 LB / R3，触屏各自调用同一动作；`97-threatfeedback.js` 事件加 seeker 与时钟方位，`70-hud.js` / `product.css` 文字和色条区分雷达、红外。MANPADS/RPG 仍走 `16-targets.js` / `27-infantry.js` 独立路径，不改其命中逻辑；其中 `activeFlarePos` 仍代表红外热焰弹诱骗。
+
 2026-12-12 威胁状态与交战反馈（Phase 4）：`97-threatfeedback.js` 注册 `HOST.makeThreatFeedback` 与 `HOST.threatFeedback`（提供 `update/state/peek/reset`，`peek()` 零分配热路径读取，换算统一复用 `05-config` `U2M`）；`84-samwar.js:state()` 新增只读 `activeMissiles`；`70-combat.js` 每帧驱动并经去重防抖接入 Betty/toast；`70-hud.js` 在 0.5s 节流外以脏检查实时同步 `#hud-rwr`（向后兼容旧文案并写入 `data-threat-id`/`data-threat-tier`）与 `#hud-threat-cue`；`46-fpview.js` 叠加 IHADSS 威胁告警框；`70-mission.js` 与 `70-sessionui.js` 在开局/重试/清场/结算/切模式时清零。
 
 2026-12-12 战役纵深扩展与 Stage 1 加固：`69-operations.js` 任务准备试点扩展至 `2-1`/`3-1`/`4-2`/`5-2`/`5-4`（`70-operationui.js` 通用化无地狱火补偿火箭规则）；`92-progress.js`/`70-mission.js`/`70-play.js`/`70-operationui.js` 战役连续性扩展至 `3-1→3-2` 与 `5-4→5-5`（`CAMPAIGN_INTEL_SOURCES`）；`70-mission.js` 向 `70-missiontick.js` 提供 `AIRSUP_KILLS` 契约以支持制空作战敌机撤离提前判负（`failedReason='escaped'`）。
@@ -2170,6 +2172,7 @@
   "provides": [
    "actChaff",
    "actHoist",
+   "actRadarChaff",
    "bindUI",
    "enhanceA11y"
   ],
@@ -2464,7 +2467,8 @@
    ],
    "72-uibind.js": [
     "actChaff",
-    "actHoist"
+    "actHoist",
+    "actRadarChaff"
    ]
   }
  },
@@ -3151,7 +3155,7 @@
 
 ## 72-uibind.js
 
-- **提供**: bindUI, enhanceA11y
+- **提供**: actChaff, actHoist, actRadarChaff, bindUI, enhanceA11y
 - **依赖**: 70-app.js（LABELS, S, W, _kills, air, apache, applyQuality, audio, beginMission, buildLabels, canvas, composer, fp, hideLabelInfo, labelBox, nlights, orbit, refl, renderer, rescue, retryMission, rig, setView, shotPending, startMission, syncFlyText, targets, updateLabels, updateMissionPanel, updateTargetHUD, washfx）；32-envpreset.js（applyPreset）；47-betty.js（betty）；45-flight.js（FLY, flyUpdate）；01-host.js（HOST, UI, toast）；46-fpview.js（keys）；15-terrain.js（TERRAINS）；50-controls.js（VIEWS）
 - **调用时机**: UI 绑定与事件路由：70-app finish 经 HOST.bindUI() 调用；尾部注册 HOST.bindUI 供其取用。P6 新增三模式 chip（show/train/mission）+ 开始/重试任务按钮；resetRange 统一靶场/空中目标/救援/任务/瞬态全清理（键盘 B 与按钮同语义）。Phase 11：训练引导入口（setMode train 分支启动 S._train、Esc/点击画面跳过、拖拽环绕=第③步观察完成）；模式/变体 chip aria-pressed（enhanceA11y 扩展 data-mode/data-variant）；变体 chip 方向键切换（#mission-variants keydown）；__dbg 暴露 setMissionVariant。Task 4：`HOST.serviceActions.state()` 为只读快照，`action()` 委托原损伤与装填入口；N/I/U/V 与折叠机务面板同路由，服务按钮键事件止于面板且保留原生 Enter 激活。
 
@@ -3176,8 +3180,8 @@
 ## 77-mobilefire.js
 
 - **提供**: MobileFire, mobileFire
-- **依赖**: 01-host.js（HOST, UI, toast）；70-app.js（rig, fp）；70-nightops.js（NIGHT, setFlir, launchFlare）；72-uibind.js（actHoist, actChaff）
-- **调用时机**: Q1 触屏浮动操作键 #mfire（3×3：启旋/起降/热成像/机炮/火箭/地狱火/绞车/干扰弹/照明弹）：构造于脚本求值期；仅 pointer:coarse 显示，面板打开时由 CSS 让位，第一人称下保留；机炮/火箭按住期间写 rig.gunOn/rocketOn，pointerup/cancel/lostpointercapture/blur/页面隐藏即释放；启旋/起降复用 #btn-start/#btn-fly 点击；遥测经 __dbg.mobileFire。Task 4：失焦/页面隐藏清理同周期收起机务面板，不保留临时 UI 状态。
+- **依赖**: 01-host.js（HOST, UI, toast）；70-app.js（rig, fp）；70-nightops.js（NIGHT, setFlir, launchFlare）；72-uibind.js（actHoist, actChaff, actRadarChaff）
+- **调用时机**: Q1 触屏浮动操作键 #mfire（3列最多4行：启旋/起降/热成像/机炮/火箭/地狱火/绞车/热焰弹/箔条/照明弹）：构造于脚本求值期；仅 pointer:coarse 显示，面板打开时由 CSS 让位，第一人称下保留；机炮/火箭按住期间写 rig.gunOn/rocketOn，pointerup/cancel/lostpointercapture/blur/页面隐藏即释放；启旋/起降复用 #btn-start/#btn-fly 点击；遥测经 __dbg.mobileFire。Task 4：失焦/页面隐藏清理同周期收起机务面板，不保留临时 UI 状态。
 
 ## 79-weather.js
 

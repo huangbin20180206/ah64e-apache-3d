@@ -33,7 +33,7 @@ class Node {
 function harness(files) {
   const nodes = {}, globalEvents = new Node(), document = new Node();
   document.body = new Node();
-  const counters = { start: 0, hoist: 0, chaff: 0, flare: 0, hf: 0, stop: 0 };
+  const counters = { start: 0, hoist: 0, chaff: 0, radarChaff: 0, flare: 0, hf: 0, stop: 0 };
   const UI = id => nodes[id] ||= new Node();
   document.getElementById = UI;
   UI('btn-start').addEventListener('click', () => counters.start++);
@@ -44,7 +44,7 @@ function harness(files) {
     clamp: (v, a, b) => Math.max(a, Math.min(b, v)),
     FLY: { x: 0, z: 0, alt: 10, userAlt: null, state: 'hover', fp: false },
     fp: { active: false }, NIGHT: {},
-    actHoist() { counters.hoist++; }, actChaff() { counters.chaff++; },
+    actHoist() { counters.hoist++; }, actChaff() { counters.chaff++; }, actRadarChaff() { counters.radarChaff++; },
     launchFlare() { counters.flare++; }, cycleNightVision() {}, toast() {}, radioSay() {},
     S: { app: 'play', mode: 'mission', _mission: { phase: 'active', returning: true, levelId: '2-1',
       deployment: { training: false, returnRequired: true, home: { x: 0, z: 0 },
@@ -93,6 +93,9 @@ assert.equal(firstSpace.stopped, true); assert.ok(!firstSpace.prevented, '首次
 const release = tap.dispatch('keyup', { key: ' ', repeat: false });
 assert.equal(release.stopped, true); assert.ok(!release.prevented, '空格释放保留原生click');
 tap.click(); assert.equal(h.counters.start, 2, '保留辅助激活 click');
+const radarChaff = h.UI('mf-radar-chaff');
+radarChaff.dispatch('click', { detail: 1 });
+assert.equal(h.counters.radarChaff, 1, '触屏箔条按钮只走箔条动作');
 gun.dispatch('pointerdown', { pointerId: 11 });
 gun.dispatch('pointerdown', { pointerId: 12 });
 gun.dispatch('pointerup', { pointerId: 12 });

@@ -1,7 +1,7 @@
 // ============================================================
 // 85-samvis.js — SAM 导弹/干扰弹 渲染薄层（Phase 19）
 // ============================================================
-// 只做视觉：导弹池（弹身+弹头+尾焰+尾烟）与单发干扰弹（亮珠+辉光），每帧从
+// 只做视觉：导弹池（弹身+弹头+尾焰+尾烟）、热焰弹与箔条云，每帧从
 // 84-samwar 的 plain 状态直接镜像到网格——不持有任何逻辑。对象池预分配，
 // 全程零每帧分配（模块级 _svFwd/_svDir/_svQ 复用）；不投影（贴身小件，
 // P10 教训：小件 castShadow 只喂阴影 pass）。
@@ -101,6 +101,26 @@ class SamVis {
     fg.renderOrder = 9;
     scene.add(fg);
     this.flareG = fg;
+
+    // ---- 箔条云：银灰反射条 + 冷色辉光，与橙色热焰弹分色 ----
+    const chaffG = new THREE.Group();
+    const stripGeo = new THREE.BoxGeometry(0.035, 0.42, 0.035);
+    const stripMat = new THREE.MeshBasicMaterial({ color: 0xb9c9d2, transparent: true, opacity: 0.72, fog: false });
+    for (let i = 0; i < 7; i++) {
+      const strip = new THREE.Mesh(stripGeo, stripMat);
+      const a = i * Math.PI * 2 / 7;
+      strip.position.set(Math.cos(a) * 0.22, Math.sin(a) * 0.18, (i % 3 - 1) * 0.12);
+      strip.rotation.z = a;
+      chaffG.add(strip);
+    }
+    this.chaffGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glow, color: 0x8fc8e5,
+      transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+    this.chaffGlow.scale.set(1.8, 1.35, 1);
+    chaffG.add(this.chaffGlow);
+    chaffG.visible = false;
+    chaffG.renderOrder = 9;
+    scene.add(chaffG);
+    this.chaffG = chaffG;
   }
 
   // 每帧：镜像 84 的 plain 状态（位置/朝向/可见性）——零分配
@@ -151,12 +171,23 @@ class SamVis {
       const s = (0.7 + 0.5 * k) * pulse;
       this.flareGlow.scale.set(1.1 * s, 1.1 * s, 1);
     }
+    const ch = sw._chaff;
+    const chaffOn = !!(ch && ch.on);
+    this.chaffG.visible = chaffOn;
+    if (chaffOn) {
+      this.chaffG.position.set(ch.x, ch.y, ch.z);
+      const k = Math.max(0, 1 - ch.t / 2.6);
+      const s = 0.72 + 0.55 * k;
+      this.chaffG.scale.set(s, s, s);
+      this.chaffGlow.material.opacity = 0.3 + 0.35 * k;
+    }
   }
 
   // 场地切换/重置时隐藏全部视觉（状态由 84 清，这里只兜底隐藏网格）
   clearVisual() {
     for (const g of this.missiles) g.visible = false;
     this.flareG.visible = false;
+    this.chaffG.visible = false;
     for (const sp of this.smoke) sp.visible = false;
     this._smkAcc[0] = this._smkAcc[1] = this._smkAcc[2] = 0;
   }
@@ -166,6 +197,7 @@ class SamVis {
     return {
       missiles: this.missiles.reduce((n, g) => n + (g.visible ? 1 : 0), 0),
       flare: this.flareG.visible,
+      chaff: this.chaffG.visible,
     };
   }
 }

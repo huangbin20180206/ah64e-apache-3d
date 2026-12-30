@@ -97,6 +97,20 @@ class ThreatFeedbackModule {
     }
 
     const active = [];
+    const incomingSeeker = sam ? (sam.seeker || sam.launchSeeker || sam.siteSeeker || '') : '';
+    const siteSeeker = sam ? (sam.siteSeeker || sam.seeker || sam.launchSeeker || '') : '';
+    const samClock = sam && Number.isFinite(sam.nearestClock) ? sam.nearestClock : 0;
+    const incomingType = incomingSeeker === 'radar' ? '雷达制导'
+      : incomingSeeker === 'ir' ? '红外制导' : incomingSeeker === 'mixed' ? '混合制导' : '';
+    const siteType = siteSeeker === 'radar' ? '雷达制导'
+      : siteSeeker === 'ir' ? '红外制导' : siteSeeker === 'mixed' ? '混合制导' : '';
+    const clockText = samClock ? ' · 来向 ' + samClock + ' 点钟' : '';
+    const incomingDetail = (incomingType ? ' · ' + incomingType : '') + clockText;
+    const siteDetail = (siteType ? ' · ' + siteType : '') + clockText;
+    const incomingAction = incomingSeeker === 'radar' ? '机动规避或投放箔条'
+      : incomingSeeker === 'ir' ? '机动规避或投放热焰弹' : '机动规避，并按导引类型投放箔条或热焰弹';
+    const siteAction = siteSeeker === 'radar' ? '准备机动或投放箔条'
+      : siteSeeker === 'ir' ? '准备机动或投放热焰弹' : '准备机动，并按导引类型投放箔条或热焰弹';
     if (!paused && !frozen) {
       const missiles = sam && Number.isFinite(sam.missiles) ? sam.missiles : 0;
       const activeMissiles = sam
@@ -108,8 +122,9 @@ class ThreatFeedbackModule {
           ? ' ' + Math.round(sam.nearest * U2M) + 'm' : '';
         active.push({
           tier: 4, kind: 'sam', id: 'sam_incoming', severity: 'critical',
-          label: '导弹来袭' + distM,
-          action: '机动规避或按 J 放干扰弹',
+          seeker: incomingSeeker, clock: samClock,
+          label: '导弹来袭' + incomingDetail + distM,
+          action: incomingAction,
           ihadss: 'MSL INBOUND',
           cue: 'sam_launch',
         });
@@ -134,15 +149,17 @@ class ThreatFeedbackModule {
       if (sam && sam.phase === 'lock') {
         active.push({
           tier: 3, kind: 'sam', id: 'sam_lock', severity: 'danger',
-          label: '防空导弹锁定',
-          action: '准备机动或备干扰弹',
+          seeker: siteSeeker, clock: samClock,
+          label: '防空导弹锁定' + siteDetail,
+          action: siteAction,
           ihadss: 'SAM LOCK',
           cue: 'sam_lock',
         });
       } else if (sam && sam.phase === 'track') {
         active.push({
           tier: 2, kind: 'sam', id: 'sam_track', severity: 'warn',
-          label: '防空雷达跟踪',
+          seeker: siteSeeker, clock: samClock,
+          label: '防空雷达跟踪' + siteDetail,
           action: '利用地形遮蔽或压制雷达',
           ihadss: 'SAM TRACK',
           cue: 'sam_track',

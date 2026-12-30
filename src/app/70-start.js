@@ -490,7 +490,7 @@ async function finish() {
   // 步兵掩体 RPG / 便携防空发射
   targets.onRpg = (pos) => {
     if (audio) audio.playSfx('rpg', 1.1, pos);
-    toast('⚠ 警报：地面便携导弹/RPG 升空！大机动或按 J 投放干扰弹！');
+    toast('⚠ 警报：地面便携导弹/RPG 升空！大机动或按 J 投放热焰弹！');
     if (betty) betty.warn('WARNING', 2);
   };
   targets.onRpgSmoke = (x, y, z) => {

@@ -13,7 +13,7 @@ def drive(case):
 
 def test_defaults_match_existing_controls():
     out = drive('defaults')
-    assert (out['rotor'], out['takeoff'], out['forward'], out['gun'], out['count'], out['label']) == ('Space', 'KeyT', 'KeyW', 'KeyG', 19, '\u7a7a\u683c')
+    assert (out['rotor'], out['takeoff'], out['forward'], out['gun'], out['count'], out['label']) == ('Space', 'KeyT', 'KeyW', 'KeyG', 20, '\u7a7a\u683c')
 
 def test_rebind_persists_and_intercepts_old_key():
     out = drive('rebind')
@@ -72,14 +72,14 @@ def test_keycard_projects_current_actions_and_lists_unpictured_keys():
     assert out['defaults']['map']['↑'] == ['fly', '前进']
     assert out['defaults']['map']['h'] == ['cam', '帮助']
     assert out['defaults']['map']['b'] == ['cam', '重来']
-    assert out['defaults']['extra'] == []
+    assert out['defaults']['extra'] == ['箔条：;']
     custom = out['custom']
     assert custom['map']['m'] == ['wpn', '机炮']
     assert custom['map']['g'] == ['wpn', '火箭']
     assert custom['map']['h'] == ['cam', '第一人称']
     assert custom['map']['↑'] == ['fly', '座舱前进']
     assert not any(key in custom['map'] for key in ('x', 't', 'c', 'w'))
-    assert custom['extra'] == ['起飞/降落：[']
+    assert custom['extra'] == ['起飞/降落：[', '箔条：;']
 
 
 def test_capture_consumes_held_press_until_release_and_recovers_after_blur():
@@ -88,4 +88,8 @@ def test_capture_consumes_held_press_until_release_and_recovers_after_blur():
         'afterReset': False, 'afterBlur': False, 'freshAfterBlur': True, 'afterCancel': True,
         'afterConflict': False, 'freshRocket': True,
     }
+
+
+def test_radar_chaff_semicolon_and_legacy_j_route_to_separate_actions():
+    assert drive('radar-chaff') == {'radarChaff': 1, 'heat': 1}
 

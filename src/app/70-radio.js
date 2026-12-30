@@ -24,7 +24,7 @@ const RADIO_LINES = {
   inf: { who: '射手', p: 1, ids: ['inf1'], txt: ['地面步兵已肃清。'] },
   air: { who: '射手', p: 2, ids: ['air1'], txt: ['敌机击落！'] },
   hit: { who: '射手', p: 2, cd: 8, ids: ['hit1', 'hit2'], txt: ['我们中弹了！', '机身受损，注意规避！'] },
-  lock: { who: '射手', p: 3, cd: 10, ids: ['lock1'], txt: ['被雷达锁定了！放干扰弹，快规避！'] },
+  lock: { who: '射手', p: 3, cd: 10, ids: ['lock1'], txt: ['被雷达锁定了！看 RWR 类型，投放箔条或热焰弹并规避！'] },
 };
 
 const RADIO = { curP: 0, until: 0, rr: {}, last: {}, el: null, hideT: 0, samPh: 'idle' };

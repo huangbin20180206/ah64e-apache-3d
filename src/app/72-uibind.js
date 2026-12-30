@@ -47,14 +47,20 @@ function enhanceA11y() {
   }
 }
 
-// Q1：绞车 / 干扰弹动作——键盘 K / J 与 77-mobilefire 触屏键共用
+// Q1：绞车 / 两类干扰动作——键盘 K / J / ; 与触屏键共用
 function actHoist() { if (rescue && apache) rescue.toggle(apache.root.position); }
 function actChaff() {
   if (!samwar) return;
-  if (samwar.dispenseFlare()) toast('干扰弹投放——剩余 ' + samwar.flares + ' 发');
-  else toast(samwar.flares > 0 ? '干扰弹冷却中…' : '干扰弹已耗尽');
+  if (samwar.dispenseFlare()) toast('热焰弹投放——剩余 ' + samwar.flares + ' 发');
+  else toast(samwar.flares > 0 ? '热焰弹冷却中…' : '热焰弹已耗尽');
 }
-HOST.dispenseChaff = actChaff;
+function actRadarChaff() {
+  if (!samwar) return;
+  if (samwar.dispenseChaff()) toast('箔条投放——剩余 ' + samwar.chaffs + ' 发');
+  else toast(samwar.chaffs > 0 ? '箔条冷却中…' : '箔条已耗尽');
+}
+HOST.dispenseChaff = actChaff; // 保留历史宿主入口，J / 手柄 LB 仍投热焰弹
+HOST.dispenseRadarChaff = actRadarChaff;
 
 // 机务处置的唯一入口：复用原损伤状态机与任务装填门控，不复制计时/冷却规则。
 HOST.serviceActions = (() => {
@@ -875,6 +881,7 @@ function bindUI() {
     if (action === 'hellfire') { if (rig && !rig.launchHf()) notifyHfUnavailable(); return; }
     if (action === 'reload') { HOST.serviceActions.action('reload'); return; }
     if (action === 'chaff') { actChaff(); return; }
+    if (action === 'radarChaff') { actRadarChaff(); return; }
     if (action === 'hoist') { actHoist(); return; }
     if (action === 'nightVision') { cycleNightVision(); return; }
     if (action === 'flare') launchFlare();
@@ -944,8 +951,9 @@ function bindUI() {
     else if (key === 'f') { if (rig && !rig.launchHf()) notifyHfUnavailable(); }
     else if (key === 'k') actHoist();                    // 与 77-mobilefire 触屏键同一份逻辑
     else if (key === 'v') { HOST.serviceActions.action('reload'); HOST.serviceActions.sync(); }
-    // Phase 19：J 投放干扰弹（一次性操作，repeat 守卫已拦长按连发）
-    else if (key === 'j') actChaff();                    // 与 77-mobilefire 触屏键同一份逻辑
+    // Phase 19 WP1：J 投放热焰弹（IR）；Semicolon 投放箔条（雷达）。
+    else if (key === 'j') actChaff();                    // 与触屏/手柄 LB 的热焰弹动作一致
+    else if (e.code === 'Semicolon') actRadarChaff();
     // Phase 19 机务处置：U 引擎降功率（持续开关）/ N 武器重新上膛 /
     // I 航电重启（一次性；hudFail 窗口中提示条不可见——信息战语义）
     else if (key === 'u') {

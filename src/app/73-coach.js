@@ -19,8 +19,8 @@ const _coachTouch = (typeof matchMedia === 'function') && matchMedia('(pointer:c
 // 键名 → 触屏按钮名（与 77-mobilefire 按钮文字逐字一致）
 const _CK = _coachTouch
   ? { start: '「启旋」', fly: '「起降」', gun: '按住「机炮」', rk: '按住「火箭」', hf: '「地狱火」', hoist: '「绞车」',
-      move: '左摇杆', yaw: '右摇杆左右' }
-  : { start: '空格', fly: 'T', gun: '按住 G', rk: '按住 X', hf: 'F', hoist: 'K', fpv: 'C', chaff: 'J',
+      chaff: '「热焰弹」', radarChaff: '「箔条」', move: '左摇杆', yaw: '右摇杆左右' }
+  : { start: '空格', fly: 'T', gun: '按住 G', rk: '按住 X', hf: 'F', hoist: 'K', fpv: 'C', chaff: 'J', radarChaff: ';',
       move: '方向键', yaw: 'A/D' };
 
 function _coachAlive(type) {
@@ -41,7 +41,7 @@ function levelCoachTip() {
     K.gun = '按住 ' + kb.display('gun'); K.rk = '按住 ' + kb.display('rocket');
     K.hf = kb.display('hellfire'); K.hoist = kb.display('hoist');
     K.yaw = kb.display('turnLeft') + '/' + kb.display('turnRight');
-    K.fpv = kb.display('fpv'); K.chaff = kb.display('chaff');
+    K.fpv = kb.display('fpv'); K.chaff = kb.display('chaff'); K.radarChaff = kb.display('radarChaff');
   }
   // 返航阶段优先解释真实稳定门禁，避免仍提示攻击已经完成的目标。
   if (S._mission.returning && HOST.sortie && HOST.sortie.homeGuidance) {
@@ -56,7 +56,8 @@ function levelCoachTip() {
     if (FLY.state === 'ground' && S.spin < FLY.MIN_SPIN) return '旋翼加速中…按 ' + K.fly + ' 转速够了自动起飞';
     if (FLY.state === 'ground') return '按 ' + K.fly + ' 起飞';
     if (FLY.state !== 'hover') return '';
-    const chaff = (v === 'sead_strike' || v === 'finale' || v === 'canyon_run') ? (_coachTouch ? ' ·「干扰弹」躲导弹' : ' · ' + K.chaff + ' 干扰弹') : '';
+    const chaff = (v === 'sead_strike' || v === 'finale' || v === 'canyon_run')
+      ? (_coachTouch ? ' ·「热焰弹」躲红外弹，「箔条」躲雷达弹' : ' · ' + K.chaff + ' 热焰弹 / ' + K.radarChaff + ' 箔条') : '';
     return _coachTouch
       ? '按住「机炮」「火箭」开火 ·「地狱火」打坦克' + chaff
       : ((fp && fp.active) ? '左键/' + K.gun.slice(3) + ' 机炮 · 右键/' + K.rk.slice(3) + ' 火箭' : K.gun + ' 机炮 · ' + K.rk + ' 火箭')

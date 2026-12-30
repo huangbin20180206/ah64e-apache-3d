@@ -186,7 +186,8 @@ function _gamepadIntent(name) {
   if (name === 'takeoff') { const b = UI('btn-fly'); if (b) b.click(); }
   else if (name === 'back') { if (fp && fp.active) fp.exit(); }
   else if (name === 'hellfire') { if (rig) rig.launchHf(); }
-  else if (name === 'flare') { if (HOST.dispenseChaff) HOST.dispenseChaff(); }
+  else if (name === 'flare') { if (HOST.dispenseChaff) HOST.dispenseChaff(); } // 旧意图保留为热焰弹
+  else if (name === 'radarChaff') { if (HOST.dispenseRadarChaff) HOST.dispenseRadarChaff(); }
   else if (name === 'sensor') { if (HOST.cycleNightVision) HOST.cycleNightVision(); }
   else if (name === 'cannon' && rig) rig._padPulseUntil.cannon = performance.now() + 90;
   else if (name === 'rocket' && rig) rig._padPulseUntil.rocket = performance.now() + 120;

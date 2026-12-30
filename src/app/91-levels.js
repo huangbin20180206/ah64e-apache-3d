@@ -204,7 +204,7 @@ const LEVELS = [
     stars: { two: 'B', three: 'A' } },
 
   // —— 第三章 · 纵深打击 ——
-  { id: '3-1', threat: 1.1, chapter: 3, name: '压制防空', ready: true, variant: 'sead_strike', mech: 'SAM · RWR · 干扰弹',
+  { id: '3-1', threat: 1.1, chapter: 3, name: '压制防空', ready: true, variant: 'sead_strike', mech: 'SAM · RWR · 热焰弹/箔条',
     scene: { env: 'day', weather: 'none', terrain: 'desert', profile: 'mesa' }, timeout: 450,
     intro: "经双脊入口集结，从侧翼接近台地阵地。先摧毁雷达和防空车，再清理护卫，为河谷打开空中走廊后返航。",
     story: {

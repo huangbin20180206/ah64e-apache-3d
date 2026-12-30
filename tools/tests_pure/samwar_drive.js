@@ -118,6 +118,7 @@ const CASES = {
   flare() {
     const mod = makeSamWar({ seed: 20260917, rng: () => 0.1 });
     const env = mkEnv();
+    env.sites[0].seeker = 'ir';
     for (let i = 0; i < 1200 && mod.launchN === 0; i++) mod.update(env);
     // 导弹逼近到 25u 内投放干扰弹
     let dispensed = false, decoyed = false;

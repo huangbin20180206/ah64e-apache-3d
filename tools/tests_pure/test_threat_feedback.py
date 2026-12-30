@@ -24,7 +24,7 @@ vm.runInContext(read('src/app/97-threatfeedback.js'), ctx);
   const env = {
     dt: 0.05, aaOn: true,
     heli: { x: 0, y: 14, z: 0, vx: 0, vy: 0, vz: 0 },
-    sites: [{ id: 's1', x: 0, y: 0.8, z: 42 }],
+    sites: [{ id: 's1', x: 0, y: 0.8, z: 42, seeker: 'ir' }],
     siteN: 1, aaRate: 1, aaDmg: 1,
   };
   for (let i = 0; i < 600 && sam.launchN === 0; i++) sam.update(env);
@@ -56,7 +56,7 @@ vm.runInContext(read('src/app/97-threatfeedback.js'), ctx);
   s = tf.evaluate({ time: 4, sam: { phase: 'launch', missiles: 1, activeMissiles: 1, nearest: 20, launchN: 1 }, air: null });
   assert.equal(s.top.id, 'sam_incoming');
   assert.equal(s.top.tier, 4);
-  assert.match(s.displayLabel, /导弹来袭 45m/);
+  assert.match(s.displayLabel, /导弹来袭.*45m/);
   assert.equal(tf.consumeCue().cue, 'sam_launch');
 
   s = tf.evaluate({ time: 5, sam: { phase: 'launch', missiles: 1, activeMissiles: 0, decoyed: true, nearest: 18, launchN: 1 }, air: null });

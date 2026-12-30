@@ -7,9 +7,9 @@
 // 面板打开时让位，第一人称下保留），直接调用既有动作，零合成键盘事件：
 //   启旋 = #btn-start 点击 · 起降 = #btn-fly 点击（含先退第一人称）
 //   机炮/火箭 = 按住期间 rig.gunOn / rig.rocketOn（松手/取消/切后台即释放）
-//   地狱火 = rig.launchHf · 绞车 = actHoist() · 干扰弹 = actChaff()
+//   地狱火 = rig.launchHf · 绞车 = actHoist() · 热焰弹 = actChaff() · 箔条 = actRadarChaff()
 //   照明弹 = launchFlare() · 热成像 = setFlir 开关
-// actHoist / actChaff 定义在 72-uibind（键盘 K / J 同一份逻辑）。
+// actHoist / actChaff / actRadarChaff 定义在 72-uibind（键盘 K / J / ; 同一份逻辑）。
 // 按钮文字与 73-coach 触屏提示里的按钮名逐字一致。
 // ============================================================
 
@@ -91,6 +91,7 @@ class MobileFire {
     });
     tap('mf-hoist', actHoist);
     tap('mf-chaff', actChaff);
+    tap('mf-radar-chaff', actRadarChaff);
     tap('mf-flare', () => launchFlare());
     tap('mf-flir', () => { cycleNightVision(); UI('mf-flir').classList.toggle('lit', NIGHT.flir); });
     // 长按「机炮」「火箭」时不得弹出系统上下文菜单/长按菜单（会送 pointercancel 打断连射）

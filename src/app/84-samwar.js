@@ -1,5 +1,8 @@
 // ============================================================
 // 84-samwar.js — 敌方反击与生存（Phase 19：SAM / RWR / 干扰弹 / 战损操控）
+// 2026-12-29 WP1：导弹按导引头分型（radar / ir）；热焰弹（flare）对红外弹、
+// 箔条（chaff）对雷达弹有效，错配只保留低概率诱骗（MISMATCH_P）；SAMCFG.SEEKER_SPLIT
+// 关闭后所有导弹视为两种干扰都吃，行为回到 27c9974。
 // ============================================================
 // 纯逻辑模块（照 83-arcade 先例）：零 THREE、零 DOM、零 localStorage——
 // 全部状态为普通对象与数字，输入输出均为 plain object，时间由 70-app loop
@@ -8,7 +11,7 @@
 //
 //   玩法闭环（任务 §1B 方向 a）：
 //     RWR 三态告警（被扫描→被锁定→导弹来袭）
-//       → 玩家两种反制：J 投放干扰弹（诱骗）/ 连续机动（转向+侧移甩导引）
+//       → 玩家两种反制：J 投放热焰弹 / ; 投放箔条（诱骗）/ 连续机动（转向+侧移甩导引）
 //       → 命中分级损伤（走既有 targets._heliDmg 统一损伤链，失败阈值/受损烟/
 //         散布惩罚全部复用 P8 既有通道）
 //       → 战损影响操控（penaltyFor 纯映射：速度/航向系数，由 70-app 应用到
@@ -56,6 +59,17 @@ const SAMCFG = {
   FLARE_FALL: 4.0,   // 干扰弹下落重力（半重力，视觉飘落）
   FLARE_LIFE: 2.2,   // 干扰弹滞空寿命 s
   FLARES: 6,         // 携带数
+  // WP1 导引分型：导弹 seeker 为 'radar'（雷达制导，默认）或 'ir'（红外制导）；
+  // 热焰弹只对 ir 全额有效，箔条只对 radar 全额有效；错配乘 MISMATCH_P。
+  SEEKER_SPLIT: true, // false = 旧逻辑（两种干扰都按 FLARE_P 全额生效）
+  MISMATCH_P: 0.10,   // 错配诱骗概率系数（保留非零，避免玩家觉得完全没用）
+  CHAFF_ARC: 0.55,    // 箔条诱骗角窗（与热焰弹对称，rad≈32°）
+  CHAFF_P: 0.80,      // 角窗内单帧诱骗概率（与热焰弹对称）
+  CHAFF_RANGE: 28,    // 箔条起效距离 u
+  CHAFF_COOL: 1.1,    // 箔条投放冷却 s（与热焰弹独立）
+  CHAFF_FALL: 2.0,    // 箔条云下沉速度（比热焰弹飘得慢）
+  CHAFF_LIFE: 2.6,    // 箔条云滞空寿命 s
+  CHAFF: 6,           // 箔条携带数（与热焰弹独立）
   MAX_MSL: 2,        // 并发导弹上限（池 3，同时在场 2——第二发走再装填链）
   LEAD_K: 0.5,       // 前置量系数（半前置追击：0=纯追踪 1=全前置）
   LEAD_CAP: 2.0,     // 前置量上限 u——廉价导引头的预测极限：无上限的半前置
@@ -80,6 +94,7 @@ function _swMissile() {
     on: false, x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1,   // 位置与单位方向
     v: 0, t: 0, decoyed: false, lost: false,              // decoyed=被干扰弹拐走；lost=导引头失锁
     lx: 0, ly: 0, lz: 0, hasLos: false,                  // 上一帧弹目线（机动检测）
+    seeker: 'radar', decoyKind: '',                       // WP1：导引头类型 / 诱骗物类型
   };
 }
 
@@ -96,7 +111,9 @@ const SAM_PENALTY_TABLE = [
 class SamWarModule {
   constructor(opts = {}) {
     this.flares = SAMCFG.FLARES;
+    this.chaffs = SAMCFG.CHAFF;
     this._flareCool = 0;
+    this._chaffCool = 0;
     this._flareBonus = 0;
     this._flareCoolMul = 1;
     this.phase = 'idle';          // idle | track | lock | launch
@@ -105,6 +122,8 @@ class SamWarModule {
     this.site = null;             // 当前锁定我的发射位快照 {x,z}
     this.missiles = [_swMissile(), _swMissile(), _swMissile()];
     this._flare = null;           // 空中干扰弹状态 {on,x,y,z,vx,vy,vz,t}
+    this._chaff = null;           // 空中箔条云状态（与热焰弹独立）
+    this.lastLaunchSeeker = '';   // 最近发射导弹的导引头（'radar' | 'ir'）
     this.hitPending = null;       // 命中事件（70-app 消费后置 null）：{x,y,z,dmg}
     this.flareFx = null;          // 干扰弹投放事件（渲染层消费后置 null）
     this.launchN = 0;              // 发射计数（单调递增；70-app 跟踪增量播报）
@@ -116,14 +135,16 @@ class SamWarModule {
 
   // ---------- 主更新（每帧；env 见下方字段约定，全部只读） ----------
   // env = { dt, aaOn,                      // dt 秒；aaOn=交战门控（在反击区且离地）
-  //         heli: {x,y,z, vx,vy,vz},       // 机体位置与速度（世界系，u/s）
-  //         sites: [{id,x,y,z} ×N 预分配], siteN, // 当前合法发射器（世界坐标）
+  //         heli: {x,y,z, vx,vy,vz}, heading: yaw radians,
+  //                                      // 机体位置/速度与当前机头航向（世界系）
+  //         sites: [{id,x,y,z,seeker} ×N 预分配], siteN, // 当前合法发射器（世界坐标）
   //         groundHeightAt?, occluded?, requireSiteValidation?, // 宿主注入地形，旧纯模块可省略
   //         aaRate, aaDmg }                // 难度系数（缺省 1）
   update(env) {
     const dt = env.dt || 0;
     this._env = env;
     if (this._flareCool > 0) this._flareCool = Math.max(0, this._flareCool - dt);
+    if (this._chaffCool > 0) this._chaffCool = Math.max(0, this._chaffCool - dt);
 
     // 干扰弹：自由落体 + 寿命
     const fl = this._flare;
@@ -132,6 +153,14 @@ class SamWarModule {
       fl.x += fl.vx * dt; fl.y += fl.vy * dt; fl.z += fl.vz * dt;
       fl.vy -= SAMCFG.FLARE_FALL * dt;
       if (fl.t >= SAMCFG.FLARE_LIFE || fl.y < this._groundAt(env, fl.x, fl.z) + 0.05) fl.on = false;
+    }
+    // 箔条云：独立自由落体 + 寿命（比热焰弹慢）
+    const ch = this._chaff;
+    if (ch && ch.on) {
+      ch.t += dt;
+      ch.x += ch.vx * dt; ch.y += ch.vy * dt; ch.z += ch.vz * dt;
+      ch.vy -= SAMCFG.CHAFF_FALL * dt;
+      if (ch.t >= SAMCFG.CHAFF_LIFE || ch.y < this._groundAt(env, ch.x, ch.z) + 0.05) ch.on = false;
     }
 
     // RWR 状态机（交战门控与 AA 同语义：脱离反击区/落地即休眠）
@@ -154,7 +183,7 @@ class SamWarModule {
         if (this._scanT <= 0) {
           const i = (this._rng() * env.siteN) | 0;
           const s = env.sites[Math.min(i, env.siteN - 1)];
-          this.site = { x: s.x, y: s.y, z: s.z, id: s.id };
+          this.site = { x: s.x, y: s.y, z: s.z, id: s.id, seeker: s.seeker === 'ir' ? 'ir' : 'radar' };
           this.phase = 'track'; this._phaseT = SAMCFG.TRACK;
         }
       } else {
@@ -190,7 +219,7 @@ class SamWarModule {
         if (engage && !this.site) {
           const i = (this._rng() * env.siteN) | 0;
           const s = env.sites[Math.min(i, env.siteN - 1)];
-          this.site = { x: s.x, y: s.y, z: s.z, id: s.id };
+          this.site = { x: s.x, y: s.y, z: s.z, id: s.id, seeker: s.seeker === 'ir' ? 'ir' : 'radar' };
         }
         if (engage) { this.phase = 'track'; this._phaseT = SAMCFG.TRACK; }
         else { this.phase = 'idle'; this._scanT = SAMCFG.SCAN_MIN + this._rng() * SAMCFG.SCAN_RANGE; this.site = null; }
@@ -199,7 +228,7 @@ class SamWarModule {
         if (this._phaseT <= 0) {
           const i = (this._rng() * env.siteN) | 0;
           const s = env.sites[Math.min(i, env.siteN - 1)];
-          this.site = { x: s.x, y: s.y, z: s.z, id: s.id };
+          this.site = { x: s.x, y: s.y, z: s.z, id: s.id, seeker: s.seeker === 'ir' ? 'ir' : 'radar' };
           this.phase = 'lock'; this._phaseT = SAMCFG.LOCK;
         }
       }
@@ -217,7 +246,7 @@ class SamWarModule {
       const hx = env.heli.x, hy = env.heli.y + 0.6, hz = env.heli.z;   // 机身中心
       // 已失锁/被诱骗的导弹不再导引，跳过遮挡射线（v5-g3：省每帧地形采样）
       if (!m.lost && !m.decoyed && env.occluded && env.occluded(m.x, m.y, m.z, hx, hy, hz)) m.lost = true;
-      const flLive = fl && fl.on;
+      const flLive = !!(fl && fl.on);
 
       // 导引头跟踪（失锁/被诱骗后不再导引，直线飞到自毁/触地）：
       //   ① 视场失锁（硬机制）：弹目线甩出视场锥（GIMBAL）即永久失锁——
@@ -259,18 +288,13 @@ class SamWarModule {
         const dl = Math.max(1e-4, Math.hypot(m.dx, m.dy, m.dz));
         m.dx /= dl; m.dy /= dl; m.dz /= dl;
 
-        // 干扰弹诱骗判定（角窗内 + 每帧重掷概率）
-        if (flLive) {
-          const fx = fl.x - m.x, fy = fl.y - m.y, fz = fl.z - m.z;
-          const fd = Math.hypot(fx, fy, fz);
-          if (fd < SAMCFG.FLARE_RANGE) {
-            const dot = (fx * m.dx + fy * m.dy + fz * m.dz) / Math.max(1e-4, fd);
-            if (dot > Math.cos(SAMCFG.FLARE_ARC) && this._rng() < SAMCFG.FLARE_P) m.decoyed = true;
-          }
-        }
-      } else if (m.decoyed && flLive) {
-        // 已被诱骗：导引改咬干扰弹（诱骗成功后不再看机体——这正是诱骗的意义）
-        let gx = fl.x - m.x, gy = fl.y - m.y, gz = fl.z - m.z;
+        // 干扰弹/箔条诱骗判定（角窗内 + 每帧重掷概率；按导引头分型匹配）
+        if (flLive) this._tryDecoy(m, fl, 'flare', SAMCFG.FLARE_ARC, SAMCFG.FLARE_RANGE, SAMCFG.FLARE_P);
+        if (!m.decoyed && ch && ch.on) this._tryDecoy(m, ch, 'chaff', SAMCFG.CHAFF_ARC, SAMCFG.CHAFF_RANGE, SAMCFG.CHAFF_P);
+      } else if (m.decoyed && (m.decoyKind === 'chaff' ? (ch && ch.on) : flLive)) {
+        // 已被诱骗：导引改咬对应干扰物（诱骗成功后不再看机体——这正是诱骗的意义）
+        const dec = m.decoyKind === 'chaff' ? ch : fl;
+        let gx = dec.x - m.x, gy = dec.y - m.y, gz = dec.z - m.z;
         const gl = Math.max(1e-4, Math.hypot(gx, gy, gz));
         gx /= gl; gy /= gl; gz /= gl;
         const k = Math.min(1, dt * SAMCFG.TURN);
@@ -294,8 +318,9 @@ class SamWarModule {
               sx: m.sx, sz: m.sz };
             done = true;
           }
-        } else if (flLive && Math.hypot(m.x - fl.x, m.y - fl.y, m.z - fl.z) < 1.2) {
-          m.on = false; done = true;   // 被拐到干扰弹上自毁
+        } else if ((m.decoyKind === 'chaff' ? (ch && ch.on) : flLive)
+          && Math.hypot(m.x - (m.decoyKind === 'chaff' ? ch.x : fl.x), m.y - (m.decoyKind === 'chaff' ? ch.y : fl.y), m.z - (m.decoyKind === 'chaff' ? ch.z : fl.z)) < 1.2) {
+          m.on = false; done = true;   // 被拐到干扰弹/箔条上自毁
         }
       }
       if (!m.on) continue;
@@ -316,9 +341,12 @@ class SamWarModule {
     const ddx = hx - site.x, ddz = hz - site.z, ddy = hy - sy;
     const dd = Math.max(1e-4, Math.hypot(ddx, ddy, ddz));
     m.on = true; m.t = 0; m.v = SAMCFG.MSL_V0; m.decoyed = false; m.lost = false; m.hasLos = false;
+    m.seeker = site.seeker === 'ir' ? 'ir' : 'radar';
+    m.decoyKind = '';
     m.x = site.x; m.y = sy; m.z = site.z;
     m.sx = site.x; m.sz = site.z;   // 发射阵位快照（受击来向弧 / 死因分析用）
     m.dx = ddx / dd; m.dy = ddy / dd; m.dz = ddz / dd;
+    this.lastLaunchSeeker = m.seeker;
     this.launchN++;
     return true;
   }
@@ -326,6 +354,20 @@ class SamWarModule {
   _groundAt(env, x, z) {
     const h = env.groundHeightAt ? env.groundHeightAt(x, z) : 0;
     return Number.isFinite(h) ? h : 0;
+  }
+
+  // 世界坐标转机头相对时钟方位：机头 12 点、右舷 3 点。
+  _clockTo(x, z, env) {
+    if (!env || !env.heli) return 0;
+    const hd = Number.isFinite(env.heading) ? env.heading : 0;
+    const dx = x - env.heli.x, dz = z - env.heli.z;
+    const rx = dx * Math.cos(hd) - dz * Math.sin(hd);
+    const rz = dx * Math.sin(hd) + dz * Math.cos(hd);
+    let deg = Math.atan2(rx, rz) * 180 / Math.PI;
+    if (deg < 0) deg += 360;
+    let clock = Math.round(deg / 30) || 12;
+    if (clock > 12) clock -= 12;
+    return clock;
   }
 
   setCareerMods(mods) {
@@ -338,6 +380,25 @@ class SamWarModule {
   refillFlares() {
     this.flares = SAMCFG.FLARES + (this._flareBonus || 0);
     this._flareCool = 0;
+  }
+
+  // WP1：导引头匹配系数（SEEKER_SPLIT=false 或未知导引头一律按 1，兼容旧逻辑）
+  _decoyFactor(m, kind) {
+    if (!SAMCFG.SEEKER_SPLIT) return 1;
+    if (m.seeker === 'ir') return kind === 'flare' ? 1 : SAMCFG.MISMATCH_P;
+    if (m.seeker === 'radar') return kind === 'chaff' ? 1 : SAMCFG.MISMATCH_P;
+    return 1;
+  }
+  // 单个干扰物诱骗判定：距离 → 角窗 → 每帧重掷（与旧热焰弹判定顺序一致）
+  _tryDecoy(m, dec, kind, arc, range, baseP) {
+    if (!dec || !dec.on) return false;
+    const fx = dec.x - m.x, fy = dec.y - m.y, fz = dec.z - m.z;
+    const fd = Math.hypot(fx, fy, fz);
+    if (fd >= range) return false;
+    const dot = (fx * m.dx + fy * m.dy + fz * m.dz) / Math.max(1e-4, fd);
+    if (dot <= Math.cos(arc)) return false;
+    if (this._rng() < baseP * this._decoyFactor(m, kind)) { m.decoyed = true; m.decoyKind = kind; return true; }
+    return false;
   }
 
   // ---------- 玩家动作：投放干扰弹（J；一次性操作，无 repeat 需求） ----------
@@ -357,6 +418,25 @@ class SamWarModule {
     return true;
   }
 
+  // ---------- 玩家动作：投放箔条（默认 ;/Semicolon；与热焰弹弹药/冷却独立） ----------
+  dispenseChaff() {
+    if (this.chaffs <= 0 || this._chaffCool > 0 || !this._env) return false;
+    const e = this._env;
+    this.chaffs--;
+    this._chaffCool = SAMCFG.CHAFF_COOL;
+    this._chaff = {
+      on: true, t: 0,
+      x: e.heli.x, y: e.heli.y - 0.3, z: e.heli.z,
+      vx: (e.heli.vx || 0) * 0.6, vy: -1.0, vz: (e.heli.vz || 0) * 0.6,
+    };
+    return true;
+  }
+
+  refillChaff() {
+    this.chaffs = SAMCFG.CHAFF;
+    this._chaffCool = 0;
+  }
+
   // ---------- 战损 → 操控惩罚（返回 SAM_PENALTY_TABLE 条目引用，零分配） ----------
   penaltyFor(dmg) {
     return SAM_PENALTY_TABLE[dmg >= 12 ? 3 : dmg >= 8 ? 2 : dmg >= 4 ? 1 : 0];
@@ -365,16 +445,20 @@ class SamWarModule {
   // 复位（startMission / resetRange 调用；launchN 单调保留——消费方按增量跟踪）
   reset() {
     this.flares = SAMCFG.FLARES + (this._flareBonus || 0);
+    this.chaffs = SAMCFG.CHAFF;
     this._flareCool = 0;
+    this._chaffCool = 0;
     this.phase = 'idle';
     this._phaseT = 0;
     this._scanT = 2.0;
     this.site = null;
     this._flare = null;
+    this._chaff = null;
+    this.lastLaunchSeeker = '';
     this.hitPending = null;
     this.flareFx = null;
     this._evade = 0;
-    for (const m of this.missiles) { m.on = false; m.decoyed = false; m.lost = false; m.hasLos = false; }
+    for (const m of this.missiles) { m.on = false; m.decoyed = false; m.lost = false; m.hasLos = false; m.seeker = 'radar'; m.decoyKind = ''; }
   }
 
   // 只读遥测（__dbg.samwar.state()；测试断言一律读此状态源）
@@ -383,18 +467,21 @@ class SamWarModule {
   // 返回值只在本帧有效，调用方不得持有或修改；完整快照请用 state()。
   threatView() {
     const v = this._tv || (this._tv = { phase: 'idle', missiles: 0, activeMissiles: 0, nearest: -1,
-      decoyed: false, lost: false, launchN: 0 });
+      decoyed: false, lost: false, launchN: 0, seeker: '', launchSeeker: '', chaffs: 0, chaffOn: false,
+      siteSeeker: '', nearestClock: 0 });
     let live = 0, activeMissiles = 0, nearest = -1, decoyed = false, lost = false;
+    let radarThreat = false, irThreat = false, ncx = 0, ncz = 0, hasNearest = false;
     const e = this._env;
     for (const m of this.missiles) {
       if (!m.on) continue;
       live++;
+      if (m.seeker === 'ir') irThreat = true; else radarThreat = true;
       if (m.decoyed) decoyed = true;
       if (m.lost) lost = true;
       if (!m.decoyed && !m.lost) activeMissiles++;
       if (e) {
         const d = Math.hypot(m.x - e.heli.x, m.y - (e.heli.y + 0.6), m.z - e.heli.z);
-        if (nearest < 0 || d < nearest) nearest = d;
+        if (nearest < 0 || d < nearest) { nearest = d; ncx = m.x - e.heli.x; ncz = m.z - e.heli.z; hasNearest = true; }
       }
     }
     v.phase = this.phase;
@@ -404,33 +491,55 @@ class SamWarModule {
     v.decoyed = decoyed;
     v.lost = lost;
     v.launchN = this.launchN;
+    v.seeker = radarThreat ? (irThreat ? 'mixed' : 'radar') : irThreat ? 'ir'
+      : this.site ? (this.site.seeker || 'radar') : '';
+    v.launchSeeker = this.lastLaunchSeeker || '';
+    v.chaffs = this.chaffs;
+    v.chaffOn = !!(this._chaff && this._chaff.on);
+    v.siteSeeker = this.site ? (this.site.seeker || 'radar') : '';
+    v.nearestClock = hasNearest && e ? this._clockTo(e.heli.x + ncx, e.heli.z + ncz, e)
+      : (this.site && e ? this._clockTo(this.site.x, this.site.z, e) : 0);
     return v;
   }
   state() {
-    let live = 0, activeMissiles = 0, nearest = -1;
+    let live = 0, activeMissiles = 0, nearest = -1, radarThreat = false, irThreat = false;
+    let ncx = 0, ncz = 0, hasNearest = false;
     const activeList = [];
     const e = this._env;
     for (const m of this.missiles) {
       if (!m.on) continue;
       live++;
-      if (!m.decoyed && !m.lost) { activeMissiles++; activeList.push({ x: m.x, y: m.y, z: m.z }); }
+      if (m.seeker === 'ir') irThreat = true; else radarThreat = true;
+      if (!m.decoyed && !m.lost) {
+        activeMissiles++;
+        activeList.push({ x: m.x, y: m.y, z: m.z, seeker: m.seeker });
+      }
       if (e) {
         const d = Math.hypot(m.x - e.heli.x, m.y - (e.heli.y + 0.6), m.z - e.heli.z);
-        if (nearest < 0 || d < nearest) nearest = d;
+        if (nearest < 0 || d < nearest) { nearest = d; ncx = m.x - e.heli.x; ncz = m.z - e.heli.z; hasNearest = true; }
       }
     }
+    const clock = hasNearest && e ? this._clockTo(e.heli.x + ncx, e.heli.z + ncz, e)
+      : (this.site && e ? this._clockTo(this.site.x, this.site.z, e) : 0);
     return {
       phase: this.phase,
       flares: this.flares,
+      chaffs: this.chaffs,
       missiles: live,
       activeMissiles,
       activeList,
+      seeker: radarThreat ? (irThreat ? 'mixed' : 'radar') : irThreat ? 'ir'
+        : this.site ? (this.site.seeker || 'radar') : '',
+      launchSeeker: this.lastLaunchSeeker || '',
+      siteSeeker: this.site ? (this.site.seeker || 'radar') : '',
       nearest: +(nearest >= 0 ? nearest.toFixed(1) : -1),
+      nearestClock: clock,
       decoyed: this.missiles.some(m => m.on && m.decoyed),
       lost: this.missiles.some(m => m.on && m.lost),
       evade: +this._evade.toFixed(2),
       site: this.site ? { x: +this.site.x.toFixed(1), z: +this.site.z.toFixed(1) } : null,
       flareOn: !!(this._flare && this._flare.on),
+      chaffOn: !!(this._chaff && this._chaff.on),
       launchN: this.launchN,
       lockBrokenN: this.lockBrokenN,
     };

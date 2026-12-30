@@ -12,11 +12,11 @@
 //   buttons: 0=A 1=B 2=X 3=Y 4=LB 5=RB 6=LT 7=RT 8=Back 9=Start(Menu)
 //            10=L3 11=R3 12=上 13=下 14=左 15=右 16=Home
 // 意图令牌：takeoff(A) back(B) cannon(X沿+held) rocket(Y沿+held)
-//           hellfire(RB) flare(LB) sensor(Menu) triggerL(LT沿) triggerR(RT沿)
+//           hellfire(RB) flare(LB=热焰弹) radarChaff(R3=箔条) sensor(Menu) triggerL(LT沿) triggerR(RT沿)
 // 主会话接线建议（本文件不直接写）：
 //   FPV：moveY→W/S 前后、moveX→Z/E 侧飞、viewX→鼠标 yaw、viewY→俯仰、
 //        collective→R/Q 升降、held.cannon/rocket→rig.gunOn/rocketOn、
-//        hellfire→launchHf、flare→actChaff、takeoff→T、back→C/重试、sensor→O/Y
+//        hellfire→launchHf、flare→热焰弹、radarChaff→箔条、takeoff→T、back→C/重试、sensor→O/Y
 //   环绕：move→方向键平移、viewX→A/D 蹬舵、collective→userAlt/PageUpDown
 // 拓扑：本文件（95）顶层符号 GamepadModel/GAMEPAD_MAP 不得被低编号模块引用；
 // 主会话经宿主工厂槽 HOST.makeGamepad() 取用（与 79/80/81/83/84 同款模式）。
@@ -76,7 +76,7 @@ class GamepadModel {
     void reason;
     this._resetState();
     this._prev = { a: true, b: true, x: true, y: true,
-      lb: true, rb: true, lt: true, rt: true, menu: true, back: true };
+      lb: true, rb: true, r3: true, lt: true, rt: true, menu: true, back: true };
     this._armed = false;
   }
   _resetState() {
@@ -110,7 +110,7 @@ class GamepadModel {
     if (!snap || typeof snap !== 'object' || snap.connected === false) {
       this._resetState();
       this._prev = { a: true, b: true, x: true, y: true,
-        lb: true, rb: true, lt: true, rt: true, menu: true, back: true };
+        lb: true, rb: true, r3: true, lt: true, rt: true, menu: true, back: true };
       this._armed = false;
       return this._out([]);
     }
@@ -118,7 +118,7 @@ class GamepadModel {
     if (!ax && !btn) {   // 空对象：无输入通道，按断开处理
       this._resetState();
       this._prev = { a: true, b: true, x: true, y: true,
-        lb: true, rb: true, lt: true, rt: true, menu: true, back: true };
+        lb: true, rb: true, r3: true, lt: true, rt: true, menu: true, back: true };
       this._armed = false;
       return this._out([]);
     }
@@ -138,7 +138,7 @@ class GamepadModel {
     const sL = _gpShape(lx, ly, this._dz, this._curve);
     const sR = _gpShape(rx2, ry2, this._dz, this._curve);
     const bA = getBtn(B.A), bB = getBtn(B.B), bX = getBtn(B.X), bY = getBtn(B.Y);
-    const bLB = getBtn(B.LB), bRB = getBtn(B.RB);
+    const bLB = getBtn(B.LB), bRB = getBtn(B.RB), bR3 = getBtn(B.R3);
     const bLT = getBtn(B.LT), bRT = getBtn(B.RT);
     const bBack = getBtn(B.BACK), bStart = getBtn(B.START);
     const ltV = _gpTrig(bLT.value || (bLT.pressed ? 1 : 0));
@@ -176,14 +176,14 @@ class GamepadModel {
     // 复位/断连后，所有按钮释放且双杆回到死区才重新武装。
     // 未武装时仅保留 pressed 遥测，持续武器和驾驶轴也必须屏蔽。
     if (!this._armed) {
-      let anyDown = bA.pressed || bB.pressed || bX.pressed || bY.pressed || bLB.pressed || bRB.pressed
+      let anyDown = bA.pressed || bB.pressed || bX.pressed || bY.pressed || bLB.pressed || bRB.pressed || bR3.pressed
         || bLT.pressed || bRT.pressed || bStart.pressed || bBack.pressed || ltV > 0 || rtV > 0;
       const buttonCount = btn && Number.isSafeInteger(btn.length) ? btn.length : B.HOME + 1;
       for (let i = 0; i < buttonCount && !anyDown; i++) anyDown = getBtn(i).pressed;
       const sticksCentered = sL[0] === 0 && sL[1] === 0 && sR[0] === 0 && sR[1] === 0;
       if (anyDown || !sticksCentered) {
         this._prev = { a: bA.pressed, b: bB.pressed, x: bX.pressed, y: bY.pressed,
-          lb: bLB.pressed, rb: bRB.pressed, lt: ltP, rt: rtP, menu: bStart.pressed, back: bBack.pressed };
+          lb: bLB.pressed, rb: bRB.pressed, r3: bR3.pressed, lt: ltP, rt: rtP, menu: bStart.pressed, back: bBack.pressed };
         for (const key of Object.keys(this._axes)) this._axes[key] = 0;
         this._held.cannon = false; this._held.rocket = false;
         this._connected = true;
@@ -197,6 +197,7 @@ class GamepadModel {
     if (edge('y', bY.pressed)) intents.push('rocket');
     if (edge('rb', bRB.pressed)) intents.push('hellfire');
     if (edge('lb', bLB.pressed)) intents.push('flare');
+    if (edge('r3', bR3.pressed)) intents.push('radarChaff');
     if (edge('menu', bStart.pressed)) intents.push('sensor');
     if (edge('lt', ltP)) intents.push('triggerL');
     if (edge('rt', rtP)) intents.push('triggerR');

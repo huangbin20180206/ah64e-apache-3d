@@ -232,7 +232,7 @@ function buildMissionTour() {
       tag: '野战对空阵地',
       title: '野战防空发射车',
       feat: '🔍 外观识别：履带式防空发射车 · 随时伺机发射地空导弹',
-      desc: '⚠️ 留意 RWR 雷达告警，防空导弹逼近时立刻按 J 释放热诱饵干扰弹',
+      desc: '⚠️ 留意 RWR 的导引类型与来向：红外弹按 J 投热焰弹，雷达弹按 ; 撒箔条',
       pos: [12, 0, 69], cam: { dist: 5.0, phi: 1.24 }, yOff: 0.8
     });
     list.push({

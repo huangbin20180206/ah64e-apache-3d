@@ -515,10 +515,14 @@ function _syncThreatHud(hudUnavailable) {
       if (rEl.dataset.threatId !== tid) rEl.dataset.threatId = tid;
       if (rEl.dataset.threatTier !== ttier) rEl.dataset.threatTier = ttier;
     }
-    const fEl = UI('hud-flare');
+    const fEl = UI('hud-flare'), cEl = UI('hud-chaff');
     if (fEl && fEl.dataset.v !== String(samwar.flares)) {
       fEl.dataset.v = String(samwar.flares);
       fEl.textContent = String(samwar.flares);
+    }
+    if (cEl && cEl.dataset.v !== String(samwar.chaffs)) {
+      cEl.dataset.v = String(samwar.chaffs);
+      cEl.textContent = String(samwar.chaffs);
     }
   }
   const cueEl = UI('hud-threat-cue');
@@ -526,17 +530,21 @@ function _syncThreatHud(hudUnavailable) {
     const inCombat = !!(S.mode === 'mission' || (targets && targets.enabled && !targets.passive));
     const showCue = !!(inCombat && tf && tf.top && tf.top.tier >= 2 && !(S._mission && S._mission.frozen));
     const sev = showCue ? (tf.hudUnavailable ? 'warn' : tf.top.severity) : '';
+    const seeker = showCue && !tf.hudUnavailable ? (tf.top.seeker || '') : '';
     const txt = showCue ? (tf.hudUnavailable ? 'RWR / 威胁指示失效 ---' : (tf.displayLabel + (tf.displayAction ? ' · ' + tf.displayAction : ''))) : '';
-    const key = (showCue ? '1:' : '0:') + sev + ':' + txt;
+    const key = (showCue ? '1:' : '0:') + sev + ':' + seeker + ':' + txt;
     if (cueEl.dataset.k !== key) {
       cueEl.dataset.k = key;
       cueEl.hidden = !showCue;
       if (showCue) {
         cueEl.dataset.sev = sev;
+        if (seeker) cueEl.dataset.seeker = seeker;
+        else if (cueEl.removeAttribute) cueEl.removeAttribute('data-seeker');
+        else cueEl.dataset.seeker = '';
         cueEl.textContent = txt;
       } else {
-        if (cueEl.removeAttribute) cueEl.removeAttribute('data-sev');
-        else cueEl.dataset.sev = '';
+        if (cueEl.removeAttribute) { cueEl.removeAttribute('data-sev'); cueEl.removeAttribute('data-seeker'); }
+        else { cueEl.dataset.sev = ''; cueEl.dataset.seeker = ''; }
         cueEl.textContent = '';
       }
     }
@@ -657,7 +665,7 @@ function _tickHud(dt, s, rpm) {
         }
       }
     }
-    // Phase 19：RWR / 干扰弹 HUD 已随 _syncThreatHud 零分配脏检查实时同步（无 0.5s 滞后）
+    // Phase 19：RWR / 热焰弹 / 箔条 HUD 已随 _syncThreatHud 零分配脏检查实时同步（无 0.5s 滞后）
     // Phase 19：机务告警 HUD（四系统最高级缩写）+ 航电失效窗口守卫
     if (damageSys) {
       // 本地优化 2026-10-30：原每帧调 damageSys.state()——每次新建 sys/levels/
@@ -1284,7 +1292,8 @@ function pickEndlessDrop(dropId, wave = _dropHud.activeWave) {
     if (typeof applyVariantAmmo === 'function') applyVariantAmmo();
     if (resources && resources.refillFuel) resources.refillFuel();
     if (samwar && samwar.refillFlares) samwar.refillFlares();
-    toast('【战术空投】弹药满载 · 燃油 100% · 干扰弹补满！');
+    if (samwar && samwar.refillChaff) samwar.refillChaff();
+    toast('【战术空投】弹药满载 · 燃油 100% · 热焰弹/箔条补满！');
   } else if (dropId === 'field_repair') {
     if (targets) targets._heliDmg = Math.max(0, (targets._heliDmg || 0) - 6);
     if (damageSys) {
@@ -1299,7 +1308,8 @@ function pickEndlessDrop(dropId, wave = _dropHud.activeWave) {
     m._endlessWaveMul = Math.round(((m._endlessWaveMul || 1) * 1.30) * 1000) / 1000;
     m._endlessComboWinAdd = 4;
     if (samwar && samwar.refillFlares) samwar.refillFlares();
-    toast('【火控超频】本波得分 +30% · 连击窗口 +4s · 干扰弹补满！');
+    if (samwar && samwar.refillChaff) samwar.refillChaff();
+    toast('【火控超频】本波得分 +30% · 连击窗口 +4s · 热焰弹/箔条补满！');
   }
   if (music && music.brass) music.brass();
   if (betty && betty.speak) betty.speak('REARM COMPLETE');

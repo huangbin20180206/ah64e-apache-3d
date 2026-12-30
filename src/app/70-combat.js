@@ -5,9 +5,9 @@
 // 同前缀 70-* 文件在拓扑检查里同级（互引不算反向引用），拼接顺序按文件名。
 
 // Phase 19 scratch：SAM 威胁环境（每帧复用同一对象改写——零每帧分配纪律）
-const _swEnv = { dt: 0, aaOn: false, heli: { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 },
+const _swEnv = { dt: 0, aaOn: false, heading: 0, heli: { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 },
   sites: [], siteN: 0, aaRate: 1, aaDmg: 1 };
-for (let i = 0; i < 10; i++) _swEnv.sites.push({ x: 0, y: 0.8, z: 0, id: null });
+for (let i = 0; i < 10; i++) _swEnv.sites.push({ x: 0, y: 0.8, z: 0, id: null, seeker: 'radar' });
 const _swPrev = { x: 0, y: 0, z: 0, has: false };                  // 上帧机体位（速度差分）
 // Phase 20 scratch：A2A 敌机环境（87 update 喂入）+ 资源环境（89 喂入）——
 // 同一对象逐帧改写（零每帧分配纪律；_eaF 是机头向量的 THREE scratch）
@@ -41,6 +41,7 @@ function _swAddSite(E, hp, t) {
   const d = Math.hypot(hp.x - p.x, hp.z - p.z);
   if (d <= 8 || d >= 55 || E.occluded(p.x, y, p.z, hp.x, hp.y, hp.z)) return;
   const s = E.sites[E.siteN++]; s.id = t; s.x = p.x; s.y = y; s.z = p.z;
+  s.seeker = t.seeker === 'ir' ? 'ir' : 'radar';
 }
 // 机务演化与威胁评估的入参 scratch（86-damage.update / 97 evaluate 均只读不持有，已核对源码）
 const _dmgCtx = { dt: 0, airborne: false, alt: 0, firing: false };
@@ -127,9 +128,9 @@ function _hitFeedback(src, isHeavy = false) {
 // src 由各伤害入口在调 onHeliHit 前写 targets._hitSrc（消费后清空）。
 const _DMG_SRC = {
   aa:       { n: '地面高炮', tip: '高炮有效射程约 115 米：在射程外先用地狱火拔点，进入射程后保持横向机动，不要悬停。' },
-  rpg:      { n: '步兵 RPG / 便携防空导弹', tip: '低空（离地 64 米以下）贴近基地时最容易遭遇；听到升空警报立刻按 J 投放干扰弹并大幅转向。' },
+  rpg:      { n: '步兵 RPG / 便携防空导弹', tip: '低空（离地 64 米以下）贴近基地时最容易遭遇；听到升空警报立刻按 J 投放热焰弹并大幅转向。' },
   infantry: { n: '步兵火力', tip: '先用机炮扫掉掩体后的步兵再压低高度，步兵对高空目标基本无效。' },
-  sam:      { n: '防空导弹（SAM）', tip: '先摧毁雷达站可让防空导弹致盲；导弹来袭告警响起时按 J 投干扰弹。' },
+  sam:      { n: '防空导弹（SAM）', tip: '先摧毁雷达站可让防空导弹致盲；雷达弹来袭时按 ; 撒箔条，红外弹按 J 投热焰弹。' },
   enemyair: { n: '敌方武装直升机', tip: '敌机会追着你的机尾打：正面迎敌，用地狱火锁定或机炮短点射，别长时间背对它。' },
   shahed:   { n: '自杀无人机撞击', tip: '无人机俯冲前会有告警，机炮能自动对空；提前拉高或侧移即可躲开。' },
   radar:    { n: '峡谷雷达锁定打击', tip: '压低高度贴着峡谷壁飞，缩短在雷达视线里的暴露时间。' },
@@ -260,6 +261,7 @@ function _tickSamwar(dt) {
     E.aaOn = !inCut && !settled && targets && targets.enabled && !targets.passive
       && hp.y - E.groundHeightAt(hp.x, hp.z) > 2;
     E.heli.x = hp.x; E.heli.y = hp.y; E.heli.z = hp.z;
+    E.heading = FLY.yaw;
     if (_swPrev.has && dt > 1e-5) {
       E.heli.vx = (hp.x - _swPrev.x) / dt; E.heli.vy = (hp.y - _swPrev.y) / dt; E.heli.vz = (hp.z - _swPrev.z) / dt;
     } else { E.heli.vx = 0; E.heli.vy = 0; E.heli.vz = 0; }
@@ -288,7 +290,11 @@ function _tickSamwar(dt) {
     if (samwar.launchN !== S._swSeen) {
       S._swSeen = samwar.launchN;
       if (!settled) {
-        toast('导弹来袭——转向规避或按 J 投放干扰弹');
+        const irThreat = samwar.lastLaunchSeeker === 'ir';
+        const counter = irThreat
+          ? (HOST.keyBindings && HOST.keyBindings.display ? HOST.keyBindings.display('chaff') : 'J') + ' 热焰弹'
+          : (HOST.keyBindings && HOST.keyBindings.display ? HOST.keyBindings.display('radarChaff') : ';') + ' 箔条';
+        toast('导弹来袭（' + (irThreat ? '红外' : '雷达') + '）——转向规避或投放' + counter);
         if (betty) betty.warn('MISSILE LAUNCH', 4);
       }
     }
@@ -533,7 +539,7 @@ function _tickThreatFeedback() {
     if (cue.cue === 'sam_lock') {
       if (betty) betty.warn('SAM LOCK', 5);
     } else if (cue.cue === 'sam_decoyed') {
-      toast('干扰弹诱骗成功——导弹偏航');
+      toast('防御诱骗成功——导弹偏航');
     } else if (cue.cue === 'sam_lost') {
       toast('机动摆脱成功——导弹失锁');
     } else if (cue.cue === 'air_attack') {

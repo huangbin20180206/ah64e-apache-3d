@@ -36,7 +36,7 @@ const CAREER_RANKS = [
 const CAREER_UPGRADES = [
   { id: 'aux_fuel',      name: '外挂副油箱',   reqStars: 6,  desc: '燃油消耗 -20%',
     fx: { fuelRateMul: 0.80 } },
-  { id: 'chaff_pack',    name: '扩容干扰弹舱', reqStars: 12, desc: '干扰弹 +4 发 · 冷却 -20%',
+  { id: 'chaff_pack',    name: '热焰弹舱扩容', reqStars: 12, desc: '热焰弹 +4 发 · 冷却 -20%',
     fx: { flareBonus: 4, flareCoolMul: 0.80 } },
   { id: 'titanium_tub',  name: '钛合金座舱装甲', reqStars: 18, desc: '机体与子系统承伤 -15%',
     fx: { dmgTakenMul: 0.85 } },
@@ -69,9 +69,9 @@ const ENDLESS_THEMES = [
 ];
 
 const ENDLESS_DROPS = [
-  { id: 'rearm_fuel',   name: '紧急弹油空投', desc: '三类弹药满载 + 燃油 100% + 干扰弹补满' },
+  { id: 'rearm_fuel',   name: '紧急弹油空投', desc: '三类弹药满载 + 燃油 100% + 热焰弹/箔条补满' },
   { id: 'field_repair', name: '野战抢修无人机', desc: '清除全部子系统故障/过热 + 结构耐久恢复 6 点' },
-  { id: 'overdrive',    name: '战区火控超频', desc: '本波得分 +30% + 干扰弹补满 + 连击窗口延长 4s' },
+  { id: 'overdrive',    name: '战区火控超频', desc: '本波得分 +30% + 热焰弹/箔条补满 + 连击窗口延长 4s' },
 ];
 
 const _CR_UPG_IDS = new Set(CAREER_UPGRADES.map(u => u.id));

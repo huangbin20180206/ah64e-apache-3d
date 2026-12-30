@@ -22,7 +22,7 @@ const _KC_MAP = {
   ' ': ['up', '启动旋翼'], t: ['up', '起飞/降落'],
   a: ['fly', '左转'], d: ['fly', '右转'],
   '↑': ['fly', '前进'], '↓': ['fly', '后退'], '←': ['fly', '左移'], '→': ['fly', '右移'],
-  g: ['wpn', '机炮'], x: ['wpn', '火箭'], f: ['wpn', '地狱火'], j: ['wpn', '干扰弹'],
+  g: ['wpn', '机炮'], x: ['wpn', '火箭'], f: ['wpn', '地狱火'], j: ['wpn', '热焰弹'],
   c: ['cam', '第一人称'], b: ['cam', '重来'], h: ['cam', '帮助'],
 };
 const _KC_ROWS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
@@ -33,7 +33,8 @@ const _KC_ACTIONS = {
   strafeLeft: ['fly', '座舱左移', 'z'], strafeRight: ['fly', '座舱右移', 'e'],
   climb: ['fly', '座舱上升', 'r'], descend: ['fly', '座舱下降', 'q'],
   gun: ['wpn', '机炮', 'g'], rocket: ['wpn', '火箭', 'x'], hellfire: ['wpn', '地狱火', 'f'],
-  reload: ['wpn', '装填', 'v'], chaff: ['wpn', '干扰弹', 'j'], hoist: ['cam', '绞车', 'k'],
+  reload: ['wpn', '装填', 'v'], chaff: ['wpn', '热焰弹', 'j'], radarChaff: ['wpn', '箔条', ';'],
+  hoist: ['cam', '绞车', 'k'],
   nightVision: ['cam', '夜视', 'o'], flare: ['wpn', '照明弹', 'y'],
 };
 function _kcBindingLayout() {

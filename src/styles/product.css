@@ -699,6 +699,9 @@ body.app-play.sortie-visible #fp-tip{top:auto;bottom:44px}
 #hud-threat-cue[data-sev="warn"]{border-color:#f0c050;background:rgba(28,24,10,.88);color:#fff0bf}
 #hud-threat-cue[data-sev="caution"]{border-color:#5fd0a8;background:rgba(12,32,26,.90);color:#c8fff0}
 #hud-threat-cue[data-sev="info"]{border-color:rgba(95,208,168,.5);background:rgba(12,26,22,.84);color:#b7eedb}
+#hud-threat-cue[data-seeker="radar"]{box-shadow:inset 0 -3px 0 #69baff,0 6px 18px rgba(0,0,0,.45)}
+#hud-threat-cue[data-seeker="ir"]{box-shadow:inset 0 -3px 0 #ff795e,0 6px 18px rgba(0,0,0,.45)}
+#hud-threat-cue[data-seeker="mixed"]{box-shadow:inset 0 -3px 0 #d6a8ff,0 6px 18px rgba(0,0,0,.45)}
 #hud-threat-cue[hidden],.app-menu #hud-threat-cue,.app-show #hud-threat-cue{display:none}
 @media(max-width:600px){#hud-threat-cue{top:auto;bottom:68px;font-size:11px;padding:4px 10px}}
 

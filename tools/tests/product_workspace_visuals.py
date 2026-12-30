@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / 'artifacts' / 'product-upgrade' / 'visual-r10'
 VIEWPORTS = [(320, 568), (667, 375), (1280, 800), (390, 844), (844, 390)]
 MOBILE_ACTIONS = ['#mf-start', '#mf-fly', '#mf-flir', '#mf-gun', '#mf-rk',
-                  '#mf-hf', '#mf-hoist', '#mf-chaff', '#mf-flare']
+                  '#mf-hf', '#mf-hoist', '#mf-chaff', '#mf-radar-chaff', '#mf-flare']
 
 
 def root_geometry(pg):

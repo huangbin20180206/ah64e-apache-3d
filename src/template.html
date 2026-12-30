@@ -318,7 +318,7 @@ select{width:100%;padding:6px 8px;border:1px solid rgba(95,208,168,.30);border-r
    MutationObserver 同步，76-mobile.js state().fpMode 可遥测） */
 #panel:not(.hide) ~ #mstick{display:none!important}
 body.fp-mode #mstick{display:none!important}
-/* Q1 触屏浮动操作键（77-mobilefire）：右摇杆上方 3×3；第一人称下保留 */
+/* Q1 触屏浮动操作键（77-mobilefire）：右摇杆上方 3 列最多 4 行；第一人称下保留 */
 #mfire{display:none;position:fixed;right:10px;bottom:226px;z-index:21;
   grid-template-columns:repeat(3,48px);gap:6px}
 #mfire button{width:48px;height:44px;border:1px solid rgba(95,208,168,.55);border-radius:10px;
@@ -1288,9 +1288,10 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
     <span>高度 <b id="hud-alt">0</b> m</span>
     <span id="hud-context" class="hud-context" aria-label="当前环境与天气"></span>
     <span class="g-only hud-supplemental">威胁 <b id="hud-threat">无</b></span>
-    <!-- Phase 19：RWR 告警与干扰弹余量（0.5s 节流 + dataset 缓存只写变化） -->
+    <!-- Phase 19：RWR 告警；WP1 两类干扰弹余量独立显示 -->
     <span class="g-only">RWR <b id="hud-rwr">安全</b></span>
-    <span class="g-only">干扰弹 <b id="hud-flare">6</b></span>
+    <span class="g-only">热焰弹 <b id="hud-flare">6</b></span>
+    <span class="g-only">箔条 <b id="hud-chaff">6</b></span>
     <!-- Phase 19：机务损伤告警（四系统最高级缩写；hudFail 窗口内显示 ---） -->
     <span class="g-only">机务 <b id="hud-mx">OK</b></span>
     <!-- Phase 20：燃油遥测（任务局显示；补给窗口内显示进度） -->
@@ -1670,7 +1671,7 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
 <div id="fp-hud">
   <canvas id="fp-ihadss" aria-hidden="true"></canvas>
   <div id="fp-reticle" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-  <div id="fp-tip">W/S 前后 · A/D 转向 · R/Q 升降 · Z/E 侧飞 · 鼠标瞄准 · 左键机炮 · 右键火箭 · F 地狱火 · Tab 切目标 · V 装填 · J 干扰弹 · O 夜视 · C 退出</div>
+  <div id="fp-tip">W/S 前后 · A/D 转向 · R/Q 升降 · Z/E 侧飞 · 鼠标瞄准 · 左键机炮 · 右键火箭 · F 地狱火 · Tab 切目标 · V 装填 · J 热焰弹 · ; 箔条 · O 夜视 · C 退出</div>
   <div id="fp-lock" aria-hidden="true"><span id="fp-lock-d"></span><span id="fp-lock-w"></span></div>
   <div id="fp-arr" aria-hidden="true">➤</div>
   <div id="fp-arr-label" aria-hidden="true"></div>
@@ -1707,7 +1708,7 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
 <div id="mfire" role="group" aria-label="触屏操作键">
   <button id="mf-start">启旋</button><button id="mf-fly">起降</button><button id="mf-flir">热成像</button>
   <button id="mf-gun">机炮</button><button id="mf-rk">火箭</button><button id="mf-hf">地狱火</button>
-  <button id="mf-hoist">绞车</button><button id="mf-chaff">干扰弹</button><button id="mf-flare">照明弹</button>
+  <button id="mf-hoist">绞车</button><button id="mf-chaff">热焰弹</button><button id="mf-radar-chaff">箔条</button><button id="mf-flare">照明弹</button>
 </div>
 <button id="btn-views" type="button" aria-expanded="false" aria-controls="views" aria-label="展开机位选择" title="展开机位选择" hidden>机位</button>
 <div id="views" hidden></div>
@@ -1733,7 +1734,8 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
     <tr><td><span data-kb-help="rocket">X</span>(按住)</td><td>Hydra-70 火箭连发</td></tr>
     <tr><td data-kb-help="hellfire">F</td><td>发射地狱火</td></tr>
     <tr><td data-kb-help="reload">V</td><td>装填弹药</td></tr>
-    <tr><td data-kb-help="chaff">J</td><td>投放干扰弹（规避来袭导弹）</td></tr>
+    <tr><td data-kb-help="chaff">J</td><td>投放热焰弹（红外干扰）</td></tr>
+    <tr><td data-kb-help="radarChaff">;</td><td>投放箔条（雷达干扰）</td></tr>
     <tr><td data-kb-help="nightVision">O</td><td>夜视循环（FLIR / 白热 / 黑热 / 关闭）</td></tr>
     <tr><td data-kb-help="flare">Y</td><td>发射照明弹（升空后挂伞慢落，照亮战场约 25 秒，每局 4 发）</td></tr>
     <tr><td>U</td><td>引擎降功率（超温时降温，功率上限 -15%）</td></tr>
@@ -1754,7 +1756,7 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
     <tr><td>移动端·左摇杆</td><td>悬停平移（上/下/左/右）</td></tr>
     <tr><td>移动端·右摇杆</td><td>左右转向 · 上下升降</td></tr>
     <tr><td>手柄·左/右杆</td><td>左杆平移 · 右杆转向/视角 · LT/RT 下降/上升</td></tr>
-    <tr><td>手柄·X/Y/RB/LB</td><td>机炮 / 火箭 / 地狱火 / 干扰弹（X、Y 可按住）</td></tr>
+    <tr><td>手柄·X/Y/RB/LB/R3</td><td>机炮 / 火箭 / 地狱火 / 热焰弹 / 箔条（X、Y 可按住）</td></tr>
     <tr><td>手柄·A/B/Menu</td><td>起飞降落 / 退出第一人称 / 循环夜视</td></tr>
     <tr><td>装甲命中</td><td>火花标记=跳弹（不计命中率）· 竖线=穿透 · 叉号=有效命中/击毁</td></tr>
   </table>

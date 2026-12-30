@@ -368,7 +368,7 @@ class NarrativeFX {
     this.strikes = [
       { key: 'radar', group: this._radarGroup, hp: 2, hp0: 2, alive: true,
         label: '敌雷达站',   pos: { x: BC.x - 16, z: BC.z + 4 }, radius: 1.9 },
-      { key: 'sam',   group: this._samGroup,   hp: 3, hp0: 3, alive: true,
+      { key: 'sam',   group: this._samGroup,   hp: 3, hp0: 3, alive: true, seeker: 'radar',
         label: '防空发射车', pos: { x: BC.x + 12, z: BC.z - 6 }, radius: 2.4 },
       { key: 'ammo',  group: this._ammoGroup,  hp: 1, hp0: 1, alive: true,
         label: '弹药库',     pos: { x: BC.x - 11, z: BC.z - 2 }, radius: 1.4 },

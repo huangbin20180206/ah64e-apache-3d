@@ -43,7 +43,7 @@ if (test === 'defaults') {
   const defaults = layout();
   m.bind('gun', 'KeyM'); m.bind('rocket', 'KeyG'); m.bind('takeoff', 'BracketLeft'); m.bind('fpv', 'KeyH'); m.bind('forward', 'ArrowUp');
   console.log(JSON.stringify({ defaults, custom: layout() }));
-} else if (!['input-focus', 'arrow-binding', 'capture-release', 'capture-modifiers', 'physical-key', 'capture-held'].includes(test)) { console.error('unknown case'); process.exit(2); }
+} else if (!['input-focus', 'arrow-binding', 'capture-release', 'capture-modifiers', 'physical-key', 'capture-held', 'radar-chaff'].includes(test)) { console.error('unknown case'); process.exit(2); }
 
 // 执行实际事件处理代码，验证焦点和输入路由，无需浏览器。
 function inputHarness() {
@@ -58,7 +58,7 @@ function inputHarness() {
   Object.defineProperty(UI('keybind-list'), 'innerHTML', { set() { this.children = []; focused = null; } });
   const document = { hidden: false, pointerLockElement: null, querySelectorAll() { return []; }, addEventListener() {}, createElement(tag) { const el = element(); el.tagName = tag.toUpperCase(); return el; } };
   const addEventListener = (name, fn, capture) => { (handlers[name] ||= []).push({ fn, capture: !!capture }); };
-  const fp = { active: true, pitchKeys: 0 }, rig = { gunOn: false, rocketOn: false,
+  const fp = { active: true, pitchKeys: 0 }, actions = { heat: 0, radarChaff: 0 }, rig = { gunOn: false, rocketOn: false,
     setTrigger(source, weapon, on) { this[weapon + 'On'] = on; } };
   const orbit = { releases: 0, releaseInput() { this.releases++; } };
   const envHost = { keyBindings: HOST.makeKeyBindings({ storage: store }), makeHeldInputs: HOST.makeHeldInputs };
@@ -66,7 +66,7 @@ function inputHarness() {
   const keys = new Function('HOST', 'addEventListener', 'document', fpSource.slice(fpSource.indexOf('HOST.flightInput ='), fpSource.indexOf('// 最短角差')) + '\nreturn keys;')(envHost, addEventListener, document);
   const uiSource = fs.readFileSync(path.join(__dirname, '..', '..', 'src/app/72-uibind.js'), 'utf8');
   const start = uiSource.indexOf('  // PC 键位：'), end = uiSource.indexOf('  // 第一人称：指针锁定');
-  new Function('HOST', 'UI', 'document', 'addEventListener', 'fp', 'rig', 'VIEWS', 'toast', 'gunBtn', 'rkBtn', 'gamepad', 'orbit', uiSource.slice(start, end))(envHost, UI, document, addEventListener, fp, rig, [], () => {}, element(), element(), null, orbit);
+  new Function('HOST', 'UI', 'document', 'addEventListener', 'fp', 'rig', 'VIEWS', 'toast', 'gunBtn', 'rkBtn', 'gamepad', 'orbit', 'actChaff', 'actRadarChaff', uiSource.slice(start, end))(envHost, UI, document, addEventListener, fp, rig, [], () => {}, element(), element(), null, orbit, () => actions.heat++, () => actions.radarChaff++);
   const pitchStart = uiSource.indexOf('  const _pitchKey ='), pitchEnd = uiSource.indexOf("  addEventListener('mousedown'", pitchStart);
   new Function('HOST', 'fp', 'addEventListener', uiSource.slice(pitchStart, pitchEnd))(envHost, fp, addEventListener);
   const emit = (name, args = {}) => {
@@ -74,7 +74,7 @@ function inputHarness() {
     for (const listener of [...(handlers[name] || [])].sort((a,b) => b.capture - a.capture)) { listener.fn(event); if (event.stopped) break; }
   };
   const capture = action => UI('keybind-list').querySelector('[data-keybinding="' + action + '"]').onclick();
-  return { emit, capture, keys, rig, fp, orbit, model: envHost.keyBindings, focus: () => focused, UI };
+  return { emit, capture, keys, rig, fp, orbit, model: envHost.keyBindings, focus: () => focused, UI, actions };
 }
 if (test === 'input-focus') {
   const h = inputHarness(); h.emit('keydown', { target: { tagName: 'INPUT' } }); const text = !!h.keys.w;
@@ -119,4 +119,10 @@ if (test === 'input-focus') {
   h.capture('gun'); press('KeyX', 'x'); press('KeyX', 'x', true); const afterConflict = h.rig.rocketOn;
   up('KeyX', 'x'); press('KeyX', 'x'); const freshRocket = h.rig.rocketOn; up('KeyX', 'x');
   console.log(JSON.stringify({ capturedGun, freshGun, capturedFlight, freshFlight, afterReset, afterBlur, freshAfterBlur, afterCancel, afterConflict, freshRocket }));
+} else if (test === 'radar-chaff') {
+  const h = inputHarness();
+  h.emit('keydown', { code: 'Semicolon', key: ';' });
+  h.emit('keyup', { code: 'Semicolon', key: ';' });
+  h.emit('keydown', { code: 'KeyJ', key: 'j' });
+  console.log(JSON.stringify({ radarChaff: h.actions.radarChaff, heat: h.actions.heat }));
 }
