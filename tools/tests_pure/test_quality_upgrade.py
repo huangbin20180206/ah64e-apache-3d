@@ -115,6 +115,19 @@ def test_short_landscape_sortie_fire_avoids_radar_and_navigation():
     assert "body.app-play.sortie-visible #mfire{bottom:14px}" in css
 
 
+def test_short_landscape_fpv_fire_area_avoids_telemetry():
+    css = (ROOT / "src/styles/product.css").read_text(encoding="utf-8")
+    assert "@media(pointer:coarse) and (orientation:landscape) and (min-width:601px) and (max-width:900px) and (max-height:480px)" in css
+    assert "body.app-play.sortie-visible.fp-mode #mf-start{display:none}" in css
+    assert "body.app-play.sortie-visible.fp-mode #mfire{left:auto;right:148px;bottom:50px;grid-template-columns:repeat(3,48px)}" in css
+
+
+def test_short_landscape_service_panel_leaves_guide_gap():
+    css = (ROOT / "src/styles/product.css").read_text(encoding="utf-8")
+    assert "@media(pointer:coarse) and (orientation:landscape) and (min-width:601px) and (max-width:843px) and (max-height:390px)" in css
+    assert "body.app-play #service-panel{width:276px}" in css
+
+
 def test_sortie_feedback_header_remains_visible_during_sortie():
     css = (ROOT / "src/styles/product.css").read_text(encoding="utf-8")
     template = (ROOT / "src/template.html").read_text(encoding="utf-8")
