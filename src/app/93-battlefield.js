@@ -18,7 +18,8 @@
 //   aliveIds —— 存活目标 id 数组（动作只引用其中 id，已毁/撤离不复活）
 //   aliveCount / totalCount —— 清零（或空表+总数>0）取消待发事件
 //   radarAlive —— 雷达状态（只读记录，供备用雷达事件参考）
-//   wave —— 任务波次（只读记录，无尽模式只增援当前波）
+//   wave —— 任务波次（无尽模式推进；波次变化时触发中/预告中事件按 wave_changed
+//          过期，动作不漂移到新波目标——"只增援当前波"由状态机保证）
 //   playerPos {x,y,z} / playerFar / leftArea —— 离开区域取消待发事件
 //
 // 动作 op 表（映射层按前缀分发，均只改变现有目标或提示，无新建）：
@@ -135,7 +136,8 @@ class BattlefieldModel {
     }
     if (typeof c.aliveCount === 'number') this._aliveCount = c.aliveCount;
     if (typeof c.radarAlive === 'boolean') this._radar = c.radarAlive;
-    if (c.wave != null) this._wave = c.wave;
+    let waveChanged = false;
+    if (c.wave != null && c.wave !== this._wave) { waveChanged = true; this._wave = c.wave; }
     if (c.playerPos && isFinite(c.playerPos.x) && isFinite(c.playerPos.z)) {
       this._player = { x: +c.playerPos.x, y: +c.playerPos.y || 0, z: +c.playerPos.z };
     }
@@ -155,6 +157,17 @@ class BattlefieldModel {
       if (ev.status !== 'scheduled' && ev.status !== 'warned') continue;
       if (cleared) this._cancel(ev, 'targets_cleared');
       else if (left) this._cancel(ev, 'player_left');
+    }
+    // 波次边界（设计契约：无尽模式沿用波次边界，动态事件只增援当前波）：
+    // 波次推进时，触发中/预告中的事件按波次变化处置——旧波事件的动作不得
+    // 经 actions() 重建漂移到新波目标（新波敌人未交战，不该被旧事件判定）。
+    if (waveChanged) {
+      for (const ev of this._plan) {
+        if (ev.status !== 'triggered' && ev.status !== 'warned') continue;
+        ev.status = 'expired';
+        ev.reason = 'wave_changed';
+        this._queue.push({ kind: 'expired', id: ev.id, type: ev.type, at: ev.at, reason: 'wave_changed' });
+      }
     }
     // 预告 → 触发（大步长同帧内依次推进，保证 warn→trigger 成对）
     for (const ev of this._plan) {

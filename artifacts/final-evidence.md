@@ -30,6 +30,8 @@
 - 2026-12-31 重建（纳入远景地表宽尺度反照率与起飞兜底；纯逻辑 827/827 全绿）；公开构建同日傍晚一并重建复验：`public_build === true`、`__dbg` 不存在、控制台错误 0；公开与默认构建的 `dist/app-check.mjs` 同哈希（两模式仅 index.html 标记差异）。
 - 2026-12-31 重建后 `dist/app-check.mjs` SHA-256：`7687fa58e2a5a4e233bcaff7ae3b4e13a5bf74a13a7c2f3e617979694c54cc42`；起飞兜底（headless 长会话中 CDP 键盘派发偶发不达时改点 `#btn-fly`，与键盘 T 同一 toggleFly 代码路径）在 evidence 的 actions 中如实标注，本次采样未触发兜底。
 - 2026-12-31 晚间 30 分钟 GPU 稳定性采样**通过**（第 4 次尝试；前三次失败原因与证据见 CHANGES-2026-12-31）：RTX 4060 Laptop（D3D11）真实 GPU，1,800 秒夜间风暴浸泡 99,341 帧、p95 16.9ms / p99 17.5ms，JS 堆 −13.5% 无泄漏，几何/纹理稳定，WebGL 上下文丢失后恢复且任务保持 active，移动端触屏仿真通过，控制台错误 0，8/8 检查通过。结构化证据：[acceptance-30m-gpu/evidence.json](director-release-2026-12-31/acceptance-30m-gpu/evidence.json)。边界：浸泡护栏冻结伤害/燃油/任务时钟，仅代表渲染与内存稳定性，不代表玩法/结算验收，也不替代实体手机测试。
+- 2026-12-31 夜间地标打磨增量构建 `dist/app-check.mjs` SHA-256：`90c06a0d606f14c8b6e3055f0438c468bac13fa5f5e64de68dd1ad0e91d81acd`；观测塔（outpost/mesa）与信号桅杆（saltflat/badlands）专属剪影进入合批网格（18 关几何回归 + 826/827 纯测通过，唯一失败为本行哈希契约更新前置项，更新后复测）。截屏留档：[landmarks/](director-release-2026-12-31/landmarks/)。
+- 2026-12-31 深夜玩法增量：无尽模式波次边界契约补齐（93-battlefield 波次推进时触发中/预告中事件按 `wave_changed` 过期，动作不再漂移到新波目标；新增 wave_boundary 纯测用例，battlefield 套件 19/19）。当前 `dist/app-check.mjs` SHA-256：`b07d01b10aa0bdfa39111f8789db3a13c748ae467630dd2d23495ea3d36c9d6a`。
 
 ## 历史采集结果（旧 bundle）
 

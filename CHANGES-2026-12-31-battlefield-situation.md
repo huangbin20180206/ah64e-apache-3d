@@ -4,6 +4,14 @@
 
 延续动态战场态势反馈，并推进远景/地表细节；同时核对公开构建和静态 HTTP 部署路径。实体手机/手柄/震动及 `tank.glb` 来源许可按用户要求留到正式封版前。
 
+## 玩法增量：无尽模式波次边界（2026-12-31 深夜）
+
+设计契约（battlefield-next-plan.md）要求"无尽模式沿用波次边界，动态事件只增援当前波"，但实现中 `wave` 仅做只读记录：第 N 波触发中的事件在波次推进到 N+1 后，`actions()` 每帧重建时会把动作漂移到新波目标（实测：第 1 波"残敌撤离"事件把 `ids:[201,202]` 判给未交战的第 2 波敌人）。
+
+- `src/app/93-battlefield.js`：`update()` 检测 ctx.wave 变化，触发中/预告中的事件按 `wave_changed` 过期并入通知队列；`actions()` 不再输出跨波残留动作。头注释同步 ctx.wave 语义。不改标准任务路径（wave 恒为 1 时行为不变）、不新增刷怪/伤害/胜负条件。
+- `tools/tests_pure/battlefield_drive.js` 新增 `wave_boundary` 用例（第 1 波触发→wave 推进→断言过期与动作清空）；`test_battlefield.py` 新增对应断言。
+- 验证：battlefield 套件 19/19；完整纯测 828/828；冒烟 2/2；构建+语法通过。增量构建 `dist/app-check.mjs` SHA-256：`b07d01b10aa0bdfa39111f8789db3a13c748ae467630dd2d23495ea3d36c9d6a`。
+
 ## 动态战场态势
 在不新增刷怪、伤害、胜负条件或任务状态机的前提下，让已有动态战场事件（增援、巡逻改道、补给车队、备用雷达、撤退）从一次性 toast 变成持续可读的战术态势。
 
@@ -37,7 +45,14 @@
 - 30 分钟 GPU 稳定性采样（2026-12-31，第 4 次尝试）：**通过**。1,800 秒夜间风暴浸泡 99,341 帧，p50 16.7ms / p95 16.9ms / p99 17.5ms（约 55.6fps，含 vsync 空转帧）；4 倍 CPU 节流压力段 DRS 降到 0.65 并持续监测；WebGL 上下文丢失后恢复、任务保持 `active`；JS 堆 265MB→229MB（−13.5%，无泄漏），几何 753→758、纹理 292→287 稳定；移动端触屏与横屏布局检查通过；控制台错误 0；8/8 检查通过，起飞未触发兜底。GPU 为 RTX 4060 Laptop（D3D11）真实显卡，非软件渲染。结构化证据：[acceptance-30m-gpu/evidence.json](artifacts/director-release-2026-12-31/acceptance-30m-gpu/evidence.json)。
 - 采样过程记录：前两次因 headless 键盘派发偶发不达中断（已加 `#btn-fly` 兜底）；第 3 次跑满全程但任务时钟在浸泡中超时结算（护栏缺陷，已加任务时钟冻结，纯脚本侧修复，失败证据保留为 [attempt3-mission-timeout-evidence.json](artifacts/director-release-2026-12-31/attempt3-mission-timeout-evidence.json)）；第 4 次全绿。边界：浸泡护栏冻结伤害/燃油/任务时钟，故本证据仅代表渲染与内存稳定性，不代表玩法或结算验收；Chromium 触屏仿真不等于实体手机。
 
-## 冒烟门禁（采样后复验）
+## 关卡专属地标（2026-12-31 夜间增量）
+
+- `src/app/31-theater.js`：原通用分支里观测塔（tower）与信号桅杆（mast）共用同一"单一塔柱+帽顶"剪影。现拆为三个专属剪影：观测塔（outpost 边境哨站 / mesa 孤峰台地）为三段收分塔身+顶部瞭望台+四斜撑；信号桅杆（saltflat 盐湖平原 / badlands 侵蚀荒原）为细高三段单柱+三层信号横担+顶部灯台与拉线锚块；门框（gate）保持原样。纯 box 进既有顶点色合批，零新增资产、零新增 Draw Call、不触碰高度/碰撞/遮挡与任务逻辑。
+- `tools/tests_pure/theater_geometry_drive.mjs`：18 关真实网格回归新增两处断言——按专属顶点色验证塔/桅顶点实际存在于合批网格、剪影总高（>22u / >24u）与横担横向展开（≥8u）。
+- 验证：几何回归全过（批次仍 ≤5、高度采样 1,788、道路采样 5,301）；完整纯测 827/827；核心冒烟 3/3；CDP 实拍 2-1 / 2-3 / 3-1 三关截图留档 [landmarks/](artifacts/director-release-2026-12-31/landmarks/)（0 控制台错误）。截屏视觉效果由人工验收（Agent 无屏幕）。
+- 增量构建 `dist/app-check.mjs` SHA-256：`90c06a0d606f14c8b6e3055f0438c468bac13fa5f5e64de68dd1ad0e91d81acd`。
+
+
 
 - `npm run test:smoke` 首轮 9/10：`test_mobile_mission` 偶发失败（frozen time out of range），单独重跑通过；二轮 `test_weapons_range` 偶发失败（R2 60u 连发 3s 未击落），单独重跑 3/3 通过。两轮哈希一致性检查均通过（head/manifest/src/dist verified），失败组合互换、单独全绿、失败窗口与另一测试并发抢帧时段重合，判定为并发资源抖动而非代码回归；30 分钟采样同日全绿佐证。完整 125 项发布门禁未在本轮复跑（上一次全绿为 12-30 WP1，代码 HEAD 未变、采样脚本改动不影响游戏逻辑）。
 

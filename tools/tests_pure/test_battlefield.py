@@ -203,6 +203,23 @@ def test_battlefield_hud_contract():
     assert 'aria-label="动态战场态势"' in tpl
 
 
+def test_wave_boundary_events_do_not_drift_across_waves():
+    """无尽模式波次推进后，触发中的事件不得把动作漂移到新波目标。
+
+    设计契约（battlefield-next-plan.md）："无尽模式沿用波次边界，
+    动态事件只增援当前波。"第 1 波触发的事件在第 2 波开始时应按波次
+    变化处置（过期），actions() 不再输出目标类动作。
+    """
+    out = drive("wave_boundary")
+    assert out["trigWave1"] == "triggered"
+    assert any(op != "toast" for op in out["actionsWave1"])   # 波内动作正常
+    assert out["statusAfter"] == "expired"
+    assert out["reasonAfter"] == "wave_changed"
+    assert out["actionsAfter"] == []                          # 不再漂移
+    kinds = [n["kind"] for n in out["notes"]]
+    assert "expired" in kinds
+
+
 def test_source_no_nondeterminism():
     """源码卫生：无 Math.random/Date/performance，保证种子确定性。"""
     text = SRC.read_text(encoding="utf-8")

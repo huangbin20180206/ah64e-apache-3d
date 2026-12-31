@@ -303,6 +303,34 @@ const CASES = {
     const triggered = mod.state().focus;
     return { before, warned, triggered };
   },
+
+  // 波次边界（设计契约："无尽模式沿用波次边界，动态事件只增援当前波"）：
+  // 事件在 N 波触发后，若波次推进到 N+1（无尽清波重建目标），触发中的事件
+  // 不得把动作漂移到新波目标——应按波次变化处置（过期），actions() 不再输出。
+  wave_boundary() {
+    const mod = new BattlefieldModel();
+    mod.reset(7, '2-1');
+    const first = mod.plan()[0];
+    // 推进到事件触发（wave=1，目标 11/22/33）
+    while (mod.state().t < first.at + 0.5) mod.update(0.1, activeCtx());
+    const trigWave1 = mod.state().events[0].status;
+    const actionsWave1 = mod.actions().map(a => a.op);
+    // 无尽清波：wave→2，存活表换为新波目标 201/202
+    mod.update(0.1, activeCtx({ wave: 2, aliveIds: [201, 202], aliveCount: 2 }));
+    const st = mod.state();
+    const actionsAfter = mod.actions();
+    const notes = [];
+    let e;
+    while ((e = mod.consumeEvent())) notes.push({ kind: e.kind, reason: e.reason || null });
+    return {
+      trigWave1,
+      actionsWave1,
+      statusAfter: st.events[0].status,
+      reasonAfter: st.events[0].reason,
+      actionsAfter,
+      notes,
+    };
+  },
 };
 
 const name = process.argv[2];

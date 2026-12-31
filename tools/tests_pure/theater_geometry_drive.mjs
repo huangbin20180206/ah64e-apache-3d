@@ -75,6 +75,52 @@ for (const level of HOST.levels.list) {
     assert.ok(ties.min.z >= rails.min.z && ties.max.z <= rails.max.z, '枕木不得延伸到钢轨纵向范围外');
     assert.ok(ties.min.x < rails.min.x && ties.max.x > rails.max.x, '枕木须横跨双轨');
   }
+  if (d.profile === 'outpost' || d.profile === 'mesa') {
+    // 关卡专属地标：观测塔（tower）必须以专属顶点色出现在合批网格中，
+    // 且剪影有分段塔身（顶点沿高度超过单一 box 高度 20u 才可能达成的 24u）。
+    const towerDark = new THREE.Color(0x5b6650), towerTrim = new THREE.Color(0x8f9779);
+    let towerDarkV = 0, towerTrimV = 0, towerMaxY = 0, towerMinY = Infinity, point = new THREE.Vector3();
+    scene.children[0].traverse(o => {
+      if (!o.isMesh || !o.geometry.attributes.color) return;
+      const colors = o.geometry.attributes.color, positions = o.geometry.attributes.position;
+      for (let i = 0; i < colors.count; i++) {
+        const isDark = Math.abs(colors.getX(i) - towerDark.r) < 1e-6 && Math.abs(colors.getY(i) - towerDark.g) < 1e-6 && Math.abs(colors.getZ(i) - towerDark.b) < 1e-6;
+        const isTrim = Math.abs(colors.getX(i) - towerTrim.r) < 1e-6 && Math.abs(colors.getY(i) - towerTrim.g) < 1e-6 && Math.abs(colors.getZ(i) - towerTrim.b) < 1e-6;
+        if (!isDark && !isTrim) continue;
+        point.fromBufferAttribute(positions, i).applyMatrix4(o.matrixWorld);
+        if (isDark) towerDarkV++; else towerTrimV++;
+        towerMaxY = Math.max(towerMaxY, point.y); towerMinY = Math.min(towerMinY, point.y);
+      }
+    });
+    assert.ok(towerDarkV >= 24 * 3, '观测塔塔身专属色顶点必须实际存在（塔身≥3 段 box）');
+    assert.ok(towerTrimV >= 72, '观测塔瞭望台/平台专属色顶点必须实际存在');
+    assert.ok(towerMaxY - towerMinY > 22, '观测塔剪影总高须超过旧单一塔身 20u（分段塔身）');
+  }
+  if (d.profile === 'saltflat' || d.profile === 'badlands') {
+    // 关卡专属地标：信号桅杆（mast）专属顶点色；细高单柱（宽≤3u）+
+    // 分段横担（顶点 X 范围超过柱宽才可能达成的 ≥8u 横向展开）。
+    const mastDark = new THREE.Color(0x6e7a72), mastTrim = new THREE.Color(0xa9b3a4);
+    let mastDarkV = 0, mastTrimV = 0, mastMaxY = 0, mastMinY = Infinity, mastXRange = 0;
+    let mastMinX = Infinity, mastMaxX = -Infinity, point = new THREE.Vector3();
+    scene.children[0].traverse(o => {
+      if (!o.isMesh || !o.geometry.attributes.color) return;
+      const colors = o.geometry.attributes.color, positions = o.geometry.attributes.position;
+      for (let i = 0; i < colors.count; i++) {
+        const isDark = Math.abs(colors.getX(i) - mastDark.r) < 1e-6 && Math.abs(colors.getY(i) - mastDark.g) < 1e-6 && Math.abs(colors.getZ(i) - mastDark.b) < 1e-6;
+        const isTrim = Math.abs(colors.getX(i) - mastTrim.r) < 1e-6 && Math.abs(colors.getY(i) - mastTrim.g) < 1e-6 && Math.abs(colors.getZ(i) - mastTrim.b) < 1e-6;
+        if (!isDark && !isTrim) continue;
+        point.fromBufferAttribute(positions, i).applyMatrix4(o.matrixWorld);
+        if (isDark) mastDarkV++; else mastTrimV++;
+        mastMaxY = Math.max(mastMaxY, point.y); mastMinY = Math.min(mastMinY, point.y);
+        mastMinX = Math.min(mastMinX, point.x); mastMaxX = Math.max(mastMaxX, point.x);
+      }
+    });
+    mastXRange = mastMaxX - mastMinX;
+    assert.ok(mastDarkV >= 24 * 3, '桅杆塔柱专属色顶点必须实际存在（柱段≥3 段 box）');
+    assert.ok(mastTrimV >= 72, '桅杆横担/灯台专属色顶点必须实际存在');
+    assert.ok(mastMaxY - mastMinY > 24, '桅杆剪影总高须超过 24u（分段高柱）');
+    assert.ok(mastXRange >= 8, '桅杆横担须横向展开（信号桁架），非单一细柱');
+  }
   assert.equal(t.apply(d), false, '同部署必须幂等');
 }
 // 释放旧图后异步源模型抵达，不能重新追加到任何旧场景。

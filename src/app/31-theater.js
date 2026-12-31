@@ -389,6 +389,23 @@ HOST.makeTheater = function (W) {
       asset('commtower', lx, lz, 8);
     } else if (kind === 'camp') {
       for (let i = 0; i < 6; i++) asset('tent', lx + i % 3 * 12, lz + (i >> 1) * 12, 8);
+    } else if (kind === 'tower') {
+      // 边境哨站/孤峰台地专属观测塔：三段收分塔身 + 顶部瞭望台 + 四周斜撑，
+      // 与旧"单一塔柱+帽顶"通用剪影区分，进场即认得出战区。
+      const td = 0x5b6650, tt = 0x8f9779;
+      box(lx, 0, lz, 6.5, 1.2, 6.5, td); box(lx, 1.2, lz, 5, 9, 5, td); box(lx, 10.2, lz, 4, 8, 4, td); box(lx, 18.2, lz, 3, 6, 3, td);
+      box(lx, 24.2, lz, 7.5, 0.6, 7.5, tt); box(lx, 24.8, lz, 5.5, 2.6, 5.5, tt); box(lx, 27.4, lz, 6.4, 0.5, 6.4, tt);
+      for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) box(lx + sx * 5.2, 0, lz + sz * 5.2, 0.9, 10.5, 0.9, td);
+      asset('bunker', lx + 15, lz + 8, 8);
+    } else if (kind === 'mast') {
+      // 盐湖平原/侵蚀荒原专属信号桅杆：细高三段单柱 + 三层信号横担 +
+      // 顶部灯台与拉线锚块，与观测塔的厚重剪影区分。
+      const md = 0x6e7a72, mt = 0xa9b3a4;
+      box(lx, 0, lz, 3, 1, 3, md); box(lx, 1, lz, 1.8, 10, 1.8, md); box(lx, 11, lz, 1.4, 10, 1.4, md); box(lx, 21, lz, 1, 9, 1, md);
+      box(lx, 8.5, lz, 9, 0.5, 0.8, mt); box(lx, 16.5, lz, 7, 0.5, 0.7, mt); box(lx, 23.5, lz, 5, 0.5, 0.6, mt);
+      box(lx, 30, lz, 2.2, 1.8, 2.2, mt);
+      for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) box(lx + sx * 7, 0, lz + sz * 7, 1.4, 1, 1.4, md);
+      asset('bunker', lx + 15, lz + 8, 8);
     } else {
       box(lx, 0, lz, 5, 20, 5, 0x636e5c); box(lx, 18, lz, 11, 3, 9, 0x827b60);
       if (kind === 'gate') { box(lx - 22, 0, lz, 4, 11, 6, 0x76796c); box(lx - 11, 10, lz, 26, 2, 5, 0x90917e); }
