@@ -33,10 +33,11 @@ const ARM_CSS = `
 #armory .arm-brand{display:flex;flex-direction:column;line-height:1.15}
 #armory .arm-brand i{font-style:normal;font-family:var(--mono);font-size:9px;letter-spacing:.36em;color:#6f8a7d}
 #armory .arm-brand b{font-size:17px;letter-spacing:.3em}
-#armory .arm-count{margin-left:auto;font-family:var(--mono);font-size:12px;letter-spacing:.2em;color:#9fd4b8}
+#armory .arm-count{margin-left:auto;font-family:var(--mono);font-size:12px;letter-spacing:.2em;color:var(--mil)}
 #armory .arm-x{width:36px;height:36px;border:1px solid rgba(159,212,184,.3);background:rgba(255,255,255,.03);color:#cfe3d8;
   font-size:16px;cursor:pointer;border-radius:3px}
-#armory .arm-x:hover,#armory .arm-x:focus-visible{border-color:#9fd4b8;color:#fff;outline:none}
+#armory .arm-x:hover,#armory .arm-x:focus-visible{border-color:var(--mil);color:#fff;outline:none}
+@media(pointer:coarse){#armory .arm-x{width:44px;height:44px}}
 #armory .arm-wheel{position:absolute;left:0;top:56px;bottom:0;width:min(40vw,560px);cursor:grab;touch-action:none}
 #armory .arm-wheel.drag{cursor:grabbing}
 #armory .arm-wheel canvas{position:absolute;inset:0;width:100%;height:100%}
@@ -45,7 +46,7 @@ const ARM_CSS = `
 #armory .arm-item i{font-style:normal;font-family:var(--mono);font-size:10px;color:#6f8a7d;letter-spacing:.1em}
 #armory .arm-item.w i{color:#a8885a}
 #armory .arm-item.on{color:#fff;font-weight:700;text-shadow:0 0 12px rgba(159,212,184,.45)}
-#armory .arm-item.on i{color:#9fd4b8}
+#armory .arm-item.on i{color:var(--mil)}
 #armory .arm-item.w.on i{color:#f0b45a}
 #armory .arm-hub{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;
   transform:translate(-50%,-50%);text-align:center}
@@ -63,9 +64,9 @@ const ARM_CSS = `
 #armory .arm-frame img.in{opacity:1;animation:armWipe .7s cubic-bezier(.2,.7,.2,1) both,armKen 14s ease-out both}
 @keyframes armWipe{from{clip-path:inset(0 100% 0 0);filter:brightness(1.8) saturate(.2)}to{clip-path:inset(0 0 0 0);filter:var(--armg)}}
 @keyframes armKen{from{transform:scale(1.06)}to{transform:scale(1)}}
-#armory .arm-scan{position:absolute;top:0;bottom:0;width:3px;left:-4px;background:#9fd4b8;box-shadow:0 0 18px 4px rgba(159,212,184,.55);opacity:0;pointer-events:none}
+#armory .arm-scan{position:absolute;top:0;bottom:0;width:3px;left:-4px;background:var(--mil);box-shadow:0 0 18px 4px rgba(159,212,184,.55);opacity:0;pointer-events:none}
 #armory .arm-scan.go{animation:armScan .7s cubic-bezier(.2,.7,.2,1) both}
-#armory .arm-frame.arm-img-fallback::before{content:'【 战术装备图像档案归档调取中 】';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;letter-spacing:.3em;color:#9fd4b8;background:radial-gradient(ellipse at center,rgba(18,52,60,.4) 0%,rgba(5,8,10,.9) 70%);z-index:1}
+#armory .arm-frame.arm-img-fallback::before{content:'【 战术装备图像档案归档调取中 】';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;letter-spacing:.3em;color:var(--mil);background:radial-gradient(ellipse at center,rgba(18,52,60,.4) 0%,rgba(5,8,10,.9) 70%);z-index:1}
 @keyframes armScan{0%{left:0;opacity:1}90%{opacity:1}100%{left:100%;opacity:0}}
 #armory .arm-frame::after{content:'';position:absolute;inset:0;pointer-events:none;
   background:linear-gradient(0deg,rgba(3,6,7,.88) 0%,rgba(3,6,7,0) 42%),
@@ -73,13 +74,13 @@ const ARM_CSS = `
              radial-gradient(ellipse 75% 70% at 50% 45%,rgba(3,6,7,0) 55%,rgba(3,6,7,.7) 100%),
              linear-gradient(rgba(18,52,60,.22),rgba(18,52,60,.22)),
              repeating-linear-gradient(0deg,rgba(0,0,0,.08) 0 1px,transparent 1px 3px)}
-#armory .arm-cn{position:absolute;width:18px;height:18px;border:2px solid #9fd4b8;z-index:2;pointer-events:none}
+#armory .arm-cn{position:absolute;width:18px;height:18px;border:2px solid var(--mil);z-index:2;pointer-events:none}
 #armory .arm-cn.a{left:8px;top:8px;border-right:0;border-bottom:0}
 #armory .arm-cn.b{right:8px;top:8px;border-left:0;border-bottom:0}
 #armory .arm-cn.c{left:8px;bottom:8px;border-right:0;border-top:0}
 #armory .arm-cn.d{right:8px;bottom:8px;border-left:0;border-top:0}
 #armory .arm-cap{position:absolute;left:22px;right:22px;bottom:16px;z-index:2}
-#armory .arm-cap i{font-style:normal;font-family:var(--mono);font-size:11px;letter-spacing:.3em;color:#9fd4b8}
+#armory .arm-cap i{font-style:normal;font-family:var(--mono);font-size:11px;letter-spacing:.3em;color:var(--mil)}
 #armory .arm-cap.w i{color:#f0b45a}
 #armory .arm-cap h2{margin:4px 0 0;font-size:clamp(22px,3vw,38px);letter-spacing:.12em;line-height:1.15}
 #armory .arm-cap em{font-style:normal;font-family:var(--mono);font-size:11px;letter-spacing:.28em;color:#9aa7a0}
@@ -91,7 +92,7 @@ const ARM_CSS = `
 #armory .arm-params dt{font-size:10px;color:#7d8a83;letter-spacing:.14em}
 #armory .arm-params dd{margin:2px 0 0;font-size:13px;color:#e8efe9;line-height:1.35}
 #armory .arm-body{margin:0;font-size:14.5px;line-height:1.85;color:#cfd9d3;letter-spacing:.04em;flex:1 1 auto;overflow:auto;min-height:0;cursor:pointer}
-#armory .arm-caret{display:inline-block;width:8px;height:1.05em;margin-left:2px;vertical-align:-2px;background:#9fd4b8;animation:armBlink 1s steps(1) infinite}
+#armory .arm-caret{display:inline-block;width:8px;height:1.05em;margin-left:2px;vertical-align:-2px;background:var(--mil);animation:armBlink 1s steps(1) infinite}
 @keyframes armBlink{50%{opacity:0}}
 #armory .arm-credit{font-size:10px;color:#5f6f67;letter-spacing:.06em}
 @media (max-width:1100px){#armory .arm-params{grid-template-columns:repeat(2,minmax(0,1fr))}}

@@ -239,6 +239,9 @@ function showMissionBriefing() {
   renderDiffChips();
   renderBriefing();
   mp.classList.add('show');
+  // 简报阶段无战果可丢：真实游戏流程提供直接返回战役地图的入口
+  const mapBtn = UI('btn-mission-map');
+  if (mapBtn) mapBtn.style.display = (HOST.appMode && HOST.appMode.mode === 'play') ? '' : 'none';
 }
 // Phase 20-D：战役关卡 chips（旧战役 6 关解锁链，见 90-campaign CAMPAIGN_LEVELS；动态渲染照 renderVariantChips
 // 先例自补可访问性——enhanceA11y 静态扫描覆盖不到动态 DOM）。选中关卡经
@@ -857,6 +860,7 @@ function completeMission() {
   UI('mission').classList.remove('briefing');   // 结算阶段恢复纯只读（pointer-events:none）
   UI('mission').classList.add('fin');   // game3：战报可滚动
   UI('mission').classList.add('result'); UI('mission').classList.remove('active'); if (UI('mission').dataset) UI('mission').dataset.view = 'result';        // 结算态标记（窄屏字号等）
+  const bmDone = UI('btn-mission-map'); if (bmDone) bmDone.style.display = 'none';
   if (betty) { if (betty.settle) betty.settle(); betty.speak('GOOD EFFECT'); }
   if (music) music.setMode('victory');                       // Phase 13-S4：胜利旋律
   const rb = UI('btn-mission-retry'); if (rb) rb.style.display = '';   // 结算后显示重试
@@ -1245,15 +1249,6 @@ function _appendDebrief(m, prevBest) {
     '<div class="mrow"><span>连击</span><b>×' + (as ? as.comboMax : 1) + '</b></div>' +
     '<div class="mrow"><span>来源</span><b>' + src + '</b></div>' +
     pb + '</div>');
-  if (!document.getElementById('p5-deb-css')) {
-    const s = document.createElement('style'); s.id = 'p5-deb-css';
-    s.textContent = '.p5-deb{margin-top:8px;padding-top:6px;border-top:1px solid rgba(255,255,255,.15)}' +
-      '.p5-deb-h{font-size:12px;letter-spacing:4px;opacity:.7;margin-bottom:2px}' +
-      '.p5-deb .mrow span{flex:0 0 auto;white-space:nowrap;margin-right:12px}.p5-deb .mrow b{text-align:right}'+
-      '.p5-w i{display:block;font-style:normal;white-space:nowrap}.p5-w i.off{opacity:.45}' +
-      '.p5-pb.new b{color:var(--accent2)}';
-    document.head.appendChild(s);
-  }
 }
 // P6：失败路径——超时未全歼即失败，结果冻结并给出可重试入口
 function failMission(reason) {
@@ -1293,21 +1288,11 @@ function failMission(reason) {
     // 死因分析：损伤失败时说明"被谁、从哪、怎么避免"（其他失败原因有受击记录也展示）
     _deathAnalysisHtml(m) +
     '<div class="mhint">按 B 或点重试可再来一次</div>';
-  if (!document.getElementById('p5-death-css')) {
-    const s = document.createElement('style'); s.id = 'p5-death-css';
-    s.textContent = '.p5-death{margin-top:8px;padding-top:6px;border-top:1px solid rgba(255,90,70,.35)}' +
-      '.p5-death .p5-deb-h{font-size:12px;letter-spacing:4px;color:#ff8a70;margin-bottom:2px}' +
-      '.p5-death .mrow span{flex:0 0 auto;white-space:nowrap;margin-right:12px}.p5-death .mrow b{text-align:right}' +
-      '.p5-death .p5-w i{display:block;font-style:normal;white-space:nowrap}' +
-      '.p5-death .p5-tip i{white-space:normal;text-align:left;font-weight:400;opacity:.9;line-height:1.45}' +
-      '.p5-flight{margin-top:8px;padding-top:6px;border-top:1px solid rgba(240,180,90,.25)}' +
-      '.p5-flight .p5-deb-h{color:#f0b45a}';
-    document.head.appendChild(s);
-  }
   UI('mission').classList.add('show');
   UI('mission').classList.remove('briefing');
   UI('mission').classList.add('fin');   // game3：战报可滚动
   UI('mission').classList.add('result'); UI('mission').classList.remove('active'); if (UI('mission').dataset) UI('mission').dataset.view = 'result';
+  const bmFail = UI('btn-mission-map'); if (bmFail) bmFail.style.display = 'none';
   if (betty) { if (betty.settle) betty.settle(); betty.speak('MISSION FAILED'); }
   if (music) music.setMode('ambient');                       // Phase 13-S4：失败回落氛围
   const rb = UI('btn-mission-retry'); if (rb) rb.style.display = '';   // 结算后显示重试
@@ -1341,6 +1326,22 @@ function failMission(reason) {
   if (HOST.operationUI) HOST.operationUI.result(LVf, { failed: true });
   if (LVf && HOST.onLevelResult) HOST.onLevelResult(null);
   _appendFailureDebrief(m, reason);
+  // 无尽/自由局无关卡 id，70-play 的 syncResultActions 不建操作条；阵亡结算卡补「再战无尽 / 战役地图」
+  if (m.variant === 'endless') {
+    const body = UI('mission-body'), bar = document.createElement('div');
+    bar.className = 'mact';
+    const mkAct = (id, text, fn, primary) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.id = id; b.className = 'chip' + (primary ? ' on mission-primary' : '');
+      b.textContent = text;
+      b.onclick = e => { if (e && e.stopPropagation) e.stopPropagation(); fn(); };
+      bar.appendChild(b);
+    };
+    // 再战无尽沿用 retryMission（保留 endless 变体，回到 briefing）
+    mkAct('res-endless', '再战无尽', retryMission, true);
+    mkAct('res-map', '战役地图', () => { if (HOST.appMode && HOST.appMode.showLevelMap) HOST.appMode.showLevelMap(); }, false);
+    body.appendChild(bar);
+  }
   if (typeof replayOffer === 'function') replayOffer();
   _presentMissionResult(m, { elapsed: el, reason: reasonTxt });
 }

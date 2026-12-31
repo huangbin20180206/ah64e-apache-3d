@@ -82,7 +82,7 @@ function skyMaterial() {
         float up = clamp(h, 0.0, 1.0);
         vec3 sky = mix(uHorizon, uZenith, pow(up, 0.42));
         // 地平线以下：地面反照
-        vec3 col = mix(sky, uGround, smoothstep(0.0, -0.13, h));
+        vec3 col = mix(sky, uGround, 1.0 - smoothstep(-0.13, 0.0, h));
 
         float mu = max(dot(d, normalize(uSunDir)), 0.0);
         // 太阳盘 + 边缘柔化
@@ -111,12 +111,15 @@ function skyMaterial() {
         }
 
         // 夜空星星（电影镜头包 M1）：uStars 随预设（夜间 1 / 黄昏 0.25 / 其他 0），
-        // 星点 = 高频 hash 阈值 + 慢闪烁，云多时被遮
+        // 星点 = 格内随机偏移点状星（不再是整格填色方块）+ 慢闪烁，云多时被遮
         if (uStars > 0.001 && h > 0.0) {
           vec2 sp = d.xz / max(h + 0.35, 0.1) * 42.0;
-          float st = hash(floor(sp));
-          float tw = 0.60 + 0.40 * sin(uTime * 2.6 + st * 91.0);
-          float star = smoothstep(0.9974, 1.0, st) * tw * smoothstep(0.02, 0.22, h);
+          vec2 c = floor(sp), f = fract(sp);
+          vec2 r = vec2(hash(c), hash(c + 7.1));
+          float gate = step(0.992, hash(c + 3.3));
+          float pt = 1.0 - smoothstep(0.02, 0.09, length(f - 0.2 - 0.6 * r));
+          float tw = 0.60 + 0.40 * sin(uTime * 2.6 + r.x * 91.0);
+          float star = gate * pt * tw * smoothstep(0.02, 0.22, h);
           col += vec3(0.82, 0.90, 1.0) * star * uStars * (1.0 - uCloud * 0.55) * 1.6;
         }
 

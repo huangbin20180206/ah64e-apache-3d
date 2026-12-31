@@ -1,3 +1,31 @@
+# AH-64E 全面升级与重构 · 2026-12-31（进行中）
+
+## 当前意图与约束
+
+- 目标：功能界面、交互手感、运行效率、现代审美四维升级重构；先体检 → 任务计划书 → 分批施工。
+- 约束：只操作本工作树；不新增 npm 依赖/CDN；不破坏移动端回归；不提交、不推送（等用户指令）；截图留本地 `artifacts/`。
+- 计划书：`artifacts/upgrade-plan-20261231.md`（起草中）。
+
+## 已完成
+
+- 基线：`npm run check` 全绿（125 manifest 对账）、`npm run test:pure` 828/828、dist SHA-256 `b07d01b1…` 与证据链一致。
+- 四维审计齐全并核验：界面 A 4/5、手感 B 3.0、效率 C 3.5、画面 D 3.0；全部写入 `artifacts/upgrade-plan-20261231.md`（已定稿：WP1–WP4 + 分工 + 验收 + 不做项）。
+- WP1 画面硬伤（D6 4 处反向 smoothstep / D3 点状星 / D8 补光色 / D5 粒子明度 / D2 proxy 提亮）：6 文件，纯测 835 通过；`CHANGES-2026-12-31-visual-fixes.md`。
+- WP2 界面缺口（A1 换关确认 / A2 fp-tip 键位 / A3 触屏 44px / A4 无尽再战 / A7 极致档 / A8 简报回地图 / A6 两处样式迁静态 / 图鉴令牌化）：新增纯测 9 项 + 浏览器 `test_ui_upgrade_20261231`（manifest 登记第 126 项）；`CHANGES-2026-12-31-ui-upgrade.md`。
+- WP3 手感与输入（B1/B2/B3/B4/B5/B6/B7/B8；B9 跳过）：新增纯测 8 项；浏览器 15 项 PASS；`CHANGES-2026-12-31-handling-fixes.md`。
+- 合流：`npm run check` 通过（manifest 126 对账）、`npm run test:pure` **852 passed**、浏览器冒烟 17/17 PASS、post consistency True。
+- WP4 性能与渲染（C1 DPR 钳 2 / C2 applyQuality 不清 DRS + session/total 计数 / C4 直读 samwar.missiles 池并修多普勒重复播报 / C6 粗指针默认 0.75 / 5 处遗留反向 smoothstep + 我补翻 `23-washmedia.js:522`）：`CHANGES-2026-12-31-perf-render.md`；新增 `test_perf_upgrade_20261231.py` 8 项。
+- 终态：`npm run check` 通过（manifest 126）、`npm run test:pure` **860 passed**、dist SHA-256 `33cfc4c5…` 已写入 `artifacts/final-evidence.md`。WP4 发现多普勒旧实现每帧重复播报（已修）。
+
+## 待办
+
+- ~~全量浏览器门禁~~：2026-12-31 20:35 经 `run_smoke.ps1 -Tests <全 126 项>` 全量通过 **126/126 PASS**（`run_tests.ps1` 要求干净工作树，因未提交被拒，改用同引擎等价的 smoke 通道；证据 `C:\Users\huang\AppData\Local\Temp\apache_pw\20261231-200432\evidence-20261231-200432-2218.json`，漂移 run_id 标注 certification_valid=false）。
+- 截图验收已出：`artifacts/upgrade-20261231/`（桌面主菜单、简报、飞行态、画质四档、夜航）已送用户过目。
+- 提交与推送**等用户明确指令**（本轮未提交任何改动）。
+- 已知遗留（后续 WP5 备选）：C3 烟尘粒子池化（112 材质）、C5 地形纹理首切卡顿、C7 首屏资产体量、A5/A6 剩余运行时注入样式约 11 处、D1 每战区 accent、D7 地表法线、D4 夜景敌方轮廓光、B9 任务中 V 装填提示、B1 自由瞄准。
+
+---
+
 # AH-64E 商业交付差距改造 · 2026-12-28（本机工作完成，发布门禁保留）
 
 ## 执行结果

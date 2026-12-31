@@ -56,6 +56,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
 @media(max-width:390px){
   #top{gap:6px;padding-left:8px;padding-right:8px}
   #top-right{gap:2px}
+}
+/* 窄屏仅在精确指针（鼠标）下缩小图标；触屏命中区由 product.css 的 pointer:coarse 统一为 44px */
+@media(max-width:390px) and (pointer:fine){
   #top-right .iconbtn{width:26px;height:26px;flex:0 0 26px}
 }
 
@@ -1370,6 +1373,7 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
     <div class="row" style="margin-top:7px" id="mission-actions">
       <div class="chip" id="btn-mission-start" title="开始统一任务（靶场摧毁+绞车救援）">开始任务</div>
       <div class="chip" id="btn-mission-retry" title="清空重试当前任务" style="display:none">重试</div>
+      <div class="chip" id="btn-mission-map" title="返回战役地图选关" style="display:none">返回战役地图</div>
     </div>
     <!-- P2：游戏模式按钮区（战役地图 / 下一关；app-play 才显示） -->
     <div class="row" style="margin-top:7px" id="play-actions">
@@ -1531,6 +1535,7 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
       <div class="chip" data-q="0.75" role="button" tabindex="0" title="画面稍粗，但最流畅，适合老电脑或笔记本">低画质</div>
       <div class="chip" data-q="1" role="button" tabindex="0" title="清晰度和流畅度兼顾，大多数电脑选这个">正常画质</div>
       <div class="chip" data-q="1.5" role="button" tabindex="0" title="最清楚、影子最细致，需要较好的显卡">高画质</div>
+      <div class="chip" data-q="2" role="button" tabindex="0" title="极致：更高分辨率与各向异性过滤，需要高性能显卡">极致画质</div>
     </div>
     <div class="qhint" id="qual-hint">自动：跑得动就调高，卡了就调低</div>
     <!-- 旧控件保留为隐藏后端（测试与 applyQuality 仍走它们） -->
@@ -1594,7 +1599,7 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
       <div class="session-main">
         <p class="session-tip">暂停时停止飞行、交战与任务计时。继续后由你重新接管操纵。</p>
         <fieldset class="session-settings"><legend>画面与声音</legend>
-          <label for="session-quality">显示画质<select id="session-quality"><option value="auto">自动 · 推荐</option><option value="0.75">流畅</option><option value="1">标准</option><option value="1.5">精细</option></select></label>
+          <label for="session-quality">显示画质<select id="session-quality"><option value="auto">自动 · 推荐</option><option value="0.75">流畅</option><option value="1">标准</option><option value="1.5">精细</option><option value="2">极致</option></select></label>
           <div class="session-fullscreen-row"><span>屏幕显示</span><button id="session-fullscreen" type="button" aria-pressed="false">进入全屏</button></div>
           <label class="session-check" for="session-audio"><span>总音量开关</span><input id="session-audio" type="checkbox" checked></label>
           <label class="session-mix" for="session-mix-effects"><span>旋翼与战斗音效</span><input id="session-mix-effects" type="range" min="0" max="100" step="1"><output id="session-mix-effects-value">80%</output></label>
@@ -1688,7 +1693,7 @@ body.cut-mode #farp-hud, body.kc-on #farp-hud { display: none !important; }
 <div id="fp-hud">
   <canvas id="fp-ihadss" aria-hidden="true"></canvas>
   <div id="fp-reticle" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-  <div id="fp-tip">W/S 前后 · A/D 转向 · R/Q 升降 · Z/E 侧飞 · 鼠标瞄准 · 左键机炮 · 右键火箭 · F 地狱火 · Tab 切目标 · V 装填 · J 热焰弹 · ; 箔条 · O 夜视 · C 退出</div>
+  <div id="fp-tip"><span data-kb-help="forward">W</span>/<span data-kb-help="backward">S</span> 前后 · <span data-kb-help="turnLeft">A</span>/<span data-kb-help="turnRight">D</span> 转向 · <span data-kb-help="climb">R</span>/<span data-kb-help="descend">Q</span> 升降 · <span data-kb-help="strafeLeft">Z</span>/<span data-kb-help="strafeRight">E</span> 侧飞 · 鼠标瞄准 · 左键机炮 · 右键火箭 · <span data-kb-help="hellfire">F</span> 地狱火 · Tab 切目标 · <span data-kb-help="reload">V</span> 装填 · <span data-kb-help="chaff">J</span> 热焰弹 · <span data-kb-help="radarChaff">;</span> 箔条 · <span data-kb-help="nightVision">O</span> 夜视 · <span data-kb-help="fpv">C</span> 退出</div>
   <div id="fp-lock" aria-hidden="true"><span id="fp-lock-d"></span><span id="fp-lock-w"></span></div>
   <div id="fp-arr" aria-hidden="true">➤</div>
   <div id="fp-arr-label" aria-hidden="true"></div>

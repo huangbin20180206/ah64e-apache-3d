@@ -23,6 +23,9 @@ class WeatherFX {
     this.mode = 'none';
     this._sand = 0;            // 沙暴强度 0..1（缓变）
     this._fogBase = null;      // 首次进入时锁定的场地基准雾密度（fogBase.d，遥测用）
+    // D5：粒子材质色的环境明度系数（上次应用的 k；null = 尚未按灯光缩放）
+    this._lightBase = null;
+    this._lightK = null;
     W.weatherFogMul = 1;       // 雾密度乘数——WashFX 是雾密度唯一写入者（brownout
                                // 逐帧叠加），天气只维护这个乘数，不直接写 scene.fog
     // —— 沙尘粒子池（相机周围 60u 盒内漂移的细长条，风向驱动）——
@@ -206,6 +209,25 @@ class WeatherFX {
     this._lBoost = 0;
   }
 
+  // D5：粒子（沙尘/雨丝）不自发光而是受环境光影响——按环境明度缩放材质色，
+  // 夜间/雷暴变暗、白天保持原亮度；k 变化不足阈值时跳过，避免逐帧写材质。
+  _syncParticleLight() {
+    const W = this.W;
+    if (!W || !W.sun || !W.hemi) return;
+    if (this._lightBase == null) {
+      // 首次：记录基准色（构造期 0xd8a24a×0.72 / 0xbfd6ea×0.62）
+      this._lightBase = {
+        dust: this._dustMat.color.clone(),
+        rain: this._rainMat.color.clone(),
+      };
+    }
+    const k = clamp(W.sun.intensity / 3.3 + W.hemi.intensity * 0.3, 0.18, 1.2);
+    if (this._lightK != null && Math.abs(k - this._lightK) < 0.01) return;
+    this._lightK = k;
+    this._dustMat.color.copy(this._lightBase.dust).multiplyScalar(k);
+    this._rainMat.color.copy(this._lightBase.rain).multiplyScalar(k);
+  }
+
   // 每帧驱动：沙暴强度缓变 → 雾乘数 / 沙尘动画 / 天空橙化；雷暴调度 → 闪电+雷声
   update(dt, time) {
     // v8-g4：dt 只收有限非负数——NaN 进入渐变计时会让 S5_WX_TRANS.t 永久 NaN，
@@ -213,6 +235,7 @@ class WeatherFX {
     if (!(typeof dt === 'number' && Number.isFinite(dt) && dt > 0)) dt = 0;
     const W = this.W;
     if (!W.skyMat) return;
+    this._syncParticleLight();
     const u = W.skyMat.uniforms;
     // v6-g4：风向量每帧只取一次（windVec 每次返回新数组），沙尘/雨丝共用
     // 天气强度：沙暴渐变按调用时长线性推进；直接切换仍沿用原来的阻尼过渡。

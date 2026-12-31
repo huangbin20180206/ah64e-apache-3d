@@ -409,8 +409,13 @@ async function finish() {
   rig.onShot = weapon => { recordMissionShot(weapon); stopSortieCruise(); if (typeof _recoilKick === 'function') _recoilKick(weapon); if (typeof gamepad !== 'undefined' && gamepad && HOST.S && HOST.S.padRumble !== false) gamepad.rumble(weapon === 'gun' ? 0.5 : 0.8, weapon === 'gun' ? 45 : weapon === 'rk' ? 90 : 160, weapon === 'gun' ? 'gun' : weapon === 'rk' ? 'rocket' : 'hf'); };
   rig.onShotOutcome = event => HOST.weaponFeedback.outcome(event);
   rig.onEffectiveHit = power => recordMissionHit(power);
+  // B6：命中确认音 80ms 限频（时间戳挂在 rig 上，随函数体切片可独立运行）；
+  // 击杀确认不丢：命中音仍响但普通命中连发不叠响
   rig.onHitMark = (isKill, kind) => {
     hitMark(isKill, kind);
+    const now = typeof performance !== 'undefined' && performance.now ? performance.now() : (S.time || 0) * 1000;
+    if (!isKill && now - (rig._hitSfxT == null ? -1e9 : rig._hitSfxT) < 80) return;
+    rig._hitSfxT = now;
     if (audio) audio.playSfx('hit', isKill ? 1.5 : 1.0);
   };
   rig.onRicochet = pos => {
@@ -453,11 +458,13 @@ async function finish() {
       }
     }
     if (audio) {
+      // B6：受击改用独立音色——轻击 'flak'（低频三角波冲击+弹片撕裂）、重创
+      // 'explo'+'flak' 叠加；不再占用命中确认音 'hit'（18-audio 现有音效名，零新增）。
       if (isHeavy) {
         audio.playSfx('explo', 0.55);
-        audio.playSfx('hit', 1.8);
+        audio.playSfx('flak', 1.2);
       } else {
-        audio.playSfx('hit', 1.0);
+        audio.playSfx('flak', 0.8);
       }
     }
     // 受击闪光与震屏（轻击震颤、重创剧烈震颤与红白闪光）
@@ -502,7 +509,9 @@ async function finish() {
 
   // 沙赫德自杀无人机的预警/俯冲/起爆已迁到 87 KamikazeModule（70-combat _tickKamikaze 消费），
   // 训练靶机（26）不再承担自杀攻击；旧 onNotice/onRam 接线随死代码一并移除（v5-drone）。
-  air.onKill = (label, type, t) => { if (typeof replayRecord === 'function' && t) replayRecord(t, { streak: 1, air: true, w: 0 }); _kills++; S._slowmo = 0.55; S._flash = 0.5; S._shake = 1.0; killFeed(label); updateTargetHUD(null); radioSay('air'); if (arcade && S._mission && S._mission.phase === 'active') { arcade.onKill(type, S._mission); } };
+  // B7：击落空中目标不再一律 0.55s 慢动作——仅"制空作战最后一击"（达到 AIRSUP_KILLS）
+  // 给 0.55s 收尾慢动作；普通击落降至 0.15s 轻慢动作（与仿制空"最终一击"口径一致）。
+  air.onKill = (label, type, t) => { if (typeof replayRecord === 'function' && t) replayRecord(t, { streak: 1, air: true, w: 0 }); _kills++; const m = S._mission; const airFinal = !!(m && m.variant === 'air_superiority' && (m._airKills || 0) >= AIRSUP_KILLS); S._slowmo = airFinal ? 0.55 : 0.15; S._flash = 0.5; S._shake = 1.0; killFeed(label); updateTargetHUD(null); radioSay('air'); if (arcade && m && m.phase === 'active') { arcade.onKill(type, m); } };
   // 机体夜间指示灯（航行灯/信标/频闪）：先建灯再绑倒影，灯珠才能进镜像
   nlights = new NightLights(apache);
   nlights.syncEnv(S.env);

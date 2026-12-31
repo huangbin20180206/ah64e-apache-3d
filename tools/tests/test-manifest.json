@@ -624,6 +624,11 @@
       "name": "test_v7_retry_residue",
       "pillow": false,
       "mobile": false
+    },
+    {
+      "name": "test_ui_upgrade_20261231",
+      "pillow": false,
+      "mobile": false
     }
   ]
 }

@@ -359,6 +359,7 @@ function renderLevelMap() {
   const btnEndless = box.querySelector('.lm-endless-btn');
   if (btnEndless) {
     btnEndless.onclick = () => {
+      if (!_confirmPlayLeave(btnEndless, '开始无尽生存')) return;
       hideLevelMap();
       if (HOST.setPlayMode && S.mode !== 'mission') HOST.setPlayMode('mission');
       startMission('endless');
@@ -373,6 +374,7 @@ function renderLevelMap() {
       const L = LV.byId(id);
       if (!L.ready) { toast(id + ' ' + L.name + ' 还在制作中'); return; }
       if (!progress.isUnlocked(id)) { toast('先在上一关拿到 1 颗星'); return; }
+      if (!_confirmPlayLeave(b, '切换到 ' + L.id + ' ' + L.name)) return;
       startLevel(id);
     };
   }
@@ -549,7 +551,8 @@ function renderLevelPreview() {
   if (level.stars) preview.appendChild(_playNode('p', 'lm-preview-stars', '三星条件：' + level.stars.three + ' 级'
     + (level.bonus && level.bonus.length ? '；' + level.bonus.map(item => item.label).join('；') : '')));
   const start = _playNode('button', 'lm-preview-start', unlocked ? '准备 ' + level.id + ' · ' + level.name : '任务尚未解锁');
-  start.type = 'button'; start.disabled = !unlocked || !level.ready; start.onclick = () => startLevel(level.id);
+  start.type = 'button'; start.disabled = !unlocked || !level.ready;
+  start.onclick = () => { if (_confirmPlayLeave(start, '切换到 ' + level.id + ' ' + level.name)) startLevel(level.id); };
   preview.appendChild(start);
   const back = _playNode('button', 'lm-preview-back', '返回任务列表');
   back.type = 'button'; back.onclick = returnToLevelList; preview.appendChild(back);
@@ -585,6 +588,13 @@ function hideLevelMap(fromDialog) {
   playState.previewOrigin = null;
   if (box && HOST.dialogs && !fromDialog) HOST.dialogs.close(box);
   if (HOST.uiSession) HOST.uiSession.sync();
+}
+
+// 任务进行中从地图切关/开无尽前先二次确认（复用暂停菜单的 HOST.uiSession.confirmLeave 两段式）。
+// 非进行中（简报/已结算/无任务）直接放行；无 uiSession 时也放行。
+function _confirmPlayLeave(btn, label) {
+  if (!HOST.uiSession || typeof HOST.uiSession.confirmLeave !== 'function') return true;
+  return HOST.uiSession.confirmLeave(btn, label);
 }
 
 // 关卡入口：场景 → 玩法模式 → startMission(variant, null, id)
@@ -623,7 +633,8 @@ function syncResultActions(next) {
   const old = body.querySelector('.mact');
   if (old) old.remove();
   const m = S._mission;
-  if (!m || !m.levelId || (m.phase !== 'done' && m.phase !== 'failed')) { playState.next = ''; return; }
+  // 无尽局的操作条由 70-mission 的失败结算写入（再战无尽 / 战役地图），这里不重复建条
+  if (!m || !m.levelId || m.variant === 'endless' || (m.phase !== 'done' && m.phase !== 'failed')) { playState.next = ''; return; }
   playState.next = next || '';
   const bar = document.createElement('div');
   bar.className = 'mact';
@@ -645,6 +656,9 @@ HOST.onLevelResult = () => syncPlayActions();
 function bindPlayUI() {
   const lm = UI('btn-levelmap');
   if (lm) lm.onclick = () => showLevelMap();
+  // 简报阶段的「返回战役地图」：无战果可丢，直接回地图；仅真实 play 流程显示
+  const mm = UI('btn-mission-map');
+  if (mm) mm.onclick = () => { const m = S._mission; if (m && m.phase === 'briefing') showLevelMap(); };
   const nx = UI('btn-next-level');
   // 本地修补：任务进行中（briefing/active）禁止跳关——防止过期 playState.next
   // 在重打本关/无尽局中被 N 键或顶栏按钮触发，无声丢弃当前局

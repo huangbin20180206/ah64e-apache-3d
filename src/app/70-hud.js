@@ -233,15 +233,30 @@ function _tickCockpitFx(rawDt) {
   const spd = Math.hypot((fp && fp.active ? fp.spd : 0) || 0, (fp && fp.active ? fp.vSide : 0) || 0);
   S._slap = clamp((spd - 14) / 12 + Math.abs(g) / 40, 0, 1);
   // 导弹多普勒：SAM 导弹进入 60 单位内并逼近时触发一次呼啸（每枚导弹仅一次）
-  if (audio && samwar && samwar.state && apache) {
-    const sw = samwar.state();
+  // WP4-C4：直接读 84-samwar 的导弹池（零分配）；旧桩无 missiles 时才退回 state() 快照。
+  // 旧实现每帧调 state() 会新建 activeList 与每弹 {x,y,z,seeker} 对象，且 _dop 只写在临时副本上，
+  // 同一枚导弹在 60u 内会每帧重复播报；现在标记落在池对象上，弹体回收（!on）时清掉。
+  if (audio && samwar && apache) {
     const hp = apache.root.position;
-    const _actList = sw && (Array.isArray(sw.activeMissiles) ? sw.activeMissiles : sw.activeList);
-    if (_actList) for (const ms of _actList) {
-      if (!ms || ms._dop) continue;
-      if (Math.hypot((ms.x || 0) - hp.x, (ms.y || 0) - hp.y, (ms.z || 0) - hp.z) < 60) {
-        ms._dop = true;
-        audio.playSfx('doppler', 0.9, { x: ms.x || 0, y: ms.y || 0, z: ms.z || 0 });
+    if (Array.isArray(samwar.missiles)) {
+      for (const ms of samwar.missiles) {
+        if (!ms) continue;
+        if (!ms.on) { ms._dop = false; continue; }
+        if (ms.decoyed || ms.lost || ms._dop) continue;
+        if (Math.hypot((ms.x || 0) - hp.x, (ms.y || 0) - hp.y, (ms.z || 0) - hp.z) < 60) {
+          ms._dop = true;
+          audio.playSfx('doppler', 0.9, { x: ms.x || 0, y: ms.y || 0, z: ms.z || 0 });
+        }
+      }
+    } else if (samwar.state) {
+      const sw = samwar.state();
+      const _actList = sw && (Array.isArray(sw.activeMissiles) ? sw.activeMissiles : sw.activeList);
+      if (_actList) for (const ms of _actList) {
+        if (!ms || ms._dop) continue;
+        if (Math.hypot((ms.x || 0) - hp.x, (ms.y || 0) - hp.y, (ms.z || 0) - hp.z) < 60) {
+          ms._dop = true;
+          audio.playSfx('doppler', 0.9, { x: ms.x || 0, y: ms.y || 0, z: ms.z || 0 });
+        }
       }
     }
   }
@@ -378,7 +393,7 @@ const _DRS = {
   min: 0.65, max: 1.0, step: 0.05, highMs: 22.0, severeMs: 30.0, lowMs: 17.5,
   enabled: !(typeof navigator !== 'undefined' && navigator.webdriver),
   ring: new Float32Array(45), sortBuf: new Float32Array(45),
-  head: 0, count: 0, hi: 0, lo: 0, cool: 0, p95Ms: 0, resizes: 0,
+  head: 0, count: 0, hi: 0, lo: 0, cool: 0, p95Ms: 0, resizes: 0, sessionResizes: 0,
 };
 function _drsComputeP95() {
   const n = _DRS.count;
@@ -392,12 +407,13 @@ function _drsSetScale(v) {
   const next = Math.round(Math.max(_DRS.min, Math.min(_DRS.max, v)) * 100) / 100;
   if (Math.abs((S._drsScale || 1) - next) < 1e-4) return false;
   S._drsScale = next;
-  _DRS.resizes++;
+  _DRS.resizes++; _DRS.sessionResizes++;
   if (typeof HOST !== 'undefined' && HOST.resize) HOST.resize();
   return true;
 }
 function _drsReset(keepEnabled) {
   _DRS.head = 0; _DRS.count = 0; _DRS.hi = 0; _DRS.lo = 0; _DRS.cool = 0; _DRS.p95Ms = 0;
+  _DRS.sessionResizes = 0;   // 本次会话（自上次 reset 起）的 DRS 缩放次数；resizes 保留为累计总数
   if (!keepEnabled) _DRS.enabled = !(typeof navigator !== 'undefined' && navigator.webdriver);
 }
 if (typeof HOST !== 'undefined') {
@@ -408,6 +424,8 @@ if (typeof HOST !== 'undefined') {
       p95Ms: _DRS.p95Ms,
       samples: _DRS.count,
       resizes: _DRS.resizes,
+      sessionResizes: _DRS.sessionResizes,
+      totalResizes: _DRS.resizes,
       min: _DRS.min,
       max: _DRS.max,
     }),
@@ -1083,12 +1101,21 @@ function updateTacticalRadar(dt) {
   }
 
   // 3.8 标绘在空来袭防空导弹（SAM）实时预警与轨迹线
-  if (samwar && samwar.state) {
-    const sw = samwar.state();
-    const _actMiss = sw && (Array.isArray(sw.activeMissiles) ? sw.activeMissiles : sw.activeList);
-    if (_actMiss && _actMiss.length) {
-      for (const ms of _actMiss) {
+  // WP4-C4：优先直读 84-samwar 导弹池（与 state().activeList 同口径：on && !decoyed && !lost），
+  // 省掉每 0.08s 一次的 state() 数组/对象分配；旧桩无 missiles 字段时退回 state()。
+  if (samwar && (Array.isArray(samwar.missiles) || samwar.state)) {
+    const _pool = Array.isArray(samwar.missiles) ? samwar.missiles : null;
+    let _actMiss = null;
+    if (!_pool) {
+      const sw = samwar.state();
+      _actMiss = sw && (Array.isArray(sw.activeMissiles) ? sw.activeMissiles : sw.activeList);
+    }
+    const _n = _pool ? _pool.length : (_actMiss ? _actMiss.length : 0);
+    if (_n) {
+      for (let _i = 0; _i < _n; _i++) {
+        const ms = _pool ? _pool[_i] : _actMiss[_i];
         if (!ms) continue;
+        if (_pool && (!ms.on || ms.decoyed || ms.lost)) continue;
         const mr = toRadar(ms.x || 0, ms.z || 0);
         threatCount++;
         if (mr.d < nearestDist) {

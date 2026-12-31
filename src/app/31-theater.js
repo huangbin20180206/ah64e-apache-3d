@@ -231,7 +231,7 @@ HOST.makeTheater = function (W) {
         const lx = x - ox, lz = z - oz;
         if (lz < -8 && lz > -145 && Math.abs(lx) < 145) {
           const bx = clamp(lx, -120, 120), bz = Math.max(-120, lz);
-          const rim = (10 * (1 + 0.05 * Math.sin(bx * 0.19 + 1.1) * Math.sin(bz * 0.23)) + 0.03) * smoothstep(-11, -16.5, bz);
+          const rim = (10 * (1 + 0.05 * Math.sin(bx * 0.19 + 1.1) * Math.sin(bz * 0.23)) + 0.03) * (1 - smoothstep(-16.5, -11, bz));
           if (Math.abs(lx) >= 120 || lz <= -120) return rim * (1 - smoothstep(0, 25, Math.max(Math.abs(lx) - 120, -120 - lz)));
           return 0;
         }
@@ -447,7 +447,8 @@ HOST.makeTheater = function (W) {
           }
           // 远距 LOD2 剪影简模（每件一个合批盒子，切换时仅 1 次 draw call）
           const proxyGeo = new THREE.BoxGeometry(Math.max(1.2, ps.x * k0), Math.max(1.2, ps.y * k0), Math.max(1.2, ps.z * k0));
-          const proxyMat = new THREE.MeshLambertMaterial({ color: spec[4] });
+          // D2：远景 proxy 不再与地面同色——向 0xe2dccb 亮色 lerp 35%，保留轮廓对比
+          const proxyMat = new THREE.MeshLambertMaterial({ color: new THREE.Color(spec[4]).lerp(new THREE.Color(0xe2dccb), 0.35) });
           const proxyIm = new THREE.InstancedMesh(proxyGeo, proxyMat, entries.length);
           proxyIm.castShadow = false; proxyIm.receiveShadow = false; proxyIm.visible = false;
           const pyHalf = Math.max(1.2, ps.y * k0) * 0.5;

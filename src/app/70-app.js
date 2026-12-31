@@ -79,8 +79,10 @@ const airflow = new AirflowModel({ intensity: 0 });   // 展示/训练零影响�
 const _afWind = { x: 0, y: 0, z: 0, gust: 0 };
 const _afOpt = { bx: 0, bz: 0 };
 
+// WP4-C6：触屏/粗指针设备默认用低画质档（减半像素与特效），桌面默认保持正常档。
+const _startQuality = (typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches) ? 0.75 : 1;
 const S = {
-  quality: 1,
+  quality: _startQuality,
   running: false,      // 旋翼开关
   spin: 0,             // 0..1 转速比
   angle: 0,            // 主旋翼累积角
@@ -226,7 +228,9 @@ function resize() {
   // CPU 侧粒子更新和 draw call 一点没省（这是旧实现的空档）。
   const rawDrs = Number.isFinite(S._drsScale) ? S._drsScale : 1;
   const drsScale = Math.max(0.65, Math.min(1, rawDrs));
-  const dpr = Math.min(devicePixelRatio || 1, 2) * qualityPreset(S.quality).scale * drsScale;
+  // WP4-C1：先把「设备 DPR × 画质档倍率」钳到 2 再叠 DRS，避免 DPR=2 屏上高档再乘 1.5
+  // 变成 3× 像素（9 倍开销）；DRS 在钳制之后仍能继续降分辨率。
+  const dpr = Math.min(2, Math.min(devicePixelRatio || 1, 2) * qualityPreset(S.quality).scale) * drsScale;
   renderer.setPixelRatio(dpr);
   renderer.setSize(w, h, false);
   W.camera.aspect = w / h;
@@ -243,7 +247,7 @@ HOST.resize = resize;
 // UI 下拉、启动初始化、以及未来的自动降档都必须走这里。
 function applyQuality(q) {
   S.quality = q;
-  S._drsScale = 1;
+  // WP4-C2：不清 S._drsScale，避免自动降档↔DRS 振荡；DRS 仅在显式 reset 时归 1
   if (S._qSync) S._qSync();
   const P = qualityPreset(q);
   // 先让 setQuality 原子重建档位专属目标，再按新尺寸分配。若先 resize，

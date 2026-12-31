@@ -470,6 +470,7 @@ function bindUI() {
     HOST.readingHint?.stop('result');
     const mp = UI('mission'); if (mp) mp.classList.remove('show', 'result', 'fin', 'briefing');
     const rb = UI('btn-mission-retry'); if (rb) rb.style.display = 'none';
+    const bm = UI('btn-mission-map'); if (bm) bm.style.display = 'none';
   };
   UI('btn-reset-targets').onclick = resetRange;
   // P4-B: rescue K touch entry - same rescue.toggle channel as keydown 'k' (no parallel state machine)
@@ -663,12 +664,12 @@ function bindUI() {
   };
 
   // P4e 画质三档 + 自动（白话 UI；隐藏的 sel-quality / chk-qauto 仍是唯一后端）
-  const qName = q => q >= 1.5 ? '高' : q >= 1 ? '正常' : '低';
+  const qName = q => q >= 2 ? '极致' : q >= 1.5 ? '高' : q >= 1 ? '正常' : '低';
   const QHINT = { auto: '自动：跑得动就调高，卡了就调低', '0.75': '低画质：最流畅，画面稍粗', '1': '正常画质：清楚又流畅，大多数电脑选这个',
-    '1.5': '高画质：最清楚、影子最细，电脑吃力时会卡' };
+    '1.5': '高画质：最清楚、影子最细，电脑吃力时会卡', '2': '极致画质：分辨率与各向异性最高，需要高性能显卡' };
   S._qSync = () => {
     const auto = !S._qManual && !S._qAutoOff;
-    const key = auto ? 'auto' : (S.quality >= 1.5 ? '1.5' : S.quality >= 1 ? '1' : '0.75');
+    const key = auto ? 'auto' : (S.quality >= 2 ? '2' : S.quality >= 1.5 ? '1.5' : S.quality >= 1 ? '1' : '0.75');
     document.querySelectorAll('#qual-row .chip').forEach(c => c.classList.toggle('on', c.dataset.q === key));
     const h = UI('qual-hint');
     if (h) h.textContent = auto ? QHINT.auto + '（现在：' + qName(S.quality) + '）' : QHINT[key];

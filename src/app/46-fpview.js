@@ -228,6 +228,45 @@ class FPView {
     bind('fp-touch-w', 'w'); bind('fp-touch-a', 'a');
     bind('fp-touch-s', 's'); bind('fp-touch-d', 'd');
     bind('fp-touch-r', 'r'); bind('fp-touch-q', 'q');
+    // B1：触屏俯仰（抬头/低头）与侧飞（z/e）——template 未含这些键，动态补按钮；
+    // 样式沿用 #fp-touch button 既有规则（不新增 CSS）。格子取三套布局（默认 3×3、
+    // 横屏 fp-mode 3 列、竖屏 2×2）都空着的 (3,1) 与第 3 行，避免与 w/a/s/d 重格。
+    const touch = UI('fp-touch');
+    if (touch && typeof document !== 'undefined') {
+      const mk = (id, label, text, col, row) => {
+        let el = UI(id);
+        if (el) return null;                  // 已建过（重复构造）不重复绑监听
+        el = document.createElement('button');
+        el.type = 'button';
+        el.id = id;
+        el.textContent = text;
+        el.setAttribute('aria-label', label);
+        el.style.gridColumn = String(col);
+        el.style.gridRow = String(row);
+        touch.appendChild(el);
+        return el;
+      };
+      const pitchBind = (el, v) => {
+        if (!el) return;
+        const set = on => e => {
+          e.preventDefault();
+          if (on && (!this.active || HOST.isGameplayInputBlocked())) return;
+          if (on) this.pitchKeys = v;
+          else if (this.pitchKeys === v) this.pitchKeys = 0;
+        };
+        el.addEventListener('pointerdown', set(true));
+        el.addEventListener('pointerup', set(false));
+        el.addEventListener('pointerleave', set(false));
+        el.addEventListener('pointercancel', set(false));
+      };
+      // pitchKeys：-1 = 抬头（同 ArrowUp），+1 = 低头（同 ArrowDown）
+      pitchBind(mk('fp-touch-pu', '抬头（俯仰上）', '抬', 3, 1), -1);
+      pitchBind(mk('fp-touch-pd', '低头（俯仰下）', '低', 3, 3), 1);
+      const bz = mk('fp-touch-z', '左侧飞', '左飞', 1, 3);
+      const be = mk('fp-touch-e', '右侧飞', '右飞', 2, 3);
+      if (bz) bind('fp-touch-z', 'z');
+      if (be) bind('fp-touch-e', 'e');
+    }
   }
 
   // 提示条只在"FP 激活且指针未锁定"时出现；锁定后立即收起不挡视野。
@@ -397,7 +436,8 @@ class FPView {
     // 与 exitNormalized() 清键集对齐（P15-A 探针实证：普通 exit 漏清 g/x，
     // 与任务接管路径行为不一致）。
     HOST.clearFPKeys();
-    FLY.vrs = false; FLY.vrsBuffet = 0; FLY.ige = 1.0;
+    // B5：FPV 退出后复位侧倾（45-flight 只在触地清 roll，悬停态会永久残留坡度）。
+    FLY.vrs = false; FLY.vrsBuffet = 0; FLY.ige = 1.0; FLY.roll = 0;
     this.lockD = 0; this._lastLockTarget = null; this._lastLockKey = ''; this.pitchKeys = 0;
     this._manualLock = null; this.lockedTarget = null; this.lockProg = 0;
     this._lk.mode = 'off';

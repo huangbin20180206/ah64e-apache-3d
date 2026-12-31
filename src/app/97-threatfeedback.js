@@ -49,6 +49,9 @@ class ThreatFeedbackModule {
     this._lastLaunchN = 0;
     this._lastCueAt = Object.create(null);
     this._pendingCue = null;
+    this._cueQueue = [];
+    this._activeIds = Object.create(null);
+    this._nextIds = Object.create(null);   // WP4-C4：活跃 id 集合双缓冲，避免每帧新建对象
     this._seq = 0;
     this._state = {
       top: TF_CLEAR,
@@ -68,6 +71,9 @@ class ThreatFeedbackModule {
     if (opts.full) this._lastLaunchN = 0;
     this._lastCueAt = Object.create(null);
     this._pendingCue = null;
+    this._cueQueue = [];
+    this._activeIds = Object.create(null);
+    this._nextIds = this._nextIds || Object.create(null);
     this._seq++;
     this._state = {
       top: TF_CLEAR,
@@ -241,6 +247,10 @@ class ThreatFeedbackModule {
     const newLaunch = !!(sam && Number.isFinite(sam.launchN) && sam.launchN > this._lastLaunchN);
     if (sam && Number.isFinite(sam.launchN)) this._lastLaunchN = sam.launchN;
 
+    // B8：同帧并发威胁（如 sam_incoming 与 sam_lock 同时在场）逐条入队——
+    // 旧实现只取 top.cue，导弹来袭时被压在下面的 sam_lock 语音被吞。
+    // 顶层 cue 仍按旧判据（top.id 变化 + cueCool）走 _pendingCue；其余新出现的活跃
+    // 威胁按 active 优先级顺序补入同一队列，consumeCue() 按序弹出。
     if (!hudUnavailable && top.cue) {
       const changed = top.id !== this._lastKey || (top.id === 'sam_incoming' && newLaunch);
       const lastT = this._lastCueAt[top.cue];
@@ -257,6 +267,33 @@ class ThreatFeedbackModule {
         };
       }
     }
+    if (this._pendingCue) {
+      this._cueQueue.push(this._pendingCue);
+      this._pendingCue = null;
+    }
+    // WP4-C4：id 集合双缓冲（prev/next 交换 + 复用对象）；active 条目与 _state 快照
+    // 仍按帧新建——快照跨帧不可变是被测试锁定的契约（旧帧快照可跨帧持有比对）。
+    const prevIds = this._activeIds;
+    const nextIds = this._nextIds || (this._nextIds = Object.create(null));
+    for (const k in nextIds) delete nextIds[k];
+    for (const a of active) {
+      nextIds[a.id] = true;
+      if (hudUnavailable || !a.cue || a === top) continue;
+      if (prevIds[a.id]) continue;   // 同一威胁持续在场不重复播报
+      const lastT = this._lastCueAt[a.cue];
+      if (lastT != null && (time - lastT) < this.cueCool) continue;
+      this._lastCueAt[a.cue] = time;
+      this._cueQueue.push({
+        cue: a.cue,
+        id: a.id,
+        tier: a.tier,
+        label: a.label,
+        action: a.action,
+        time,
+      });
+    }
+    this._activeIds = nextIds;
+    this._nextIds = prevIds;
     this._lastKey = top.id;
     this._seq++;
     this._state = {
@@ -276,6 +313,8 @@ class ThreatFeedbackModule {
   }
 
   consumeCue() {
+    // B8：先弹队列（同帧可多条，按优先级顺序）；队列空时退回旧单槽字段。
+    if (this._cueQueue && this._cueQueue.length) return this._cueQueue.shift();
     const c = this._pendingCue;
     this._pendingCue = null;
     return c;

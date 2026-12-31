@@ -127,7 +127,7 @@ class GrassField {
           vec2 rad = r > 0.001 ? d / r : vec2(1.0, 0.0);
           // 离地越高作用圈越大越弱
           float altK = 1.0 + uAlt * 0.15;
-          float reach = smoothstep(13.0 * altK, 1.2, r);
+          float reach = 1.0 - smoothstep(1.2, 13.0 * altK, r);
           // 中心滞止：正下方的草被垂直压住而不是向外倒
           float stag = smoothstep(0.0, 1.6, r);
           float bend = uWash * reach;
@@ -519,7 +519,7 @@ class WaterRipples {
           uniform vec3 uCrest, uTrough;
           void main(){
             float crest = smoothstep(0.20, 0.78, vW);
-            float mask = smoothstep(0.05, 0.42, vA) * smoothstep(1.0, 0.60, vA);
+            float mask = smoothstep(0.05, 0.42, vA) * (1.0 - smoothstep(0.60, 1.0, vA));
             vec3 col = mix(uTrough, uCrest, crest);
             float a = (0.06 + 0.18 * crest) * mask * uK;
             if (!(a > 0.006)) discard;

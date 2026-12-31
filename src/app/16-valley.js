@@ -76,7 +76,7 @@ function canyonPointAt(f) {
 }
 
 // 台地覆盖范围：z<-11 起坡，到 -16.5 成台地（出生点和基地方向保持平地）
-function canyonMask(z) { return smoothstep(-11, -16.5, z); }
+function canyonMask(z) { return 1 - smoothstep(-16.5, -11, z); }
 
 // 唯一高度源
 function canyonHeight(x, z) {

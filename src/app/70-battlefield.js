@@ -8,7 +8,7 @@ const _nvEnv = { ambient: 1, rain: 0, fog: 0, targets: [] };
 const _nvScore = {};
 const _nvDescriptors = new WeakMap();
 const _nvSeen = new Set();
-const _gpState = { connected: false, intents: [], axes: null, held: null, blocked: false };
+const _gpState = { connected: false, intents: [], axes: null, held: null, blocked: false, simT: null };
 
 function _battlefieldTargets() {
   const out = _bfEnv.aliveIds;
@@ -183,7 +183,8 @@ function _tickNightVision(dt) {
 }
 
 function _gamepadIntent(name) {
-  if (name === 'takeoff') { const b = UI('btn-fly'); if (b) b.click(); }
+  // B2：FPV 中按 A（起降）先退出座舱再执行起降，与键盘 T / 触屏 mf-fly 同口径。
+  if (name === 'takeoff') { if (typeof fp !== 'undefined' && fp && fp.active) fp.exit(); const b = UI('btn-fly'); if (b) b.click(); }
   else if (name === 'back') { if (fp && fp.active) fp.exit(); }
   else if (name === 'hellfire') { if (rig) rig.launchHf(); }
   else if (name === 'flare') { if (HOST.dispenseChaff) HOST.dispenseChaff(); } // 旧意图保留为热焰弹
@@ -199,19 +200,29 @@ function _tickGamepad() {
   if (blocked) {
     if (!_gpState.blocked) gamepad.reset();
     _gpState.blocked = true;
+    _gpState.simT = S.time;   // 解禁首帧不补算阻塞期间的 dt
     applyGamepad(null);
     return;
   }
   _gpState.blocked = false;
+  // B3：视角轴按真实帧步长积分（70-loop 每帧 S.time 已 += dt，含慢动作缩放）——
+  // 旧实现每帧写死 0.045/0.04，帧率越高转得越快；这里取 S.time 差，与帧率无关。
+  const tNow = S.time;
+  let dt = _gpState.simT == null ? 1 / 60 : tNow - _gpState.simT;
+  _gpState.simT = tNow;
+  if (!(dt > 0)) dt = 0;
+  else if (dt > 0.1) dt = 0.1;
   let pads = null;
   try { pads = navigator.getGamepads ? navigator.getGamepads() : null; } catch (e) { pads = null; }
   const st = gamepad.poll(pads, performance.now());
   _gpState.connected = st.connected; _gpState.intents = st.intents;
   _gpState.axes = st.axes; _gpState.held = st.held;
-  applyGamepad(st);
+  applyGamepad(st, dt);
 }
 
-// 唯一手柄意图入口：测试可直接喂快照，运行期由 _tickGamepad 调用。
+// 唯一手柄意图入口：测试可直接喂快照，运行期由 _tickGamepad(st, dt) 调用。
+// 第二实参 dt 缺省 1/60（与旧版 60Hz 每帧 0.045/0.04 等价）；显式传 0 表示本帧不计视角。
+// 形参保持单参数形态（既有纯测按单参签名截取函数体），dt 经 arguments[1] 读取。
 function applyGamepad(st) {
   // 设备只写自己的来源；断连或菜单接管不会抹去键鼠/触屏的有效输入。
   const input = HOST.flightInput;
@@ -238,8 +249,14 @@ function applyGamepad(st) {
   input.set('gamepad', 'a', !fpOn && A.viewX < -0.12);
   input.set('gamepad', 'd', !fpOn && A.viewX > 0.12);
   if (fpOn) {
-    fp.vYaw -= A.viewX * 0.045;
-    fp.vPitch = clamp(fp.vPitch + A.viewY * 0.04, -1.05, 1.82);
+    // B3：视角轴乘帧步长 dt（第二实参；缺省 1/60 与旧版 60Hz 每帧 0.045/0.04 等价），
+    // 并乘面板灵敏度倍率 S.fpSens（与 46-fpview fp.sens = 0.004 * fpSens 同源）。
+    // 2.7 rad/s = 0.045×60，2.4 rad/s = 0.04×60。
+    const rawDt = arguments.length > 1 && arguments[1] !== undefined ? +arguments[1] : 1 / 60;
+    const step = Number.isFinite(rawDt) ? Math.max(0, rawDt) : 0;
+    const fs = HOST.S && Number.isFinite(+HOST.S.fpSens) && +HOST.S.fpSens > 0 ? +HOST.S.fpSens : 1;
+    fp.vYaw -= A.viewX * 2.7 * fs * step;
+    fp.vPitch = clamp(fp.vPitch + A.viewY * 2.4 * fs * step, -1.05, 1.82);
   } else {
     if (FLY.state === 'hover' && Math.abs(A.collective) > 0.12) {
       if (HOST.sortie) HOST.sortie.stop();

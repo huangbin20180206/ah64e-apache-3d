@@ -1354,6 +1354,7 @@
     "updateTargetHUD"
    ],
    "70-mission.js": [
+    "AIRSUP_KILLS",
     "applyVariantAmmo",
     "failMission"
    ],
@@ -2139,6 +2140,7 @@
     "radioSay"
    ],
    "70-mission.js": [
+    "AIRSUP_KILLS",
     "recordMissionHit",
     "recordMissionShot"
    ],

@@ -449,7 +449,7 @@ class Composer {
               vec2 gp = uSunPos + toC * (0.34 * fi);
               float gd = length(uv - gp);
               float gr = 0.045 + 0.026 * fi;
-              ghosts += smoothstep(gr, gr * 0.22, gd) * (0.32 / fi);
+              ghosts += (1.0 - smoothstep(gr * 0.22, gr, gd)) * (0.32 / fi);
             }
             col += vec3(1.0, 0.87, 0.62) * (streak * 0.55 + ghosts * 0.5) * uFlare;
           }
@@ -475,7 +475,7 @@ class Composer {
           }
 
           // 暗角
-          float v = smoothstep(0.86, 0.18, r2 * 1.55);
+          float v = 1.0 - smoothstep(0.18, 0.86, r2 * 1.55);
           col *= mix(1.0, v, uVign * 0.75);
 
           // 胶片颗粒

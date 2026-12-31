@@ -112,7 +112,7 @@ const WATER_WAVE_GLSL = `
         // -0.006 以下。波浪总幅 ±0.066 + 基面 -0.015 → 波峰最高 +0.051，
         // 会周期性漫过甲板 4.6cm——不透明水面盖住甲板又退开，就是用户
         // 实测的"平台一会儿消失一会儿出现"（可见性标志全程未翻转）。
-        h = mix(h, min(h, -0.006), smoothstep(9.0, 6.5, r));
+        h = mix(h, min(h, -0.006), 1.0 - smoothstep(6.5, 9.0, r));
         return h;
       }
 `;
@@ -274,7 +274,7 @@ function buildWorld(renderer) {
         // P29：作用半径 10.5→14.5u——悬停 4u 时壁面射流到平台边缘（r≈7u）
         // 仍有 0.5+ 强度，旧半径在此只剩 0.27，"吹平+白沫"弱到读不出来
         float washD = length(p - uHeli);
-        float washK = uWash * smoothstep(14.5, 1.5, washD);
+        float washK = uWash * (1.0 - smoothstep(1.5, 14.5, washD));
         chop *= 1.0 - washK * 0.85;
         // —— 深浅色渐变（P29）：径向带 + 方位/低频噪声调制 ——
         // 纯径向 smoothstep 的等色线是完美圆，俯视读成靶环（沙漠沙丘边界
@@ -283,7 +283,7 @@ function buildWorld(renderer) {
         float ang = atan(p.y, p.x);
         float shoreNz = 0.5 * sin(ang * 3.0 + p.x * 0.11 + uTime * 0.05)
                       + 0.5 * sin(ang * 5.0 - p.y * 0.13 + 1.7);
-        float shallow = smoothstep(12.0 + shoreNz * 2.8, 0.0, r);
+        float shallow = 1.0 - smoothstep(0.0, 12.0 + shoreNz * 2.8, r);
         vec3 deep = vec3(0.016, 0.095, 0.130);
         vec3 shallowCol = vec3(0.055, 0.245, 0.285);
         vec3 col = mix(deep, shallowCol, shallow * 0.65);

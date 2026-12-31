@@ -450,6 +450,25 @@ button:active:not(:disabled){filter:brightness(1.13)}
 }
 /* 暂停是驾驶态高频入口；扩大真实按钮命中区，避免伪元素与邻键争抢触摸。 */
 @media(pointer:coarse){.app-play #btn-pause{width:44px;height:44px;flex:0 0 44px}}
+/* 触屏顶栏图标统一 44px 命中区（窄屏只缩字号不缩命中区）；极窄屏允许换行而不是缩命中区 */
+@media(pointer:coarse){
+  #top-right{max-width:calc(100vw - 16px);flex-wrap:wrap;justify-content:flex-end}
+  #top-right .iconbtn{width:44px;height:44px;flex:0 0 44px;font-size:15px}
+}
+@media(pointer:coarse) and (max-width:420px){#top-right{gap:0}}
+/* 触屏窄屏（<=600，含 all/show 与竖屏 play）：图标排整体换到下一行，保持同行 44px 可点；
+   更宽视口的 play 网格布局保持原有单行 */
+@media(pointer:coarse) and (max-width:600px){
+  #top-right{max-width:none;flex-basis:100%;flex-wrap:nowrap;justify-content:flex-end}
+  .app-all #top,.app-show #top{flex-wrap:wrap}
+}
+/* 极窄触屏：截图/成就入口在任务进行态本就隐藏，简报与飞行共用时也收起，保证 44px 图标单行不挤压任务卡 */
+@media(pointer:coarse) and (max-width:360px){
+  #top-right{flex-wrap:nowrap}
+  #top-right #btn-shot,#top-right #btn-arcade{display:none}
+}
+/* 地图换关二次确认：与暂停菜单同一警示色 */
+#levelmap .session-confirm,.lm-preview-start.session-confirm{border-color:#e0684f!important;color:#e0684f!important;white-space:normal}
 
 /* r13：移动出动机位独占底部44px，入口和选项分栏，安全区不挤占驾驶控件。 */
 @media(pointer:coarse){
@@ -854,3 +873,17 @@ body.app-play:not(.sortie-visible) #sortie-feedback::before{content:none!importa
   body.app-play.sortie-visible #mfire{bottom:62px}
   body.app-play.sortie-visible #sortie-feedback{top:calc(var(--hud-guide-bottom,350px) + 8px);bottom:162px}
 }
+
+/* 战报/死因分析（原 70-mission 运行时注入样式，2026-12-31 迁入静态样式表） */
+.p5-deb{margin-top:8px;padding-top:6px;border-top:1px solid rgba(255,255,255,.15)}
+.p5-deb-h{font-size:12px;letter-spacing:4px;opacity:.7;margin-bottom:2px}
+.p5-deb .mrow span{flex:0 0 auto;white-space:nowrap;margin-right:12px}.p5-deb .mrow b{text-align:right}
+.p5-w i{display:block;font-style:normal;white-space:nowrap}.p5-w i.off{opacity:.45}
+.p5-pb.new b{color:var(--accent2)}
+.p5-death{margin-top:8px;padding-top:6px;border-top:1px solid rgba(255,90,70,.35)}
+.p5-death .p5-deb-h{font-size:12px;letter-spacing:4px;color:#ff8a70;margin-bottom:2px}
+.p5-death .mrow span{flex:0 0 auto;white-space:nowrap;margin-right:12px}.p5-death .mrow b{text-align:right}
+.p5-death .p5-w i{display:block;font-style:normal;white-space:nowrap}
+.p5-death .p5-tip i{white-space:normal;text-align:left;font-weight:400;opacity:.9;line-height:1.45}
+.p5-flight{margin-top:8px;padding-top:6px;border-top:1px solid rgba(240,180,90,.25)}
+.p5-flight .p5-deb-h{color:#f0b45a}

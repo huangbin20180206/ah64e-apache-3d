@@ -41,6 +41,8 @@ function applyPreset(W, renderer, key) {
   W.sun.intensity = P.sunI;
 
   W.fill.intensity = P.fill;
+  // D8：补光颜色随预设（地平线色向太阳色混 35%），不再固定 0xbcd0e8
+  W.fill.color.setHex(P.horizon).lerp(W.sun.color, 0.35);
   // 轮廓光单独由预设控制，不再与补光共用倍率；近景机体需要明确的背光边缘，
   // 但所有未显式配置的既有时段仍保持原来的 fill×1.1 行为。
   W.rim.intensity = P.rim != null ? P.rim : P.fill * 1.1;

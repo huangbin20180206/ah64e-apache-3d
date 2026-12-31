@@ -447,7 +447,11 @@ function _tickEnemyAir(dt) {
       }
       // P2：全变体击落计数（关卡附加目标 shoot_down 读它；与计分同门控）
       if (S._mission && S._mission.phase === 'active') S._mission._airDowns = (S._mission._airDowns || 0) + 1;
-      S._slowmo = 0.55; S._flash = 0.5; S._shake = 1.0;
+      // B7：仅"制空作战最后一击"（达到 AIRSUP_KILLS）给 0.55s 收尾慢动作；
+      // 普通击落降至 0.15s 轻慢动作，不再每架敌机都强制长时间慢放。
+      const _airFinal = !!(S._mission && S._mission.variant === 'air_superiority'
+        && (S._mission._airKills || 0) >= AIRSUP_KILLS);
+      S._slowmo = _airFinal ? 0.55 : 0.15; S._flash = 0.5; S._shake = 1.0;
       killFeed(k.label);
       toast(`已击落：${k.label}`);
       if (music) music.brass();
@@ -511,7 +515,9 @@ function _tickKamikaze(dt) {
     if (!m || m.phase !== 'active') continue;   // 与计分同门控：结算后/简报期不入账
     _kills++;
     m._airDowns = (m._airDowns || 0) + 1;
-    S._slowmo = 0.55; S._flash = Math.max(S._flash || 0, 0.4); S._shake = 0.8;
+    // B7：同敌机口径——普通拦截 0.15s 轻慢动作，仅制空作战达标最后一击保留 0.55s。
+    const _kzFinal = m.variant === 'air_superiority' && (m._airKills || 0) >= AIRSUP_KILLS;
+    S._slowmo = _kzFinal ? 0.55 : 0.15; S._flash = Math.max(S._flash || 0, 0.4); S._shake = 0.8;
     killFeed(k.label);
     toast(`已拦截：${k.label}`);
     if (arcade) arcade.onKill('drone', m);
@@ -534,9 +540,13 @@ function _tickThreatFeedback() {
   I.paused = !!(HOST.uiSession && HOST.uiSession.paused);
   I.frozen = !!(S._mission && S._mission.frozen);
   const tf = HOST.threatFeedback.evaluate(I);
-  const cue = HOST.threatFeedback.consumeCue();
-  if (cue) {
-    if (cue.cue === 'sam_lock') {
+  // B8：逐条消费本帧 cue 队列（同帧 sam_incoming + sam_lock 等并发威胁都能播报，不再只取一条）。
+  let cue;
+  while ((cue = HOST.threatFeedback.consumeCue())) {
+    if (cue.cue === 'sam_launch') {
+      // 导弹来袭（与 _tickSamwar 的直接告警同词同冷却表：同帧重复调用被 Betty 冷却去重）
+      if (betty) betty.warn('MISSILE LAUNCH', 4);
+    } else if (cue.cue === 'sam_lock') {
       if (betty) betty.warn('SAM LOCK', 5);
     } else if (cue.cue === 'sam_decoyed') {
       toast('防御诱骗成功——导弹偏航');

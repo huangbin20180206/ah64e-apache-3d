@@ -912,6 +912,10 @@ class WeaponRig {
     // 优先咬住 HUD 已锁定目标；非 FPV 维持原有 60° 软锁。
     let aim = null, aimD = 1e9, aimAir = false;
     const fpOn = !!(typeof HOST !== 'undefined' && HOST.fp && HOST.fp.active);
+    // B4：自动吸附锥角——默认（拟真）收紧到 8°（旧 24° 强制吸附过大）；仅街机快飞
+    // （S.arcadeFly）保留原 24° 强锁。非 FPV 地面软锁维持原 60° 环绕射击手感。
+    const aimArc = !!(typeof HOST !== 'undefined' && HOST.S && HOST.S.arcadeFly);
+    const coneLock = aimArc ? 24 : 8;
     const locked = fpOn ? HOST.fp.lockedTarget : null;
     if (locked && locked.alive && !locked.crashed && !locked.off && (locked.pos || (locked.group && locked.group.position))) {
       const lp = locked.pos || locked.group.position;
@@ -919,7 +923,7 @@ class WeaponRig {
       const lPos = _W_AIM.set(lp.x, isAirLock ? lp.y : (lp.y || 0) + 0.9, lp.z);
       const lTo = _W_TO.copy(lPos).sub(from);
       const ld = lTo.length();
-      if (ld > 1e-4 && lTo.divideScalar(ld).dot(dir) >= Math.cos(24 * Math.PI / 180) && this._clearTerrainSight(from, lPos)) {
+      if (ld > 1e-4 && lTo.divideScalar(ld).dot(dir) >= Math.cos(coneLock * Math.PI / 180) && this._clearTerrainSight(from, lPos)) {
         aim = lPos; aimD = ld; aimAir = isAirLock;
       }
     }
@@ -928,19 +932,20 @@ class WeaponRig {
         ? this._turretAir(from) : this.airTargets.nearest(from, dir, 14);
       if (at && this._clearTerrainSight(from, at.t.pos)) { aim = _W_AIM.copy(at.t.pos); aimD = at.d; aimAir = true; }
     }
-    // Phase 20-A：A2A 敌机同台竞争软锁
+    // Phase 20-A：A2A 敌机同台竞争软锁（非 FPV 环绕维持原 24°/30°；FPV 拟真收到 8°）
     if (!aim && !aimAir && this.enemyAir && this.enemyAir.enabled) {
-      const et = this.enemyAir.nearest(from, dir, fpOn ? 24 : 30);
+      const et = this.enemyAir.nearest(from, dir, fpOn ? coneLock : 30);
       if (et && this._clearTerrainSight(from, et.t.pos)) { aim = _W_AIM.copy(et.t.pos); aimD = et.d; aimAir = true; }
     }
     // 空中巡逻无人机竞争软锁
     if (!aim && !aimAir && this.narrative && this.narrative.enabled && this.narrative.nearest) {
-      const nt = this.narrative.nearest(from, dir, fpOn ? 24 : 30);
+      const nt = this.narrative.nearest(from, dir, fpOn ? coneLock : 30);
       if (nt && this._clearTerrainSight(from, nt.t.pos)) { aim = _W_AIM.copy(nt.t.pos); aimD = nt.d; aimAir = true; }
     }
     if (!aim && !aimAir && this.narrative && this.narrative.enabled && this.narrative.strikeTargets) {
       let bestS = null, bestSD = 1e9;
-      const cosS = Math.cos((fpOn ? 24 : 45) * Math.PI / 180);
+      const strikeCone = fpOn ? coneLock : 45;
+      const cosS = Math.cos(strikeCone * Math.PI / 180);
       for (const st of this.narrative.strikeTargets()) {
         const sp = st.pos || (st.group && st.group.position);
         if (!sp) continue;
@@ -952,7 +957,8 @@ class WeaponRig {
       if (bestS) { aim = _W_AIM.set(bestS.pos.x, (bestS.pos.y || 0) + 0.9, bestS.pos.z); aimD = bestSD; }
     }
     if (!aim && !aimAir && this.targets && this.targets.enabled) {
-      const tgt = this.targets.nearestAhead(a.root.position, dir, fpOn ? 24 : 60, ['truck', 'barrel', 'tank']);
+      const groundCone = fpOn ? coneLock : 60;
+      const tgt = this.targets.nearestAhead(a.root.position, dir, groundCone, ['truck', 'barrel', 'tank']);
       if (tgt) { aim = _W_AIM.set(tgt.pos.x, (tgt.pos.y || 0) + 0.9, tgt.pos.z); aimD = aim.distanceTo(from); }
     }
     if (aim) {
@@ -1178,9 +1184,11 @@ class WeaponRig {
       // v6-g2：低空门限与瞄点都以地面为基准（旧实现用世界 y≤4 与写死 y=0.9，
       // 山地/远征关卡地面抬高后瞄点钻进地下，整巢火箭被拽向地面提前触地）
       const rp = a.root.position;
+      // B4：火箭软锁锥角——拟真（默认）12°；仅街机快飞保留原 45° 强吸附。
+      const rkArc = !!(typeof HOST !== 'undefined' && HOST.S && HOST.S.arcadeFly);
       if (this.targets && this.targets.enabled
         && (dir0.y < -0.12 || rp.y - this._groundH(rp.x, rp.z) <= 4)) {
-        const tgt = this.targets.nearestAhead(rp, dir0, 45, ['barrel', 'truck']);
+        const tgt = this.targets.nearestAhead(rp, dir0, rkArc ? 45 : 12, ['barrel', 'truck']);
         if (tgt) {
           const to = _W_TO.set(tgt.pos.x, (tgt.pos.y || 0) + 0.9, tgt.pos.z).sub(m).normalize();
           dir0 = dir0.lerp(to, 0.6).normalize();

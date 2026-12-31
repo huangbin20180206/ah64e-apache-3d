@@ -206,9 +206,10 @@ const sessionUI = (() => {
       fullscreen.setAttribute('aria-pressed', String(active));
     }
   }
-  // 离开确认：暂停菜单按钮与 HUD ⌂（70-appmode 经 HOST.uiSession.confirmLeave 调用）共用一个待确认态
+  // 离开确认：暂停菜单按钮、HUD ⌂ 与战役地图换关（均经 HOST.uiSession.confirmLeave 调用）共用一个待确认态
+  // id 为字符串时按 id 查节点；也接受元素本身（动态生成、无稳定 id 的按钮）。
   function confirmLeave(id, label, compact) {
-    const btn = UI(id);
+    const btn = typeof id === 'string' ? UI(id) : id;
     if (!btn || !sessionLeaveNeedsConfirm(HOST.S)) { sessionDisarmLeave(leave); return true; }
     const ok = sessionArmLeave(btn, label, leave, Date.now(), compact);
     clearTimeout(leaveTimer);
