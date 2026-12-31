@@ -178,6 +178,31 @@ def test_consume_single_consumer():
     assert trig and all(n["hasActions"] for n in trig)
 
 
+def test_focus_state_exposes_warning_and_active_window():
+    """动态事件应提供预告/进行中状态、中文说明和剩余秒数。"""
+    out = drive("focus")
+    assert out["before"] is None
+    warned = out["warned"]
+    assert warned["status"] == "warned"
+    assert warned["type"] in ALLOWED_TYPES
+    assert warned["text"]
+    assert 7.8 <= warned["remaining"] <= 8.1
+    triggered = out["triggered"]
+    assert triggered["status"] == "triggered"
+    assert triggered["id"] == warned["id"]
+    assert 29.8 <= triggered["remaining"] <= 30.1
+
+
+def test_battlefield_hud_contract():
+    """运行期态势卡读取模型 focus，不复制事件计划或胜负规则。"""
+    hud = (HERE.parent.parent / "src" / "app" / "70-hud.js").read_text(encoding="utf-8")
+    tpl = (HERE.parent.parent / "src" / "template.html").read_text(encoding="utf-8")
+    assert "function _tickBattlefieldHud()" in hud
+    assert "bf.state().focus" in hud
+    assert 'id="battlefield-hud"' in tpl
+    assert 'aria-label="动态战场态势"' in tpl
+
+
 def test_source_no_nondeterminism():
     """源码卫生：无 Math.random/Date/performance，保证种子确定性。"""
     text = SRC.read_text(encoding="utf-8")

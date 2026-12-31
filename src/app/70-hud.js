@@ -590,6 +590,34 @@ function _tickTacticalHud() {
   el.hidden = false;
 }
 
+function _tickBattlefieldHud() {
+  const el = UI('battlefield-hud');
+  const m = S._mission;
+  const bf = typeof battlefield !== 'undefined' ? battlefield : null;
+  const focus = bf && bf.state ? bf.state().focus : null;
+  const show = !!(el && m && !m.frozen && m.phase === 'active' && focus);
+  if (!el) return;
+  if (!show) {
+    if (!el.hidden) el.hidden = true;
+    return;
+  }
+  const status = focus.status === 'warned' ? 'warned' : 'triggered';
+  const title = status === 'warned' ? '战场预警' : '战场事件进行中';
+  const main = (status === 'warned' ? '预告 · ' : '进行中 · ') + focus.text;
+  const seconds = Math.ceil(Math.max(0, Number(focus.remaining) || 0));
+  const sub = status === 'warned' ? ('预计 ' + seconds + ' 秒后发生') : ('处置窗口剩余 ' + seconds + ' 秒');
+  const key = status + '|' + main + '|' + sub;
+  if (el.dataset.k !== key) {
+    el.dataset.k = key;
+    const titleEl = UI('battlefield-hud-title'), mainEl = UI('battlefield-hud-main'), subEl = UI('battlefield-hud-sub');
+    if (titleEl && titleEl.textContent !== title) titleEl.textContent = title;
+    if (mainEl && mainEl.textContent !== main) mainEl.textContent = main;
+    if (subEl && subEl.textContent !== sub) subEl.textContent = sub;
+    el.dataset.status = status;
+  }
+  el.hidden = false;
+}
+
 function _tickHud(dt, s, rpm) {
   // CSS 只消费任务阶段，不复制任务规则；正式 active 阶段使用精简战斗布局。
   const hudPhase = S.app + '|' + (S._mission ? S._mission.phase : 'none') + '|' + !!(S._mission && S._mission.frozen);
@@ -726,6 +754,7 @@ function _tickHud(dt, s, rpm) {
       if (gEl.dataset.tip !== tip) { gEl.dataset.tip = tip; gEl.textContent = tip; gEl.style.opacity = tip ? 1 : 0; }
     }
     if (typeof _tickTacticalHud === 'function') _tickTacticalHud();
+    if (typeof _tickBattlefieldHud === 'function') _tickBattlefieldHud();
     S._hudTime = 0;
   }
 }

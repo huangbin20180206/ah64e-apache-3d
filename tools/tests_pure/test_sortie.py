@@ -46,3 +46,5 @@ def test_real_theater_geometry():
     assert data["levels"] == 18
     assert data["heightSamples"] > 1000
     assert data["mountainCollisionAndOcclusion"] is True
+    assert 0.055 <= data["albedoVariation"] <= 0.11
+    assert data["adjacentDelta"] <= 0.04

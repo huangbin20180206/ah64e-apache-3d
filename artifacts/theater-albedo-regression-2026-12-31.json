@@ -1,0 +1,26 @@
+{
+  "schema": "theater-albedo-regression/v1",
+  "checked_date": "2026-12-31",
+  "command": "uv run --with pytest pytest -q tools/tests_pure/test_sortie.py tools/tests_pure/test_scenery.py tools/tests_pure/test_battlefield.py",
+  "result": "PASS",
+  "tests_passed": 26,
+  "coverage": {
+    "campaign_levels": 18,
+    "terrain_height_samples": 1788,
+    "road_samples": 5301,
+    "maximum_terrain_height_error": 0.0000032958984377273737,
+    "maximum_draw_batches": 5,
+    "mountain_collision_and_occlusion": true,
+    "scenery_restore": true,
+    "disposed_geometries": 4
+  },
+  "albedo_factor": {
+    "minimum": 0.9341840242933283,
+    "maximum": 1.0072375640604543,
+    "peak_to_peak": 0.07305353976712603,
+    "maximum_adjacent_5u_delta": 0.006404271088606528,
+    "expected_bounds": [0.92, 1.03],
+    "maximum_adjacent_delta": 0.04
+  },
+  "scope": "源码纯逻辑与真实 THREE 网格回归；不替代桌面/实机截图目视验收"
+}

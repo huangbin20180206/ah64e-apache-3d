@@ -206,6 +206,21 @@ class BattlefieldModel {
     return out;
   }
 
+  _focusEvent() {
+    // 触发中的事件优先于下一事件预告；只读派生，不改变事件状态机。
+    const ev = this._plan.find(x => x.status === 'triggered')
+      || this._plan.find(x => x.status === 'warned');
+    if (!ev) return null;
+    const end = ev.status === 'warned' ? ev.at : ev.at + BF_EXPIRE_AFTER;
+    return {
+      id: ev.id,
+      type: ev.type,
+      status: ev.status,
+      text: BF_TEXT[ev.type] || ev.type,
+      remaining: Math.max(0, +(end - this._t).toFixed(3)),
+    };
+  }
+
   // ---------- 确定性事件表（简报/测试读） ----------
   plan() {
     return this._plan.map(ev => ({
@@ -231,6 +246,7 @@ class BattlefieldModel {
       active: this._active, wave: this._wave, radarAlive: this._radar,
       aliveCount: this._aliveCount, aliveIds: this._alive.slice(),
       queueLen: this._queue.length, consumed: this._consumed,
+      focus: this._focusEvent(),
       events: this.plan(),
     };
   }

@@ -144,7 +144,18 @@ async function takeoff(p, mobile = false) {
   if (mobile) await click(p, '#mf-fly', true);
   else { await p.eval(`document.querySelector('#btn-pause').focus()`); await key(p, 't'); await key(p, 't', false); }
   await p.eval(`(()=>{const c=()=>__dbg.FLY.state==='hover'&&__dbg.S._mission?.phase==='active';let t=__dbg.step(1/30,1/30);t+=__dbg.step(50,1/30,c);return c()})()`);
-  await waitFor(p, `__dbg.FLY.state==='hover' && __dbg.S._mission?.phase==='active'`, 5000); await sleep(400); await settle(p);
+  // 2026-12-31：headless 长会话中 CDP 键盘派发偶发不达（页面状态正常但 RPM 0），
+  // 30 分钟采样会在第 2 分钟死于此。兜底改点真实 #btn-fly 按钮（onclick 与键盘 T
+  // 同一个 toggleFly），并在 evidence 的 actions 里如实记录 fallback。
+  try {
+    await waitFor(p, `__dbg.FLY.state==='hover' && __dbg.S._mission?.phase==='active'`, 5000);
+  } catch (e) {
+    if (mobile) throw e;
+    const btn = await p.eval(`(()=>{const b=document.querySelector('#btn-fly');if(!b)throw Error('找不到 #btn-fly');b.click();return true})()`);
+    await p.eval(`(()=>{const c=()=>__dbg.FLY.state==='hover'&&__dbg.S._mission?.phase==='active';__dbg.step(1/30,1/30);__dbg.step(50,1/30,c);return c()})()`);
+    takeoff.fallback = btn;
+  }
+  await sleep(400); await settle(p);
 }
 async function enterLevel(p, id) {
   await p.eval(`(()=>{const d=__dbg;for(const l of d.HOST.levels.ready())d.progress.record(l.id,'S',3,{score:1000},'standard');d.startLevel(${JSON.stringify(id)});
@@ -178,7 +189,7 @@ async function runAcceptance(p, records, check, coldReadyMs) {
   await p.eval(`(()=>{__dbg.S._qManual=false;__dbg.S._qAutoOff=false;__dbg.S._qCool=0;__dbg.HOST.drs.setEnabled(true);__dbg.HOST.drs.reset(true)})()`);
   result.memoryBefore = await memorySample(p);
   result.drsBefore = await p.eval(`__dbg.HOST.drs?.state?.()||null`);
-  await p.eval(`window.__directorSoakGuard=setInterval(()=>{if(__dbg.targets)__dbg.targets._heliDmg=0;if(__dbg.resources)__dbg.resources.refillFuel();const t=__dbg.S._mission?._tact;if(t?.lowRadar){t.lowRadar.exposure=0;t.lowRadar.detected=false;t.failed=false;t.failReason=null}},2000)`);
+  await p.eval(`window.__directorSoakGuard=setInterval(()=>{if(__dbg.targets)__dbg.targets._heliDmg=0;if(__dbg.resources)__dbg.resources.refillFuel();const m=__dbg.S._mission;if(m&&m.phase==='active'&&Number.isFinite(m.t0))m.t0=__dbg.S.time;const t=m?._tact;if(t?.lowRadar){t.lowRadar.exposure=0;t.lowRadar.detected=false;t.failed=false;t.failReason=null}},2000)`);
   try {
     const normalSeconds = SOAK_SECONDS >= 20 ? SOAK_SECONDS - 12 : SOAK_SECONDS;
     result.frameTiming = await measure(p, normalSeconds * 1000);
@@ -246,7 +257,7 @@ try {
   await capture(p, 'desktop-menu', records, false);
   await click(p, '#ln-continue'); await waitFor(p, `__dbg.S._mission?.levelId==='1-1'&&__dbg.S._mission.phase==='briefing'`, 10000);
   await capture(p, 'desktop-briefing', records, false);
-  await takeoff(p); actions.push({ input: 'keyboard.t', result: '1-1 hover active' });
+  await takeoff(p); actions.push({ input: 'keyboard.t', result: '1-1 hover active', ...(takeoff.fallback ? { fallback: '#btn-fly click' } : {}) });
   const hud = await p.eval(`(()=>{const panel=document.querySelector('#panel'),primary=document.querySelector('#mission-primary'),diff=document.querySelector('#mission-difficulties'),supp=document.querySelector('#hud .hud-supplemental');
     window.__directorPrimary=primary;return {panelHidden:panel.classList.contains('hide'),panelAria:document.querySelector('#btn-panel').getAttribute('aria-expanded'),
       primary:primary?.textContent||'',difficultyHidden:getComputedStyle(diff).display==='none',supplementalHidden:getComputedStyle(supp).display==='none',bodyMission:document.body.classList.contains('mission-active')}})()`);

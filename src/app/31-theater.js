@@ -21,6 +21,14 @@ HOST.makeTheater = function (W) {
     reservoir: ['水库大坝', 'banks', 'reservoir', 'dam', 0x65796a],
     plateau: ['高原前沿', 'mesa', 'bend', 'camp', 0x8b886d],
   };
+  // 远景战区地表反照率：用固定世界坐标宽尺度色带打散纯噪声平涂，
+  // 不使用全局随机，不改变地形高度/碰撞；0.925–1.015 的有界微差与邻点连续性由纯测守护。
+  function theaterAlbedoPatch(x, z, h) {
+    const broad = Math.sin(x * 0.022 + Math.sin(z * 0.007) * 1.7) * Math.sin(z * 0.018 - x * 0.005);
+    const strata = Math.sin((x - z) * 0.046 + 0.7);
+    const relief = Math.max(0, Math.min(1, (Number(h) || 0) / 45));
+    return 0.97 + broad * 0.025 + strata * 0.012 + relief * 0.008;
+  }
   // 身份表复用既有地标，仅以路侧轮廓、节奏和顶点色材质角色补足进场辨识。
   const identities = {
     outpost: ['border-watch', 'post', 0xd9cf9a], delta: ['delta-crossing', 'gate', 0xa8d0c7],
@@ -248,7 +256,8 @@ HOST.makeTheater = function (W) {
     const pos = geo.attributes.position, cols = new Float32Array(pos.count * 3), base = color(spec[4]);
     for (let i = 0; i < pos.count; i++) {
       const h = rawHeight(pos.getX(i), pos.getZ(i)); heights[i] = h; pos.setY(i, h + 0.006);
-      const k = 0.85 + rng() * 0.14 + Math.min(0.14, h / 220);
+      const k = (0.85 + rng() * 0.14 + Math.min(0.14, h / 220))
+        * theaterAlbedoPatch(pos.getX(i), pos.getZ(i), h);
       for (let c = 0; c < 3; c++) cols[i * 3 + c] = base[c] * k;
     }
     // 专用峡谷内挖空通用地面，防止谷底双层地面与北口深度闪烁。

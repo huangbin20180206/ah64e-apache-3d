@@ -290,6 +290,19 @@ const CASES = {
     const tail = mod.consumeEvent();
     return { seq, tailNull: tail === null };
   },
+
+  // 持续态势：预告和触发都提供同一事件的可读状态与剩余窗口
+  focus() {
+    const mod = new BattlefieldModel();
+    mod.reset(7, '2-1');
+    const first = mod.plan()[0];
+    const before = mod.state().focus;
+    while (mod.state().t < first.warnAt) mod.update(0.1, activeCtx());
+    const warned = mod.state().focus;
+    while (mod.state().t < first.at) mod.update(0.1, activeCtx());
+    const triggered = mod.state().focus;
+    return { before, warned, triggered };
+  },
 };
 
 const name = process.argv[2];

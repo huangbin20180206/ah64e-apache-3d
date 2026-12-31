@@ -1415,6 +1415,7 @@
     "applyQuality",
     "arcade",
     "audio",
+    "battlefield",
     "chainFx",
     "composer",
     "damageSys",

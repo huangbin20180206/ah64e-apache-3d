@@ -1,0 +1,1499 @@
+{
+  "schema": 1,
+  "capturedAt": "2026-12-31T06:17:33.259Z",
+  "base": "http://127.0.0.1:8643",
+  "records": [
+    {
+      "label": "desktop-menu",
+      "viewport": [
+        1440,
+        900
+      ],
+      "build": {
+        "git_sha": "8e77ac6b4bf9390df4261d4568b0adb65e264403",
+        "bundle_sha256": "7687fa58e2a5a4e233bcaff7ae3b4e13a5bf74a13a7c2f3e617979694c54cc42"
+      },
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028E0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "scene": {
+        "app": "menu",
+        "mode": "show",
+        "level": null,
+        "phase": null,
+        "env": "day",
+        "weather": "none",
+        "terrain": "pad",
+        "flight": "ground",
+        "quality": 1,
+        "ammo": [
+          1200,
+          38,
+          8
+        ]
+      },
+      "render": {
+        "calls": 1,
+        "triangles": 1,
+        "composerCalls": 109,
+        "geometries": 233,
+        "textures": 34,
+        "drs": {
+          "enabled": true,
+          "scale": 1,
+          "p95Ms": 0,
+          "samples": 19,
+          "resizes": 0,
+          "min": 0.65,
+          "max": 1
+        }
+      },
+      "nodes": {
+        "top": {
+          "visible": true,
+          "rect": [
+            0,
+            0,
+            1440,
+            50
+          ],
+          "font": "16px"
+        },
+        "mission": {
+          "visible": false,
+          "rect": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "font": "11px"
+        },
+        "sortie-nav": {
+          "visible": false,
+          "rect": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "font": "16px"
+        },
+        "tac-radar": {
+          "visible": false,
+          "rect": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "font": "16px"
+        },
+        "guide": {
+          "visible": false,
+          "rect": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "font": "11.5px"
+        },
+        "sortie-feedback": {
+          "visible": false,
+          "rect": [
+            0,
+            0,
+            1440,
+            0
+          ],
+          "font": "16px"
+        },
+        "mfire": {
+          "visible": false,
+          "rect": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "font": "16px"
+        },
+        "mstick-l": {
+          "visible": false,
+          "rect": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "font": "16px"
+        },
+        "mstick-r": {
+          "visible": false,
+          "rect": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "font": "16px"
+        },
+        "views": {
+          "visible": false,
+          "rect": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "font": "16px"
+        }
+      },
+      "file": "desktop-menu.png"
+    },
+    {
+      "label": "desktop-briefing",
+      "viewport": [
+        1440,
+        900
+      ],
+      "build": {
+        "git_sha": "8e77ac6b4bf9390df4261d4568b0adb65e264403",
+        "bundle_sha256": "7687fa58e2a5a4e233bcaff7ae3b4e13a5bf74a13a7c2f3e617979694c54cc42"
+      },
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028E0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "scene": {
+        "app": "play",
+        "mode": "mission",
+        "level": "1-1",
+        "phase": "briefing",
+        "env": "day",
+        "weather": "none",
+        "terrain": "grass",
+        "flight": "ground",
+        "quality": 1,
+        "ammo": [
+          1200,
+          38,
+          8
+        ]
+      },
+      "render": {
+        "calls": 1,
+        "triangles": 1,
+        "composerCalls": 116,
+        "geometries": 249,
+        "textures": 47,
+        "drs": {
+          "enabled": true,
+          "scale": 1,
+          "p95Ms": 0,
+          "samples": 13,
+          "resizes": 0,
+          "min": 0.65,
+          "max": 1
+        }
+      },
+      "nodes": {
+        "top": {
+          "visible": true,
+          "rect": [
+            0,
+            0,
+            1440,
+            50
+          ],
+          "font": "16px"
+        },
+        "mission": {
+          "visible": true,
+          "rect": [
+            12,
+            58,
+            250,
+            487.9
+          ],
+          "font": "11px"
+        },
+        "sortie-nav": {
+          "visible": false,
+          "rect": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "font": "16px"
+        },
+        "tac-radar": {
+          "visible": true,
+          "rect": [
+            16,
+            646.7,
+            152,
+            189.3
+          ],
+          "font": "16px"
+        },
+        "guide": {
+          "visible": false,
+          "rect": [
+            12,
+            554,
+            250,
+            12
+          ],
+          "font": "11px"
+        },
+        "sortie-feedback": {
+          "visible": true,
+          "rect": [
+            1064,
+            58,
+            360,
+            60
+          ],
+          "font": "16px"
+        },
+        "mfire": {
+          "visible": false,
+          "rect": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "font": "16px"
+        },
+        "mstick-l": {
+          "visible": false,
+          "rect": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "font": "16px"
+        },
+        "mstick-r": {
+          "visible": false,
+          "rect": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "font": "16px"
+        },
+        "views": {
+          "visible": true,
+          "rect": [
+            390.6,
+            848,
+            658.9,
+            40
+          ],
+          "font": "16px"
+        }
+      },
+      "file": "desktop-briefing.png"
+    },
+    {
+      "label": "desktop-takeoff",
+      "viewport": [
+        1440,
+        900
+      ],
+      "build": {
+        "git_sha": "8e77ac6b4bf9390df4261d4568b0adb65e264403",
+        "bundle_sha256": "7687fa58e2a5a4e233bcaff7ae3b4e13a5bf74a13a7c2f3e617979694c54cc42"
+      },
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028E0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "scene": {
+        "app": "play",
+        "mode": "mission",
+        "level": "1-1",
+        "phase": "active",
+        "env": "day",
+        "weather": "none",
+        "terrain": "grass",
+        "flight": "hover",
+        "quality": 1,
+        "ammo": [
+          1200,
+          38,
+          8
+        ]
+      },
+      "render": {
+        "calls": 1,
+        "triangles": 1,
+        "composerCalls": 216,
+        "geometries": 295,
+        "textures": 127,
+        "drs": {
+          "enabled": true,
+          "scale": 1,
+          "p95Ms": 0,
+          "samples": 45,
+          "resizes": 0,
+          "min": 0.65,
+          "max": 1
+        }
+      },
+      "nodes": {
+        "top": {
+          "visible": true,
+          "rect": [
+            0,
+            0,
+            1440,
+            50
+          ],
+          "font": "16px"
+        },
+        "mission": {
+          "visible": true,
+          "rect": [
+            12,
+            58,
+            250,
+            231.7
+          ],
+          "font": "11px"
+        },
+        "sortie-nav": {
+          "visible": false,
+          "rect": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "font": "16px"
+        },
+        "tac-radar": {
+          "visible": true,
+          "rect": [
+            16,
+            646.7,
+            152,
+            189.3
+          ],
+          "font": "16px"
+        },
+        "guide": {
+          "visible": true,
+          "rect": [
+            12,
+            298,
+            250,
+            42.8
+          ],
+          "font": "11px"
+        },
+        "sortie-feedback": {
+          "visible": true,
+          "rect": [
+            1064,
+            58,
+            360,
+            60
+          ],
+          "font": "16px"
+        },
+        "mfire": {
+          "visible": false,
+          "rect": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "font": "16px"
+        },
+        "mstick-l": {
+          "visible": false,
+          "rect": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "font": "16px"
+        },
+        "mstick-r": {
+          "visible": false,
+          "rect": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "font": "16px"
+        },
+        "views": {
+          "visible": true,
+          "rect": [
+            390.6,
+            848,
+            658.9,
+            40
+          ],
+          "font": "16px"
+        }
+      },
+      "file": "desktop-takeoff.png",
+      "frameTiming": {
+        "frames": 72,
+        "fps": 60,
+        "p50Ms": 16.69999999999891,
+        "p95Ms": 16.899999999999636,
+        "p99Ms": 16.900000000001455
+      }
+    },
+    {
+      "label": "desktop-urban-active",
+      "viewport": [
+        1440,
+        900
+      ],
+      "build": {
+        "git_sha": "8e77ac6b4bf9390df4261d4568b0adb65e264403",
+        "bundle_sha256": "7687fa58e2a5a4e233bcaff7ae3b4e13a5bf74a13a7c2f3e617979694c54cc42"
+      },
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028E0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "scene": {
+        "app": "play",
+        "mode": "mission",
+        "level": "3-3",
+        "phase": "active",
+        "env": "day",
+        "weather": "none",
+        "terrain": "grass",
+        "flight": "hover",
+        "quality": 1,
+        "ammo": [
+          1197,
+          38,
+          8
+        ]
+      },
+      "render": {
+        "calls": 1,
+        "triangles": 1,
+        "composerCalls": 362,
+        "geometries": 643,
+        "textures": 281,
+        "drs": {
+          "enabled": true,
+          "scale": 1,
+          "p95Ms": 0,
+          "samples": 45,
+          "resizes": 0,
+          "min": 0.65,
+          "max": 1
+        }
+      },
+      "nodes": {
+        "top": {
+          "visible": true,
+          "rect": [
+            0,
+            0,
+            1440,
+            50
+          ],
+          "font": "16px"
+        },
+        "mission": {
+          "visible": true,
+          "rect": [
+            12,
+            58,
+            250,
+            304.3
+          ],
+          "font": "11px"
+        },
+        "sortie-nav": {
+          "visible": true,
+          "rect": [
+            540,
+            58,
+            360,
+            59
+          ],
+          "font": "16px"
+        },
+        "tac-radar": {
+          "visible": true,
+          "rect": [
+            16,
+            646.7,
+            152,
+            189.3
+          ],
+          "font": "16px"
+        },
+        "guide": {
+          "visible": true,
+          "rect": [
+            12,
+            603,
+            225.4,
+            31
+          ],
+          "font": "11.5px"
+        },
+        "sortie-feedback": {
+          "visible": false,
+          "rect": [
+            0,
+            0,
+            1440,
+            0
+          ],
+          "font": "16px"
+        },
+        "mfire": {
+          "visible": false,
+          "rect": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "font": "16px"
+        },
+        "mstick-l": {
+          "visible": false,
+          "rect": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "font": "16px"
+        },
+        "mstick-r": {
+          "visible": false,
+          "rect": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "font": "16px"
+        },
+        "views": {
+          "visible": true,
+          "rect": [
+            390.6,
+            848,
+            658.9,
+            40
+          ],
+          "font": "16px"
+        }
+      },
+      "file": "desktop-urban-active.png",
+      "frameTiming": {
+        "frames": 72,
+        "fps": 60,
+        "p50Ms": 16.69999999999891,
+        "p95Ms": 16.799999999999272,
+        "p99Ms": 16.80000000000109
+      }
+    },
+    {
+      "label": "desktop-night-active",
+      "viewport": [
+        1440,
+        900
+      ],
+      "build": {
+        "git_sha": "8e77ac6b4bf9390df4261d4568b0adb65e264403",
+        "bundle_sha256": "7687fa58e2a5a4e233bcaff7ae3b4e13a5bf74a13a7c2f3e617979694c54cc42"
+      },
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028E0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "scene": {
+        "app": "play",
+        "mode": "mission",
+        "level": "5-5",
+        "phase": "active",
+        "env": "night",
+        "weather": "storm",
+        "terrain": "desert",
+        "flight": "hover",
+        "quality": 1,
+        "ammo": [
+          1200,
+          38,
+          8
+        ]
+      },
+      "render": {
+        "calls": 1,
+        "triangles": 1,
+        "composerCalls": 252,
+        "geometries": 756,
+        "textures": 292,
+        "drs": {
+          "enabled": true,
+          "scale": 1,
+          "p95Ms": 0,
+          "samples": 45,
+          "resizes": 0,
+          "min": 0.65,
+          "max": 1
+        }
+      },
+      "nodes": {
+        "top": {
+          "visible": true,
+          "rect": [
+            0,
+            0,
+            1440,
+            50
+          ],
+          "font": "16px"
+        },
+        "mission": {
+          "visible": true,
+          "rect": [
+            12,
+            58,
+            250,
+            359.3
+          ],
+          "font": "11px"
+        },
+        "sortie-nav": {
+          "visible": true,
+          "rect": [
+            540,
+            58,
+            360,
+            59
+          ],
+          "font": "16px"
+        },
+        "tac-radar": {
+          "visible": true,
+          "rect": [
+            16,
+            646.7,
+            152,
+            189.3
+          ],
+          "font": "16px"
+        },
+        "guide": {
+          "visible": true,
+          "rect": [
+            12,
+            603,
+            225.4,
+            31
+          ],
+          "font": "11.5px"
+        },
+        "sortie-feedback": {
+          "visible": false,
+          "rect": [
+            0,
+            0,
+            1440,
+            0
+          ],
+          "font": "16px"
+        },
+        "mfire": {
+          "visible": false,
+          "rect": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "font": "16px"
+        },
+        "mstick-l": {
+          "visible": false,
+          "rect": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "font": "16px"
+        },
+        "mstick-r": {
+          "visible": false,
+          "rect": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "font": "16px"
+        },
+        "views": {
+          "visible": true,
+          "rect": [
+            390.6,
+            848,
+            658.9,
+            40
+          ],
+          "font": "16px"
+        }
+      },
+      "file": "desktop-night-active.png",
+      "frameTiming": {
+        "frames": 72,
+        "fps": 60,
+        "p50Ms": 16.69999999999709,
+        "p95Ms": 16.899999999997817,
+        "p99Ms": 16.900000000001455
+      }
+    },
+    {
+      "label": "desktop-context-restored",
+      "viewport": [
+        1440,
+        900
+      ],
+      "build": {
+        "git_sha": "8e77ac6b4bf9390df4261d4568b0adb65e264403",
+        "bundle_sha256": "7687fa58e2a5a4e233bcaff7ae3b4e13a5bf74a13a7c2f3e617979694c54cc42"
+      },
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028E0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "scene": {
+        "app": "play",
+        "mode": "mission",
+        "level": "2-1",
+        "phase": "active",
+        "env": "night",
+        "weather": "storm",
+        "terrain": "desert",
+        "flight": "hover",
+        "quality": 0.75,
+        "ammo": [
+          1200,
+          38,
+          8
+        ]
+      },
+      "render": {
+        "calls": 1,
+        "triangles": 1,
+        "composerCalls": 129,
+        "geometries": 232,
+        "textures": 34,
+        "drs": {
+          "enabled": true,
+          "scale": 0.65,
+          "p95Ms": 16.9,
+          "samples": 45,
+          "resizes": 311,
+          "min": 0.65,
+          "max": 1
+        }
+      },
+      "nodes": {
+        "top": {
+          "visible": true,
+          "rect": [
+            0,
+            0,
+            1440,
+            50
+          ],
+          "font": "16px"
+        },
+        "mission": {
+          "visible": true,
+          "rect": [
+            12,
+            58,
+            250,
+            283.3
+          ],
+          "font": "11px"
+        },
+        "sortie-nav": {
+          "visible": true,
+          "rect": [
+            540,
+            58,
+            360,
+            59
+          ],
+          "font": "16px"
+        },
+        "tac-radar": {
+          "visible": true,
+          "rect": [
+            16,
+            646.7,
+            152,
+            189.3
+          ],
+          "font": "16px"
+        },
+        "guide": {
+          "visible": true,
+          "rect": [
+            12,
+            603,
+            213.5,
+            31
+          ],
+          "font": "11.5px"
+        },
+        "sortie-feedback": {
+          "visible": false,
+          "rect": [
+            0,
+            0,
+            1440,
+            0
+          ],
+          "font": "16px"
+        },
+        "mfire": {
+          "visible": false,
+          "rect": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "font": "16px"
+        },
+        "mstick-l": {
+          "visible": false,
+          "rect": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "font": "16px"
+        },
+        "mstick-r": {
+          "visible": false,
+          "rect": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "font": "16px"
+        },
+        "views": {
+          "visible": true,
+          "rect": [
+            390.6,
+            848,
+            658.9,
+            40
+          ],
+          "font": "16px"
+        }
+      },
+      "file": "desktop-context-restored.png",
+      "frameTiming": {
+        "frames": 72,
+        "fps": 59.99500041662729,
+        "p50Ms": 16.699999999953434,
+        "p95Ms": 16.899999999906868,
+        "p99Ms": 17
+      }
+    },
+    {
+      "label": "mobile-portrait-active",
+      "viewport": [
+        390,
+        844
+      ],
+      "build": {
+        "git_sha": "8e77ac6b4bf9390df4261d4568b0adb65e264403",
+        "bundle_sha256": "7687fa58e2a5a4e233bcaff7ae3b4e13a5bf74a13a7c2f3e617979694c54cc42"
+      },
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028E0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "scene": {
+        "app": "play",
+        "mode": "mission",
+        "level": "1-1",
+        "phase": "active",
+        "env": "day",
+        "weather": "none",
+        "terrain": "grass",
+        "flight": "hover",
+        "quality": 1,
+        "ammo": [
+          1200,
+          38,
+          8
+        ]
+      },
+      "render": {
+        "calls": 1,
+        "triangles": 1,
+        "composerCalls": 199,
+        "geometries": 289,
+        "textures": 121,
+        "drs": {
+          "enabled": true,
+          "scale": 1,
+          "p95Ms": 0,
+          "samples": 31,
+          "resizes": 0,
+          "min": 0.65,
+          "max": 1
+        }
+      },
+      "nodes": {
+        "top": {
+          "visible": true,
+          "rect": [
+            0,
+            0,
+            390,
+            102
+          ],
+          "font": "16px"
+        },
+        "mission": {
+          "visible": true,
+          "rect": [
+            12,
+            110,
+            250,
+            180
+          ],
+          "font": "11px"
+        },
+        "sortie-nav": {
+          "visible": false,
+          "rect": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "font": "16px"
+        },
+        "tac-radar": {
+          "visible": true,
+          "rect": [
+            274,
+            110,
+            104,
+            128.7
+          ],
+          "font": "16px"
+        },
+        "guide": {
+          "visible": true,
+          "rect": [
+            12,
+            298,
+            366,
+            42.8
+          ],
+          "font": "11px"
+        },
+        "sortie-feedback": {
+          "visible": true,
+          "rect": [
+            112,
+            349,
+            166,
+            333
+          ],
+          "font": "16px"
+        },
+        "mfire": {
+          "visible": true,
+          "rect": [
+            63,
+            690,
+            264,
+            94
+          ],
+          "font": "16px"
+        },
+        "mstick-l": {
+          "visible": true,
+          "rect": [
+            14,
+            590,
+            88,
+            88
+          ],
+          "font": "16px"
+        },
+        "mstick-r": {
+          "visible": true,
+          "rect": [
+            288,
+            590,
+            88,
+            88
+          ],
+          "font": "16px"
+        },
+        "views": {
+          "visible": true,
+          "rect": [
+            12,
+            778,
+            366,
+            58
+          ],
+          "font": "16px"
+        }
+      },
+      "file": "mobile-portrait-active.png",
+      "frameTiming": {
+        "frames": 72,
+        "fps": 59.99500041663193,
+        "p50Ms": 16.699999999999818,
+        "p95Ms": 16.800000000000182,
+        "p99Ms": 16.800000000000182
+      }
+    },
+    {
+      "label": "mobile-landscape-active",
+      "viewport": [
+        844,
+        390
+      ],
+      "build": {
+        "git_sha": "8e77ac6b4bf9390df4261d4568b0adb65e264403",
+        "bundle_sha256": "7687fa58e2a5a4e233bcaff7ae3b4e13a5bf74a13a7c2f3e617979694c54cc42"
+      },
+      "gpu": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4060 Laptop GPU (0x000028E0) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+      "scene": {
+        "app": "play",
+        "mode": "mission",
+        "level": "1-1",
+        "phase": "active",
+        "env": "day",
+        "weather": "none",
+        "terrain": "grass",
+        "flight": "hover",
+        "quality": 1,
+        "ammo": [
+          1199,
+          38,
+          8
+        ]
+      },
+      "render": {
+        "calls": 1,
+        "triangles": 1,
+        "composerCalls": 221,
+        "geometries": 301,
+        "textures": 132,
+        "drs": {
+          "enabled": true,
+          "scale": 1,
+          "p95Ms": 0,
+          "samples": 45,
+          "resizes": 0,
+          "min": 0.65,
+          "max": 1
+        }
+      },
+      "nodes": {
+        "top": {
+          "visible": true,
+          "rect": [
+            0,
+            0,
+            844,
+            84
+          ],
+          "font": "16px"
+        },
+        "mission": {
+          "visible": true,
+          "rect": [
+            12,
+            92,
+            250,
+            120
+          ],
+          "font": "11px"
+        },
+        "sortie-nav": {
+          "visible": false,
+          "rect": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "font": "16px"
+        },
+        "tac-radar": {
+          "visible": true,
+          "rect": [
+            274,
+            92,
+            104,
+            84.4
+          ],
+          "font": "16px"
+        },
+        "guide": {
+          "visible": true,
+          "rect": [
+            132,
+            220,
+            400,
+            42.8
+          ],
+          "font": "11px"
+        },
+        "sortie-feedback": {
+          "visible": true,
+          "rect": [
+            138,
+            271,
+            402,
+            59
+          ],
+          "font": "16px"
+        },
+        "mfire": {
+          "visible": true,
+          "rect": [
+            561,
+            150,
+            156,
+            194
+          ],
+          "font": "16px"
+        },
+        "mstick-l": {
+          "visible": true,
+          "rect": [
+            14,
+            238,
+            104,
+            104
+          ],
+          "font": "16px"
+        },
+        "mstick-r": {
+          "visible": true,
+          "rect": [
+            726,
+            238,
+            104,
+            104
+          ],
+          "font": "16px"
+        },
+        "views": {
+          "visible": true,
+          "rect": [
+            260,
+            320,
+            324,
+            58
+          ],
+          "font": "16px"
+        }
+      },
+      "file": "mobile-landscape-active.png",
+      "frameTiming": {
+        "frames": 72,
+        "fps": 59.99500041663193,
+        "p50Ms": 16.69999999999891,
+        "p95Ms": 16.80000000000109,
+        "p99Ms": 16.80000000000109
+      }
+    }
+  ],
+  "actions": [
+    {
+      "input": "keyboard.t",
+      "result": "1-1 hover active"
+    },
+    {
+      "input": "keyboard.g",
+      "before": 1200,
+      "after": 1197,
+      "spent": 3
+    },
+    {
+      "input": "touch.mf-fly",
+      "result": "1-1 hover active"
+    },
+    {
+      "input": "touch.mf-gun",
+      "before": 1200,
+      "after": 1199,
+      "spent": 1
+    }
+  ],
+  "checks": [
+    {
+      "name": "桌面 active 自动收起控制面板",
+      "pass": true,
+      "detail": {
+        "panelHidden": true,
+        "panelAria": "false",
+        "primary": "依次穿过 3 个航点圈",
+        "difficultyHidden": true,
+        "supplementalHidden": true,
+        "bodyMission": true
+      }
+    },
+    {
+      "name": "战斗 HUD 隐藏难度与补充遥测",
+      "pass": true,
+      "detail": {
+        "panelHidden": true,
+        "panelAria": "false",
+        "primary": "依次穿过 3 个航点圈",
+        "difficultyHidden": true,
+        "supplementalHidden": true,
+        "bodyMission": true
+      }
+    },
+    {
+      "name": "任务卡固定节点不被计时刷新替换",
+      "pass": true,
+      "detail": null
+    },
+    {
+      "name": "120 秒级夜间风暴帧时间门槛",
+      "pass": true,
+      "detail": {
+        "frames": 99341,
+        "fps": 55.55943633746308,
+        "p50Ms": 16.699999999953434,
+        "p95Ms": 16.899999999906868,
+        "p99Ms": 17.5
+      }
+    },
+    {
+      "name": "DRS 持续采样且缩放保持合法范围",
+      "pass": true,
+      "detail": {
+        "before": {
+          "enabled": true,
+          "scale": 1,
+          "p95Ms": 0,
+          "samples": 1,
+          "resizes": 0,
+          "min": 0.65,
+          "max": 1
+        },
+        "stress": {
+          "enabled": true,
+          "scale": 0.65,
+          "p95Ms": 77.8,
+          "samples": 45,
+          "resizes": 311,
+          "min": 0.65,
+          "max": 1
+        },
+        "after": {
+          "enabled": true,
+          "scale": 0.65,
+          "p95Ms": 77.8,
+          "samples": 45,
+          "resizes": 311,
+          "min": 0.65,
+          "max": 1
+        }
+      }
+    },
+    {
+      "name": "WebGL 上下文丢失后恢复真实渲染",
+      "pass": true,
+      "detail": {
+        "supported": true,
+        "lost": true,
+        "restored": true,
+        "scene": {
+          "app": "play",
+          "phase": "active",
+          "loadingDone": true
+        }
+      }
+    },
+    {
+      "name": "横屏关键触控目标至少 44px",
+      "pass": true,
+      "detail": [
+        {
+          "selector": "#mf-gun",
+          "width": 48,
+          "height": 44,
+          "visible": true
+        },
+        {
+          "selector": "#mf-fly",
+          "width": 48,
+          "height": 44,
+          "visible": true
+        },
+        {
+          "selector": "#btn-pause",
+          "width": 44,
+          "height": 44,
+          "visible": true
+        }
+      ]
+    },
+    {
+      "name": "横屏主目标和常驻进度不被面板裁切",
+      "pass": true,
+      "detail": {
+        "targets": [
+          {
+            "selector": "#mf-gun",
+            "width": 48,
+            "height": 44,
+            "visible": true
+          },
+          {
+            "selector": "#mf-fly",
+            "width": 48,
+            "height": 44,
+            "visible": true
+          },
+          {
+            "selector": "#btn-pause",
+            "width": 44,
+            "height": 44,
+            "visible": true
+          }
+        ],
+        "panel": {
+          "top": 92,
+          "bottom": 212,
+          "height": 120,
+          "scroll": 223,
+          "client": 118
+        },
+        "primary": {
+          "top": 127.1875,
+          "bottom": 151.1875
+        },
+        "rows": [
+          {
+            "text": "剩余时间11:53",
+            "top": 156.1875,
+            "bottom": 202.734375
+          },
+          {
+            "text": "用时0:07",
+            "top": 156.1875,
+            "bottom": 202.734375
+          }
+        ]
+      }
+    }
+  ],
+  "acceptance": {
+    "coldStart": {
+      "readyMs": 3864,
+      "scope": "CDP 本地字节拦截、禁用缓存；不含公网传输"
+    },
+    "soakSeconds": 1800,
+    "level": "2-1 / night+storm",
+    "guard": "每 2 秒清零伤害累计并补满燃油，仅保持渲染场景；不用于玩法或结算验收",
+    "memoryBefore": {
+      "jsHeapUsed": 265285988,
+      "nodes": null,
+      "documents": null,
+      "geometries": 753,
+      "textures": 292
+    },
+    "drsBefore": {
+      "enabled": true,
+      "scale": 1,
+      "p95Ms": 0,
+      "samples": 1,
+      "resizes": 0,
+      "min": 0.65,
+      "max": 1
+    },
+    "frameTiming": {
+      "frames": 99341,
+      "fps": 55.55943633746308,
+      "p50Ms": 16.699999999953434,
+      "p95Ms": 16.899999999906868,
+      "p99Ms": 17.5
+    },
+    "stressFrameTiming": {
+      "frames": 295,
+      "fps": 24.583128473929193,
+      "p50Ms": 33.4000000001397,
+      "p95Ms": 66.80000000004657,
+      "p99Ms": 83.4000000001397
+    },
+    "drsStress": {
+      "enabled": true,
+      "scale": 0.65,
+      "p95Ms": 77.8,
+      "samples": 45,
+      "resizes": 311,
+      "min": 0.65,
+      "max": 1
+    },
+    "memoryAfter": {
+      "jsHeapUsed": 229359558,
+      "nodes": null,
+      "documents": null,
+      "geometries": 758,
+      "textures": 287
+    },
+    "sceneAfter": {
+      "phase": "active",
+      "frozen": false,
+      "failedReason": null,
+      "flight": "hover"
+    },
+    "drsAfter": {
+      "enabled": true,
+      "scale": 0.65,
+      "p95Ms": 77.8,
+      "samples": 45,
+      "resizes": 311,
+      "min": 0.65,
+      "max": 1
+    },
+    "heapGrowth": -0.13542528299685397,
+    "context": {
+      "supported": true,
+      "lost": true,
+      "restored": true,
+      "scene": {
+        "app": "play",
+        "phase": "active",
+        "loadingDone": true
+      }
+    },
+    "memoryRestored": {
+      "jsHeapUsed": 238869658,
+      "nodes": null,
+      "documents": null,
+      "geometries": 232,
+      "textures": 34
+    }
+  },
+  "errors": [],
+  "notes": "CDP 真实键鼠/触屏事件；战斗截图以诊断接口固定关卡、位置和画质。Chromium 触屏仿真不等于实体手机。"
+}

@@ -6,6 +6,21 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const read = name => fs.readFileSync(path.join(root, 'src/app', name), 'utf8');
 const THREE = await import('data:text/javascript;base64,' + Buffer.from(fs.readFileSync(path.join(root, 'src/three.module.min.js'))).toString('base64'));
+const albedoFnText = read('31-theater.js').match(/function theaterAlbedoPatch\([\s\S]*?\n  \}/)?.[0];
+assert.ok(albedoFnText, '战区远景地表需要确定性的宽尺度反照率变化函数');
+assert.match(read('31-theater.js'), /theaterAlbedoPatch\(pos\.getX\(i\), pos\.getZ\(i\), h\)/,
+  '远景反照率函数必须接入实际地形顶点色');
+const theaterAlbedoPatch = new Function(albedoFnText + '\nreturn theaterAlbedoPatch;')();
+let albedoMin = Infinity, albedoMax = -Infinity, adjacentDelta = 0;
+for (let x = -240; x <= 240; x += 5) for (let z = -160; z <= 260; z += 5) {
+  const c = theaterAlbedoPatch(x, z, Math.max(0, 12 * Math.sin(x * 0.01) * Math.cos(z * 0.01)));
+  const east = theaterAlbedoPatch(x + 5, z, 0);
+  assert.ok(Number.isFinite(c) && c >= 0.92 && c <= 1.03, '地表反照率变化需有界且有限');
+  albedoMin = Math.min(albedoMin, c); albedoMax = Math.max(albedoMax, c);
+  adjacentDelta = Math.max(adjacentDelta, Math.abs(c - east));
+}
+assert.ok(albedoMax - albedoMin >= 0.055, '大尺度地表明暗应有足够辨识差');
+assert.ok(adjacentDelta <= 0.04, '相邻网格不得出现突兀色块边界');
 const HOST = {}, PI = Math.PI;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -101,4 +116,5 @@ for (const name of names) assert.equal(S[name].visible, false);
 S.hills.visible = true; S.sync('grass', 'day', true); assert.equal(S.hills.visible, false);
 S.sync('grass', 'dusk', true); for (const name of names) assert.equal(S[name].visible, false);
 HOST.S._mission = null; S.sync('grass', 'day', false); assert.equal(S.hills.visible, true); assert.equal(S.trees.visible, true);
-console.log(JSON.stringify({ levels: HOST.levels.list.length, heightSamples, roadSamples, maxError, maxBatches, staleAsyncRoots: scene.children.length, sceneryRestore: true, mountainCollisionAndOcclusion: true, disposedGeometries: disposed }));
+console.log(JSON.stringify({ levels: HOST.levels.list.length, heightSamples, roadSamples, maxError, maxBatches, albedoMin, albedoMax, adjacentDelta,
+  albedoVariation: albedoMax - albedoMin, staleAsyncRoots: scene.children.length, sceneryRestore: true, mountainCollisionAndOcclusion: true, disposedGeometries: disposed }));

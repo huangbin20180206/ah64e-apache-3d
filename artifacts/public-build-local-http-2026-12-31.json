@@ -1,0 +1,18 @@
+{
+  "schema": "local-public-build-http-evidence/v1",
+  "checked_date": "2026-12-31",
+  "scope": "本机静态 HTTP 验证，不代表外部生产主机部署",
+  "command": "APACHE_PUBLIC_BUILD=1 node build.mjs",
+  "build_git_sha": "8e77ac6b4bf9390df4261d4568b0adb65e264403",
+  "bundle_sha256": "c1a95d38d34fcb3d80227c94d3c48b0e4049d775d9abad436bf4751e897172c5",
+  "server": "uv run python tools/serve_dist.py --port 8765 --root dist",
+  "url": "http://127.0.0.1:8765/",
+  "root_http_status": 200,
+  "root_content_length": 2850846,
+  "browser_public_build_flag": true,
+  "browser_debug_api_type": "undefined",
+  "browser_console_errors": 0,
+  "failed_network_requests": 0,
+  "root_and_external_assets_loaded": true,
+  "external_production_host": "not tested; no deployment target or authorization was provided"
+}
