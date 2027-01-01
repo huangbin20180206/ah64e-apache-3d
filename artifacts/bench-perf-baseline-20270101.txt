@@ -1,0 +1,13 @@
+audio muted for test (user request 2026-09-14)
+pad     q=1    fps=  38.2 p95=133.3ms p99=216.7ms max=250.1ms tri=852617 draws=268
+pad     q=0.75 fps=  60.2 p95= 16.7ms p99= 16.8ms max= 16.8ms tri=428321 draws=139
+grass   q=1    fps=  52.2 p95= 33.4ms p99= 50.0ms max= 50.0ms tri=1773618 draws=268
+grass   q=0.75 fps=  59.9 p95= 16.8ms p99= 16.8ms max= 16.8ms tri=897127 draws=141
+desert  q=1    fps=  51.3 p95= 33.4ms p99= 50.1ms max= 66.6ms tri=969347 draws=265
+desert  q=0.75 fps=  59.5 p95= 16.8ms p99= 16.8ms max= 33.3ms tri=563853 draws=139
+water   q=1    fps=  59.8 p95= 16.7ms p99= 16.8ms max= 16.8ms tri=767090 draws=246
+water   q=0.75 fps=  60.0 p95= 16.8ms p99= 16.8ms max= 16.8ms tri=411085 draws=146
+WARN jank rows: [('pad', '1', 133.3, 250.1)]
+ERRORS: none
+RESULT PASS
+exit=0
