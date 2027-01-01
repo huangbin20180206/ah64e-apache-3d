@@ -1,5 +1,12 @@
 # AH-64E 全面升级与重构 · 2026-12-31（进行中）
 
+## 2026-12-31 第二轮：遗留项 C3 烟尘池化 + D7 地块法线（已完成）
+
+- WP5-A 烟尘粒子池化（2027-01-01 收尾）：`src/app/65-weapons.js` 112 个独立 Mesh+材质 → 4 个 InstancedMesh 池（glow/smoke × normal/additive），保留 `puffs[i].m.visible` 与 `_puff()` 契约；`clearTransient` 立即归零池；`CHANGES-2027-01-01-puff-pool.md`。实测 6 连爆 112 粒子 2 次 draw call，控制台 0 错误，截图 `artifacts/upgrade-20270101/`。
+- WP5-B 地块法线：`src/app/31-theater.js` 用细节灰度画布经 `heightToNormal` 生成 256² 法线贴图，链式注入 `normal_fragment_maps` 后按世界坐标双尺度扰动并随视距淡出；不增批次（batches 4→4）；`CHANGES-2026-12-31-terrain-normal.md`。
+- 合流：`npm run check` 通过（manifest 126）；`npm run test:pure` 868 passed；浏览器 10/10 PASS（烟尘可见性 + UI upgrade）；`dist/app-check.mjs` SHA-256 `647d6a96…` 已写入 `final-evidence.md`。**未提交未推送**。
+- 剩余遗留（后续 WP5 备选）：C5 地形纹理首切卡顿、C7 首屏资产体量、A5/A6 剩余运行时注入样式约 11 处、D1 每战区 accent、D4 夜景敌方轮廓光、B9 任务中 V 装填提示、B1 自由瞄准。
+
 ## 当前意图与约束
 
 - 目标：功能界面、交互手感、运行效率、现代审美四维升级重构；先体检 → 任务计划书 → 分批施工。

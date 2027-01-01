@@ -169,17 +169,7 @@ class WeaponRig {
     }
 
     // ---- 烟尘池（尾烟 / 加力焰 / 起飞扬尘）----
-    this.puffs = [];
-    const pg = new THREE.PlaneGeometry(1, 1);
-    // E3：48→112，残骸烟柱燃烧拉长后不挤占爆炸/尾烟粒子
-    for (let i = 0; i < 112; i++) {
-      const m = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({
-        map: this.glow, color: 0x8b949c, transparent: true, opacity: 0,
-        depthWrite: false, blending: THREE.NormalBlending }));
-      m.visible = false; m.renderOrder = 7;
-      this.scene.add(m);
-      this.puffs.push({ m, life: 0, life0: 1, base: 0, s0: 0.1, s1: 1, rise: 0 });
-    }
+    this._initPuffPool();
 
     // ---- 飞行中的地狱火 ----
     this.flying = [];
@@ -337,6 +327,82 @@ class WeaponRig {
     }
   }
 
+  // 2026-12-31 WP5-A 烟尘池池化：112 个独立 Mesh+MeshBasicMaterial（各自建材质、逐粒子写
+  // material.map/color/blending/opacity）→ 4 个 InstancedMesh（2 贴图 × 2 混合），
+  // 每次 draw 至多 4 次画完全部烟尘（原先最坏 112 次 draw）。
+  // 保留 puffs[i].m.visible 与 _puff() 契约（外部 16-targets/16-town/27-life 与测试按可见性计数）；
+  // m 是轻量 façade：visible/position/scale 仍在，update 末尾折算到实例矩阵与逐实例属性。
+  _initPuffPool() {
+    this.puffs = [];
+    // E3：48→112，残骸烟柱燃烧拉长后不挤占爆炸/尾烟粒子（槽位上限）
+    const MAXPUFF = 112;
+    this._puffMax = MAXPUFF;
+    this._puffTint = this._puffTint || new THREE.Color();
+    const UNIT = new THREE.PlaneGeometry(1, 1);
+    const mkInst = (tex, blending) => {
+      // MeshBasicMaterial 的 onBeforeCompile 注入：保住 fog/tone/colorSpace 管线，
+      // 只把贴图采样换成逐实例 alpha（aPuff.x）与逐实例颜色（instanceColor）。
+      // 贴图与混合由材质实例固定（4 池），vUv 直接用 uv（three 内建），无需自定义 shader。
+      const mat = new THREE.MeshBasicMaterial({
+        map: tex, color: 0xffffff, transparent: true, opacity: 1,
+        depthWrite: false, blending, side: THREE.FrontSide,
+      });
+      mat.onBeforeCompile = (sh) => {
+        if (!sh.vertexShader.includes('attribute vec4 aPuff;')) {
+          sh.vertexShader = sh.vertexShader.replace('#include <common>',
+            '#include <common>\nattribute vec4 aPuff;\nvarying float vPuffAlpha;');
+        }
+        if (!sh.vertexShader.includes('vPuffAlpha = aPuff.x;')) {
+          sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>',
+            '#include <begin_vertex>\nvPuffAlpha = aPuff.x;');
+        }
+        if (!sh.fragmentShader.includes('vPuffAlpha')) {
+          sh.fragmentShader = sh.fragmentShader.replace('#include <common>',
+            '#include <common>\nvarying float vPuffAlpha;');
+        }
+        // map_fragment 之后：把 map 的 alpha 与实例 alpha 相乘，颜色乘 instanceColor
+        if (!sh.fragmentShader.includes('* vPuffAlpha')) {
+          sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>',
+            '#include <map_fragment>\n\tdiffuseColor.a *= vPuffAlpha;');
+        }
+      };
+      mat.customProgramCacheKey = () => 'puff-inst-' + (blending === THREE.AdditiveBlending ? 'a' : 'n');
+      const im = new THREE.InstancedMesh(UNIT, mat, MAXPUFF);
+      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      im.frustumCulled = false;
+      im.renderOrder = 7;
+      im.visible = false;
+      im.count = 0;
+      // 逐实例 alpha：xyzw 中 x=不透明度(0..1)；预留 y/z/w 供未来扩展
+      const aPuff = new THREE.InstancedBufferAttribute(new Float32Array(MAXPUFF * 4), 4);
+      aPuff.setUsage(THREE.DynamicDrawUsage);
+      // 注意：InstancedMesh 的实例属性必须挂在 geometry 上（与 instanceMatrix 同机制），
+      // 为避免 4 个材质共享同一 PlaneGeometry 时互相覆盖，逐池克隆几何。
+      const geo = UNIT.clone();
+      geo.setAttribute('aPuff', aPuff);
+      im.geometry = geo;
+      this.scene.add(im);
+      return { im, geo, mat, aPuff };
+    };
+    // 池序：0 glow+normal, 1 glow+additive, 2 smoke+normal, 3 smoke+additive
+    this._puffPools = [
+      mkInst(this.glow, THREE.NormalBlending),
+      mkInst(this.glow, THREE.AdditiveBlending),
+      mkInst(this.smokeTex, THREE.NormalBlending),
+      mkInst(this.smokeTex, THREE.AdditiveBlending),
+    ];
+    UNIT.dispose();
+    for (let i = 0; i < MAXPUFF; i++) {
+      const m = new THREE.Object3D();
+      m.visible = false;
+      this.puffs.push({
+        m, life: 0, life0: 1, base: 0, s0: 0.1, s1: 1, rise: 0,
+        prio: false, lin: false, add: false, alpha: 0,
+        cr: 1, cg: 1, cb: 1,   // 逐实例颜色（线性空间乘 color 后的值）
+      });
+    }
+  }
+
   // 取一个可用烟尘对象（opt.prio=true 时池满可回收剩余寿命最短的非优先烟团，保障爆炸闪光/黑烟不被尾烟挤掉）
   _puff(x, y, z, opt) {
     let p = null;
@@ -353,17 +419,54 @@ class WeaponRig {
       p.life0 = p.life = opt.life ?? 0.5;
       p.s0 = opt.s0 ?? 0.2; p.s1 = opt.s1 ?? 0.9; p.rise = opt.rise ?? 0.4;
       p.lin = !!opt.lin;
-      p.m.material.map = p.lin ? this.smokeTex : this.glow;   // E3：烟柱用线性淡出（默认平方淡出太快，浓烟看不见）
-      p.m.material.color.setHex(opt.color ?? 0x8b949c);
-      if (opt.add && opt.hdr) p.m.material.color.multiplyScalar(opt.hdr);
-      // Q3 烟尘受环境光：烟/尘是不发光的材质，黄昏偏暖、夜里压暗，
-      // 不再在夜空里发灰白光（火光/闪光这类叠加发光的不受影响）
-      if (!opt.add) { const k = SMOKE_TINT[(HOST.S && HOST.S.env) || 'day'] || SMOKE_TINT.day; p.m.material.color.multiply(_SMOKE_C.setRGB(k[0], k[1], k[2])); }
-      p.m.material.blending = opt.add ? THREE.AdditiveBlending : THREE.NormalBlending;
-      p.m.material.opacity = p.base;
+      p.add = !!opt.add;
+      // 颜色：与旧实现逐位等价（color.setHex → additive hdr 乘 → 非 additive 乘环境 SMOKE_TINT）
+      _SMOKE_C.setHex(opt.color ?? 0x8b949c);
+      if (opt.add && opt.hdr) _SMOKE_C.multiplyScalar(opt.hdr);
+      if (!opt.add) { const k = SMOKE_TINT[(HOST.S && HOST.S.env) || 'day'] || SMOKE_TINT.day; _SMOKE_C.multiply(this._puffTint.setRGB(k[0], k[1], k[2])); }
+      p.cr = _SMOKE_C.r; p.cg = _SMOKE_C.g; p.cb = _SMOKE_C.b;
       return p;
     }
     return null;
+  }
+
+  // 把 puffs 状态折算到 4 个 InstancedMesh（每 pool 用 count 连续填充，跳过空闲槽）
+  _syncPuffInstances(cam) {
+    const pools = this._puffPools;
+    if (!pools) return;
+    const cnt = [0, 0, 0, 0];
+    const arrs = pools.map(p => p.aPuff.array);
+    const dummy = this._puffDummy || (this._puffDummy = new THREE.Object3D());
+    const col = this._puffCol || (this._puffCol = new THREE.Color());
+    for (const p of this.puffs) {
+      if (!p.m.visible) continue;
+      // 池索引：lin→smoke(2), add→additive(1) → 0..3
+      const idx = (p.lin ? 2 : 0) + (p.add ? 1 : 0);
+      const pool = pools[idx];
+      const k = cnt[idx];
+      if (k >= this._puffMax) continue;
+      dummy.position.copy(p.m.position);
+      dummy.scale.copy(p.m.scale);
+      if (cam) dummy.quaternion.copy(cam.quaternion); else dummy.quaternion.copy(p.m.quaternion);
+      dummy.updateMatrix();
+      pool.im.setMatrixAt(k, dummy.matrix);
+      const a = arrs[idx];
+      a[k * 4] = p.alpha;
+      a[k * 4 + 1] = 0; a[k * 4 + 2] = 0; a[k * 4 + 3] = 0;
+      col.setRGB(p.cr, p.cg, p.cb);
+      pool.im.setColorAt(k, col);
+      cnt[idx] = k + 1;
+    }
+    for (let i = 0; i < 4; i++) {
+      const pool = pools[i];
+      pool.im.count = cnt[i];
+      pool.im.visible = cnt[i] > 0;
+      if (cnt[i] > 0) {
+        pool.im.instanceMatrix.needsUpdate = true;
+        if (pool.im.instanceColor) pool.im.instanceColor.needsUpdate = true;
+        pool.aPuff.needsUpdate = true;
+      }
+    }
   }
 
   // 曳光：从炮口飞出的建模弹体。precise=对空精确射击（散布减半）
@@ -1244,6 +1347,8 @@ class WeaponRig {
     for (const r of this.ricochetTracers) r.m.visible = false;
     for (const f of this.flashes) f.m.visible = false;
     for (const p of this.puffs) p.m.visible = false;
+    // WP5-A：池化实例随清场立即归零（不等下一帧 update 的 _syncPuffInstances）
+    if (this._puffPools) for (const pool of this._puffPools) { pool.im.count = 0; pool.im.visible = false; }
     for (const r of this.rockets) r.g.visible = false;
     for (const f of this.frags) { f.m.visible = false; f.m.scale.setScalar(1); }
     for (const s of this.shocks) s.m.visible = false;
@@ -1656,8 +1761,9 @@ class WeaponRig {
       p.m.position.y += p.rise * dt;
       const s = p.s0 + (p.s1 - p.s0) * (1 - k);
       p.m.scale.setScalar(s);
-      p.m.material.opacity = p.base * (p.lin ? k * Math.min(1, (1 - k) * 6) : k * k);   // lin：先快速浮现再线性淡出
+      p.alpha = p.base * (p.lin ? k * Math.min(1, (1 - k) * 6) : k * k);   // lin：先快速浮现再线性淡出
       p.m.quaternion.copy(cam.quaternion);
     }
+    this._syncPuffInstances(cam);
   }
 }

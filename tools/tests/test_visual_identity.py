@@ -125,6 +125,47 @@ def run(pg):
     assert result['disposed']['profile'] is None
     assert result['disposed']['routeMarkers'] == 0
     assert result['roots'] == 0
+    # D7：战区地形细节法线（只读检查；不新增批次、不改既有断言）
+    normal_info = pg.evaluate("""() => {
+      const theater = __dbg.HOST.theater;
+      theater.apply({ profile: 'outpost', seed: 417, offset: { x: 420, z: 180 },
+        center: { x: 420, z: 150 }, home: { x: 0, z: 0 }, rally: { x: 420, z: 110 } });
+      const root = __dbg.W.scene.children.find(o => o.name === '战区-outpost');
+      const terrain = root.children.find(o => o.isMesh && o.material && o.material.userData && o.material.userData.theaterDetail);
+      const mat = terrain.material;
+      const sh = { uniforms: {}, vertexShader: '#include <begin_vertex>', fragmentShader: '#include <normal_fragment_maps>\\nvViewPosition;' };
+      mat.onBeforeCompile(sh, null);
+      const tex = sh.uniforms.uThNormal && sh.uniforms.uThNormal.value;
+      let stats = null;
+      if (tex && tex.image && tex.image.getContext) {
+        const cv = tex.image, x = cv.getContext('2d'), d = x.getImageData(0, 0, cv.width, cv.height).data;
+        let rMin = 255, rMax = 0, gMin = 255, gMax = 0, bSum = 0, n = 0;
+        for (let i = 0; i < cv.width * cv.height; i++) {
+          const r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2];
+          rMin = Math.min(rMin, r); rMax = Math.max(rMax, r);
+          gMin = Math.min(gMin, g); gMax = Math.max(gMax, g);
+          bSum += b; n++;
+        }
+        stats = { w: cv.width, h: cv.height, rMin, rMax, gMin, gMax, bMean: bSum / n };
+      }
+      const info = { hasTex: !!(tex && tex.isTexture), cacheKey: mat.customProgramCacheKey(),
+        normalFlag: !!(mat.userData && mat.userData.theaterNormal),
+        injected: sh.fragmentShader.includes('uThNormal') && sh.fragmentShader.includes('normal = normalize((viewMatrix'),
+        vertexInjected: sh.vertexShader.includes('vThNrmP = (modelMatrix'),
+        batches: theater.state().batches, strength: sh.uniforms.uThNrmAmt ? sh.uniforms.uThNrmAmt.value : null, stats };
+      theater.dispose();
+      return info;
+    }""")
+    assert normal_info['hasTex'] and normal_info['normalFlag'], normal_info
+    assert 'theater-detail-v1|theater-normal-v1' in normal_info['cacheKey'], normal_info
+    assert normal_info['injected'] and normal_info['vertexInjected'], normal_info
+    assert normal_info['batches'] == 4, ('法线不应新增批次', normal_info)
+    assert normal_info['stats'] and normal_info['stats']['w'] == 256 and normal_info['stats']['h'] == 256, normal_info
+    ns = normal_info['stats']
+    assert ns['rMax'] - ns['rMin'] > 30 and ns['gMax'] - ns['gMin'] > 30, ('法线贴图 R/G 起伏不足', ns)
+    assert ns['bMean'] > 200, ('法线贴图 B 通道应偏高', ns)
+    print('D7 terrain normal map: %s, r %d..%d g %d..%d bMean %.1f' % (
+        normal_info['cacheKey'], ns['rMin'], ns['rMax'], ns['gMin'], ns['gMax'], ns['bMean']))
     # 直接渲染当前战区到既有画布并同帧取像，保留六种轮廓的真实画面供人工验收。
     for profile in profiles:
         data = pg.evaluate("""profile => {

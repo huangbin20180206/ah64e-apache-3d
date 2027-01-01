@@ -89,7 +89,19 @@ HOST.makeTheater = function (W) {
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.anisotropy = 4;
       t.needsUpdate = true;
-      detail = { tex: t, gain: 1 / mean };
+      // D7：同一张细节灰度画布经 Sobel 转切空间法线贴图（与细节明暗同源同坐标，
+      // 碎石/草划同时有凹凸）。heightToNormal 仅在宿主作用域可达时才生成；
+      // 独立 inner try 保证法线生成失败不拖累已有细节与顶点色。
+      let nrmTex = null;
+      try {
+        if (typeof heightToNormal === 'function') {
+          nrmTex = new THREE.CanvasTexture(heightToNormal(cv, 2.6));
+          nrmTex.wrapS = nrmTex.wrapT = THREE.RepeatWrapping;
+          nrmTex.anisotropy = 4;
+          nrmTex.needsUpdate = true;
+        }
+      } catch (e) { nrmTex = null; }
+      detail = { tex: t, gain: 1 / mean, nrmTex, nrmAmt: 1.15 };
       return detail;
     } catch (e) { return null; }
   }
@@ -121,6 +133,43 @@ HOST.makeTheater = function (W) {
     };
     mat.customProgramCacheKey = () => (baseKey ? baseKey.call(mat) : '') + '|theater-detail-v1';
     mat.userData.theaterDetail = true;
+    return true;
+  }
+  // D7：链式追加地形细节法线（在 30-world 地形增强 + 上面细节注入之后）。
+  // 片元用世界坐标双尺度采样法线贴图（与细节同坐标，细 4.5u / 粗 17u 旋转），
+  // 地形世界法线扰动后经 viewMatrix 转回视空间；近距淡化、远距保留几何法线。
+  // 与细节图同样跨战区共享、clear() 不释放；锚点缺失时告警并保持原样。
+  function attachTerrainNormal(mat) {
+    const D = theaterDetail();
+    if (!D || !D.nrmTex) return false;
+    const baseCompile = mat.onBeforeCompile, baseKey = mat.customProgramCacheKey;
+    mat.onBeforeCompile = function (sh, renderer) {
+      if (baseCompile) baseCompile.call(this, sh, renderer);
+      if (!sh.vertexShader.includes('#include <begin_vertex>')
+          || !sh.fragmentShader.includes('#include <normal_fragment_maps>')
+          || !sh.fragmentShader.includes('vViewPosition')) {
+        console.warn('[theater] 地形法线着色器锚点未命中，保留几何法线');
+        return;
+      }
+      sh.uniforms.uThNormal = { value: D.nrmTex };
+      sh.uniforms.uThNrmAmt = { value: D.nrmAmt };
+      sh.vertexShader = 'varying vec2 vThNrmP;\nvarying vec3 vThNrmW;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\nvThNrmP = (modelMatrix * vec4(transformed, 1.0)).xz;\nvThNrmW = normalize(mat3(modelMatrix) * objectNormal);');
+      sh.fragmentShader = 'varying vec2 vThNrmP;\nvarying vec3 vThNrmW;\nuniform sampler2D uThNormal;\nuniform float uThNrmAmt;\n' +
+        sh.fragmentShader.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' +
+          'float thNrmK = 1.0 - smoothstep(28.0, 150.0, length(vViewPosition));\n' +
+          'if (thNrmK > 0.002) {\n' +
+          '  vec2 thN1 = texture2D(uThNormal, vThNrmP / 4.5).xy * 2.0 - 1.0;\n' +
+          '  vec2 thN2 = texture2D(uThNormal, mat2(0.8, -0.6, 0.6, 0.8) * vThNrmP / 17.0 + 0.37).xy * 2.0 - 1.0;\n' +
+          // 第二尺度采样坐标经旋转，切向斜率需用转置矩阵转回世界 XZ；v 行方向与 -Z 对齐
+          '  vec2 thSl = thN1 * 0.6 + mat2(0.8, 0.6, -0.6, 0.8) * thN2 * 0.4;\n' +
+          '  vec3 thNw = normalize(vThNrmW);\n' +
+          '  thNw = normalize(vec3(thNw.x + thSl.x * uThNrmAmt * thNrmK, thNw.y, thNw.z - thSl.y * uThNrmAmt * thNrmK));\n' +
+          '  normal = normalize((viewMatrix * vec4(thNw, 0.0)).xyz);\n' +
+          '}');
+    };
+    mat.customProgramCacheKey = () => (baseKey ? baseKey.call(mat) : '') + '|theater-normal-v1';
+    mat.userData.theaterNormal = true;
     return true;
   }
   const distanceToSegment = (x, z, a, b) => {
@@ -276,6 +325,7 @@ HOST.makeTheater = function (W) {
     const terrainMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.98 });
     if (W && W.attachGroundEnhancement) W.attachGroundEnhancement(terrainMat, { theater: true });
     attachTerrainDetail(terrainMat);
+    attachTerrainNormal(terrainMat);
     const mesh = new THREE.Mesh(geo, terrainMat); mesh.receiveShadow = true; root.add(mesh);
     A.geometries.add(geo); A.materials.add(terrainMat); A.batches++;
     A.grid = { x0, z0, nx, nz, cell, heights }; A.terrainTriangles = geo.index.count / 3;

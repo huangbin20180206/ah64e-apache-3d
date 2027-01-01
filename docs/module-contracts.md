@@ -760,6 +760,7 @@
     "TAU",
     "clamp",
     "fbmInto",
+    "heightToNormal",
     "mulberry32",
     "smoothstep"
    ],
