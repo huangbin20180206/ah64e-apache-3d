@@ -15,6 +15,7 @@ function applyPreset(W, renderer, key) {
   const u = W.skyMat.uniforms;
   u.uZenith.value.setHex(P.zenith);
   u.uHorizon.value.setHex(P.horizon);
+  if (u.uFogCol) u.uFogCol.value.setHex((P.fog && P.fog[0]) || P.horizon);
   u.uGround.value.setHex(P.ground);
   u.uSunCol.value.setHex(P.sunCol);
   u.uSunI.value = P.skySunI;

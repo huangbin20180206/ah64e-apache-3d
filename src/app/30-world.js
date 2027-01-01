@@ -579,15 +579,13 @@ function buildWorld(renderer) {
   }
   padPlatform = buildPadPlatform();
 
-  function setTerrain(key) {
+  // C5：地形贴图按需生成一次并缓存；空闲预热走同一函数，首次切场不再同步生成 1024² 贴图。
+  function _terrainMapsFor(key) {
     const T = TERRAINS[key];
-    if (!T || key === terrainKey) return false;
-    terrainKey = key;
-
-    if (T.make) {
-      let maps = terrainMaps.get(key);
-      if (!maps) {
-        const made = T.make();
+    if (!T || !T.make) return null;
+    let maps = terrainMaps.get(key);
+    if (!maps) {
+      const made = T.make();
         // farTex 独立一份 repeat，避免修改近景 map 的采样状态。
         const farTex = made.map.clone();
         farTex.needsUpdate = true;
@@ -612,9 +610,38 @@ function buildWorld(renderer) {
           farNormal.repeat.setScalar(PN * (2200 / 15));
           farNormal.offset.set(-(PN * (2200 / 15) - PN) / 2, -(PN * (2200 / 15) - PN) / 2);
         }
-        maps = { ...made, farTex, farNormal };
-        terrainMaps.set(key, maps);
+      maps = { ...made, farTex, farNormal };
+      terrainMaps.set(key, maps);
+    }
+    return maps;
+  }
+
+  // 空闲预热：浏览器空闲时依次生成其余有 make() 的地形贴图，避免首次切场主线程卡顿。
+  function prewarmTerrains() {
+    const keys = Object.keys(TERRAINS).filter(k => TERRAINS[k] && TERRAINS[k].make && !terrainMaps.has(k));
+    if (!keys.length) return;
+    let i = 0;
+    const step = () => {
+      const k = keys[i++];
+      if (k && !terrainMaps.has(k)) {
+        try { _terrainMapsFor(k); } catch (_) { /* 预热失败不影响按需生成 */ }
       }
+      if (i < keys.length) _scheduleIdle(step);
+    };
+    _scheduleIdle(step);
+  }
+  function _scheduleIdle(fn) {
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(fn, { timeout: 4000 });
+    else setTimeout(fn, 600);
+  }
+
+  function setTerrain(key) {
+    const T = TERRAINS[key];
+    if (!T || key === terrainKey) return false;
+    terrainKey = key;
+
+    if (T.make) {
+      const maps = _terrainMapsFor(key);
       padMat.map = maps.map;
       padMat.normalMap = maps.normalMap;
       padMat.roughnessMap = null;
@@ -799,7 +826,7 @@ function buildWorld(renderer) {
     scene, camera, sky, skyMat, sun, sunFar, fill, rim, hemi,
     pad, lake, padMat, far, farMat, duneFar, contact, csMat, groundAtmo, attachGroundEnhancement: _attachGroundEnhancement,
     envScene, envGround, panels, bakeEnv, releaseContextTargets, updateWater,
-    setTerrain, envKeyRef, fogBase, padPlatform, groundHeightAt,
+    setTerrain, prewarmTerrains, envKeyRef, fogBase, padPlatform, groundHeightAt,
     csm: { get enabled() { return !!(sunFar.visible && sunFar.castShadow); }, near: sun.shadow, far: sunFar.shadow },
     // 阴影质量分级（同步控制近景与 2-Split CSM 远景阴影图，确保上下文与内存安全）
     setShadowQuality(mapSize, radius, csmEnabled, farMapSize) {

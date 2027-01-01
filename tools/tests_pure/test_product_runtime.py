@@ -216,6 +216,8 @@ const ctx={HOST:{},addEventListener(){},document:{getElementById(){return null},
   createElement(){return {}},head:{appendChild(el){css=el.textContent}}}};
 vm.createContext(ctx);vm.runInContext(fs.readFileSync('src/app/73-keycard.js','utf8'),ctx);
 vm.runInContext('_kcCss()',ctx);
+// A6：键位说明卡样式迁入 product.css 静态表
+css=fs.readFileSync('src/styles/product.css','utf8');
 const template=fs.readFileSync('src/template.html','utf8');
 const layer=(text,selector)=>Number(text.match(new RegExp(selector+'\\s*\\{[^}]*z-index:\\s*(\\d+)'))[1]);
 console.log(JSON.stringify({card:layer(css,'#keycard'),tour:layer(template,'#briefing-tour'),prompt:layer(template,'#briefing-modal')}));

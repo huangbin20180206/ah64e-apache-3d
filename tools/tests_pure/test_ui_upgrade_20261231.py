@@ -93,7 +93,8 @@ def test_touch_targets_are_44px_and_narrow_fine_pointer_keeps_26px():
     assert "#top-right .iconbtn{width:44px;height:44px;flex:0 0 44px" in css
     assert re.search(r"@media\(pointer:coarse\)\{\s*#top-right\{[^}]*\}\s*#top-right \.iconbtn\{width:44px;height:44px", css, re.S)
     arm = read("src/app/71-armory.js")
-    assert "@media(pointer:coarse){#armory .arm-x{width:44px;height:44px}}" in arm
+    # A6：图鉴样式迁入 product.css 静态表（原在 ARM_CSS 运行时注入）
+    assert "@media(pointer:coarse){#armory .arm-x{width:44px;height:44px}}" in css
     assert "#9fd4b8" not in arm
 
 

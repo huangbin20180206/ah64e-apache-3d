@@ -121,12 +121,6 @@ function tourStart() {
 // 播放期间收起，结束时按进入前状态恢复面板（75-routes 共用）
 const _cine = { css: null, pnHid: undefined };
 function cineChrome(on) {
-  if (!_cine.css) {
-    _cine.css = document.createElement('style');
-    _cine.css.textContent = 'body.route-mode #specs,body.route-mode #guide,body.route-mode #views,' +
-      'body.route-mode #top{opacity:0!important;pointer-events:none!important;transition:opacity .4s}';
-    document.head.appendChild(_cine.css);
-  }
   if (document.body.classList.contains('route-mode') === !!on) return;
   document.body.classList.toggle('route-mode', !!on);
   const pn = document.getElementById('panel');

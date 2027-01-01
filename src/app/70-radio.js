@@ -32,13 +32,6 @@ HOST.radio = RADIO;
 
 function _radioSub(who, txt) {
   if (!RADIO.el) {
-    const st = document.createElement('style');
-    st.textContent =
-      '#radio-sub{position:fixed;left:50%;bottom:15vh;transform:translateX(-50%);z-index:31;pointer-events:none;' +
-      'max-width:min(80vw,640px);padding:7px 14px;border-radius:6px;background:rgba(10,14,10,.62);' +
-      'border-left:3px solid #9fd36a;color:#e8f2dc;font:14px/1.45 sans-serif;opacity:0;transition:opacity .2s}' +
-      '#radio-sub.on{opacity:1}#radio-sub b{color:#9fd36a;font-weight:600;margin-right:.5em}';
-    document.head.appendChild(st);
     const el = document.createElement('div');
     el.id = 'radio-sub';
     el.setAttribute('aria-live', 'polite');

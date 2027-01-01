@@ -14,36 +14,7 @@
 // ============================================================
 (function initSprint4Inputs() {
   'use strict';
-  // —— 动态样式：拇指热区 + 轮盘/按钮外观 ——
-  if (typeof document !== 'undefined' && document.head && !document.getElementById('s4-input-css')) {
-    const st = document.createElement('style');
-    st.id = 's4-input-css';
-    st.textContent =
-      '#radial-wheel{position:fixed;left:0;top:0;z-index:55;display:none;pointer-events:none;width:0;height:0}' +
-      '#radial-wheel.on{display:block}' +
-      '#radial-wheel .rw-ring{position:absolute;left:0;top:0;width:236px;height:236px;margin:-118px 0 0 -118px;' +
-        'border-radius:50%;border:1px solid rgba(95,208,168,.55);background:rgba(6,14,11,.72);' +
-        'backdrop-filter:blur(6px);box-shadow:0 0 32px rgba(0,0,0,.45)}' +
-      '#radial-wheel .rw-item{position:absolute;left:0;top:0;width:84px;margin:-16px 0 0 -42px;text-align:center;' +
-        'font:600 11px/1.2 var(--sans,sans-serif);color:#cfe9dc;padding:5px 0;border-radius:7px;border:1px solid transparent}' +
-      '#radial-wheel .rw-item.hot{color:#fff;border-color:var(--accent,#5fd0a8);background:rgba(95,208,168,.22)}' +
-      '#radial-wheel .rw-hub{position:absolute;left:0;top:0;transform:translate(-50%,-50%);font:600 10px/1 var(--sans,sans-serif);' +
-        'color:#8fb8a6;white-space:nowrap}' +
-      '#radial-btn{display:none;position:fixed;left:50%;bottom:6px;transform:translateX(-50%);z-index:22;' +
-        'width:44px;height:44px;border-radius:50%;border:1px solid rgba(95,208,168,.55);' +
-        'background:rgba(8,14,11,.55);color:#cfe9dc;font:600 10px/1 var(--sans,sans-serif);touch-action:none;' +
-        '-webkit-user-select:none;user-select:none;backdrop-filter:blur(3px)}' +
-      '@media (pointer:coarse){#radial-btn{display:block}' +
-        // 拇指热区：伪元素向外扩 16px 命中区，不改变布局矩形（与 HUD 防重叠判定解耦）
-        '#mstick-l::after,#mstick-r::after{content:"";position:absolute;inset:-16px;border-radius:50%}' +
-        '#fp-touch button::after,#fp-touch-rq button::after{content:"";position:absolute;inset:-6px}' +
-        '#fp-touch button,#fp-touch-rq button{position:relative}' +
-      '}' +
-      '#panel:not(.hide) ~ #radial-btn{display:none!important}' +
-      'body.fp-mode #radial-btn{display:none!important}';
-    document.head.appendChild(st);
-  }
-
+  // A6：拇指热区与轮盘/按钮外观已迁入 src/styles/product.css 静态表（首屏内联生效）。
   if (typeof document === 'undefined' || typeof HOST === 'undefined') return;
 
   // —— 轮盘 DOM（一次性动态挂载） ——

@@ -111,26 +111,10 @@ HOST.replayRecord = replayRecord;   // v8-g3：供 70-loop 设施击毁入回放
 // 旧实现到首次结算才惰性注入样式——此前它以 display:block / position:static
 // 停在文档流里，「跳过回放」按钮可被 Tab 聚焦、读屏会读出空「精彩回放」对话框。
 function _rpCss() {
-  if (RP.css || typeof document === 'undefined' || !document.createElement) return;
+  // A6：遮幅样式已迁入 product.css 静态表（随首屏内联生效，加载即隐藏 #replay-ov）。
+  // 仍保留此钩子：给静态节点补 aria-hidden，并在模块加载时调用一次。
+  if (typeof document === 'undefined' || !document.createElement) return;
   RP.css = true;
-  const st = document.createElement('style');
-  st.textContent =
-    '#replay-ov{position:fixed;inset:0;z-index:60;pointer-events:none;display:none}' +
-    '#replay-ov.on{display:block}' +
-    '#replay-ov>i{position:absolute;left:0;right:0;height:10vh;background:#000}' +
-    '#replay-ov>i:first-child{top:0}#replay-ov>i:nth-child(2){bottom:0}' +
-    '#replay-cap{position:absolute;left:4vw;right:calc(3vw + 150px);bottom:calc(10vh + 14px);color:#f1e2bf;font:600 min(18px,3.6vmin)/1.3 sans-serif;' +
-    'letter-spacing:.08em;text-shadow:0 1px 4px #000}' +
-    '#replay-cap em{display:block;font-style:normal;font-size:.7em;letter-spacing:.3em;opacity:.75;margin-bottom:4px}' +
-    '#btn-replay-skip{position:absolute;right:3vw;bottom:calc(10vh + 12px);pointer-events:auto;cursor:pointer;' +
-    'background:rgba(0,0,0,.55);color:#f1e2bf;border:1px solid rgba(241,226,191,.5);border-radius:4px;' +
-    'font:13px/1 sans-serif;padding:9px 14px;min-height:44px;touch-action:manipulation}' +
-    'body.rp-on #fp-hud,body.rp-on #mission,body.rp-on #panel,body.rp-on #hud-top,body.rp-on #views,body.rp-on #guide,' +
-    'body.rp-on #labels,body.rp-on #killfeed,body.rp-on #tac-radar,body.rp-on #farp-hud,body.rp-on #streak,body.rp-on #radio-sub,' +
-    'body.rp-on #service-actions,body.rp-on #hud-rwr,body.rp-on #hud-threat-cue,body.rp-on #canyon-hud,' +
-    'body.rp-on #sortie-feedback,body.rp-on #mobile-hud,body.rp-on #mobile-fire{opacity:0!important;pointer-events:none!important;transition:opacity .15s}' +
-    '.rp-btn{margin-top:8px}';
-  (document.head || document.body).appendChild(st);
   const ov = UI('replay-ov');
   if (ov && ov.setAttribute) ov.setAttribute('aria-hidden', 'true');
 }

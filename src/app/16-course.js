@@ -50,12 +50,12 @@ class FlightCourse {
     });
     // 悬停区：地面圆环 + 半透明柱体
     const HZ = COURSE.HOVER_ZONE;
-    this.zoneMat = new THREE.MeshBasicMaterial({ color: 0x9fd4b8, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide });
+    this.zoneMat = new THREE.MeshBasicMaterial({ color: 0x8ed4bd, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide });
     this.zone = new THREE.Mesh(new THREE.CylinderGeometry(HZ.r, HZ.r, HZ.alt1 - HZ.alt0, 32, 1, true), this.zoneMat);
     this.zone.position.set(HZ.x, (HZ.alt0 + HZ.alt1) / 2, HZ.z);
     this.root.add(this.zone);
     this.zoneRing = new THREE.Mesh(new THREE.RingGeometry(HZ.r - 0.25, HZ.r, 48),
-      new THREE.MeshBasicMaterial({ color: 0x9fd4b8, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide }));
+      new THREE.MeshBasicMaterial({ color: 0x8ed4bd, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide }));
     this.zoneRing.rotation.x = -Math.PI / 2;
     this.zoneRing.position.set(HZ.x, 0.05, HZ.z);
     this.root.add(this.zoneRing);

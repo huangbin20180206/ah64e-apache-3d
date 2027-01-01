@@ -267,6 +267,34 @@ class FPView {
       if (bz) bind('fp-touch-z', 'z');
       if (be) bind('fp-touch-e', 'e');
     }
+    // B1：触屏自由瞄准——在画布上单指拖动写 vYaw/vPitch（与鼠标同符号、同 S.fpSens 缩放）。
+    // 触屏没有指针锁定，原先只能靠固定 1.5 rad/s 的光标偏移或俯仰键，近处目标无法瞄准。
+    // 只认触摸/触控笔（鼠标交给指针锁定与备用瞄准），单指独占，松手/取消即释放。
+    const cv = this.canvas;
+    if (cv && cv.addEventListener && !this._dragBound) {
+      this._dragBound = true;
+      let dragId = null, lx = 0, ly = 0;
+      cv.addEventListener('pointerdown', e => {
+        if (!this.active || dragId !== null) return;
+        if (e.pointerType === 'mouse') return;
+        if (HOST.isGameplayInputBlocked()) return;
+        dragId = e.pointerId; lx = e.clientX; ly = e.clientY;
+        try { cv.setPointerCapture(e.pointerId); } catch (_) { /* 合成事件无捕获 */ }
+      });
+      cv.addEventListener('pointermove', e => {
+        if (dragId !== e.pointerId || !this.active) return;
+        const dx = e.clientX - lx, dy = e.clientY - ly;
+        lx = e.clientX; ly = e.clientY;
+        if (!dx && !dy) return;
+        const s = 0.004 * ((HOST.S && HOST.S.fpSens) || 1);
+        this.vYaw -= dx * s;
+        this.vPitch = clamp(this.vPitch + dy * s, -1.05, 1.82);
+      });
+      const endDrag = e => { if (dragId === e.pointerId) dragId = null; };
+      cv.addEventListener('pointerup', endDrag);
+      cv.addEventListener('pointercancel', endDrag);
+      cv.addEventListener('lostpointercapture', endDrag);
+    }
   }
 
   // 提示条只在"FP 激活且指针未锁定"时出现；锁定后立即收起不挡视野。
@@ -1149,7 +1177,7 @@ class FPView {
     // 7. 威胁与交战状态平显指示（与 97-threatfeedback 单一事实源同源）
     const tf = HOST.threatFeedback ? (HOST.threatFeedback.peek ? HOST.threatFeedback.peek() : HOST.threatFeedback.state()) : null;
     if (tf && !tf.hudUnavailable && tf.top && tf.top.tier >= 2 && tf.displayIhadss) {
-      const tCol = tf.top.tier >= 4 ? '#ff5a4a' : tf.top.severity === 'caution' ? '#5fd0a8' : tf.top.tier === 3 ? '#ffb347' : '#ffe066';
+      const tCol = tf.top.tier >= 4 ? '#ff5a4a' : tf.top.severity === 'caution' ? '#8ed4bd' : tf.top.tier === 3 ? '#ffb347' : '#ffe066';
       const ty = h - Math.max(82, h * 0.14);
       ctx.save();
       ctx.strokeStyle = tCol; ctx.fillStyle = tCol;

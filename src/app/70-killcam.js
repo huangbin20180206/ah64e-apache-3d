@@ -47,19 +47,6 @@ function _kcBars(show) {
       el.setAttribute('aria-label', '击毁特写');
     }
     el.innerHTML = '<i></i><i></i><span>击毁特写</span><button id="killcam-skip" type="button">跳过特写</button>';
-    const st = document.createElement('style');
-    st.textContent =
-      '#killcam-bars{position:fixed;inset:0;pointer-events:none;z-index:30;opacity:0;transition:opacity .18s}' +
-      '#killcam-bars.on{opacity:1}' +
-      '#killcam-bars i{position:absolute;left:0;right:0;height:9vh;background:#000}' +
-      '#killcam-bars i:first-child{top:0}#killcam-bars i:nth-child(2){bottom:0}' +
-      '#killcam-bars span{position:absolute;right:3vw;bottom:3vh;color:#e9d7b0;font:13px/1 sans-serif;letter-spacing:.12em;opacity:.8}' +
-      '#killcam-skip{position:absolute;right:3vw;bottom:7vh;min-width:44px;min-height:44px;padding:8px 12px;' +
-      'border:1px solid rgba(233,215,176,.65);border-radius:4px;background:rgba(12,18,22,.86);color:#f5e7c8;' +
-      'font:12px/1 sans-serif;cursor:pointer;pointer-events:auto}' +
-      '#killcam-skip:focus-visible{outline:2px solid #edc38b;outline-offset:3px}' +
-      'body.kc-on #fp-hud,body.kc-on #mission,body.kc-on #panel,body.kc-on #hud-top,body.kc-on #views,body.kc-on #guide,body.kc-on #labels{opacity:0;transition:opacity .15s}';
-    document.head.appendChild(st);
     document.body.appendChild(el);
     const skip = typeof el.querySelector === 'function' ? el.querySelector('#killcam-skip') : null;
     if (skip) skip.onclick = e => { e.preventDefault(); e.stopPropagation(); _kcFinish(); };

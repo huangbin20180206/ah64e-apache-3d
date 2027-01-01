@@ -12,14 +12,7 @@
 
 const NIGHT = { flir: false, scan: 0, mats: new Map(), materialCache: new WeakMap(), flares: 4, fl: null };
 
-function _flirCss() {
-  if (document.getElementById('p5-flir-css')) return;
-  const st = document.createElement('style');
-  st.id = 'p5-flir-css';
-  st.textContent = 'body.p5-flir::after{content:attr(data-nv-label);position:fixed;top:116px;left:50%;transform:translateX(-50%);' +
-    'font:600 13px/1 monospace;letter-spacing:3px;color:#d8ffd8;text-shadow:0 0 6px #6f6;pointer-events:none;z-index:39;opacity:.85}';
-  document.head.appendChild(st);
-}
+function _flirCss() { /* A6：热成像标签样式已迁入 product.css 静态表，无需运行时注入 */ }
 
 function setFlir(on) {
   const nv = HOST.nightVision;

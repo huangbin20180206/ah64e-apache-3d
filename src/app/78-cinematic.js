@@ -28,24 +28,7 @@ const CINE_SUB = [
 ];
 const CINE_DUR = 14.0;
 
-// 注入开场专用 CSS（letterbox / 字幕 / 沉浸模式隐藏 HUD）
-(function cineStyle() {
-  const st = document.createElement('style');
-  st.textContent =
-    '#cinema-bar-t,#cinema-bar-b{position:fixed;left:0;right:0;height:0;background:#000;' +
-    'z-index:70;transition:height .9s cubic-bezier(.6,0,.3,1);pointer-events:none}' +
-    '#cinema-bar-t{top:0}#cinema-bar-b{bottom:0}' +
-    '#cinema-bar-t.show,#cinema-bar-b.show{height:9vh}' +
-    '#cinema-sub{position:fixed;left:50%;bottom:12%;transform:translateX(-50%);' +
-    'color:#e3eaf1;font-size:15px;letter-spacing:.42em;white-space:nowrap;' +
-    'text-shadow:0 2px 14px rgba(0,0,0,.9);opacity:0;transition:opacity .7s ease;' +
-    'z-index:71;pointer-events:none;font-family:var(--sans)}' +
-    '#cinema-sub.show{opacity:1}' +
-    'body.cinema-mode #top,body.cinema-mode #views,body.cinema-mode #specs,' +
-    'body.cinema-mode #guide{opacity:0!important;pointer-events:none!important}' +
-    'body.cinema-mode #toast{display:none!important}';
-  document.head.appendChild(st);
-})();
+// A6：开场运镜遮幅/字幕样式已迁入 src/styles/product.css 静态表。
 
 function cineStart() {
   if (cinema.on) return;

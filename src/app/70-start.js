@@ -205,6 +205,12 @@ function finishStartupPaint() {
     if (!_ctxLost && !loading.dataset.error) {
       loading.dataset.startupReady = 'true';
       loading.classList.add('done');
+      // C5：首屏就绪后的空闲时段预热其余地形贴图，避免首次切换场景时同步生成造成卡顿。
+      // 只在真实世界对象带 prewarmTerrains 时调度（纯测试桩 W 无此能力时不挂任何计时器）。
+      if (typeof W !== 'undefined' && W && typeof W.prewarmTerrains === 'function') {
+        if (typeof requestIdleCallback === 'function') requestIdleCallback(() => W.prewarmTerrains(), { timeout: 6000 });
+        else setTimeout(() => W.prewarmTerrains(), 2500);
+      }
     }
   }, 260);
 }

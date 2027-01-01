@@ -28,10 +28,11 @@ def _out():
 
 # ---------- 70-replay ----------
 def test_replay_overlay_styled_and_hidden_at_load():
-    """#replay-ov 是模板静态节点：样式必须在模块加载时注入，否则首次结算前它以
-    display:block/position:static 留在文档流里，跳过按钮可被 Tab 聚焦、读屏读出空对话框。"""
+    """#replay-ov 是模板静态节点，默认以 display:none 隐藏（A6：遮幅样式已迁入 product.css 静态表，
+    随首屏内联生效，不再依赖运行时注入），跳过按钮不可被 Tab 聚焦。"""
     o = _out()["load"]
-    assert o["styleAtLoad"] == 1 and o["hidesOv"]
+    assert o["hidesOv"], 'product.css 静态表应默认隐藏 #replay-ov'
+    assert o["styleAtLoad"] == 0, 'A6 后模块不再运行时注入 <style>'
     assert o["ariaHidden"] == "true"
 
 
@@ -40,7 +41,7 @@ def test_replay_start_gate_single_entry_and_aria():
     assert f["activeRefused"]                    # 任务进行中不得开播（会被下一帧立刻停掉）
     assert f["rows"] == 1                        # 重复 replayOffer 只留一个「精彩回放」入口
     assert f["started"] and f["ariaOn"] == "false" and f["ariaOff"] == "true"
-    assert f["stylesOnce"] == 1 and f["skipListeners"] == 1   # 样式与跳过监听都只装一次
+    assert f["stylesOnce"] == 0 and f["skipListeners"] == 1   # A6 静态样式后不再注入；跳过监听只装一次
 
 
 def test_replay_enters_and_leaves_host_dialog_stack_with_skip_focus():

@@ -18,101 +18,11 @@ const ARM = {
 };
 const ARM_N = ARMORY_ITEMS.length;
 const ARM_DIR = 'assets/armory/';
-const ARM_CSS = `
-#armory{position:fixed;inset:0;z-index:60;display:none;color:#e8efe9;background:#05080a;overflow:hidden;
-  font-family:inherit;user-select:none;-webkit-user-select:none;touch-action:none}
-#armory.on{display:block;animation:armIn .45s ease both}
-@keyframes armIn{from{opacity:0}to{opacity:1}}
-#armory .arm-bg{position:absolute;inset:-20px;background:#05080a center/cover no-repeat;opacity:.22;filter:blur(14px) saturate(.6)}
-#armory .arm-grid{position:absolute;inset:0;pointer-events:none;
-  background:linear-gradient(rgba(159,212,184,.05) 1px,transparent 1px) 0 0/48px 48px,
-             linear-gradient(90deg,rgba(159,212,184,.05) 1px,transparent 1px) 0 0/48px 48px,
-             radial-gradient(ellipse at 30% 50%,rgba(5,8,10,0) 0%,rgba(5,8,10,.85) 75%)}
-#armory .arm-top{position:absolute;left:0;right:0;top:0;height:56px;display:flex;align-items:center;gap:16px;padding:0 20px;
-  border-bottom:1px solid rgba(159,212,184,.16);background:linear-gradient(180deg,rgba(3,5,6,.9),rgba(3,5,6,.4))}
-#armory .arm-brand{display:flex;flex-direction:column;line-height:1.15}
-#armory .arm-brand i{font-style:normal;font-family:var(--mono);font-size:9px;letter-spacing:.36em;color:#6f8a7d}
-#armory .arm-brand b{font-size:17px;letter-spacing:.3em}
-#armory .arm-count{margin-left:auto;font-family:var(--mono);font-size:12px;letter-spacing:.2em;color:var(--mil)}
-#armory .arm-x{width:36px;height:36px;border:1px solid rgba(159,212,184,.3);background:rgba(255,255,255,.03);color:#cfe3d8;
-  font-size:16px;cursor:pointer;border-radius:3px}
-#armory .arm-x:hover,#armory .arm-x:focus-visible{border-color:var(--mil);color:#fff;outline:none}
-@media(pointer:coarse){#armory .arm-x{width:44px;height:44px}}
-#armory .arm-wheel{position:absolute;left:0;top:56px;bottom:0;width:min(40vw,560px);cursor:grab;touch-action:none}
-#armory .arm-wheel.drag{cursor:grabbing}
-#armory .arm-wheel canvas{position:absolute;inset:0;width:100%;height:100%}
-#armory .arm-item{position:absolute;left:0;top:0;display:flex;align-items:center;gap:8px;white-space:nowrap;
-  transform-origin:0 0;cursor:pointer;color:#a9b8b0;font-size:14px;letter-spacing:.12em;will-change:transform,opacity}
-#armory .arm-item i{font-style:normal;font-family:var(--mono);font-size:10px;color:#6f8a7d;letter-spacing:.1em}
-#armory .arm-item.w i{color:#a8885a}
-#armory .arm-item.on{color:#fff;font-weight:700;text-shadow:0 0 12px rgba(159,212,184,.45)}
-#armory .arm-item.on i{color:var(--mil)}
-#armory .arm-item.w.on i{color:#f0b45a}
-#armory .arm-hub{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;
-  transform:translate(-50%,-50%);text-align:center}
-#armory .arm-hub b{font-size:20px;letter-spacing:.3em;padding-left:.3em}
-#armory .arm-hub i{font-style:normal;font-family:var(--mono);font-size:9px;letter-spacing:.32em;color:#6f8a7d;margin-top:4px}
-#armory .arm-hint{position:absolute;left:18px;bottom:16px;font-size:11px;color:#6f8a7d;letter-spacing:.12em;pointer-events:none}
-#armory .arm-view{position:absolute;top:76px;right:clamp(16px,3vw,48px);bottom:20px;left:calc(min(40vw,560px) + 12px);
-  display:flex;flex-direction:column;gap:12px;min-width:0}
-#armory .arm-frame{position:relative;flex:0 0 auto;width:100%;aspect-ratio:16/10;max-height:58vh;overflow:hidden;background:#0a0f10;
-  border:1px solid rgba(159,212,184,.22)}
-#armory .arm-frame img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;
-  filter:var(--armg)}
-#armory{--armg:brightness(.8) contrast(1.12) saturate(.72)}  /* 统一调色：压暗、提对比、降饱和，白天空不再刺眼 */
-#armory .arm-frame img.cur{opacity:1;animation:armKen 14s ease-out both}
-#armory .arm-frame img.in{opacity:1;animation:armWipe .7s cubic-bezier(.2,.7,.2,1) both,armKen 14s ease-out both}
-@keyframes armWipe{from{clip-path:inset(0 100% 0 0);filter:brightness(1.8) saturate(.2)}to{clip-path:inset(0 0 0 0);filter:var(--armg)}}
-@keyframes armKen{from{transform:scale(1.06)}to{transform:scale(1)}}
-#armory .arm-scan{position:absolute;top:0;bottom:0;width:3px;left:-4px;background:var(--mil);box-shadow:0 0 18px 4px rgba(159,212,184,.55);opacity:0;pointer-events:none}
-#armory .arm-scan.go{animation:armScan .7s cubic-bezier(.2,.7,.2,1) both}
-#armory .arm-frame.arm-img-fallback::before{content:'【 战术装备图像档案归档调取中 】';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;letter-spacing:.3em;color:var(--mil);background:radial-gradient(ellipse at center,rgba(18,52,60,.4) 0%,rgba(5,8,10,.9) 70%);z-index:1}
-@keyframes armScan{0%{left:0;opacity:1}90%{opacity:1}100%{left:100%;opacity:0}}
-#armory .arm-frame::after{content:'';position:absolute;inset:0;pointer-events:none;
-  background:linear-gradient(0deg,rgba(3,6,7,.88) 0%,rgba(3,6,7,0) 42%),
-             linear-gradient(180deg,rgba(3,6,7,.45) 0%,rgba(3,6,7,0) 32%),
-             radial-gradient(ellipse 75% 70% at 50% 45%,rgba(3,6,7,0) 55%,rgba(3,6,7,.7) 100%),
-             linear-gradient(rgba(18,52,60,.22),rgba(18,52,60,.22)),
-             repeating-linear-gradient(0deg,rgba(0,0,0,.08) 0 1px,transparent 1px 3px)}
-#armory .arm-cn{position:absolute;width:18px;height:18px;border:2px solid var(--mil);z-index:2;pointer-events:none}
-#armory .arm-cn.a{left:8px;top:8px;border-right:0;border-bottom:0}
-#armory .arm-cn.b{right:8px;top:8px;border-left:0;border-bottom:0}
-#armory .arm-cn.c{left:8px;bottom:8px;border-right:0;border-top:0}
-#armory .arm-cn.d{right:8px;bottom:8px;border-left:0;border-top:0}
-#armory .arm-cap{position:absolute;left:22px;right:22px;bottom:16px;z-index:2}
-#armory .arm-cap i{font-style:normal;font-family:var(--mono);font-size:11px;letter-spacing:.3em;color:var(--mil)}
-#armory .arm-cap.w i{color:#f0b45a}
-#armory .arm-cap h2{margin:4px 0 0;font-size:clamp(22px,3vw,38px);letter-spacing:.12em;line-height:1.15}
-#armory .arm-cap em{font-style:normal;font-family:var(--mono);font-size:11px;letter-spacing:.28em;color:#9aa7a0}
-#armory .arm-params{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0}
-#armory .arm-params div{border-left:2px solid rgba(159,212,184,.5);padding:4px 8px;background:rgba(255,255,255,.025);
-  opacity:0;transform:translateY(6px);transition:opacity .35s ease,transform .35s ease}
-#armory .arm-params.w div{border-left-color:rgba(240,180,90,.6)}
-#armory .arm-params div.on{opacity:1;transform:none}
-#armory .arm-params dt{font-size:10px;color:#7d8a83;letter-spacing:.14em}
-#armory .arm-params dd{margin:2px 0 0;font-size:13px;color:#e8efe9;line-height:1.35}
-#armory .arm-body{margin:0;font-size:14.5px;line-height:1.85;color:#cfd9d3;letter-spacing:.04em;flex:1 1 auto;overflow:auto;min-height:0;cursor:pointer}
-#armory .arm-caret{display:inline-block;width:8px;height:1.05em;margin-left:2px;vertical-align:-2px;background:var(--mil);animation:armBlink 1s steps(1) infinite}
-@keyframes armBlink{50%{opacity:0}}
-#armory .arm-credit{font-size:10px;color:#5f6f67;letter-spacing:.06em}
-@media (max-width:1100px){#armory .arm-params{grid-template-columns:repeat(2,minmax(0,1fr))}}
-/* 竖屏：轮盘到底部露出上半圆，内容在上方 */
-#armory.v .arm-wheel{left:0;right:0;top:auto;bottom:0;width:auto;height:min(34vh,72vw)}
-#armory.v .arm-item{transform-origin:0 0;font-size:13px;flex-direction:column;gap:2px;letter-spacing:.06em}
-#armory.v .arm-hint{display:none}
-#armory.v .arm-view{left:12px;right:12px;top:64px;bottom:calc(min(34vh,72vw) + 4px);gap:8px}
-#armory.v .arm-frame{max-height:32vh}
-#armory.v .arm-body{font-size:13.5px;line-height:1.7}
-#armory.v .arm-params dd{font-size:12px}
-@media (prefers-reduced-motion:reduce){#armory .arm-frame img.in,#armory .arm-frame img.cur{animation:none}#armory .arm-scan.go{animation:none}}
-`;
+// A6：装备图鉴样式常量已迁入 src/styles/product.css 静态表（首屏内联生效）。
 
 function _armBuild() {
   if (ARM.built) return;
   ARM.built = true;
-  const st = document.createElement('style');
-  st.textContent = ARM_CSS;
-  document.head.appendChild(st);
   const el = document.createElement('div');
   el.id = 'armory';
   el.setAttribute('role', 'dialog');
@@ -198,13 +108,13 @@ function _armDraw() {
   ctx.fillStyle = grd;
   ctx.beginPath(); ctx.arc(cx, cy, R * 1.02, 0, Math.PI * 2); ctx.fill();
   // 外圈刻度（随轮盘转）
-  ctx.strokeStyle = 'rgba(159,212,184,.28)'; ctx.lineWidth = 1;
+  ctx.strokeStyle = 'rgba(142,212,189,.28)'; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
   for (let k = 0; k < 144; k++) {
     const a = base + off + k * Math.PI * 2 / 144;
     const long = k % 6 === 0;
     const r0 = R * (long ? 0.93 : 0.96);
-    ctx.strokeStyle = long ? 'rgba(159,212,184,.55)' : 'rgba(159,212,184,.22)';
+    ctx.strokeStyle = long ? 'rgba(142,212,189,.55)' : 'rgba(142,212,189,.22)';
     ctx.beginPath();
     ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
     ctx.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R);
@@ -221,7 +131,7 @@ function _armDraw() {
   }
   vis.sort((p, q) => q.ar - p.ar);          // 选中项最后画，压在邻居上面
   for (const v of vis) {
-    const c = ARMORY_ITEMS[v.i].cat === 'w' ? '240,180,90' : '159,212,184';
+    const c = ARMORY_ITEMS[v.i].cat === 'w' ? '240,180,90' : '142,212,189';
     const pop = R * 0.06 * v.near, ox = Math.cos(v.a) * pop, oy = Math.sin(v.a) * pop;
     const rOut = R * (0.86 + 0.07 * v.near), half = step * 0.42;
     ctx.beginPath();
@@ -246,14 +156,14 @@ function _armDraw() {
   // 内圈：虚线环（反向慢转）+ 实心轴心
   ctx.lineWidth = 1;
   ctx.setLineDash([3, 6]);
-  ctx.strokeStyle = 'rgba(159,212,184,.3)';
+  ctx.strokeStyle = 'rgba(142,212,189,.3)';
   ctx.beginPath(); ctx.arc(cx, cy, R * 0.42, -off * 0.5, -off * 0.5 + Math.PI * 2); ctx.stroke();
   ctx.setLineDash([]);
   ctx.fillStyle = 'rgba(6,10,10,.95)';
-  ctx.strokeStyle = 'rgba(159,212,184,.45)';
+  ctx.strokeStyle = 'rgba(142,212,189,.45)';
   ctx.beginPath(); ctx.arc(cx, cy, R * 0.34, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   // 指针：从轴心指向所选条目，外缘一个三角
-  const pc = ARMORY_ITEMS[Math.max(0, ARM.sel)].cat === 'w' ? '240,180,90' : '159,212,184';
+  const pc = ARMORY_ITEMS[Math.max(0, ARM.sel)].cat === 'w' ? '240,180,90' : '142,212,189';
   const ux = Math.cos(base), uy = Math.sin(base);
   ctx.strokeStyle = 'rgba(' + pc + ',.5)';
   ctx.beginPath(); ctx.moveTo(cx + ux * R * 0.34, cy + uy * R * 0.34); ctx.lineTo(cx + ux * R * 0.62, cy + uy * R * 0.62); ctx.stroke();

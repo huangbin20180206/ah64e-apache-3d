@@ -41,6 +41,15 @@ HOST.makeTheater = function (W) {
     headquarters: ['command-base', 'post', 0xbad0ad], badlands: ['eroded-badlands', 'fin', 0xdbad8b],
     reservoir: ['reservoir-dam', 'dam', 0xb6dee0], plateau: ['plateau-front', 'step', 0xd4d0ac],
   };
+  // D1：每战区专属主色 accent（18 个色相分散 15°–340°，饱和度 0.34–0.52）——
+  // 路线标记饰边（trim）取该色，18 个战区的进入识别不再共用同一套浅色饰边。
+  const accents = {
+    outpost: 0xd98c5a, delta: 0x5fb8d9, mine: 0xd9b55a, pass: 0x9fb3c8,
+    airfield: 0x9ad95f, quarry: 0xc0c8d9, riverbed: 0xd9a05f, meadow: 0x6fd98c,
+    saltflat: 0xd9d0a8, mesa: 0xd96f5a, river: 0x5ad9b8, urban: 0xb8a8d9,
+    canyon: 0xe08a4e, rail: 0xd9c05a, headquarters: 0x7fa8d9, badlands: 0xc97a5a,
+    reservoir: 0x5fc0d9, plateau: 0xa8c97a,
+  };
   const materialRoles = { structure: [0.92, 0], routeBase: [0.98, 0], routeTrim: [0.46, 0.28] };
   let live = null, generation = 0, strikeCd = 0, previous = null;
   // v6-g1：战区地形细节图。地形原本只有顶点色（5u 网格 ±7% 随机明暗），低空看是
@@ -195,7 +204,8 @@ HOST.makeTheater = function (W) {
     const spec = profiles[d.profile] || profiles.outpost;
     const root = new THREE.Group(); root.name = '战区-' + d.profile;
     const A = live = { key, d, root, geometries: new Set(), materials: new Set(), textures: new Set(),
-      profile: d.profile, landmark: spec[0], visualIdentity: (identities[d.profile] || identities.outpost)[0], routeMarkers: 0,
+      profile: d.profile, landmark: spec[0], visualIdentity: (identities[d.profile] || identities.outpost)[0],
+      accent: accents[d.profile] != null ? accents[d.profile] : (identities[d.profile] || identities.outpost)[2], routeMarkers: 0,
       hills: [], roads: 0, water: 0, assets: 0, batches: 0, grid: null, roadSegments: [], waterAreas: [], lodGroups: [] };
     W.scene.add(root);
     const token = generation, rng = mulberry32(d.seed || 1);
@@ -557,7 +567,9 @@ HOST.makeTheater = function (W) {
     }
     // 路线标记只进 parts，不登记道路、水系或物理网格；每条路线最多十二对。
     // 分段弧长采样不消耗地形随机序列，相同部署重建时顶点和数量完全一致。
-    const identity = identities[d.profile] || identities.outpost, pattern = identity[1], trim = identity[2];
+    const identity = identities[d.profile] || identities.outpost, pattern = identity[1];
+    // D1：trim 默认沿用身份表第二色，有专属 accent 时优先用 accent（保持明度相近）。
+    const trim = accents[d.profile] != null ? accents[d.profile] : identity[2];
     const markerBox = (x, y, z, w, h, depth, hex, angle = 0) => {
       const paint = hex === trim ? new THREE.Color(hex).multiplyScalar(0.72).getHex() : hex;
       box(x, y, z, w, h, depth, paint, angle, hex === trim ? 'routeTrim' : 'routeBase');
@@ -678,5 +690,5 @@ HOST.makeTheater = function (W) {
   return { apply, groundHeightAt, occluded, collide, updateLOD,
     landmark: () => live ? live.landmark : '',
     dispose: clear,
-    state: () => live ? { profile: live.profile, landmark: live.landmark, visualIdentity: live.visualIdentity, routeMarkers: live.routeMarkers, hills: live.hills.length, roads: live.roads, water: live.water, assets: live.assets, batches: live.batches, terrainTriangles: live.terrainTriangles, roadSegments: live.roadSegments.map(r => ({ ...r, a: { ...r.a }, b: { ...r.b } })), waterAreas: live.waterAreas.map(w => ({ ...w })), cacheEntries: 1 } : { profile: null, landmark: null, visualIdentity: null, routeMarkers: 0, hills: 0, roads: 0, water: 0, assets: 0, batches: 0, cacheEntries: 0 } };
+    state: () => live ? { profile: live.profile, landmark: live.landmark, visualIdentity: live.visualIdentity, accent: live.accent, routeMarkers: live.routeMarkers, hills: live.hills.length, roads: live.roads, water: live.water, assets: live.assets, batches: live.batches, terrainTriangles: live.terrainTriangles, roadSegments: live.roadSegments.map(r => ({ ...r, a: { ...r.a }, b: { ...r.b } })), waterAreas: live.waterAreas.map(w => ({ ...w })), cacheEntries: 1 } : { profile: null, landmark: null, visualIdentity: null, accent: null, routeMarkers: 0, hills: 0, roads: 0, water: 0, assets: 0, batches: 0, cacheEntries: 0 } };
 };

@@ -111,6 +111,10 @@ class EnemyVis {
     // 共享材质（程序化先例：MeshStandardMaterial 两枚，零新增类别）
     const bodyMat = vcMat(0.70, 0.28);
     const rotorMat = vcMat(0.55, 0.40);
+    // D4：夜间敌方弱轮廓光——对敌机材质（含 GLB 换壳后的材质）做极弱冷色自发光，
+    // 让夜色下的暗色敌机机影与天空/地面保持轮廓对比；昼间/热成像不生效（见 _syncNightRim）。
+    this._rimMats = new Set([bodyMat, rotorMat]);
+    this._rimOn = false;
     const bodyGeo = _evPartsBody(), rotorGeo = _evPartsRotor();
     this.units = [];
     for (let i = 0; i < 2; i++) {
@@ -157,6 +161,8 @@ class EnemyVis {
         ud.rotor = m.getObjectByName(sh.rotor) || ud.rotor;
         ud.tail = m.getObjectByName(sh.tail);
         ud.axis = sh.axis;
+        m.traverse(o => { if (o.isMesh && o.material) for (const mm of (Array.isArray(o.material) ? o.material : [o.material])) if (mm && mm.emissive) this._rimMats.add(mm); });
+        this._rimOn = false;   // 新材质接入后强制下一帧重新同步夜间轮廓光
       }
     }, undefined, () => {});
     // nearest/hitTest 桥接包装（持久对象——65/46 拿到 t.pos 直接可用）
@@ -237,6 +243,8 @@ class EnemyVis {
     if (!km || this.kamikaze === km) return;
     this.kamikaze = km;
     const geo = _evPartsDrone(), mat = vcMat(0.62, 0.30);
+    if (this._rimMats) this._rimMats.add(mat);
+    this._rimOn = false;   // 新材质接入后强制下一帧重新同步夜间轮廓光
     const lampGeo = new THREE.SphereGeometry(0.07, 6, 5);
     const lampMat = new THREE.MeshBasicMaterial({ color: 0xff3020 });
     this.kzUnits = [];
@@ -421,6 +429,23 @@ class EnemyVis {
     }
     this._kzTime = (this._kzTime || 0) + dt;
     this._kzUpdate(dt, this._kzTime);
+    this._syncNightRim();
+  }
+
+  // D4：夜间敌方弱轮廓光同步（只在环境/热成像状态切换时写材质，稳态零开销）
+  _syncNightRim() {
+    const S = HOST.S;
+    const night = !!(S && S.env === 'night');
+    if (night === this._rimOn) return;
+    const comp = (typeof HOST !== 'undefined' && HOST.composer) || null;
+    if (comp && comp.thermal > 0.5) { this._rimOn = false; return; }   // FLIR 接管发光时让位
+    this._rimOn = night;
+    if (!this._rimMats) return;
+    for (const m of this._rimMats) {
+      if (!m || !m.emissive) continue;
+      if (night) { m.emissive.setHex(0x2a4a55); m.emissiveIntensity = 0.55; }
+      else { m.emissive.setHex(0x000000); m.emissiveIntensity = 1; }
+    }
   }
 
   // resetRange 兜底：87.reset 由 72-uibind 调，这里只清视觉（mesh/曳光/动画）

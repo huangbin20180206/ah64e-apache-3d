@@ -1,5 +1,18 @@
 # AH-64E 全面升级与重构 · 2026-12-31（进行中）
 
+## 2027-01-01 第三轮：遗留项收口（A5/A6/B1/B9/C5/D1/D4/D10）
+
+- A5 绿色令牌统一 `--mil`/`--mil-rgb`/`--accent:var(--mil)`（template + product.css + 7 个 JS 文件 + favicon）。
+- A6 12 个模块运行时 `createElement('style')` 全部迁入 `product.css` 静态表（追加约 19.7 KB），同步 5 处旧断言。
+- B1 触屏 FPV 画布单指拖动写 vYaw/vPitch（`0.004 × S.fpSens`）+ `body.fp-mode #gl{touch-action:none}`。
+- B9 `#fp-tip-reload-label`：mission-active 显示「返场补给」，否则「装填」。
+- C5 `30-world.js` `_terrainMapsFor` + `prewarmTerrains()`；首屏就绪后 `requestIdleCallback` 预热（测试桩无 W.prewarmTerrains 时不挂计时器）。
+- D1 18 战区专属 `accent` 用作路线标记 trim，state 暴露 `accent`。
+- D4 `88-enemyvis.js` `_syncNightRim()` 夜间敌机弱自发光轮廓（热成像时让位）。
+- D10 天空雾霭上限 0.85→0.60 且向 `uFogCol` 混 50% 收窄地平线接缝。
+- 门禁：`npm run check` 通过（manifest 126）；`npm run test:pure` **876 passed**（新增 `test_leftovers_20270101.py` 8 项）；浏览器回归 16/16 PASS（`run_smoke.ps1 -Tests ui_upgrade, fpv_touch_layout, sprint4_controls, visual_identity, visual_continuity, cinematic, cutscene, keybindings, product_upgrade, fixes, armory, sprint10, battlefield_next, fpv, mobile_mission, mobile_drive`，`post consistency: True`，证据 `C:\Users\huang\AppData\Local\Temp\apache_pw\20270101-214238\evidence-20270101-214238-7400.json`）；`dist/app-check.mjs` SHA-256 `ff21d2bf…` 已写入 `final-evidence.md`。`CHANGES-2027-01-01-leftovers.md`。**未提交未推送**。
+- 仍剩余（本批未做）：C7 首屏资产体量（评估项）、封版前项（实体设备、tank.glb 许可、外部主机部署、首次玩家验证）。
+
 ## 2026-12-31 第二轮：遗留项 C3 烟尘池化 + D7 地块法线（已完成）
 
 - WP5-A 烟尘粒子池化（2027-01-01 收尾）：`src/app/65-weapons.js` 112 个独立 Mesh+材质 → 4 个 InstancedMesh 池（glow/smoke × normal/additive），保留 `puffs[i].m.visible` 与 `_puff()` 契约；`clearTransient` 立即归零池；`CHANGES-2027-01-01-puff-pool.md`。实测 6 连爆 112 粒子 2 次 draw call，控制台 0 错误，截图 `artifacts/upgrade-20270101/`。

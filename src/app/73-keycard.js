@@ -13,7 +13,7 @@
 const _KC_KEY = 'ah64_keycard';
 const _KC_GROUPS = {
   up: { c: '#f0b45a', n: '起飞降落' },
-  fly: { c: '#5fd0a8', n: '飞行' },
+  fly: { c: '#8ed4bd', n: '飞行' },
   wpn: { c: '#ff7a63', n: '武器' },
   cam: { c: '#7fb2ff', n: '视角 · 其他' },
 };
@@ -62,58 +62,7 @@ let _kcOpener = null;   // v6-g4：打开前的焦点元素（关闭后回焦）
 // 捕获 click 吞掉，Esc 两个都关不掉；01-host 的 Tab 圈定也把焦点拉回抽屉，.kc-box 无法 Tab 到。
 // 任务开场自动弹出时不入栈，保持原行为（不回焦、不改栈）。
 let _kcInStack = false;
-function _kcCss() {
-  if (document.getElementById('kc-css')) return;
-  const s = document.createElement('style');
-  s.id = 'kc-css';
-  s.textContent = [
-    '#keycard{position:fixed;inset:0;z-index:76;display:flex;align-items:center;justify-content:center;',
-    '  background:rgba(4,6,8,.55);backdrop-filter:blur(2px);opacity:0;transition:opacity .25s}',
-    '#keycard.show{opacity:1}',
-    '#keycard .kc-box{background:rgba(12,16,21,.94);border:1px solid rgba(159,212,184,.25);border-radius:10px;',
-    '  padding:20px 26px 16px;width:min(980px,94vw);max-width:94vw;max-height:calc(100dvh - 24px);box-sizing:border-box;',
-    '  overflow:auto;overscroll-behavior:contain;touch-action:pan-y;box-shadow:0 18px 60px rgba(0,0,0,.55);color:var(--fg)}',
-    '#keycard .kc-k{font:600 11px/1 var(--mono);letter-spacing:.2em;color:var(--mil-dim,#6f8a7d)}',
-    '#keycard .kc-goal{font-size:20px;font-weight:700;margin:8px 0 4px;line-height:1.35}',
-    '#keycard .kc-goal b{color:var(--accent2)}',
-    '#keycard .kc-sub{font-size:13px;color:var(--dim);margin-bottom:14px}',
-    '#keycard .kc-flow{margin:12px 0;padding-left:24px;font-size:13px;line-height:1.65}',
-    '#keycard .kc-flow li{padding:3px 0;overflow-wrap:anywhere}',
-    '#keycard .kc-flow strong{color:var(--accent2)}',
-    '#hint .kc-reopen{display:block;min-height:44px;margin:12px 0;padding:8px 12px;color:var(--fg);background:#193e39;border:1px solid var(--accent);border-radius:4px;cursor:pointer}',
-    '#keycard .kc-extra{font-size:12px;color:var(--fg);line-height:1.6;margin-top:10px;overflow-wrap:anywhere}',
-    '#keycard .kc-kb{display:flex;gap:22px;align-items:flex-end;flex-wrap:wrap;min-width:0}',
-    '#keycard .kc-rows{display:flex;flex-direction:column;gap:5px}',
-    '#keycard .kc-row{display:flex;gap:5px;flex-wrap:wrap}',
-    '#keycard .kc-cap{width:44px;height:50px;border-radius:5px;border:1px solid rgba(255,255,255,.08);',
-    '  background:rgba(255,255,255,.03);display:flex;flex-direction:column;align-items:center;justify-content:flex-start;',
-    '  padding-top:6px;box-sizing:border-box;color:rgba(232,237,242,.22);font:600 15px/1 var(--mono)}',
-    '#keycard .kc-cap i{font-style:normal;font:500 10px/1.15 var(--sans);margin-top:5px;text-align:center;white-space:nowrap}',
-    '#keycard .kc-cap i.kc-l{font-size:9px;letter-spacing:-.04em}',
-    '#keycard .kc-cap.on{color:#0b0f13;border-color:transparent}',
-    '#keycard .kc-cap.on i{color:#0b0f13;font-weight:700}',
-    '#keycard .kc-space{width:236px}',
-    '#keycard .kc-arrows{display:grid;grid-template-columns:repeat(3,44px);gap:5px}',
-    '#keycard .kc-mouse{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--fg);min-width:132px}',
-    '#keycard .kc-mouse div{display:flex;align-items:center;gap:7px}',
-    '#keycard .kc-mouse s{text-decoration:none;display:inline-block;width:10px;height:10px;border-radius:2px}',
-    '#keycard .kc-mi{width:38px;height:54px;border:1.5px solid rgba(232,237,242,.5);border-radius:19px 19px 16px 16px;',
-    '  position:relative;margin-bottom:4px}',
-    '#keycard .kc-mi:before{content:"";position:absolute;left:0;top:0;width:50%;height:22px;border-radius:19px 0 0 0;background:#7fb2ff}',
-    '#keycard .kc-mi:after{content:"";position:absolute;left:50%;top:6px;width:1.5px;height:16px;background:rgba(232,237,242,.5)}',
-    '#keycard .kc-leg{display:flex;gap:16px;margin-top:14px;font-size:12px;color:var(--dim);flex-wrap:wrap}',
-    '#keycard .kc-leg span{display:flex;align-items:center;gap:6px}',
-    '#keycard .kc-leg s{text-decoration:none;width:10px;height:10px;border-radius:2px;display:inline-block}',
-    '#keycard .kc-go{margin-top:14px;text-align:center;font-size:13px;color:var(--accent);letter-spacing:.06em;',
-    '  animation:kcBlink 1.6s ease-in-out infinite}',
-    '#keycard .kc-dismiss{display:block;min-height:44px;margin:10px auto 0;padding:10px 20px;font:inherit;color:var(--fg);background:#193e39;border:1px solid var(--accent);border-radius:6px;cursor:pointer}',
-    '#keycard .kc-box:focus-visible,#keycard .kc-dismiss:focus-visible{outline:2px solid var(--accent);outline-offset:2px}',
-    '@media(max-width:760px){#keycard .kc-box{padding:16px}#keycard .kc-kb{align-items:flex-start}#keycard .kc-rows{width:100%}#keycard .kc-row{padding-left:0!important}#keycard .kc-goal{font-size:18px}}',
-    '@media(prefers-reduced-motion:reduce){#keycard{transition:none}#keycard .kc-go{animation:none}}',
-    '@keyframes kcBlink{50%{opacity:.45}}',
-  ].join('\n');
-  document.head.appendChild(s);
-}
+function _kcCss() { /* A6：键位说明卡样式已迁入 product.css 静态表，无需运行时注入 */ }
 
 function _kcCap(k, label, cls, map) {
   const m = (map || _KC_MAP)[k];

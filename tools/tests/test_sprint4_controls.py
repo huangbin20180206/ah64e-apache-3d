@@ -93,10 +93,18 @@ def run(pg):
     pg.evaluate("document.getElementById('chk-padrumble').click()")
     H.step(pg, 0.1)
 
-    # F) 移动端拇指热区：触屏媒体查询内注入伪元素扩命中区（桌面视口下 computed 为 none，故查样式表文本）
-    hot = pg.evaluate("""() => { const st = document.getElementById('s4-input-css'); return { has: !!st, text: st ? st.textContent : '' }; }""")
-    assert hot['has'] and '#mstick-l::after' in hot['text'] and 'inset:-16px' in hot['text'], ('摇杆应注入扩大的拇指热区伪元素', hot)
-    assert '#radial-btn' in hot['text'] and '#radial-wheel' in hot['text'], '轮盘与长按按钮样式应已注入'
+    # F) 移动端拇指热区：触屏媒体查询内扩伪元素命中区。
+    # A6：原运行时注入的 #s4-input-css 样式已迁入 product.css 静态表（首屏内联），
+    # 改从文档样式表汇总文本（桌面视口下 computed 为 none，故查规则文本）。
+    hot = pg.evaluate("""() => {
+      let text = '';
+      for (const sheet of Array.from(document.styleSheets)) {
+        try { for (const r of Array.from(sheet.cssRules || [])) text += r.cssText + ' '; } catch (_) {}
+      }
+      return { has: text.includes('#mstick-l::after'), text };
+    }""")
+    assert hot['has'] and 'inset: -16px' in hot['text'], ('摇杆应保留扩大的拇指热区伪元素', hot['has'])
+    assert '#radial-btn' in hot['text'] and '#radial-wheel' in hot['text'], '轮盘与长按按钮样式应已在文档样式表'
     print('Sprint 4 端到端通过：街机快飞/轮盘/陀螺仪降级/Dual-Rumble/拇指热区')
 
 

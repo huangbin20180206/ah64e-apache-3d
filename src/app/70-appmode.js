@@ -92,14 +92,6 @@ if (!window._knowKeyBound) {
 }
 
 function buildKnowList() {
-  if (!document.getElementById('p5-kcnav-css')) {
-    const st = document.createElement('style'); st.id = 'p5-kcnav-css';
-    st.textContent = '.kc-nav{display:flex;gap:6px;margin-top:10px;padding-top:8px;border-top:1px solid rgba(159,212,184,.2)}' +
-      '.kc-nb{flex:1;padding:5px 8px;font-size:11px;background:rgba(255,255,255,.05);border:1px solid rgba(159,212,184,.3);color:#d0e6dc;border-radius:3px;cursor:pointer;transition:all .18s ease}' +
-      '.kc-nb:hover{background:rgba(159,212,184,.15);border-color:#9fd4b8;color:#fff}' +
-      '.kc-nb.on{background:#00e6a8;color:#000;font-weight:700;border-color:#00e6a8}';
-    document.head.appendChild(st);
-  }
   const box = UI('know-list');
   if (box && !box.childElementCount) {
     KNOW_CARDS.forEach((c, i) => box.appendChild(_kItem('kcard', String(i), String(i + 1).padStart(2, '0'), c.title, () => focusKnow(i))));
@@ -127,7 +119,7 @@ function _knowFly(node) {
       // 尚未收敛，第二次 clone() 会把"正在发绿光"的中间态当原色存下来，
       // 部件脉冲结束后永久残留绿光。__kcOrig 首次缓存真原色，后续复用。
       const orig = m.material.__kcOrig || (m.material.__kcOrig = m.material.emissive.clone());
-      m.material.emissive.setHex(0x00e6a8);
+      m.material.emissive.setHex(0x8ed4bd);
       let step = 0;
       const pulse = () => {
         step += 0.06;

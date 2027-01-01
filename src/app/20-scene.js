@@ -32,6 +32,7 @@ function skyMaterial() {
     uniforms: {
       uZenith: { value: new THREE.Color(0x1b3f76) },
       uHorizon: { value: new THREE.Color(0x9fb6cc) },
+      uFogCol: { value: new THREE.Color(0xaec5cd) },
       uGround: { value: new THREE.Color(0x2b2f2c) },
       uSunDir: { value: new THREE.Vector3(0.4, 0.5, 0.6).normalize() },
       uSunCol: { value: new THREE.Color(0xfff2dd) },
@@ -55,7 +56,7 @@ function skyMaterial() {
     fragmentShader: /* glsl */`
       precision highp float;
       varying vec3 vDir;
-      uniform vec3 uZenith, uHorizon, uGround, uSunCol;
+      uniform vec3 uZenith, uHorizon, uGround, uSunCol, uFogCol;
       uniform vec3 uSunDir;
       uniform float uSunI, uHaze, uCloud, uStars, uTime;
       uniform float uSand, uLflash, uSnow;
@@ -90,9 +91,12 @@ function skyMaterial() {
         // 米氏散射晕
         float mie = pow(mu, 12.0) * 0.55 + pow(mu, 3.0) * 0.16;
         col += uSunCol * (disc * 22.0 + mie * uSunI * 1.5);
-        // 地平线雾霭，靠近太阳方向更亮
+        // 地平线雾霭，靠近太阳方向更亮。D10：贴近地平线（h→0）的雾霭色向场景雾色
+        // 混 50%，并收窄雾霭上限 0.85→0.60，缩小天空地平线光晕与雾雾色之间的色差接缝。
         float hz = exp(-abs(h) * 9.0) * uHaze * (0.55 + 0.9 * pow(mu, 2.0));
-        col = mix(col, uHorizon * 1.18 + uSunCol * 0.18, clamp(hz, 0.0, 0.85));
+        float hzBand = clamp(hz, 0.0, 0.60);
+        vec3 hzCol = mix(uHorizon * 1.18 + uSunCol * 0.18, uFogCol, 0.5 * (1.0 - clamp(abs(h) * 6.0, 0.0, 1.0)));
+        col = mix(col, hzCol, hzBand);
 
         // 条带云 → 立体云团（电影镜头包 M1）：两层 fbm（大团块+细节破形），
         // 高度带分布（低空积云带），向阳面染太阳色（银边/火烧云），随风漂移

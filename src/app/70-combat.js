@@ -77,18 +77,6 @@ const _hfV = new THREE.Vector3(), _hfF = new THREE.Vector3();
 function _hitFeedback(src, isHeavy = false) {
   radioSay('hit');   // E2 无线电
   if (!_hitEl) {
-    const st = document.createElement('style');
-    st.textContent = '#p5-hitvig{position:fixed;inset:0;pointer-events:none;z-index:40;opacity:0;' +
-      'background:radial-gradient(ellipse at center,rgba(0,0,0,0) 55%,rgba(170,0,0,.55) 100%)}' +
-      '#p5-hitvig.on{animation:p5hv .9s ease-out}' +
-      '#p5-hitvig.heavy{background:radial-gradient(ellipse at center,rgba(180,0,0,.15) 30%,rgba(230,20,10,.85) 100%);animation:p5hv 1.4s ease-out}' +
-      '#p5-hitarc{position:fixed;left:50%;top:50%;width:0;height:0;pointer-events:none;z-index:41;opacity:0}' +
-      '#p5-hitarc i{position:absolute;left:-90px;top:-200px;width:180px;height:50px;border-top:8px solid rgba(255,40,30,.9);' +
-      'border-radius:50% 50% 0 0/100% 100% 0 0;filter:drop-shadow(0 0 6px rgba(255,0,0,.8))}' +
-      '#p5-hitarc.heavy i{left:-110px;top:-210px;width:220px;height:65px;border-top:12px solid rgba(255,30,20,1);filter:drop-shadow(0 0 10px rgba(255,0,0,1))}' +
-      '#p5-hitarc.on{animation:p5ha 1.6s ease-out}' +
-      '@keyframes p5hv{0%{opacity:1}100%{opacity:0}}@keyframes p5ha{0%,40%{opacity:1}100%{opacity:0}}';
-    document.head.appendChild(st);
     _hitEl = document.createElement('div'); _hitEl.id = 'p5-hitvig';
     _hitArc = document.createElement('div'); _hitArc.id = 'p5-hitarc'; _hitArc.appendChild(document.createElement('i'));
     document.body.appendChild(_hitEl); document.body.appendChild(_hitArc);

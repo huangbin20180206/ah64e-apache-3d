@@ -643,6 +643,10 @@ function _tickHud(dt, s, rpm) {
     S._hudPhase = hudPhase;
     const active = S.app === 'play' && S._mission && S._mission.phase === 'active' && !S._mission.frozen;
     if (document.body && document.body.classList) document.body.classList.toggle('mission-active', !!active);
+    // B9：任务 active 时 V 装填被任务规则禁止（70-mission.requestWeaponReload 拒绝并提示返场），
+    // FPV 顶部常驻提示同步改口为「返场补给」，不再显示无效的「V 装填」。
+    const rl = UI('fp-tip-reload-label');
+    if (rl) rl.textContent = active ? ' 返场补给' : ' 装填';
   }
   _tickWeaponFeedback();
   _tickComboMeter();
@@ -843,7 +847,7 @@ function updateTacticalRadar(dt) {
   ctx.fill();
 
   // 同心距离圈 (40u, 80u, 120u)：每次圆弧起笔 moveTo 避免连接出右侧水平射线伪影
-  ctx.strokeStyle = 'rgba(95, 208, 168, 0.22)';
+  ctx.strokeStyle = 'rgba(142, 212, 189, 0.22)';
   ctx.lineWidth = 1;
   ctx.beginPath();
   for (const rRing of [cr * (40 / maxR), cr * (80 / maxR), cr]) {
@@ -853,7 +857,7 @@ function updateTacticalRadar(dt) {
   ctx.stroke();
 
   // 十字十字基线（Heading-up：上方为机头方向）
-  ctx.strokeStyle = 'rgba(95, 208, 168, 0.15)';
+  ctx.strokeStyle = 'rgba(142, 212, 189, 0.15)';
   ctx.beginPath();
   ctx.moveTo(cx, cy - cr); ctx.lineTo(cx, cy + cr);
   ctx.moveTo(cx - cr, cy); ctx.lineTo(cx + cr, cy);
@@ -862,7 +866,7 @@ function updateTacticalRadar(dt) {
   // 雷达扫描线扇区：同步 3D 长弓桅杆 ±150° 往复扫描角（上方 -PI/2 为机头前方）
   if (S.running) {
     const swAng = -Math.PI / 2 + Math.sin(S.radarPhase || 0) * (150 * Math.PI / 180);
-    ctx.strokeStyle = 'rgba(95, 208, 168, 0.45)';
+    ctx.strokeStyle = 'rgba(142, 212, 189, 0.45)';
     ctx.beginPath();
     ctx.moveTo(cx, cy);
     ctx.lineTo(cx + Math.cos(swAng) * cr, cy + Math.sin(swAng) * cr);
@@ -870,7 +874,7 @@ function updateTacticalRadar(dt) {
   }
 
   // 标绘本机（中心绿色三角）
-  ctx.fillStyle = '#5fd0a8';
+  ctx.fillStyle = '#8ed4bd';
   ctx.beginPath();
   ctx.moveTo(cx, cy - 5);
   ctx.lineTo(cx - 3.5, cy + 3.5);
@@ -915,7 +919,7 @@ function updateTacticalRadar(dt) {
       const g = toRadar(goal.x, goal.z);
       if (g.d <= maxR * 1.4) {
         const gx = clamp(g.px, cx - cr + 4, cx + cr - 4), gy = clamp(g.py, cy - cr + 4, cy + cr - 4);
-        ctx.strokeStyle = '#5fd0a8'; ctx.lineWidth = 1.5;
+        ctx.strokeStyle = '#8ed4bd'; ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.moveTo(gx, gy - 5); ctx.lineTo(gx + 5, gy); ctx.lineTo(gx, gy + 5); ctx.lineTo(gx - 5, gy); ctx.closePath(); ctx.stroke();
       }
     }
@@ -1185,7 +1189,7 @@ function updateTacticalRadar(dt) {
   let infoTxt, infoColor;
   if (threatCount === 0) {
     infoTxt = '空域清空 · 可返航停机坪';
-    infoColor = '#5fd0a8';
+    infoColor = '#8ed4bd';
   } else {
     const dMeters = Math.round(nearestDist * U2M);
     infoTxt = `最近威胁: ${nearestClock}点钟 · ${dMeters}m`;

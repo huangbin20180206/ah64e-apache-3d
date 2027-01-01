@@ -131,5 +131,6 @@ def test_sprint4_source_contracts():
     st = read("70-start.js")
     assert "S.padRumble === false" in st or "S.padRumble !== false" in st
     assert "gamepad.rumble(" in st
-    # 移动端拇指热区（伪元素扩命中区）
-    assert "::after" in wh
+    # 移动端拇指热区（伪元素扩命中区）——A6：样式迁入 product.css 静态表
+    prod_css = (ROOT / "src" / "styles" / "product.css").read_text(encoding="utf-8")
+    assert "::after" in wh or ("#mstick-l::after" in prod_css and "#fp-touch button::after" in prod_css)

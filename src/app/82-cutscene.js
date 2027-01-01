@@ -59,24 +59,7 @@ const cutscene = {
   ingressPos: null,
 };
 
-// 注入 cutscene 专用样式（letterbox / 字幕 / 沉浸隐藏）
-(function cutStyle() {
-  const st = document.createElement('style');
-  st.textContent =
-    '#cut-bar-t,#cut-bar-b{position:fixed;left:0;right:0;height:0;background:#000;' +
-    'z-index:70;transition:height .9s cubic-bezier(.6,0,.3,1);pointer-events:none}' +
-    '#cut-bar-t{top:0}#cut-bar-b{bottom:0}' +
-    '#cut-bar-t.show,#cut-bar-b.show{height:9vh}' +
-    '#cut-sub{position:fixed;left:50%;bottom:12%;transform:translateX(-50%);' +
-    'color:#e3eaf1;font-size:15px;letter-spacing:.42em;white-space:nowrap;' +
-    'text-shadow:0 2px 14px rgba(0,0,0,.9);opacity:0;transition:opacity .7s ease;' +
-    'z-index:71;pointer-events:none;font-family:var(--sans)}' +
-    '#cut-sub.show{opacity:1}' +
-    'body.cut-mode #top,body.cut-mode #views,body.cut-mode #specs,' +
-    'body.cut-mode #guide,body.cut-mode #mission,body.cut-mode #labels{opacity:0!important;pointer-events:none!important}' +
-    'body.cut-mode #toast{display:none!important}';
-  document.head.appendChild(st);
-})();
+// A6：任务过场遮幅/字幕样式已迁入 src/styles/product.css 静态表。
 
 // 计算各关卡出生成像与进场坐标
 function computeMissionCoords() {

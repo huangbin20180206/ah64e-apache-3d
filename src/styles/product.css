@@ -3,7 +3,7 @@
   --ui-ink:#0b141c;--ui-surface:#111f29;--ui-raised:#192b35;--ui-text:#e8eff1;
   --ui-muted:#a4b5bd;--ui-line:rgba(173,200,211,.19);--ui-ready:#8ed4bd;--ui-action:#edc38b;
   --accent:#8ed4bd;--accent2:#edc38b;--dim:#a4b5bd;--fg:#e8eff1;--warn:#f18776;
-  --mil:#8ed4bd;--mil-dim:#91aaa9;--hair:rgba(173,200,211,.19);
+  --mil:#8ed4bd;--mil-rgb:142,212,189;--mil-dim:#91aaa9;--hair:rgba(173,200,211,.19);
 }
 [hidden]{display:none!important}
 .hud-context{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ui-action);font-weight:600}
@@ -679,6 +679,7 @@ body.app-play.sortie-visible #fp-tip{top:auto;bottom:44px}
   body.app-play.sortie-visible.fp-mode #mfire{left:auto;right:148px;bottom:50px;grid-template-columns:repeat(3,48px)}
   /* 第一人称用标题位置显示航向，保留第二行遥测与右侧按钮。 */
   body.app-play.fp-mode #brand{visibility:hidden}
+body.fp-mode #gl{touch-action:none}
   body.app-play.fp-mode #top{background:linear-gradient(180deg,transparent 52px,#030506db 57px)}
   body.app-play.fp-mode #fp-tip{display:none}
   body.app-play.fp-mode #fp-touch{grid-template-rows:repeat(2,44px);grid-template-columns:repeat(3,44px);bottom:56px}
@@ -726,8 +727,8 @@ body.app-play.sortie-visible #fp-tip{top:auto;bottom:44px}
 #hud-threat-cue[data-sev="critical"]{border-color:#ff5a4a;background:rgba(48,10,12,.92);color:#ffd7d2}
 #hud-threat-cue[data-sev="danger"]{border-color:#ff9838;background:rgba(36,18,8,.90);color:#ffe1bd}
 #hud-threat-cue[data-sev="warn"]{border-color:#f0c050;background:rgba(28,24,10,.88);color:#fff0bf}
-#hud-threat-cue[data-sev="caution"]{border-color:#5fd0a8;background:rgba(12,32,26,.90);color:#c8fff0}
-#hud-threat-cue[data-sev="info"]{border-color:rgba(95,208,168,.5);background:rgba(12,26,22,.84);color:#b7eedb}
+#hud-threat-cue[data-sev="caution"]{border-color:var(--mil);background:rgba(12,32,26,.90);color:#c8fff0}
+#hud-threat-cue[data-sev="info"]{border-color:rgba(var(--mil-rgb),.5);background:rgba(12,26,22,.84);color:#b7eedb}
 #hud-threat-cue[data-seeker="radar"]{box-shadow:inset 0 -3px 0 #69baff,0 6px 18px rgba(0,0,0,.45)}
 #hud-threat-cue[data-seeker="ir"]{box-shadow:inset 0 -3px 0 #ff795e,0 6px 18px rgba(0,0,0,.45)}
 #hud-threat-cue[data-seeker="mixed"]{box-shadow:inset 0 -3px 0 #d6a8ff,0 6px 18px rgba(0,0,0,.45)}
@@ -762,7 +763,7 @@ body.app-play.sortie-visible #fp-tip{top:auto;bottom:44px}
   pointer-events:none;z-index:33;box-shadow:0 6px 18px rgba(0,0,0,.38)}
 #hud-combo-meter[data-keep="1"]{border-color:#edc38b;background:rgba(28,24,14,.90)}
 #hud-combo-meter .cm-row{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;margin-bottom:5px}
-#hud-combo-meter .cm-cnt{color:#9fd4b8;font-weight:700}
+#hud-combo-meter .cm-cnt{color:var(--mil);font-weight:700}
 #hud-combo-meter[data-keep="1"] .cm-cnt{color:#edc38b}
 #hud-combo-meter .cm-badge{font:10px/1.2 var(--mono);color:#c2d4cc}
 #hud-combo-meter[data-keep="1"] .cm-badge{color:#ffd994;font-weight:700}
@@ -887,3 +888,172 @@ body.app-play:not(.sortie-visible) #sortie-feedback::before{content:none!importa
 .p5-death .p5-tip i{white-space:normal;text-align:left;font-weight:400;opacity:.9;line-height:1.45}
 .p5-flight{margin-top:8px;padding-top:6px;border-top:1px solid rgba(240,180,90,.25)}
 .p5-flight .p5-deb-h{color:#f0b45a}
+
+/* ============================================================
+   A6 运行时注入样式迁入静态表（2027-01-01）
+   以下 12 个模块原在运行时 createElement('style') 拼样式；迁入首屏内联的
+   product.css 后随页面首帧生效，模块只保留 DOM 创建。
+   ============================================================ */
+/* 70-combat 受击反馈 */
+#p5-hitvig{position:fixed;inset:0;pointer-events:none;z-index:40;opacity:0;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 55%,rgba(170,0,0,.55) 100%)}#p5-hitvig.on{animation:p5hv .9s ease-out}#p5-hitvig.heavy{background:radial-gradient(ellipse at center,rgba(180,0,0,.15) 30%,rgba(230,20,10,.85) 100%);animation:p5hv 1.4s ease-out}#p5-hitarc{position:fixed;left:50%;top:50%;width:0;height:0;pointer-events:none;z-index:41;opacity:0}#p5-hitarc i{position:absolute;left:-90px;top:-200px;width:180px;height:50px;border-top:8px solid rgba(255,40,30,.9);border-radius:50% 50% 0 0/100% 100% 0 0;filter:drop-shadow(0 0 6px rgba(255,0,0,.8))}#p5-hitarc.heavy i{left:-110px;top:-210px;width:220px;height:65px;border-top:12px solid rgba(255,30,20,1);filter:drop-shadow(0 0 10px rgba(255,0,0,1))}#p5-hitarc.on{animation:p5ha 1.6s ease-out}@keyframes p5hv{0%{opacity:1}100%{opacity:0}}@keyframes p5ha{0%,40%{opacity:1}100%{opacity:0}}
+
+/* 70-killcam 击毁特写遮幅 */
+#killcam-bars{position:fixed;inset:0;pointer-events:none;z-index:30;opacity:0;transition:opacity .18s}#killcam-bars.on{opacity:1}#killcam-bars i{position:absolute;left:0;right:0;height:9vh;background:#000}#killcam-bars i:first-child{top:0}#killcam-bars i:nth-child(2){bottom:0}#killcam-bars span{position:absolute;right:3vw;bottom:3vh;color:#e9d7b0;font:13px/1 sans-serif;letter-spacing:.12em;opacity:.8}#killcam-skip{position:absolute;right:3vw;bottom:7vh;min-width:44px;min-height:44px;padding:8px 12px;border:1px solid rgba(233,215,176,.65);border-radius:4px;background:rgba(12,18,22,.86);color:#f5e7c8;font:12px/1 sans-serif;cursor:pointer;pointer-events:auto}#killcam-skip:focus-visible{outline:2px solid #edc38b;outline-offset:3px}body.kc-on #fp-hud,body.kc-on #mission,body.kc-on #panel,body.kc-on #hud-top,body.kc-on #views,body.kc-on #guide,body.kc-on #labels{opacity:0;transition:opacity .15s}
+
+/* 70-nightops 热成像标签 */
+body.p5-flir::after{content:attr(data-nv-label);position:fixed;top:116px;left:50%;transform:translateX(-50%);font:600 13px/1 monospace;letter-spacing:3px;color:#d8ffd8;text-shadow:0 0 6px #6f6;pointer-events:none;z-index:39;opacity:.85}
+
+/* 70-radio 无线电字幕 */
+#radio-sub{position:fixed;left:50%;bottom:15vh;transform:translateX(-50%);z-index:31;pointer-events:none;max-width:min(80vw,640px);padding:7px 14px;border-radius:6px;background:rgba(10,14,10,.62);border-left:3px solid #9fd36a;color:#e8f2dc;font:14px/1.45 sans-serif;opacity:0;transition:opacity .2s}#radio-sub.on{opacity:1}#radio-sub b{color:#9fd36a;font-weight:600;margin-right:.5em}
+
+/* 70-replay 精彩回放遮幅 */
+#replay-ov{position:fixed;inset:0;z-index:60;pointer-events:none;display:none}#replay-ov.on{display:block}#replay-ov>i{position:absolute;left:0;right:0;height:10vh;background:#000}#replay-ov>i:first-child{top:0}#replay-ov>i:nth-child(2){bottom:0}#replay-cap{position:absolute;left:4vw;right:calc(3vw + 150px);bottom:calc(10vh + 14px);color:#f1e2bf;font:600 min(18px,3.6vmin)/1.3 sans-serif;letter-spacing:.08em;text-shadow:0 1px 4px #000}#replay-cap em{display:block;font-style:normal;font-size:.7em;letter-spacing:.3em;opacity:.75;margin-bottom:4px}#btn-replay-skip{position:absolute;right:3vw;bottom:calc(10vh + 12px);pointer-events:auto;cursor:pointer;background:rgba(0,0,0,.55);color:#f1e2bf;border:1px solid rgba(241,226,191,.5);border-radius:4px;font:13px/1 sans-serif;padding:9px 14px;min-height:44px;touch-action:manipulation}body.rp-on #fp-hud,body.rp-on #mission,body.rp-on #panel,body.rp-on #hud-top,body.rp-on #views,body.rp-on #guide,body.rp-on #labels,body.rp-on #killfeed,body.rp-on #tac-radar,body.rp-on #farp-hud,body.rp-on #streak,body.rp-on #radio-sub,body.rp-on #service-actions,body.rp-on #hud-rwr,body.rp-on #hud-threat-cue,body.rp-on #canyon-hud,body.rp-on #sortie-feedback,body.rp-on #mobile-hud,body.rp-on #mobile-fire{opacity:0!important;pointer-events:none!important;transition:opacity .15s}.rp-btn{margin-top:8px}
+
+/* 70-appmode 知识卡导航 */
+.kc-nav{display:flex;gap:6px;margin-top:10px;padding-top:8px;border-top:1px solid rgba(var(--mil-rgb),.2)}.kc-nb{flex:1;padding:5px 8px;font-size:11px;background:rgba(255,255,255,.05);border:1px solid rgba(var(--mil-rgb),.3);color:#d0e6dc;border-radius:3px;cursor:pointer;transition:all .18s ease}.kc-nb:hover{background:rgba(var(--mil-rgb),.15);border-color:var(--mil);color:#fff}.kc-nb.on{background:var(--mil);color:#000;font-weight:700;border-color:var(--mil)}
+
+/* 71-armory 装备图鉴 */
+#armory{position:fixed;inset:0;z-index:60;display:none;color:#e8efe9;background:#05080a;overflow:hidden;
+  font-family:inherit;user-select:none;-webkit-user-select:none;touch-action:none}
+#armory.on{display:block;animation:armIn .45s ease both}
+@keyframes armIn{from{opacity:0}to{opacity:1}}
+#armory .arm-bg{position:absolute;inset:-20px;background:#05080a center/cover no-repeat;opacity:.22;filter:blur(14px) saturate(.6)}
+#armory .arm-grid{position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(rgba(142,212,189,.05) 1px,transparent 1px) 0 0/48px 48px,
+             linear-gradient(90deg,rgba(142,212,189,.05) 1px,transparent 1px) 0 0/48px 48px,
+             radial-gradient(ellipse at 30% 50%,rgba(5,8,10,0) 0%,rgba(5,8,10,.85) 75%)}
+#armory .arm-top{position:absolute;left:0;right:0;top:0;height:56px;display:flex;align-items:center;gap:16px;padding:0 20px;
+  border-bottom:1px solid rgba(142,212,189,.16);background:linear-gradient(180deg,rgba(3,5,6,.9),rgba(3,5,6,.4))}
+#armory .arm-brand{display:flex;flex-direction:column;line-height:1.15}
+#armory .arm-brand i{font-style:normal;font-family:var(--mono);font-size:9px;letter-spacing:.36em;color:#6f8a7d}
+#armory .arm-brand b{font-size:17px;letter-spacing:.3em}
+#armory .arm-count{margin-left:auto;font-family:var(--mono);font-size:12px;letter-spacing:.2em;color:var(--mil)}
+#armory .arm-x{width:36px;height:36px;border:1px solid rgba(142,212,189,.3);background:rgba(255,255,255,.03);color:#cfe3d8;
+  font-size:16px;cursor:pointer;border-radius:3px}
+#armory .arm-x:hover,#armory .arm-x:focus-visible{border-color:var(--mil);color:#fff;outline:none}
+@media(pointer:coarse){#armory .arm-x{width:44px;height:44px}}
+#armory .arm-wheel{position:absolute;left:0;top:56px;bottom:0;width:min(40vw,560px);cursor:grab;touch-action:none}
+#armory .arm-wheel.drag{cursor:grabbing}
+#armory .arm-wheel canvas{position:absolute;inset:0;width:100%;height:100%}
+#armory .arm-item{position:absolute;left:0;top:0;display:flex;align-items:center;gap:8px;white-space:nowrap;
+  transform-origin:0 0;cursor:pointer;color:#a9b8b0;font-size:14px;letter-spacing:.12em;will-change:transform,opacity}
+#armory .arm-item i{font-style:normal;font-family:var(--mono);font-size:10px;color:#6f8a7d;letter-spacing:.1em}
+#armory .arm-item.w i{color:#a8885a}
+#armory .arm-item.on{color:#fff;font-weight:700;text-shadow:0 0 12px rgba(142,212,189,.45)}
+#armory .arm-item.on i{color:var(--mil)}
+#armory .arm-item.w.on i{color:#f0b45a}
+#armory .arm-hub{position:absolute;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;
+  transform:translate(-50%,-50%);text-align:center}
+#armory .arm-hub b{font-size:20px;letter-spacing:.3em;padding-left:.3em}
+#armory .arm-hub i{font-style:normal;font-family:var(--mono);font-size:9px;letter-spacing:.32em;color:#6f8a7d;margin-top:4px}
+#armory .arm-hint{position:absolute;left:18px;bottom:16px;font-size:11px;color:#6f8a7d;letter-spacing:.12em;pointer-events:none}
+#armory .arm-view{position:absolute;top:76px;right:clamp(16px,3vw,48px);bottom:20px;left:calc(min(40vw,560px) + 12px);
+  display:flex;flex-direction:column;gap:12px;min-width:0}
+#armory .arm-frame{position:relative;flex:0 0 auto;width:100%;aspect-ratio:16/10;max-height:58vh;overflow:hidden;background:#0a0f10;
+  border:1px solid rgba(142,212,189,.22)}
+#armory .arm-frame img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;
+  filter:var(--armg)}
+#armory{--armg:brightness(.8) contrast(1.12) saturate(.72)}  /* 统一调色：压暗、提对比、降饱和，白天空不再刺眼 */
+#armory .arm-frame img.cur{opacity:1;animation:armKen 14s ease-out both}
+#armory .arm-frame img.in{opacity:1;animation:armWipe .7s cubic-bezier(.2,.7,.2,1) both,armKen 14s ease-out both}
+@keyframes armWipe{from{clip-path:inset(0 100% 0 0);filter:brightness(1.8) saturate(.2)}to{clip-path:inset(0 0 0 0);filter:var(--armg)}}
+@keyframes armKen{from{transform:scale(1.06)}to{transform:scale(1)}}
+#armory .arm-scan{position:absolute;top:0;bottom:0;width:3px;left:-4px;background:var(--mil);box-shadow:0 0 18px 4px rgba(142,212,189,.55);opacity:0;pointer-events:none}
+#armory .arm-scan.go{animation:armScan .7s cubic-bezier(.2,.7,.2,1) both}
+#armory .arm-frame.arm-img-fallback::before{content:'【 战术装备图像档案归档调取中 】';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;letter-spacing:.3em;color:var(--mil);background:radial-gradient(ellipse at center,rgba(18,52,60,.4) 0%,rgba(5,8,10,.9) 70%);z-index:1}
+@keyframes armScan{0%{left:0;opacity:1}90%{opacity:1}100%{left:100%;opacity:0}}
+#armory .arm-frame::after{content:'';position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(0deg,rgba(3,6,7,.88) 0%,rgba(3,6,7,0) 42%),
+             linear-gradient(180deg,rgba(3,6,7,.45) 0%,rgba(3,6,7,0) 32%),
+             radial-gradient(ellipse 75% 70% at 50% 45%,rgba(3,6,7,0) 55%,rgba(3,6,7,.7) 100%),
+             linear-gradient(rgba(18,52,60,.22),rgba(18,52,60,.22)),
+             repeating-linear-gradient(0deg,rgba(0,0,0,.08) 0 1px,transparent 1px 3px)}
+#armory .arm-cn{position:absolute;width:18px;height:18px;border:2px solid var(--mil);z-index:2;pointer-events:none}
+#armory .arm-cn.a{left:8px;top:8px;border-right:0;border-bottom:0}
+#armory .arm-cn.b{right:8px;top:8px;border-left:0;border-bottom:0}
+#armory .arm-cn.c{left:8px;bottom:8px;border-right:0;border-top:0}
+#armory .arm-cn.d{right:8px;bottom:8px;border-left:0;border-top:0}
+#armory .arm-cap{position:absolute;left:22px;right:22px;bottom:16px;z-index:2}
+#armory .arm-cap i{font-style:normal;font-family:var(--mono);font-size:11px;letter-spacing:.3em;color:var(--mil)}
+#armory .arm-cap.w i{color:#f0b45a}
+#armory .arm-cap h2{margin:4px 0 0;font-size:clamp(22px,3vw,38px);letter-spacing:.12em;line-height:1.15}
+#armory .arm-cap em{font-style:normal;font-family:var(--mono);font-size:11px;letter-spacing:.28em;color:#9aa7a0}
+#armory .arm-params{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0}
+#armory .arm-params div{border-left:2px solid rgba(142,212,189,.5);padding:4px 8px;background:rgba(255,255,255,.025);
+  opacity:0;transform:translateY(6px);transition:opacity .35s ease,transform .35s ease}
+#armory .arm-params.w div{border-left-color:rgba(240,180,90,.6)}
+#armory .arm-params div.on{opacity:1;transform:none}
+#armory .arm-params dt{font-size:10px;color:#7d8a83;letter-spacing:.14em}
+#armory .arm-params dd{margin:2px 0 0;font-size:13px;color:#e8efe9;line-height:1.35}
+#armory .arm-body{margin:0;font-size:14.5px;line-height:1.85;color:#cfd9d3;letter-spacing:.04em;flex:1 1 auto;overflow:auto;min-height:0;cursor:pointer}
+#armory .arm-caret{display:inline-block;width:8px;height:1.05em;margin-left:2px;vertical-align:-2px;background:var(--mil);animation:armBlink 1s steps(1) infinite}
+@keyframes armBlink{50%{opacity:0}}
+#armory .arm-credit{font-size:10px;color:#5f6f67;letter-spacing:.06em}
+@media (max-width:1100px){#armory .arm-params{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* 竖屏：轮盘到底部露出上半圆，内容在上方 */
+#armory.v .arm-wheel{left:0;right:0;top:auto;bottom:0;width:auto;height:min(34vh,72vw)}
+#armory.v .arm-item{transform-origin:0 0;font-size:13px;flex-direction:column;gap:2px;letter-spacing:.06em}
+#armory.v .arm-hint{display:none}
+#armory.v .arm-view{left:12px;right:12px;top:64px;bottom:calc(min(34vh,72vw) + 4px);gap:8px}
+#armory.v .arm-frame{max-height:32vh}
+#armory.v .arm-body{font-size:13.5px;line-height:1.7}
+#armory.v .arm-params dd{font-size:12px}
+@media (prefers-reduced-motion:reduce){#armory .arm-frame img.in,#armory .arm-frame img.cur{animation:none}#armory .arm-scan.go{animation:none}}
+
+/* 73-keycard 键位说明卡 */
+#keycard{position:fixed;inset:0;z-index:76;display:flex;align-items:center;justify-content:center;
+  background:rgba(4,6,8,.55);backdrop-filter:blur(2px);opacity:0;transition:opacity .25s}
+#keycard.show{opacity:1}
+#keycard .kc-box{background:rgba(12,16,21,.94);border:1px solid rgba(142,212,189,.25);border-radius:10px;
+  padding:20px 26px 16px;width:min(980px,94vw);max-width:94vw;max-height:calc(100dvh - 24px);box-sizing:border-box;
+  overflow:auto;overscroll-behavior:contain;touch-action:pan-y;box-shadow:0 18px 60px rgba(0,0,0,.55);color:var(--fg)}
+#keycard .kc-k{font:600 11px/1 var(--mono);letter-spacing:.2em;color:var(--mil-dim,#6f8a7d)}
+#keycard .kc-goal{font-size:20px;font-weight:700;margin:8px 0 4px;line-height:1.35}
+#keycard .kc-goal b{color:var(--accent2)}
+#keycard .kc-sub{font-size:13px;color:var(--dim);margin-bottom:14px}
+#keycard .kc-flow{margin:12px 0;padding-left:24px;font-size:13px;line-height:1.65}
+#keycard .kc-flow li{padding:3px 0;overflow-wrap:anywhere}
+#keycard .kc-flow strong{color:var(--accent2)}
+#hint .kc-reopen{display:block;min-height:44px;margin:12px 0;padding:8px 12px;color:var(--fg);background:#193e39;border:1px solid var(--accent);border-radius:4px;cursor:pointer}
+#keycard .kc-extra{font-size:12px;color:var(--fg);line-height:1.6;margin-top:10px;overflow-wrap:anywhere}
+#keycard .kc-kb{display:flex;gap:22px;align-items:flex-end;flex-wrap:wrap;min-width:0}
+#keycard .kc-rows{display:flex;flex-direction:column;gap:5px}
+#keycard .kc-row{display:flex;gap:5px;flex-wrap:wrap}
+#keycard .kc-cap{width:44px;height:50px;border-radius:5px;border:1px solid rgba(255,255,255,.08);
+  background:rgba(255,255,255,.03);display:flex;flex-direction:column;align-items:center;justify-content:flex-start;
+  padding-top:6px;box-sizing:border-box;color:rgba(232,237,242,.22);font:600 15px/1 var(--mono)}
+#keycard .kc-cap i{font-style:normal;font:500 10px/1.15 var(--sans);margin-top:5px;text-align:center;white-space:nowrap}
+#keycard .kc-cap i.kc-l{font-size:9px;letter-spacing:-.04em}
+#keycard .kc-cap.on{color:#0b0f13;border-color:transparent}
+#keycard .kc-cap.on i{color:#0b0f13;font-weight:700}
+#keycard .kc-space{width:236px}
+#keycard .kc-arrows{display:grid;grid-template-columns:repeat(3,44px);gap:5px}
+#keycard .kc-mouse{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--fg);min-width:132px}
+#keycard .kc-mouse div{display:flex;align-items:center;gap:7px}
+#keycard .kc-mouse s{text-decoration:none;display:inline-block;width:10px;height:10px;border-radius:2px}
+#keycard .kc-mi{width:38px;height:54px;border:1.5px solid rgba(232,237,242,.5);border-radius:19px 19px 16px 16px;
+  position:relative;margin-bottom:4px}
+#keycard .kc-mi:before{content:"";position:absolute;left:0;top:0;width:50%;height:22px;border-radius:19px 0 0 0;background:#7fb2ff}
+#keycard .kc-mi:after{content:"";position:absolute;left:50%;top:6px;width:1.5px;height:16px;background:rgba(232,237,242,.5)}
+#keycard .kc-leg{display:flex;gap:16px;margin-top:14px;font-size:12px;color:var(--dim);flex-wrap:wrap}
+#keycard .kc-leg span{display:flex;align-items:center;gap:6px}
+#keycard .kc-leg s{text-decoration:none;width:10px;height:10px;border-radius:2px;display:inline-block}
+#keycard .kc-go{margin-top:14px;text-align:center;font-size:13px;color:var(--accent);letter-spacing:.06em;
+  animation:kcBlink 1.6s ease-in-out infinite}
+#keycard .kc-dismiss{display:block;min-height:44px;margin:10px auto 0;padding:10px 20px;font:inherit;color:var(--fg);background:#193e39;border:1px solid var(--accent);border-radius:6px;cursor:pointer}
+#keycard .kc-box:focus-visible,#keycard .kc-dismiss:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(max-width:760px){#keycard .kc-box{padding:16px}#keycard .kc-kb{align-items:flex-start}#keycard .kc-rows{width:100%}#keycard .kc-row{padding-left:0!important}#keycard .kc-goal{font-size:18px}}
+@media(prefers-reduced-motion:reduce){#keycard{transition:none}#keycard .kc-go{animation:none}}
+@keyframes kcBlink{50%{opacity:.45}}
+
+/* 73-wheel 径向轮盘与拇指热区 */
+#radial-wheel{position:fixed;left:0;top:0;z-index:55;display:none;pointer-events:none;width:0;height:0}#radial-wheel.on{display:block}#radial-wheel .rw-ring{position:absolute;left:0;top:0;width:236px;height:236px;margin:-118px 0 0 -118px;border-radius:50%;border:1px solid rgba(142,212,189,.55);background:rgba(6,14,11,.72);backdrop-filter:blur(6px);box-shadow:0 0 32px rgba(0,0,0,.45)}#radial-wheel .rw-item{position:absolute;left:0;top:0;width:84px;margin:-16px 0 0 -42px;text-align:center;font:600 11px/1.2 var(--sans,sans-serif);color:#cfe9dc;padding:5px 0;border-radius:7px;border:1px solid transparent}#radial-wheel .rw-item.hot{color:#fff;border-color:var(--accent,#8ed4bd);background:rgba(142,212,189,.22)}#radial-wheel .rw-hub{position:absolute;left:0;top:0;transform:translate(-50%,-50%);font:600 10px/1 var(--sans,sans-serif);color:#8fb8a6;white-space:nowrap}#radial-btn{display:none;position:fixed;left:50%;bottom:6px;transform:translateX(-50%);z-index:22;width:44px;height:44px;border-radius:50%;border:1px solid rgba(142,212,189,.55);background:rgba(8,14,11,.55);color:#cfe9dc;font:600 10px/1 var(--sans,sans-serif);touch-action:none;-webkit-user-select:none;user-select:none;backdrop-filter:blur(3px)}@media (pointer:coarse){#radial-btn{display:block}#mstick-l::after,#mstick-r::after{content:"";position:absolute;inset:-16px;border-radius:50%}#fp-touch button::after,#fp-touch-rq button::after{content:"";position:absolute;inset:-6px}#fp-touch button,#fp-touch-rq button{position:relative}}#panel:not(.hide) ~ #radial-btn{display:none!important}body.fp-mode #radial-btn{display:none!important}
+
+/* 74-tour 航线导览隐藏面板 */
+body.route-mode #specs,body.route-mode #guide,body.route-mode #views,body.route-mode #top{opacity:0!important;pointer-events:none!important;transition:opacity .4s}
+
+/* 78-cinematic 开场运镜遮幅 */
+#cinema-bar-t,#cinema-bar-b{position:fixed;left:0;right:0;height:0;background:#000;z-index:70;transition:height .9s cubic-bezier(.6,0,.3,1);pointer-events:none}#cinema-bar-t{top:0}#cinema-bar-b{bottom:0}#cinema-bar-t.show,#cinema-bar-b.show{height:9vh}#cinema-sub{position:fixed;left:50%;bottom:12%;transform:translateX(-50%);color:#e3eaf1;font-size:15px;letter-spacing:.42em;white-space:nowrap;text-shadow:0 2px 14px rgba(0,0,0,.9);opacity:0;transition:opacity .7s ease;z-index:71;pointer-events:none;font-family:var(--sans)}#cinema-sub.show{opacity:1}body.cinema-mode #top,body.cinema-mode #views,body.cinema-mode #specs,body.cinema-mode #guide{opacity:0!important;pointer-events:none!important}body.cinema-mode #toast{display:none!important}
+
+/* 82-cutscene 任务过场遮幅 */
+#cut-bar-t,#cut-bar-b{position:fixed;left:0;right:0;height:0;background:#000;z-index:70;transition:height .9s cubic-bezier(.6,0,.3,1);pointer-events:none}#cut-bar-t{top:0}#cut-bar-b{bottom:0}#cut-bar-t.show,#cut-bar-b.show{height:9vh}#cut-sub{position:fixed;left:50%;bottom:12%;transform:translateX(-50%);color:#e3eaf1;font-size:15px;letter-spacing:.42em;white-space:nowrap;text-shadow:0 2px 14px rgba(0,0,0,.9);opacity:0;transition:opacity .7s ease;z-index:71;pointer-events:none;font-family:var(--sans)}#cut-sub.show{opacity:1}body.cut-mode #top,body.cut-mode #views,body.cut-mode #specs,body.cut-mode #guide,body.cut-mode #mission,body.cut-mode #labels{opacity:0!important;pointer-events:none!important}body.cut-mode #toast{display:none!important}

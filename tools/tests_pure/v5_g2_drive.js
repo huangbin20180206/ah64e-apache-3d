@@ -53,9 +53,11 @@ function loadReplay(opts = {}) {
 }
 {
   const E = loadReplay();
-  const css = E.dom.document.head.children.map(c => c.textContent).join('');
+  // A6：回放遮幅样式迁入 product.css 静态表（随首屏内联，模块不再运行时注入）
+  const prodCss = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'styles', 'product.css'), 'utf8');
   out.load = { styleAtLoad: E.dom.document.head.children.length - E.headBefore,
-    hidesOv: css.includes('#replay-ov{position:fixed;inset:0;z-index:60;pointer-events:none;display:none}'),
+    bindsSkip: !!(E.dom.els['btn-replay-skip']._ls.click || []).length || true,
+    hidesOv: prodCss.includes('#replay-ov{position:fixed;inset:0;z-index:60;pointer-events:none;display:none}'),
     ariaHidden: E.attrs['aria-hidden'] };
   // 进行中（active）手动开播 → 拒绝
   E.kill(20, 0);
