@@ -5,7 +5,7 @@
 #   T0 初始：treeForest 就绪（10 个 GLB 加载成功，ready=true），无 pageerror，
 #      两 zone 均未激活 → group.visible=false，shown=0
 #   T1 峡谷：urban/canyon 切到 canyon_run → canyon 激活可见；总槽位 240；
-#      相机放在台地上空近距 → 出现 LOD0（有 shadow）与 LOD1；远距 → 全部被剔除（shown=0）
+#      相机放在台地上空近距 → 出现 LOD0/LOD1（shadow 桶只在 <25u 生效）；远距 → 全部被剔除（shown=0）
 #   T2 城镇：切到 urban_strike → canyon 撤场、town 激活可见；总槽位 86；近距有实例；
 #      切回 standard → town 撤场、shown=0
 #   T3 DRS：模拟 S._drsScale=0.65（阈值收缩）对比 drs=1 时间一份相机位置 shown 不增
