@@ -1,3 +1,15 @@
+# EZ-Tree 试验 · trial/ez-tree 分支（2027-01-02）
+
+- 目标：试引入 EZ-Tree（MIT）离线烘焙低模树，提升峡谷（canyon_run）与城镇（urban_strike）植被密度。
+- 结果：在 `trial/ez-tree` 分支完成 4 个阶段提交（基线 `45bfdae` → 生成 `d8a0bc1` → 接入 `b240983` → 阴影桶 `dc9777f`）；
+  `main` 未触碰（`aec52f5`）。
+- 产物：`assets/trees/tree_*.glb` 10 个（5 种 × LOD0/LOD1，≤800 面，顶点色无贴图，meshopt，83KB）；
+  `src/app/36-tree-data.js`（峡谷 240 棵 / 城镇 86 棵，固定种子）；`src/app/36-trees.js`（InstancedMesh，3 级 LOD
+  + DRS ≤25u 阴影桶 + 偏移）；`tools/gen_trees.mjs`、`tools/gen_tree_planting.mjs`（可复现 --check 通过）。
+- 验证：`npm test` 876 passed（check + 纯测）；浏览器 5/5 PASS（test_trees_eztree/test_canyon/test_town/
+  test_visual_identity/test_ci_smoke）；A/B 帧率：峡谷 −1.2%（噪声内）、城镇 −3.66%（≤5%）。
+- 详见 `CHANGES-2027-01-02-eztree-report.md`；对比截图在本地 `artifacts/upgrade-20270102-eztree/`（不入库）。
+
 # AH-64E 全面升级与重构 · 2026-12-31（进行中）
 
 ## 2027-01-01 第三轮：遗留项收口（A5/A6/B1/B9/C5/D1/D4/D10）
