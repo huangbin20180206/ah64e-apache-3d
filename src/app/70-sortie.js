@@ -16,6 +16,7 @@ function applyOperationSpace(d) {
   if (targets) {
     if (targets.town) { targets.town.setActive(false); targets.town.setOffset(offset); }
     if (targets.canyon) { targets.canyon.setActive(false); targets.canyon.setOffset(offset); }
+    if (treeForest && treeForest.setOffsets) treeForest.setOffsets(offset);
     targets.setOffset(offset);
   }
   if (narrative) narrative.setOffset(offset);

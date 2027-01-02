@@ -629,6 +629,11 @@
       "name": "test_ui_upgrade_20261231",
       "pillow": false,
       "mobile": false
+    },
+    {
+      "name": "test_trees_eztree",
+      "pillow": false,
+      "mobile": false
     }
   ]
 }

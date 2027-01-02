@@ -13,7 +13,7 @@ def test_app_manifest_is_ordered_complete_and_shared():
     files = manifest["files"]
     disk = sorted(p.name for p in (ROOT / "src/app").glob("*.js"))
     assert manifest["schema"] == 1
-    assert len(files) == len(set(files)) == 101   # 2027-01-02 新增 36-tree-data.js / 36-trees.js（EZ-Tree 试验，trial/ez-tree）
+    assert len(files) == len(set(files)) == 102   # 2027-01-02 新增 36-tree-data.js / 36-trees.js（EZ-Tree 试验，trial/ez-tree）
     assert sorted(files) == disk
     assert files == sorted(files, key=lambda name: (int(name[:2]), name))
     for name in ["build.mjs", "tools/check_topology.mjs", "tools/check_dom_ids.mjs"]:

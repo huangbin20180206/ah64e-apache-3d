@@ -283,6 +283,7 @@ function _tickMissionMaps(dt) {
     const wantTown = (S.mode === 'mission' && !!S._mission && S._mission.variant === 'urban_strike')
       || !!(HOST.routeState && HOST.routeState.on && HOST.routeState.scene === 'town');   // P4b 城镇巡逻航线
     if (targets.town.active !== wantTown) { targets.town.setActive(wantTown); updateTargetHUD(null); }
+    if (treeForest && treeForest.setActive) treeForest.setActive('town', wantTown);
   }
   // 玩法批 D：峡谷同样随任务变体纯派生；激活时远景沙丘让位、悬停高度压到崖顶以下
   if (targets && targets.canyon) {
@@ -292,6 +293,7 @@ function _tickMissionMaps(dt) {
     if (cy.active !== wantCanyon) {
       if (S._hover0 == null) S._hover0 = FLY.HOVER;
       cy.setActive(wantCanyon);
+      if (treeForest && treeForest.setActive) treeForest.setActive('canyon', wantCanyon);
       FLY.HOVER = wantCanyon ? CANYON_HOVER : S._hover0;
       if (!wantCanyon && FLY.state === 'ground') { FLY.x = 0; FLY.z = 0; FLY.yaw = 0; }
       if (W.duneFar) W.duneFar.visible = !wantCanyon && W.terrainKey === 'desert';

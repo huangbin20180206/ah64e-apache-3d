@@ -7,7 +7,7 @@
   “Permission is hereby granted, free of charge, to any person obtaining a copy of this software … to
   use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software …”
   → 可商用、可再分发、可修改；唯一义务是保留版权与许可声明。固定快照 `tools/ez-tree/LICENSE` 原样保留，
-  `assets/trees/LICENSE.txt` 写明来源/作者/许可/修改记录。
+  `assets/trees/trees-LICENSE.txt` 写明来源/作者/许可/修改记录。
 - （EZ-Tree 上游自带的树皮贴图为 ambientCG CC0，叶片贴图为其项目自身许可；本批**未使用**任何上游贴图——
   产物为纯顶点色，故不引入额外资源许可风险。）
 

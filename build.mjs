@@ -367,6 +367,15 @@ for (const f of fs.readdirSync(path.join(ROOT, 'assets', 'details'))) {
     _detN++;
   }
 }
+// trial/ez-tree：离线烘焙低模树 GLB（36-trees 运行时加载，仅峡谷/城镇场景）
+fs.mkdirSync(path.join(DIST, 'assets', 'trees'), { recursive: true });
+let _treeN = 0;
+for (const f of fs.readdirSync(path.join(ROOT, 'assets', 'trees'))) {
+  if (f.endsWith('.glb') || f.endsWith('.txt') || f === 'trees-manifest.json') {
+    fs.copyFileSync(path.join(ROOT, 'assets', 'trees', f), path.join(DIST, 'assets', 'trees', f));
+    if (f.endsWith('.glb')) _treeN++;
+  }
+}
 
 // 供 node --check 做语法体检（内容与注入 buildId 的 appBundle 完全一致）
 fs.writeFileSync(path.join(DIST, 'app-check.mjs'), appBundle);
@@ -385,7 +394,7 @@ console.log('dist/index.html  ' + kb(Buffer.byteLength(html)));
 console.log('  three          ' + kb(Buffer.byteLength(three.js)));
 console.log('  loader         ' + kb(Buffer.byteLength(loaderJs)) + '（解构 ' + needs.length + ' 个符号）');
 console.log('  app            ' + kb(Buffer.byteLength(appJs)));
-console.log('dist/            CREDITS.md + assets/targets/' + _tgtN + ' glb + ' + _tgtNoteN + ' attribution txt + details/' + _detN + ' glb + audio/' + _audioN + ' wav + sfx/' + _sfxN + ' mp3 + radio/NOTE.txt（仅字幕） + scenery/*');
+console.log('dist/            CREDITS.md + assets/targets/' + _tgtN + ' glb + ' + _tgtNoteN + ' attribution txt + details/' + _detN + ' glb + audio/' + _audioN + ' wav + sfx/' + _sfxN + ' mp3 + radio/NOTE.txt（仅字幕） + scenery/* + trees/' + _treeN + ' glb');
 
 // 2026-11-08 P2-1 选项 A：报告部署侧压缩后的真实传输量。线上 GitHub Pages
 // 由 CDN 自动 gzip/brotli，本地 tools/serve_dist.py 复现同一效果。只算体积、

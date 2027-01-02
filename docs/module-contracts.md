@@ -832,6 +832,20 @@
   ],
   "depends": {}
  },
+ "36-trees.js": {
+  "provides": [
+   "TreeForest"
+  ],
+  "depends": {
+   "01-host.js": [
+    "HOST"
+   ],
+   "36-tree-data.js": [
+    "TREE_PLANTING",
+    "TREE_TYPES"
+   ]
+  }
+ },
  "40-post.js": {
   "provides": [
    "BLUR_W",
@@ -1140,6 +1154,7 @@
    "shotPending",
    "tactFx",
    "targets",
+   "treeForest",
    "updateTargetHUD",
    "washfx",
    "weather"
@@ -1807,7 +1822,8 @@
     "resources",
     "rig",
     "targets",
-    "updateTargetHUD"
+    "updateTargetHUD",
+    "treeForest"
    ],
    "47-betty.js": [
     "betty"
@@ -1964,7 +1980,8 @@
     "rescue",
     "rig",
     "scenery",
-    "targets"
+    "targets",
+    "treeForest"
    ],
    "01-host.js": [
     "HOST",
@@ -2128,7 +2145,8 @@
     "targets",
     "updateTargetHUD",
     "washfx",
-    "weather"
+    "weather",
+    "treeForest"
    ],
    "70-appmode.js": [
     "appModeInit"
@@ -3060,7 +3078,13 @@
 
 - **提供**: TREE_TYPES, TREE_PLANTING
 - **依赖**: 无
-- **调用时机**: 离线烘焙的树木种植数据表（tools/gen_tree_planting.mjs 固定种子生成；峡谷 240 棵 / 城镇 85 棵），36-trees 读取；运行时只读，不做随机。
+- **调用时机**: 离线烘焙的树木种植数据表（tools/gen_tree_planting.mjs 固定种子生成；峡谷 240 棵 / 城镇 86 棵），36-trees 读取；运行时只读，不做随机。
+
+## 36-trees.js
+
+- **提供**: TreeForest（HOST.makeTreeForest / HOST.TreeForest）
+- **依赖**: 01-host.js（HOST）；36-tree-data.js（TREE_TYPES, TREE_PLANTING）
+- **调用时机**: 70-start finish() 构造 `trees = new TreeForest(W.scene)` 并挂 HOST.trees；70-missiontick 依 targets.canyon.active / targets.town.active 调 setActive('canyon'|'town', on)；70-sortie.applyOperationSpace 调 setOffsets(offset)；70-start 的 updateSceneLOD 每 0.25s 调 updateLOD(camPos)（3 级距离 LOD + DRS 阈值）。只加载 assets/trees/*.glb 外部几何，运行时零 npm/EZ-Tree 代码。
 
 ## 40-post.js
 

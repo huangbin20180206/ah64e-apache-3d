@@ -37,6 +37,7 @@
     "34-routes.js",
     "35-armorydata.js",
     "36-tree-data.js",
+    "36-trees.js",
     "40-post.js",
     "45-flight.js",
     "46-fpview.js",

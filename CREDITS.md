@@ -32,6 +32,23 @@
 |---|---|---|
 | assets/targets/survivor.glb | [Soldier](https://grab3d.com/models/characters/soldier/) · Grab3D | CC0 · [处理记录](assets/targets/survivor-LICENSE.txt) |
 
+## 程序化低模树（EZ-Tree 离线烘焙，MIT）
+
+以下 10 个 GLB 由工具链离线生成（EZ-Tree MIT License, Copyright (c) 2024 Daniel Greenheck；本批仅作离线生成，运行时零依赖）：
+`tools/gen_trees.mjs` → 5 种树 × LOD0/LOD1，纯顶点色无贴图、meshopt 压缩。逐项来源、许可与修改记录见
+[assets/trees/trees-LICENSE.txt](assets/trees/trees-LICENSE.txt)。
+
+- `assets/trees/tree_aspen_small.glb`
+- `assets/trees/tree_aspen_small_lod1.glb`
+- `assets/trees/tree_oak_small.glb`
+- `assets/trees/tree_oak_small_lod1.glb`
+- `assets/trees/tree_ash_small.glb`
+- `assets/trees/tree_ash_small_lod1.glb`
+- `assets/trees/tree_pine_small.glb`
+- `assets/trees/tree_pine_small_lod1.glb`
+- `assets/trees/tree_pine_medium.glb`
+- `assets/trees/tree_pine_medium_lod1.glb`
+
 ## 项目方原创模型
 
 以下四个文件的原创身份及公开发布权由项目方于 2026-12-20 确认：

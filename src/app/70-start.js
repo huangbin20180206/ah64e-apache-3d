@@ -277,6 +277,8 @@ async function finish() {
   };
   // 玩法批 D：峡谷地图（仅 canyon_run 变体激活——loop 每帧派生 setActive）
   targets.canyon = new CanyonRun(W.scene, targets);
+  // trial/ez-tree 阶段 2：EZ-Tree 离线烘焙低模树的实例化植被层（峡谷 + 城镇，3 级 LOD，DRS 联动）
+  if (HOST.makeTreeForest) { treeForest = HOST.makeTreeForest(W.scene); HOST.treeForest = treeForest; }
   // P3：1-1 首飞航线（航点圈/悬停区/降落标；仅 train_flight 局激活）
   course = new FlightCourse(W.scene);
   course.onStage = st => {
@@ -378,6 +380,7 @@ async function finish() {
     if (targets && targets.updateLOD) targets.updateLOD(p);
     if (targets && targets.town && targets.town.active && targets.town.updateLOD) targets.town.updateLOD(p);
     if (HOST.theater && HOST.theater.updateLOD) HOST.theater.updateLOD(p);
+    if (treeForest && treeForest.updateLOD) treeForest.updateLOD(p);
   };
   HOST.warmupScene = root => {
     if (!renderer || typeof renderer.compile !== 'function' || !W || !W.camera) return;

@@ -54,6 +54,13 @@ function lcg(seed) {
 // 树型表（与 gen_trees.mjs 的 TREE_SPECS 顺序一致）：0 aspen_small 1 oak_small
 // 2 ash_small 3 pine_small 4 pine_medium
 const TYPES = 5;
+// 树型原始高度（EZ-Tree 模型单位，从 assets/trees/*.glb POSITION.max[1] 实测）
+const TREE_MODEL_H = [40.2, 53.0, 49.3, 40.9, 51.1];
+// 目标世界高度（u，1u≈2.27m）：与 31-scenery 树线 4~12.5u 同量级，城镇不盖过建筑(2.3~5.8u)
+const TREE_TARGET_H = [7.6, 6.6, 7.8, 6.8, 10.2];
+function treeScale(type, jitter) {
+  return +((TREE_TARGET_H[type] / TREE_MODEL_H[type]) * jitter).toFixed(3);
+}
 
 // ---------- 峡谷（canyon_run）：台地顶面 ----------
 function plantCanyon() {
@@ -87,7 +94,7 @@ function plantCanyon() {
     if (radars.some(r => Math.hypot(x - r.x, z - r.z) < 8)) continue;
     if (out.some(t => Math.hypot(t[0] - x, t[1] - z) < SPACING)) continue;
     const type = z > -60 ? (rng() < 0.62 ? 3 : 4) : (rng() < 0.5 ? 1 : 2);   // 南段偏松、北段偏阔
-    const scale = 0.28 + rng() * 0.10;
+    const scale = treeScale(type, 0.82 + rng() * 0.36);
     const rot = Math.round(rng() * 6283) / 1000;
     out.push([+x.toFixed(1), +z.toFixed(1), +h.toFixed(1), type, +scale.toFixed(2), rot]);
   }
@@ -140,7 +147,7 @@ function plantTown() {
     if (blocked(x - TOWN_CENTER.x, z - TOWN_CENTER.z)) continue;
     if (out.some(t => Math.hypot(t[0] - x, t[1] - z) < SPACING)) continue;
     const type = rng() < 0.3 ? 4 : (rng() < 0.45 ? 0 : (rng() < 0.6 ? 2 : 1));
-    const scale = 0.26 + rng() * 0.09;
+    const scale = treeScale(type, 0.78 + rng() * 0.32);
     const rot = Math.round(rng() * 6283) / 1000;
     out.push([+x.toFixed(1), +z.toFixed(1), 0, type, +scale.toFixed(2), rot]);   // 城镇地面 y=0
   }
