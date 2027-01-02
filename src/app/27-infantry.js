@@ -153,7 +153,14 @@ class Infantry {
     // 自动化测试（webdriver）默认不出现，保老测试不被步兵挡子弹/打伤；截图脚本可置 allow=true
     this.allow = !(typeof navigator !== 'undefined' && navigator.webdriver);
     this._layout();
-    // 兵种模型：s=步枪 g=火箭筒（必需，任一失败 → 不出现步兵）；m=机枪手 o=指挥官（ASSETS5，可缺省→用步枪兵外观）
+    // C7：兵种 GLB 改到首次进入任务（env.can）时才加载——首屏展示态不再下载 4 个角色模型（≈2.5MB）
+    this._modelsStarted = false;
+  }
+
+  // 兵种模型：s=步枪 g=火箭筒（必需，任一失败 → 不出现步兵）；m=机枪手 o=指挥官（ASSETS5，可缺省→用步枪兵外观）
+  _loadModels() {
+    if (this._modelsStarted) return;
+    this._modelsStarted = true;
     const L = new THREE.GLTFLoader(), got = {};
     const done = (k, g) => { got[k] = g; if (INF_KINDS.every(q => q in got) && got.s && got.g) this._build(got); };
     for (const k of INF_KINDS) L.load(INF_URL[k], (g) => done(k, g), undefined, () => done(k, null));
@@ -297,6 +304,7 @@ class Infantry {
     // v5-g1：先跟随战区部署偏移（战役 2-1 起基地平移到 ~900u 外；步兵原先钉死在
     // 原点基地 BASE_C，离起飞坪仅 75u，出击途中被"看不见的基地"里的步兵开火）
     this._syncOffset();
+    if (!this.ready && !this._modelsStarted && env.can) this._loadModels();
     const want = !!(this.ready && env.can && this.allow);
     if (want !== this.active) {
       this.active = want;

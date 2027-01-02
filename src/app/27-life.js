@@ -57,12 +57,20 @@ class BattleLife {
     this.civMeshes = null;
     this.baseOn = false; this.townOn = false;
     this._layout();
+    // C7：平民/摩托/民用车/牲口 GLB 改到首次进入任务（env.base||env.town）时才加载——
+    // 首屏展示态不再下载 10 个模型（≈5.2MB）。_modelsStarted 防重入，_loadModels 只跑一次。
+    this._modelsStarted = false;
+    this.animMeshes = {}; this.carts = [];
+  }
+
+  _loadModels() {
+    if (this._modelsStarted) return;
+    this._modelsStarted = true;
     const L = new THREE.GLTFLoader(), got = {};
     const done = (k, g) => { got[k] = g; if (CIV_KINDS.every(q => q in got)) this._buildCiv(got); };
     for (const k of CIV_KINDS) L.load(CIV_URL[k], (g) => done(k, g), undefined, () => done(k, null));
     L.load('assets/targets/moto_scout.glb', (g) => this._buildMoto(g), undefined, () => {});
     for (const [key, d] of Object.entries(CIV_CARS)) L.load(d.url, (g) => this._buildCar(key, g), undefined, () => {});
-    this.animMeshes = {}; this.carts = [];
     for (const [k, d] of Object.entries(ANIMAL_DEF)) L.load(d.url, (g) => this._buildAnimal(k, g), undefined, () => {});
   }
 
@@ -558,6 +566,7 @@ class BattleLife {
   update(env) {
     this._syncOffset();
     const base = !!(env.base && this.allow), town = !!(env.town && this.allow);
+    if (!this._modelsStarted && (env.base || env.town)) this._loadModels();
     this.baseOn = base; this.townOn = town;
     const dt = env.dt, H = env.heli;
     // —— 平民 ——

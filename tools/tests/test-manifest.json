@@ -634,6 +634,11 @@
       "name": "test_trees_eztree",
       "pillow": false,
       "mobile": false
+    },
+    {
+      "name": "test_c7_lazy_roles",
+      "pillow": false,
+      "mobile": false
     }
   ]
 }

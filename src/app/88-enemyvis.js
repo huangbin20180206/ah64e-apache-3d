@@ -137,34 +137,13 @@ class EnemyVis {
     // 2026-10-18 ASSETS2：2 号机换 Mi-8 运输/武装直升机（Sketchfab "Russian Transport Heli" by
     // jeandiz，CC BY 4.0，见 CREDITS.md）——两架敌机外形不同更好认。Mi-8 内部节点带 -90°X 父旋转，
     // 主旋翼 Rotor_Hub 绕自身 Z 转（spinAxis 'z'），尾桨 rotor_q 绕 X 转；机身长 18.2m≈8.0u。
-    const shells = [
+    // C7：敌机换壳 GLB 改到首次进入任务（enemyAir.active）时才加载——首屏展示态
+    // 不再下载 mi24/mi8（≈1.5MB）。程序化机体在加载完成前/失败时兜底，外观不变。
+    this._shellsStarted = false;
+    this._shellDefs = [
       { url: 'assets/targets/mi24.glb', body: 'Body_lambert1_0', len: 7.7, rotor: 'Top_Rotor', tail: 'Tail_Rotor', axis: 'y', units: [0] },
       { url: 'assets/targets/mi8.glb', body: 'body', len: 8.0, rotor: 'Rotor_Hub', tail: 'rotor_q', axis: 'z', units: [1] },
     ];
-    for (const sh of shells) new THREE.GLTFLoader().load(sh.url, (gltf) => {
-      const src = gltf.scene;
-      src.updateMatrixWorld(true);
-      const bodyNode = src.getObjectByName(sh.body) || src;
-      const bb = new THREE.Box3().setFromObject(bodyNode, true);
-      const sz = bb.getSize(new THREE.Vector3());
-      const k = sh.len / Math.max(sz.z, 1e-3);
-      const cx = (bb.min.x + bb.max.x) / 2, cy = (bb.min.y + bb.max.y) / 2, cz = (bb.min.z + bb.max.z) / 2;
-      for (const ui of sh.units) {
-        const ud = this.units[ui];
-        if (!ud) continue;
-        const m = src.clone(true);
-        m.scale.setScalar(k);
-        m.position.set(-cx * k, -cy * k, -cz * k);    // 机身中心对齐 group 原点（与程序化机体一致）
-        m.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
-        for (const c of ud.g.children) c.visible = false;   // 藏程序化机体+旋翼
-        ud.g.add(m);
-        ud.rotor = m.getObjectByName(sh.rotor) || ud.rotor;
-        ud.tail = m.getObjectByName(sh.tail);
-        ud.axis = sh.axis;
-        m.traverse(o => { if (o.isMesh && o.material) for (const mm of (Array.isArray(o.material) ? o.material : [o.material])) if (mm && mm.emissive) this._rimMats.add(mm); });
-        this._rimOn = false;   // 新材质接入后强制下一帧重新同步夜间轮廓光
-      }
-    }, undefined, () => {});
     // nearest/hitTest 桥接包装（持久对象——65/46 拿到 t.pos 直接可用）
     this.wraps = [0, 1].map(i => ({
       i, type: 'enemy', label: '敌方武装直升机',
@@ -344,9 +323,40 @@ class EnemyVis {
     }
   }
 
+  // C7：敌机换壳 GLB 懒加载（首次进任务时触发一次；失败/未到保留程序化机体兜底）
+  _loadShells() {
+    if (this._shellsStarted) return;
+    this._shellsStarted = true;
+    for (const sh of this._shellDefs) new THREE.GLTFLoader().load(sh.url, (gltf) => {
+      const src = gltf.scene;
+      src.updateMatrixWorld(true);
+      const bodyNode = src.getObjectByName(sh.body) || src;
+      const bb = new THREE.Box3().setFromObject(bodyNode, true);
+      const sz = bb.getSize(new THREE.Vector3());
+      const k = sh.len / Math.max(sz.z, 1e-3);
+      const cx = (bb.min.x + bb.max.x) / 2, cy = (bb.min.y + bb.max.y) / 2, cz = (bb.min.z + bb.max.z) / 2;
+      for (const ui of sh.units) {
+        const ud = this.units[ui];
+        if (!ud) continue;
+        const m = src.clone(true);
+        m.scale.setScalar(k);
+        m.position.set(-cx * k, -cy * k, -cz * k);    // 机身中心对齐 group 原点（与程序化机体一致）
+        m.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+        for (const c of ud.g.children) c.visible = false;   // 藏程序化机体+旋翼
+        ud.g.add(m);
+        ud.rotor = m.getObjectByName(sh.rotor) || ud.rotor;
+        ud.tail = m.getObjectByName(sh.tail);
+        ud.axis = sh.axis;
+        m.traverse(o => { if (o.isMesh && o.material) for (const mm of (Array.isArray(o.material) ? o.material : [o.material])) if (mm && mm.emissive) this._rimMats.add(mm); });
+        this._rimOn = false;   // 新材质接入后强制下一帧重新同步夜间轮廓光
+      }
+    }, undefined, () => {});
+  }
+
   // 每帧：镜像 87 状态 → mesh 位置/朝向/旋翼转速；曳光推进；坠毁动画
   update(dt) {
     const E = this.enemyAir;
+    if (E.active) this._loadShells();
     this._live = 0;
     for (const u of E.units) {
       const ud = this.units[u.i];

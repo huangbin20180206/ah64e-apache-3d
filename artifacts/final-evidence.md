@@ -41,6 +41,7 @@
 - 2027-01-02 trial/ez-tree 阶段3：树阴影桶实现（TREE_SHADOW_D=25u；<25u LOD0+castShadow / 25~55u LOD0 无阴影 / 55~120u LOD1 / ≥120u 剔除）；A/B 复测 canyon -1.2%（噪声内）、town -3.66%（≤5%）。当前 `dist/app-check.mjs` SHA-256：`c4f1bfcff81a07b82cff5ab39eaee311221e9c36ad73c4a15f85bad070c810a4`。
 - 2027-01-02 trial/ez-tree 阶段1 离线生成：tools/gen_trees.mjs（EZ-Tree MIT 固定快照 tools/ez-tree/lib）生成 5 种低模树 × LOD0/LOD1 共 10 个 GLB（assets/trees/，单棵 166~786 三角面 ≤800、纯顶点色无贴图、gltfpack meshopt 压缩、固定种子可复现）；tools/gen_tree_planting.mjs 生成种植表 src/app/36-tree-data.js（峡谷 240 / 城镇 86，固定种子）。当前 `dist/app-check.mjs` SHA-256：`7cd25766d23dc2e6688852cd976bc9a3cf97284a726ee53ddd15a72328bdb7a7`。
 - 2027-01-02 trial/ez-tree 阶段2 接入：新增 src/app/36-trees.js（TreeForest：InstancedMesh 10 池/zone，3 级 LOD 55/120u + DRS 阈值收缩 0.65+0.35·drs，激活/撤场随 targets.canyon/town.active，偏移随 applyOperationSpace）；70-start 构造 + updateSceneLOD 钩子；70-missiontick setActive；70-sortie setOffsets；build.mjs 复制 assets/trees（10 glb + txt + manifest）；CREDITS.md 列 10 glb 与 trees-LICENSE.txt；新增 Playwright 测试 test_trees_eztree（manifest 127 项）。改后 `dist/app-check.mjs` SHA-256：`8a7382c40657a5b05bce52414fb48f3efa4391ff671789f9a1fed56edfeb346d`。
+- 2027-01-02 C7 首屏资源体量（trial/ez-tree 分支）：27-infantry / 27-life / 88-enemyvis 的角色与敌机换壳 GLB 改为首次进入任务时懒加载（`_loadModels()` / `_loadShells()`，`_modelsStarted` 防重入），首屏请求 237→166 条、首屏 GLB 56→40 个（22.5MB→13.4MB，少下约 9.1MB）；展示/训练/任务行为与外观兜底不变。当前 `dist/app-check.mjs` SHA-256：`9a8870c7fc34d1214499af0ec90289f1fca0575afd70af04e78616d147cc6443`。
 
 ## 历史采集结果（旧 bundle）
 
