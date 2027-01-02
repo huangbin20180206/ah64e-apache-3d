@@ -1,0 +1,17 @@
+trees（assets/trees/tree_*.glb）— 5 种程序化低模树（aspen_small / oak_small / ash_small /
+pine_small / pine_medium），由 EZ-Tree 离线生成，非手工建模。
+
+来源：https://github.com/dgreenheck/ez-tree（commit dcf309bd86bd521083d9c70f01f2de45fdc7c457）
+作者：Daniel Greenheck（Copyright (c) 2024）
+许可：MIT License（可商用、可再分发、可修改，保留版权与许可声明即可）
+      完整原文见 tools/ez-tree/LICENSE 与本仓库 LICENSE 同款 MIT 模板。
+
+生成工具：tools/gen_trees.mjs（固定种子、无 Math.random、可重跑逐字节复现）
+生成方式：tools/ez-tree/lib（EZ-Tree 库离线快照）→ 低模细节参数（单棵 246~786 三角面，
+          ≤800）→ 顶点色（树皮/树叶各一色，无贴图，无每棵独立贴图）→
+          gltfpack 0.21 meshopt 压缩（EXT_meshopt_compression，位置/法线浮点）。
+数据表：assets/trees/trees-manifest.json（每棵三角面数/字节数/SHA-256）。
+
+修改说明：相对上游 EZ-Tree 默认输出，本批作物为低模版本（sectionStride/segmentFactor/
+leafStride/leafScale 与 single billboard 的 detail 参数），并把材质换为纯顶点色
+（COLOR_0），不包含上游的树皮/树叶贴图。

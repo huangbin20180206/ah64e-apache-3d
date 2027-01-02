@@ -1,0 +1,76 @@
+{
+  "generator": "tools/gen_trees.mjs",
+  "treeCount": 10,
+  "trees": [
+    {
+      "id": "aspen_small",
+      "tris": 246,
+      "verts": 300,
+      "bytes": 4684,
+      "sha256": "aae63fb8b516ff6a8f7c8f4fcfdde881b8df15b6ac23470c582f317dc18d7eee"
+    },
+    {
+      "id": "aspen_small_lod1",
+      "tris": 166,
+      "verts": 228,
+      "bytes": 3968,
+      "sha256": "c92f2d350629c85e7fa748350b809443c10a0238531a9fc58f35cb1a20c3e19f"
+    },
+    {
+      "id": "oak_small",
+      "tris": 658,
+      "verts": 864,
+      "bytes": 9300,
+      "sha256": "1e42754ba514be79e06c95f9faa62bdd33da3ebfe8fe1ce2d26aeb54432f076e"
+    },
+    {
+      "id": "oak_small_lod1",
+      "tris": 516,
+      "verts": 708,
+      "bytes": 7744,
+      "sha256": "430d13a4a771b983c6ecea9135ea9d3e2f97412d6125366d68be172bdb0340f3"
+    },
+    {
+      "id": "ash_small",
+      "tris": 786,
+      "verts": 900,
+      "bytes": 10108,
+      "sha256": "5b83131d5a4b731e9209dbe9dc3dd35a78bfdd17dfb525f4e9eb2bdff933db0a"
+    },
+    {
+      "id": "ash_small_lod1",
+      "tris": 382,
+      "verts": 540,
+      "bytes": 6744,
+      "sha256": "af2a1a118b92be4b74346aa22529f53b8bbe92f059209dc1d96ab4562ea0ed14"
+    },
+    {
+      "id": "pine_small",
+      "tris": 686,
+      "verts": 996,
+      "bytes": 11360,
+      "sha256": "49b818a04e4c7b2b40bc23550f73d0bad85a1038ebb043899940cb3717d68673"
+    },
+    {
+      "id": "pine_small_lod1",
+      "tris": 616,
+      "verts": 864,
+      "bytes": 9932,
+      "sha256": "dadbfd2b2671871c22ed44df508c91c5d5f93988ab403f24b84b38f749860553"
+    },
+    {
+      "id": "pine_medium",
+      "tris": 668,
+      "verts": 996,
+      "bytes": 11696,
+      "sha256": "3d28bc288c69775cb43fbaa2298f6e2962166d25791ac8efccf89d0d739f186d"
+    },
+    {
+      "id": "pine_medium_lod1",
+      "tris": 580,
+      "verts": 828,
+      "bytes": 9844,
+      "sha256": "0d38d5f1a2c9895e54a1e720a26f11fad367127beb0376de0f4c48e2e1b4b7b0"
+    }
+  ]
+}

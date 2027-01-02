@@ -825,6 +825,13 @@
   ],
   "depends": {}
  },
+ "36-tree-data.js": {
+  "provides": [
+   "TREE_PLANTING",
+   "TREE_TYPES"
+  ],
+  "depends": {}
+ },
  "40-post.js": {
   "provides": [
    "BLUR_W",
@@ -3048,6 +3055,12 @@
 - **提供**: ARMORY_CATS, ARMORY_ITEMS, armoryStep, armoryRel, armoryNearest, armoryTarget
 - **依赖**: 无
 - **调用时机**: 纯数据 + 纯函数（装备图鉴 13 条：结构 8 + 武器 5；轮盘角度数学），由 71-armory 读取；tools/tests_pure/test_armory.py 直接加载测试。
+
+## 36-tree-data.js
+
+- **提供**: TREE_TYPES, TREE_PLANTING
+- **依赖**: 无
+- **调用时机**: 离线烘焙的树木种植数据表（tools/gen_tree_planting.mjs 固定种子生成；峡谷 240 棵 / 城镇 85 棵），36-trees 读取；运行时只读，不做随机。
 
 ## 40-post.js
 
